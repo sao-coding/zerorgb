@@ -1,10 +1,10 @@
 # zerorgb-asus-aura
 
-zerorgb plugin (host API 1, MIT) for ASUS Aura USB motherboard lighting controllers.
+zerorgb plugin (host API 1, AGPL-3.0-or-later) for ASUS Aura USB motherboard lighting controllers.
 
-## Provenance (clean-room)
+## Provenance
 
-This plugin was implemented **solely from the specification**
+This plugin was originally implemented (history, no license consequence) **solely from the specification**
 `docs/protocols/asus-aura-usb.md`, written by a separate person. The implementer never read,
 searched or fetched OpenRGB (or any other Aura implementation, wiki or forum quoting one).
 Where the spec was silent the plugin takes the conservative choice and lists it below.

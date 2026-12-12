@@ -2,8 +2,8 @@ id = "community.asus-ene-gpu"
 name = "ASUS GPU lighting (ENE over NVIDIA I2C)"
 version = "0.1.0"
 api = "1"
-license = "MIT"
-# Implemented solely from the clean-room specification in this repository.
+license = "AGPL-3.0-or-later"
+# Protocol knowledge: written specification in the zerorgb repository (see README).
 protocol_provenance = "cleanroom-spec:docs/protocols/ene-smbus-gpu.md"
 entry = "main.luau"
 permissions = ["i2c"]

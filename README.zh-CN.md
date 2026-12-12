@@ -175,4 +175,4 @@ bash tools/check-plugins.sh
 
 `zerorgb` 采用 [GNU Affero General Public License v3.0 or later](LICENSE)（`AGPL-3.0-or-later`）开源。
 
-由于本协议兼容 GPL，来自 GPL-2.0-or-later 项目（如 OpenRGB）的代码与协议知识可在保留原始版权声明及在组件 `NOTICE` / `protocol_provenance` 中注明来源的前提下进行移植；GPL-2.0-only 代码与 AGPL-3.0 **不兼容**，严禁复制。内置插件在源项目允许的范围内保留各自的宽松协议（如 `MIT`）。
+由于本协议兼容 GPL，来自 GPL-2.0-or-later 项目（如 OpenRGB）的代码与协议知识可在保留原始版权声明及在组件 `NOTICE` / `protocol_provenance` 中注明来源的前提下进行移植；GPL-2.0-only 代码与 AGPL-3.0 **不兼容**，严禁复制。内置插件同样采用 `AGPL-3.0-or-later`；若纳入宽松协议（如 `MIT`）的代码，原始声明保留于该插件的 `NOTICE`。

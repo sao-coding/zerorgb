@@ -2,7 +2,7 @@ id = "community.lianli-universal-screen"
 name = "Lian Li Universal Screen 8.8\""
 version = "0.2.0"
 api = "1"
-license = "MIT"
+license = "AGPL-3.0-or-later"
 # Protocol knowledge ported from the MIT-licensed lian-li-linux project, see NOTICE.
 protocol_provenance = "permissive:sgtaziz/lian-li-linux@ea66cd21ab4dd95dfec556a562b9a9d4dc1a1109"
 entry = "main.luau"

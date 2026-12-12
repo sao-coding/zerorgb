@@ -1,5 +1,7 @@
 zerorgb plugin: Lian Li Wireless (TX/RX dongle)
 
+This plugin is licensed AGPL-3.0-or-later; it incorporates MIT-licensed work whose notices follow.
+
 This plugin is a port of protocol knowledge and algorithms from the following
 MIT-licensed projects. Their copyright notices are reproduced below as the MIT
 license requires.

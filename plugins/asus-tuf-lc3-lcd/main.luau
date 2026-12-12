@@ -1,6 +1,6 @@
 -- ASUS TUF GAMING LC III 360 ARGB LCD (USB 0b05:1c7b): pump-head screen driver.
 --
--- Clean-room implementation, written only from docs/protocols/asus-tuf-lc3-lcd.md.
+-- Written from docs/protocols/asus-tuf-lc3-lcd.md.
 -- Two HID interfaces are used:
 --   * primary (interface 0): control reports, 440 bytes (+ report id byte 0x00 = 441 on write)
 --   * companion "data" (interface 1): frame reports, 1024 bytes (+ report id = 1025 on write)

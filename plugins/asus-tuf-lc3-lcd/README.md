@@ -1,12 +1,12 @@
 # zerorgb-asus-tuf-lc3-lcd
 
-zerorgb plugin (host API 1, MIT) for the screen of the **ASUS TUF GAMING LC III 360 ARGB LCD**
+zerorgb plugin (host API 1, AGPL-3.0-or-later) for the screen of the **ASUS TUF GAMING LC III 360 ARGB LCD**
 pump head (USB `0b05:1c7b`). LCD only; the pump-head ARGB lighting is not covered by the spec
 and not implemented.
 
-## Provenance (clean-room)
+## Provenance
 
-This plugin was implemented **solely from the specification**
+This plugin was originally implemented (history, no license consequence) **solely from the specification**
 `docs/protocols/asus-tuf-lc3-lcd.md` (in the zerorgb main repository, not in this directory),
 written by a separate person. The implementer did not read, fetch or search any other
 implementation of this device, the vendor software, or the source repositories the spec was
@@ -92,4 +92,4 @@ plugin_run plugins/asus-tuf-lc3-lcd --real --setting power_on_value=1 --do image
 plugin_run plugins/asus-tuf-lc3-lcd --real --setting brightness_scale=byte --do brightness:lcd:100 --do brightness:lcd:20
 ```
 
-Close the zerorgb app first. Tests: `tests/README.md`. License: MIT (`LICENSE`).
+Close the zerorgb app first. Tests: `tests/README.md`. License: AGPL-3.0-or-later (`LICENSE`).

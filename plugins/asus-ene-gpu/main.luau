@@ -1,6 +1,6 @@
 --!strict
 -- ASUS GPU lighting: ENE RGB controller behind the NVIDIA GPU I2C bus.
--- Written only from docs/protocols/ene-smbus-gpu.md (section numbers below refer to it).
+-- Written from docs/protocols/ene-smbus-gpu.md (section numbers below refer to it).
 --
 -- The host binds `dev` to the manifest's bus + slave (port 1, 0x67) and only lists GPUs whose
 -- four PCI ids match exactly (spec 3.1). Everything else is enforced here:

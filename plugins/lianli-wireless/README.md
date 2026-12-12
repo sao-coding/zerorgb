@@ -5,7 +5,7 @@ dongle pair, and the 400x400 LCD screens of wireless LCD fans (TL V2 LCD, SL V3 
 dongles, every fan and every screen show up as one device.
 
 Protocol provenance: `permissive:sgtaziz/lian-li-linux@ea66cd21ab4dd95dfec556a562b9a9d4dc1a1109`
-(MIT, see `NOTICE`). Protocol description: `docs/protocol.md`.
+(MIT-licensed upstream, see `NOTICE`). This plugin is AGPL-3.0-or-later. Protocol description: `docs/protocol.md`.
 
 ## Supported hardware
 

@@ -2,8 +2,8 @@ id = "community.asus-aura"
 name = "ASUS Aura (USB mainboard lighting)"
 version = "0.1.0"
 api = "1"
-license = "MIT"
-# Implemented solely from a protocol specification written by a separate person (clean-room).
+license = "AGPL-3.0-or-later"
+# Protocol knowledge: written specification in the zerorgb repository (no third-party source code).
 protocol_provenance = "cleanroom-spec:docs/protocols/asus-aura-usb.md"
 entry = "main.luau"
 permissions = ["hid"]

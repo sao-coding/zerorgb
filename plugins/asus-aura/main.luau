@@ -1,6 +1,6 @@
 -- zerorgb plugin for ASUS Aura USB mainboard lighting controllers.
--- Implemented solely from docs/protocols/asus-aura-usb.md (clean-room). Section numbers in the
--- comments below refer to that document. See README.md for scope and policies.
+-- Written from docs/protocols/asus-aura-usb.md (section numbers in the
+-- comments below refer to that document). See README.md for scope and policies.
 
 local M = {}
 

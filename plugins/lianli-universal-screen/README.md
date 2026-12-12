@@ -8,7 +8,7 @@ machine do not get mixed up. Without a matching ring the device is a plain LCD w
 zone. Code: `main.luau` (LCD + glue), `led.luau` (ring packets, module `led`).
 
 Protocol provenance: `permissive:sgtaziz/lian-li-linux@ea66cd21ab4dd95dfec556a562b9a9d4dc1a1109`
-(MIT, see `NOTICE`). Protocol description: `docs/protocol.md`.
+(MIT-licensed upstream, see `NOTICE`). This plugin is AGPL-3.0-or-later. Protocol description: `docs/protocol.md`.
 
 Close L-Connect (or any other program holding the interfaces) first, WinUSB access is exclusive.
 

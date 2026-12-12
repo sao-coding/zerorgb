@@ -73,8 +73,8 @@
 |---|---|---|
 | [`plugins/lianli-wireless`](plugins/lianli-wireless) | Lian Li Wireless TX/RX dongles, TL V2 / SL V3 LCD fans | RGB lighting, fan curves, RPM readout, 400×400 LCD |
 | [`plugins/lianli-universal-screen`](plugins/lianli-universal-screen) | Lian Li Universal Screen 8.8" (`1cbe:a088` / `0416:8050`) | 480×1920 wide LCD + 60-LED light ring |
-| [`plugins/asus-aura`](plugins/asus-aura) | ASUS Aura USB motherboards | Multi-zone RGB lighting (clean-room spec) |
-| [`plugins/asus-ene-gpu`](plugins/asus-ene-gpu) | ASUS graphics cards (ENE over NVIDIA GPU I2C) | GPU RGB lighting (clean-room spec) |
+| [`plugins/asus-aura`](plugins/asus-aura) | ASUS Aura USB motherboards | Multi-zone RGB lighting |
+| [`plugins/asus-ene-gpu`](plugins/asus-ene-gpu) | ASUS graphics cards (ENE over NVIDIA GPU I2C) | GPU RGB lighting |
 | [`plugins/asus-tuf-lc3-lcd`](plugins/asus-tuf-lc3-lcd) | ASUS TUF GAMING LC III 360 ARGB LCD (`0b05:1c7b`) | 320×320 HID LCD display |
 | Built-in `zerorgb-ram` | DDR4 / DDR5 RAM over SMBus (ENE / Kingston / Corsair) | RGB lighting (opt-in via [PawnIO](docs/pawnio-and-ram.md)) |
 | [`examples/plugins`](examples/plugins) | Virtual demo strip, fan &amp; dual LCDs | Full-stack testing without hardware (`ZERORGB_DEMO=1`) |
@@ -175,4 +175,4 @@ bash tools/check-plugins.sh
 
 `zerorgb` is licensed under the [GNU Affero General Public License v3.0 or later](LICENSE) (`AGPL-3.0-or-later`).
 
-Because the project is GPL-compatible, code and protocol knowledge from GPL-2.0-or-later projects (such as OpenRGB) may be ported with original copyright notices and provenance recorded in the component's `NOTICE` / `protocol_provenance`. GPL-2.0-only code is **not** compatible with AGPL-3.0 and must not be copied. Bundled plugins retain their own permissive licenses (`MIT`) where their sources allow it.
+Because the project is GPL-compatible, code and protocol knowledge from GPL-2.0-or-later projects (such as OpenRGB) may be ported with original copyright notices and provenance recorded in the component's `NOTICE` / `protocol_provenance`. GPL-2.0-only code is **not** compatible with AGPL-3.0 and must not be copied. Bundled plugins are also licensed `AGPL-3.0-or-later`; where they incorporate permissively licensed work (e.g. MIT), the original notices are kept in the plugin's `NOTICE`.

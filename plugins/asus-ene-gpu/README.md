@@ -1,6 +1,6 @@
 # zerorgb-asus-ene-gpu
 
-zerorgb plugin (host API 1, MIT) for the ENE RGB controller on ASUS NVIDIA graphics cards,
+zerorgb plugin (host API 1, AGPL-3.0-or-later) for the ENE RGB controller on ASUS NVIDIA graphics cards,
 reached through the GPU's own I2C bus via NvAPI (permission `i2c`; no kernel driver, no admin).
 
 ## Provenance (clean-room)
