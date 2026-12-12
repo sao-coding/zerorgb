@@ -32,7 +32,8 @@ local MAX_LEDS = 10 -- v2 colour area: 30 bytes
 
 local COMMIT_APPLY = 0x01 -- never 0xAA (save to flash, spec 6)
 
--- Known GPU version strings (spec 4.5): all v2 layout, LED count at config offset 0x03.
+-- Known GPU version strings (spec 4.5; same set as OpenRGB 7c0a47c, see NOTICE): all v2 layout,
+-- LED count at config offset 0x03. Anything else is declined. Keep in sync with tools/gpu-ene-probe.
 local KNOWN_VERSIONS = {
 	["AUMA0-E6K5-0107"] = true,
 	["AUMA0-E6K5-1107"] = true,

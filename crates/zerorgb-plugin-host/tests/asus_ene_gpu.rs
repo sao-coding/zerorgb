@@ -315,3 +315,53 @@ fn manifest_rejects_i2c_rules_without_board_or_address() {
         "i2c keys on a hid rule"
     );
 }
+
+/// Every version string in `KNOWN_VERSIONS` (parsed from main.luau) is accepted; the same list is
+/// what `gpu-ene-probe` checks against.
+fn known_versions() -> Vec<String> {
+    let src = std::fs::read_to_string(plugin_dir().join("main.luau")).unwrap();
+    let start = src.find("local KNOWN_VERSIONS = {").expect("table") + 1;
+    let body = &src[start..src[start..].find("\n}").unwrap() + start];
+    body.lines()
+        .filter_map(|l| l.split('"').nth(1).map(str::to_string))
+        .collect()
+}
+
+#[test]
+fn every_known_version_probes_and_unlisted_ones_decline_without_writes() {
+    let versions = known_versions();
+    assert!(versions.len() >= 7, "{versions:?}");
+    for v in &versions {
+        let r = rig(Ene::new(v, 4));
+        let drv = create(&r).unwrap_or_else(|e| panic!("{v}: {e}"));
+        assert_eq!(drv.info().zones[0].led_count, 4, "{v}");
+        assert_eq!(data_writes(&r.log), 0, "{v}");
+    }
+    for v in ["AUMA0-E6K5-0106", "LED-0116", "AUMA0-E6K5-1112", ""] {
+        let r = rig(Ene::new(v, 4));
+        assert!(matches!(create(&r), Err(Error::Unsupported(_))), "{v}");
+        assert_eq!(data_writes(&r.log), 0, "{v}");
+        assert!(!versions.iter().any(|k| k == v));
+    }
+}
+
+#[test]
+fn manifest_lists_openrgb_cards_and_keeps_the_verified_one() {
+    let factory = PluginFactory::from_dir(&plugin_dir()).unwrap();
+    let m = |vid, pid, sv, sp| {
+        let mut b = bus(sp);
+        b.vendor_id = vid;
+        b.product_id = pid;
+        b.subsystem_vendor_id = sv;
+        factory.matches(&TransportInfo::I2c(b))
+    };
+    assert!(m(0x10DE, 0x2C05, 0x1043, 0x8A37), "hardware-verified card");
+    assert!(m(0x10DE, 0x2F04, 0x1043, 0x89F2), "TUF RTX 5070 (OpenRGB)");
+    // Right device id, wrong subsystem; AMD (ADL, no transport) is not matched.
+    assert!(!m(0x10DE, 0x2F04, 0x1043, 0x0000));
+    assert!(!m(0x1002, 0x744C, 0x1043, 0x0506));
+    let toml = std::fs::read_to_string(plugin_dir().join("plugin.toml")).unwrap();
+    assert!(toml.contains("protocol_provenance = \"gpl:OpenRGB@7c0a47cd1f5826359fd044a15f469866e75d5024\""));
+    assert!(toml.matches("[[match]]").count() >= 150);
+    assert!(!toml.contains("0xAA"));
+}

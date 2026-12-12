@@ -1,0 +1,34 @@
+zerorgb plugin: ASUS GPU lighting (ENE over NVIDIA I2C)
+
+This plugin is licensed AGPL-3.0-or-later. It incorporates data from OpenRGB, which is licensed
+GPL-2.0-or-later (compatible with AGPL-3.0-or-later). The original notices follow.
+
+----------------------------------------------------------------------------
+OpenRGB
+https://gitlab.com/CalcProgrammer1/OpenRGB
+Commit 7c0a47cd1f5826359fd044a15f469866e75d5024 ("Fix PawnIO Super I/O slot selection")
+
+Files used (each carries `SPDX-License-Identifier: GPL-2.0-or-later` and "This file is part of
+the OpenRGB project"):
+
+  Controllers/ENESMBusController/ENESMBusControllerDetect.cpp
+      (no individual author line; "part of the OpenRGB project", OpenRGB contributors)
+  Controllers/ENESMBusController/ENESMBusController.h
+      Copyright (c) Adam Honse (CalcProgrammer1), 19 Aug 2018, and OpenRGB contributors
+  Controllers/ENESMBusController/ENESMBusController.cpp
+      Copyright (c) Adam Honse (CalcProgrammer1), 19 Aug 2018, and OpenRGB contributors
+  pci_ids/pci_ids.h
+      Copyright (c) OpenRGB contributors
+
+What was taken:
+  * The list of ASUS graphics cards (vendor / device / subsystem ids and card names) that
+    OpenRGB registers for the ENE SMBus GPU detector at I2C address 0x67 -- the NVIDIA entries
+    were turned into the generated `[[match]]` block of `plugin.toml` and the table in
+    `README.md` (script: `tools/gen-match`). OpenRGB's AMD entries are not used.
+  * The set of ENE GPU version strings OpenRGB treats as the second-generation layout
+    (`KNOWN_VERSIONS` in `main.luau`): AUMA0-E6K5-0107, 1107, 1110, 1111, 1113, 1114 and 0008,
+    with the LED count read from configuration offset 0x03.
+
+The register map and protocol procedure come from `docs/protocols/ene-smbus-gpu.md`.
+Full license text of this plugin: `LICENSE` (AGPL-3.0). OpenRGB's license: GPL-2.0-or-later,
+https://gitlab.com/CalcProgrammer1/OpenRGB/-/blob/master/LICENSE

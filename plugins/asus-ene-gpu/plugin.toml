@@ -3,15 +3,16 @@ name = "ASUS GPU lighting (ENE over NVIDIA I2C)"
 version = "0.1.0"
 api = "1"
 license = "AGPL-3.0-or-later"
-# Protocol knowledge: written specification in the zerorgb repository (see README).
-protocol_provenance = "cleanroom-spec:docs/protocols/ene-smbus-gpu.md"
+# Protocol: docs/protocols/ene-smbus-gpu.md; card table and version strings from OpenRGB (GPL-2.0-or-later), see NOTICE.
+protocol_provenance = "gpl:OpenRGB@7c0a47cd1f5826359fd044a15f469866e75d5024"
 entry = "main.luau"
 permissions = ["i2c"]
 
-# Spec 3.1: exact PCI four-way match, GPU I2C port 1, slave 0x67. Add a card only after its
-# subsystem ids and version string have been confirmed (read-only) on real hardware.
+# Spec 3.1: exact PCI four-way match, GPU I2C port 1, slave 0x67. The first entries are verified
+# on real hardware; the generated block below comes from OpenRGB's table and is unverified (the
+# plugin still declines any card whose ENE version string is not in KNOWN_VERSIONS).
 
-# ASUS TUF GeForce RTX 5070 Ti O16G Gaming BTF White
+# ASUS TUF GeForce RTX 5070 Ti O16G Gaming BTF White -- verified on hardware
 [[match]]
 transport = "i2c"
 vid = 0x10DE
@@ -20,3 +21,1496 @@ subsys_vid = 0x1043
 subsys_pid = 0x8A37
 port = 1
 address = 0x67
+
+# BEGIN gen-match (generated from OpenRGB, do not edit by hand)
+
+# ASUS ROG STRIX GeForce RTX 3050 Gaming (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2507
+subsys_vid = 0x1043
+subsys_pid = 0x8872
+port = 1
+address = 0x67
+
+# ASUS KO GeForce RTX 3060 Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2503
+subsys_vid = 0x1043
+subsys_pid = 0x87FB
+port = 1
+address = 0x67
+
+# ASUS TUF GeForce RTX 3060 Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2503
+subsys_vid = 0x1043
+subsys_pid = 0x87F5
+port = 1
+address = 0x67
+
+# ASUS TUF GeForce RTX 3060 V2 Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2487
+subsys_vid = 0x1043
+subsys_pid = 0x8865
+port = 1
+address = 0x67
+
+# ASUS TUF GeForce RTX 3060 V2 Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2504
+subsys_vid = 0x1043
+subsys_pid = 0x8816
+port = 1
+address = 0x67
+
+# ASUS ROG STRIX GeForce RTX 3060 Gaming (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2503
+subsys_vid = 0x1043
+subsys_pid = 0x87F4
+port = 1
+address = 0x67
+
+# ASUS ROG STRIX GeForce RTX 3060 Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2503
+subsys_vid = 0x1043
+subsys_pid = 0x87F3
+port = 1
+address = 0x67
+
+# ASUS ROG STRIX GeForce RTX 3060 V2 Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2504
+subsys_vid = 0x1043
+subsys_pid = 0x8818
+port = 1
+address = 0x67
+
+# ASUS KO GeForce RTX 3060 V2 Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2504
+subsys_vid = 0x1043
+subsys_pid = 0x8821
+port = 1
+address = 0x67
+
+# ASUS KO GeForce RTX 3060 Ti V2 Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2489
+subsys_vid = 0x1043
+subsys_pid = 0x883E
+port = 1
+address = 0x67
+
+# ASUS TUF GeForce RTX 3060 Ti OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x24C9
+subsys_vid = 0x1043
+subsys_pid = 0x88AC
+port = 1
+address = 0x67
+
+# ASUS KO GeForce RTX 3060 Ti Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2486
+subsys_vid = 0x1043
+subsys_pid = 0x87CA
+port = 1
+address = 0x67
+
+# ASUS KO GeForce RTX 3060 Ti Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2486
+subsys_vid = 0x1043
+subsys_pid = 0x87CB
+port = 1
+address = 0x67
+
+# ASUS TUF GeForce RTX 3060 Ti Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2486
+subsys_vid = 0x1043
+subsys_pid = 0x87C6
+port = 1
+address = 0x67
+
+# ASUS ROG STRIX GeForce RTX 3060 Ti OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2486
+subsys_vid = 0x1043
+subsys_pid = 0x87BA
+port = 1
+address = 0x67
+
+# ASUS TUF GeForce RTX 3060 Ti OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2489
+subsys_vid = 0x1043
+subsys_pid = 0x8827
+port = 1
+address = 0x67
+
+# ASUS ROG STRIX GeForce RTX 3060 Ti V2 OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2489
+subsys_vid = 0x1043
+subsys_pid = 0x8834
+port = 1
+address = 0x67
+
+# ASUS ROG STRIX GeForce RTX 3060 Ti V2 OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2489
+subsys_vid = 0x1043
+subsys_pid = 0x8835
+port = 1
+address = 0x67
+
+# ASUS ROG STRIX GeForce RTX 3070 OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2484
+subsys_vid = 0x1043
+subsys_pid = 0x87B8
+port = 1
+address = 0x67
+
+# ASUS ROG STRIX GeForce RTX 3070 Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2484
+subsys_vid = 0x1043
+subsys_pid = 0x87B9
+port = 1
+address = 0x67
+
+# ASUS ROG STRIX GeForce RTX 3070 White OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2484
+subsys_vid = 0x1043
+subsys_pid = 0x87E0
+port = 1
+address = 0x67
+
+# ASUS ROG STRIX GeForce RTX 3070 V2 Gaming (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2488
+subsys_vid = 0x1043
+subsys_pid = 0x882D
+port = 1
+address = 0x67
+
+# ASUS ROG STRIX GeForce RTX 3070 V2 Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2488
+subsys_vid = 0x1043
+subsys_pid = 0x882C
+port = 1
+address = 0x67
+
+# ASUS ROG STRIX GeForce RTX 3070 V2 White OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2488
+subsys_vid = 0x1043
+subsys_pid = 0x8832
+port = 1
+address = 0x67
+
+# ASUS TUF GeForce RTX 3070 Gaming (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2484
+subsys_vid = 0x1043
+subsys_pid = 0x87C2
+port = 1
+address = 0x67
+
+# ASUS TUF GeForce RTX 3070 Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2484
+subsys_vid = 0x1043
+subsys_pid = 0x87C1
+port = 1
+address = 0x67
+
+# ASUS KO GeForce RTX 3070 Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2484
+subsys_vid = 0x1043
+subsys_pid = 0x87BE
+port = 1
+address = 0x67
+
+# ASUS KO GeForce RTX 3070 V2 Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2488
+subsys_vid = 0x1043
+subsys_pid = 0x8842
+port = 1
+address = 0x67
+
+# ASUS KO GeForce RTX 3070 V2 Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2488
+subsys_vid = 0x1043
+subsys_pid = 0x8843
+port = 1
+address = 0x67
+
+# ASUS TUF GeForce RTX 3070 V2 Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2488
+subsys_vid = 0x1043
+subsys_pid = 0x8825
+port = 1
+address = 0x67
+
+# ASUS ROG STRIX GeForce RTX 3070 Ti Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2482
+subsys_vid = 0x1043
+subsys_pid = 0x880E
+port = 1
+address = 0x67
+
+# ASUS TUF GeForce RTX 3070 Ti V2 Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2482
+subsys_vid = 0x1043
+subsys_pid = 0x8812
+port = 1
+address = 0x67
+
+# ASUS TUF GeForce RTX 3070 Ti V2 Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2207
+subsys_vid = 0x1043
+subsys_pid = 0x88BD
+port = 1
+address = 0x67
+
+# ASUS TUF GeForce RTX 3070 Ti V2 Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2207
+subsys_vid = 0x1043
+subsys_pid = 0x88BC
+port = 1
+address = 0x67
+
+# ASUS TUF GeForce RTX 3070 Ti Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2482
+subsys_vid = 0x1043
+subsys_pid = 0x8813
+port = 1
+address = 0x67
+
+# ASUS TUF GeForce RTX 3080 Gaming (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2206
+subsys_vid = 0x1043
+subsys_pid = 0x87C4
+port = 1
+address = 0x67
+
+# ASUS TUF GeForce RTX 3080 Gaming (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2206
+subsys_vid = 0x1043
+subsys_pid = 0x87B2
+port = 1
+address = 0x67
+
+# ASUS ROG GeForce RTX 3080 GUNDAM EDITION (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2206
+subsys_vid = 0x1043
+subsys_pid = 0x87CE
+port = 1
+address = 0x67
+
+# ASUS TUF GeForce RTX 3080 Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2206
+subsys_vid = 0x1043
+subsys_pid = 0x87B0
+port = 1
+address = 0x67
+
+# ASUS ROG STRIX GeForce RTX 3080 Gaming (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2206
+subsys_vid = 0x1043
+subsys_pid = 0x87AA
+port = 1
+address = 0x67
+
+# ASUS ROG STRIX GeForce RTX 3080 Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2206
+subsys_vid = 0x1043
+subsys_pid = 0x87AC
+port = 1
+address = 0x67
+
+# ASUS ROG STRIX GeForce RTX 3080 White OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2206
+subsys_vid = 0x1043
+subsys_pid = 0x87D1
+port = 1
+address = 0x67
+
+# ASUS ROG STRIX GeForce RTX 3080 V2 Gaming (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2216
+subsys_vid = 0x1043
+subsys_pid = 0x882F
+port = 1
+address = 0x67
+
+# ASUS ROG STRIX GeForce RTX 3080 V2 Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2216
+subsys_vid = 0x1043
+subsys_pid = 0x882E
+port = 1
+address = 0x67
+
+# ASUS ROG STRIX GeForce RTX 3080 V2 White OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2216
+subsys_vid = 0x1043
+subsys_pid = 0x8830
+port = 1
+address = 0x67
+
+# ASUS TUF GeForce RTX 3080 V2 Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2216
+subsys_vid = 0x1043
+subsys_pid = 0x8822
+port = 1
+address = 0x67
+
+# ASUS TUF GeForce RTX 3080 V2 Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2216
+subsys_vid = 0x1043
+subsys_pid = 0x882B
+port = 1
+address = 0x67
+
+# ASUS TUF GeForce RTX 3080 V2 Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2216
+subsys_vid = 0x1043
+subsys_pid = 0x8823
+port = 1
+address = 0x67
+
+# ASUS TUF GeForce RTX 3080 12G Gaming (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x220A
+subsys_vid = 0x1043
+subsys_pid = 0x886F
+port = 1
+address = 0x67
+
+# ASUS TUF GeForce RTX 3080 12G Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x220A
+subsys_vid = 0x1043
+subsys_pid = 0x886E
+port = 1
+address = 0x67
+
+# ASUS ROG STRIX GeForce RTX 3080 12G (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x220A
+subsys_vid = 0x1043
+subsys_pid = 0x886C
+port = 1
+address = 0x67
+
+# ASUS ROG STRIX GeForce RTX 3080 12G OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x220A
+subsys_vid = 0x1043
+subsys_pid = 0x886B
+port = 1
+address = 0x67
+
+# ASUS ROG STRIX GeForce RTX 3080 12G OC EVA EDITION (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x220A
+subsys_vid = 0x1043
+subsys_pid = 0x8887
+port = 1
+address = 0x67
+
+# ASUS ROG STRIX GeForce RTX 3090 OC EVA EDITION (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2204
+subsys_vid = 0x1043
+subsys_pid = 0x8886
+port = 1
+address = 0x67
+
+# ASUS ROG STRIX GeForce RTX 3090 GUNDAM EDITION (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2204
+subsys_vid = 0x1043
+subsys_pid = 0x87CD
+port = 1
+address = 0x67
+
+# ASUS TUF GeForce RTX 3080 Ti Gaming (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2208
+subsys_vid = 0x1043
+subsys_pid = 0x8803
+port = 1
+address = 0x67
+
+# ASUS TUF GeForce RTX 3080 Ti Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2208
+subsys_vid = 0x1043
+subsys_pid = 0x8802
+port = 1
+address = 0x67
+
+# ASUS ROG GeForce RTX STRIX 3080 Ti Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2208
+subsys_vid = 0x1043
+subsys_pid = 0x8807
+port = 1
+address = 0x67
+
+# ASUS ROG STRIX LC GeForce RTX 3080 Ti Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2208
+subsys_vid = 0x1043
+subsys_pid = 0x8809
+port = 1
+address = 0x67
+
+# ASUS ROG STRIX GeForce RTX 3090 Gaming (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2204
+subsys_vid = 0x1043
+subsys_pid = 0x87AD
+port = 1
+address = 0x67
+
+# ASUS ROG STRIX GeForce RTX 3090 Gaming (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2204
+subsys_vid = 0x1043
+subsys_pid = 0x87C5
+port = 1
+address = 0x67
+
+# ASUS ROG STRIX GeForce RTX 3090 Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2204
+subsys_vid = 0x1043
+subsys_pid = 0x87AF
+port = 1
+address = 0x67
+
+# ASUS ROG STRIX GeForce RTX 3090 Gaming White OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2204
+subsys_vid = 0x1043
+subsys_pid = 0x87D9
+port = 1
+address = 0x67
+
+# ASUS TUF GeForce RTX 3090 Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2204
+subsys_vid = 0x1043
+subsys_pid = 0x87B5
+port = 1
+address = 0x67
+
+# ASUS TUF GeForce RTX 3090 Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2204
+subsys_vid = 0x1043
+subsys_pid = 0x87B3
+port = 1
+address = 0x67
+
+# ASUS TUF GeForce RTX 3090 Ti Gaming (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2203
+subsys_vid = 0x1043
+subsys_pid = 0x8875
+port = 1
+address = 0x67
+
+# ASUS TUF GeForce RTX 3090 Ti Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2203
+subsys_vid = 0x1043
+subsys_pid = 0x8874
+port = 1
+address = 0x67
+
+# ASUS ROG STRIX LC GeForce RTX 3090 Ti Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2203
+subsys_vid = 0x1043
+subsys_pid = 0x8870
+port = 1
+address = 0x67
+
+# ASUS TUF GeForce RTX 4060 Ti Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2803
+subsys_vid = 0x1043
+subsys_pid = 0x88F6
+port = 1
+address = 0x67
+
+# ASUS ROG STRIX GeForce RTX 4060 Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2882
+subsys_vid = 0x1043
+subsys_pid = 0x8908
+port = 1
+address = 0x67
+
+# ASUS ROG STRIX GeForce RTX 4060 Ti Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2803
+subsys_vid = 0x1043
+subsys_pid = 0x88FB
+port = 1
+address = 0x67
+
+# ASUS TUF GeForce RTX 4070 Gaming (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2786
+subsys_vid = 0x1043
+subsys_pid = 0x88DE
+port = 1
+address = 0x67
+
+# ASUS TUF GeForce RTX 4070 Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2786
+subsys_vid = 0x1043
+subsys_pid = 0x88DF
+port = 1
+address = 0x67
+
+# ASUS TUF GeForce RTX 4070 Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2786
+subsys_vid = 0x1043
+subsys_pid = 0x88EB
+port = 1
+address = 0x67
+
+# ASUS TUF GeForce RTX 4070 Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2786
+subsys_vid = 0x1043
+subsys_pid = 0x88EC
+port = 1
+address = 0x67
+
+# ASUS TUF GeForce RTX 4070 SUPER Gaming (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2783
+subsys_vid = 0x1043
+subsys_pid = 0x8952
+port = 1
+address = 0x67
+
+# ASUS ROG STRIX GeForce RTX 4070 Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2786
+subsys_vid = 0x1043
+subsys_pid = 0x88F3
+port = 1
+address = 0x67
+
+# ASUS ROG STRIX GeForce RTX 4070 SUPER Gaming (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2783
+subsys_vid = 0x1043
+subsys_pid = 0x8973
+port = 1
+address = 0x67
+
+# ASUS ROG STRIX GeForce RTX 4070 SUPER Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2783
+subsys_vid = 0x1043
+subsys_pid = 0x8972
+port = 1
+address = 0x67
+
+# ASUS TUF GeForce RTX 4070 Ti Gaming (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2782
+subsys_vid = 0x1043
+subsys_pid = 0x88A4
+port = 1
+address = 0x67
+
+# ASUS TUF GeForce RTX 4070 Ti Gaming (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2782
+subsys_vid = 0x1043
+subsys_pid = 0x88DD
+port = 1
+address = 0x67
+
+# ASUS TUF GeForce RTX 4070 Ti Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2782
+subsys_vid = 0x1043
+subsys_pid = 0x88A3
+port = 1
+address = 0x67
+
+# ASUS TUF GeForce RTX 4070 Ti Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2782
+subsys_vid = 0x1043
+subsys_pid = 0x88DC
+port = 1
+address = 0x67
+
+# ASUS TUF GeForce RTX 4070 Ti Gaming White OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2782
+subsys_vid = 0x1043
+subsys_pid = 0x8935
+port = 1
+address = 0x67
+
+# ASUS TUF GeForce RTX 4070 Ti SUPER Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2705
+subsys_vid = 0x1043
+subsys_pid = 0x8958
+port = 1
+address = 0x67
+
+# ASUS TUF GeForce RTX 4070 Ti SUPER Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2705
+subsys_vid = 0x1043
+subsys_pid = 0x8957
+port = 1
+address = 0x67
+
+# ASUS TUF GeForce RTX 4070 Ti SUPER Gaming White OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2705
+subsys_vid = 0x1043
+subsys_pid = 0x895B
+port = 1
+address = 0x67
+
+# ASUS TUF GeForce RTX 4070 Ti SUPER Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2689
+subsys_vid = 0x1043
+subsys_pid = 0x89B0
+port = 1
+address = 0x67
+
+# ASUS ROG STRIX GeForce RTX 4070 Ti Gaming (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2782
+subsys_vid = 0x1043
+subsys_pid = 0x88A6
+port = 1
+address = 0x67
+
+# ASUS ROG STRIX GeForce RTX 4070 Ti Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2782
+subsys_vid = 0x1043
+subsys_pid = 0x88E5
+port = 1
+address = 0x67
+
+# ASUS ROG STRIX GeForce RTX 4070 Ti Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2782
+subsys_vid = 0x1043
+subsys_pid = 0x88A7
+port = 1
+address = 0x67
+
+# ASUS ROG STRIX GeForce RTX 4070 Ti SUPER Gaming (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2705
+subsys_vid = 0x1043
+subsys_pid = 0x896B
+port = 1
+address = 0x67
+
+# ASUS ROG STRIX GeForce RTX 4070 Ti SUPER Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2705
+subsys_vid = 0x1043
+subsys_pid = 0x896D
+port = 1
+address = 0x67
+
+# ASUS ROG STRIX GeForce RTX 4080 Gaming (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2704
+subsys_vid = 0x1043
+subsys_pid = 0x88C0
+port = 1
+address = 0x67
+
+# ASUS ROG STRIX GeForce RTX 4080 Gaming White (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2704
+subsys_vid = 0x1043
+subsys_pid = 0x88C9
+port = 1
+address = 0x67
+
+# ASUS ROG STRIX GeForce RTX 4080 Gaming White OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2704
+subsys_vid = 0x1043
+subsys_pid = 0x88C8
+port = 1
+address = 0x67
+
+# ASUS ROG STRIX GeForce RTX 4080 Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2704
+subsys_vid = 0x1043
+subsys_pid = 0x88BF
+port = 1
+address = 0x67
+
+# ASUS ROG STRIX GeForce RTX 4080 Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2704
+subsys_vid = 0x1043
+subsys_pid = 0x889F
+port = 1
+address = 0x67
+
+# ASUS TUF GeForce RTX 4080 Gaming (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2704
+subsys_vid = 0x1043
+subsys_pid = 0x88A2
+port = 1
+address = 0x67
+
+# ASUS TUF GeForce RTX 4080 Gaming (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2704
+subsys_vid = 0x1043
+subsys_pid = 0x88CB
+port = 1
+address = 0x67
+
+# ASUS TUF GeForce RTX 4080 Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2704
+subsys_vid = 0x1043
+subsys_pid = 0x88CA
+port = 1
+address = 0x67
+
+# ASUS TUF GeForce RTX 4080 Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2704
+subsys_vid = 0x1043
+subsys_pid = 0x88A1
+port = 1
+address = 0x67
+
+# ASUS TUF GeForce RTX 4080 SUPER Gaming (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2702
+subsys_vid = 0x1043
+subsys_pid = 0x8963
+port = 1
+address = 0x67
+
+# ASUS ROG STRIX GeForce RTX 4080 SUPER OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2702
+subsys_vid = 0x1043
+subsys_pid = 0x8964
+port = 1
+address = 0x67
+
+# ASUS ROG STRIX GeForce RTX 4080 SUPER White (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2702
+subsys_vid = 0x1043
+subsys_pid = 0x8969
+port = 1
+address = 0x67
+
+# ASUS ROG STRIX GeForce RTX 4080 SUPER White OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2702
+subsys_vid = 0x1043
+subsys_pid = 0x8968
+port = 1
+address = 0x67
+
+# ASUS TUF GeForce RTX 4080 SUPER Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2702
+subsys_vid = 0x1043
+subsys_pid = 0x8962
+port = 1
+address = 0x67
+
+# ASUS TUF GeForce RTX 4080 SUPER Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2702
+subsys_vid = 0x1043
+subsys_pid = 0x89C9
+port = 1
+address = 0x67
+
+# ASUS TUF GeForce RTX 4090 Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2684
+subsys_vid = 0x1043
+subsys_pid = 0x889A
+port = 1
+address = 0x67
+
+# ASUS TUF GeForce RTX 4090 Gaming OG OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2684
+subsys_vid = 0x1043
+subsys_pid = 0x88E6
+port = 1
+address = 0x67
+
+# ASUS TUF GeForce RTX 4090 Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2684
+subsys_vid = 0x1043
+subsys_pid = 0x889B
+port = 1
+address = 0x67
+
+# ASUS TUF GeForce RTX 4090 Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2684
+subsys_vid = 0x1043
+subsys_pid = 0x88E2
+port = 1
+address = 0x67
+
+# ASUS TUF GeForce RTX 4090 Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2684
+subsys_vid = 0x1043
+subsys_pid = 0x88E3
+port = 1
+address = 0x67
+
+# ASUS ROG STRIX LC GeForce RTX 4090 Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2684
+subsys_vid = 0x1043
+subsys_pid = 0x88E8
+port = 1
+address = 0x67
+
+# ASUS ROG STRIX GeForce RTX 4090 Gaming (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2684
+subsys_vid = 0x1043
+subsys_pid = 0x889D
+port = 1
+address = 0x67
+
+# ASUS ROG STRIX GeForce RTX 4090 Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2684
+subsys_vid = 0x1043
+subsys_pid = 0x889C
+port = 1
+address = 0x67
+
+# ASUS ROG STRIX GeForce RTX 4090 Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2684
+subsys_vid = 0x1043
+subsys_pid = 0x88EF
+port = 1
+address = 0x67
+
+# ASUS ROG STRIX GeForce RTX 4090 Gaming (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2684
+subsys_vid = 0x1043
+subsys_pid = 0x88F0
+port = 1
+address = 0x67
+
+# ASUS ROG STRIX GeForce RTX 4090 OC EVA-02 (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2684
+subsys_vid = 0x1043
+subsys_pid = 0x890C
+port = 1
+address = 0x67
+
+# ASUS ROG STRIX GeForce RTX 4090 Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2684
+subsys_vid = 0x1043
+subsys_pid = 0x8932
+port = 1
+address = 0x67
+
+# ASUS ROG STRIX GeForce RTX 4090 Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2684
+subsys_vid = 0x1043
+subsys_pid = 0x8933
+port = 1
+address = 0x67
+
+# ASUS ROG STRIX GeForce RTX 4090 Gaming White (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2684
+subsys_vid = 0x1043
+subsys_pid = 0x88C4
+port = 1
+address = 0x67
+
+# ASUS ROG STRIX GeForce RTX 4090 Gaming White (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2684
+subsys_vid = 0x1043
+subsys_pid = 0x88F2
+port = 1
+address = 0x67
+
+# ASUS ROG STRIX GeForce RTX 4090 Gaming White OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2684
+subsys_vid = 0x1043
+subsys_pid = 0x88C3
+port = 1
+address = 0x67
+
+# ASUS ROG STRIX GeForce RTX 4090 Gaming White OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2684
+subsys_vid = 0x1043
+subsys_pid = 0x88F1
+port = 1
+address = 0x67
+
+# ASUS ROG MATRIX PLATINUM GeForce RTX 4090 (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2684
+subsys_vid = 0x1043
+subsys_pid = 0x8934
+port = 1
+address = 0x67
+
+# ASUS TUF GeForce RTX 5060 Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2D05
+subsys_vid = 0x1043
+subsys_pid = 0x8A1A
+port = 1
+address = 0x67
+
+# ASUS TUF GeForce RTX 5060 Ti Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2D04
+subsys_vid = 0x1043
+subsys_pid = 0x8A08
+port = 1
+address = 0x67
+
+# ASUS TUF GeForce RTX 5070 Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2F04
+subsys_vid = 0x1043
+subsys_pid = 0x89F2
+port = 1
+address = 0x67
+
+# ASUS ROG STRIX GeForce RTX 5070 Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2F04
+subsys_vid = 0x1043
+subsys_pid = 0x8A18
+port = 1
+address = 0x67
+
+# ASUS TUF GeForce RTX 5070 Ti Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2C05
+subsys_vid = 0x1043
+subsys_pid = 0x89F4
+port = 1
+address = 0x67
+
+# ASUS TUF GeForce RTX 5070 Ti Gaming White OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2C05
+subsys_vid = 0x1043
+subsys_pid = 0x8A0C
+port = 1
+address = 0x67
+
+# ASUS ROG STRIX GeForce RTX 5070 Ti Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2C05
+subsys_vid = 0x1043
+subsys_pid = 0x8A0D
+port = 1
+address = 0x67
+
+# ASUS ProArt GeForce RTX 5070 Ti OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2C05
+subsys_vid = 0x1043
+subsys_pid = 0x8A53
+port = 1
+address = 0x67
+
+# ASUS TUF GeForce RTX 5080 Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2C02
+subsys_vid = 0x1043
+subsys_pid = 0x89D7
+port = 1
+address = 0x67
+
+# ASUS TUF GeForce RTX 5090 Gaming OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2B85
+subsys_vid = 0x1043
+subsys_pid = 0x89EE
+port = 1
+address = 0x67
+
+# ASUS TUF GeForce RTX 5090 Gaming (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2B85
+subsys_vid = 0x1043
+subsys_pid = 0x89EF
+port = 1
+address = 0x67
+
+# ASUS ROG ASTRAL GeForce RTX 5080 OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2C02
+subsys_vid = 0x1043
+subsys_pid = 0x89DE
+port = 1
+address = 0x67
+
+# ASUS ROG ASTRAL GeForce RTX 5080 OC WHITE (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2C02
+subsys_vid = 0x1043
+subsys_pid = 0x8A2B
+port = 1
+address = 0x67
+
+# ASUS ROG ASTRAL GeForce RTX 5080 (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2C02
+subsys_vid = 0x1043
+subsys_pid = 0x89DF
+port = 1
+address = 0x67
+
+# ASUS ROG ASTRAL GeForce RTX 5080 WHITE (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2C02
+subsys_vid = 0x1043
+subsys_pid = 0x8A2C
+port = 1
+address = 0x67
+
+# ASUS ROG ASTRAL GeForce RTX 5090 OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2B85
+subsys_vid = 0x1043
+subsys_pid = 0x89E3
+port = 1
+address = 0x67
+
+# ASUS ROG ASTRAL GeForce RTX 5090 (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2B85
+subsys_vid = 0x1043
+subsys_pid = 0x89E4
+port = 1
+address = 0x67
+
+# ASUS ROG ASTRAL GeForce RTX 5090 OC BTF (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2B85
+subsys_vid = 0x1043
+subsys_pid = 0x8A3C
+port = 1
+address = 0x67
+
+# ASUS ROG ASTRAL GeForce RTX 5090 OC BTF (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2B85
+subsys_vid = 0x1043
+subsys_pid = 0x8A5A
+port = 1
+address = 0x67
+
+# ASUS ROG ASTRAL GeForce RTX 5090 OC WHITE (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2B85
+subsys_vid = 0x1043
+subsys_pid = 0x8A2E
+port = 1
+address = 0x67
+
+# ASUS ROG ASTRAL LC GeForce RTX 5090 OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2B85
+subsys_vid = 0x1043
+subsys_pid = 0x89EC
+port = 1
+address = 0x67
+
+# ASUS ROG ASTRAL LC OC GeForce RTX 5090 OC (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2B85
+subsys_vid = 0x1043
+subsys_pid = 0x89ED
+port = 1
+address = 0x67
+
+# ASUS ROG MATRIX PLATINUM GeForce RTX 5090 (OpenRGB)
+[[match]]
+transport = "i2c"
+vid = 0x10DE
+pid = 0x2B85
+subsys_vid = 0x1043
+subsys_pid = 0x8A61
+port = 1
+address = 0x67
+# END gen-match
