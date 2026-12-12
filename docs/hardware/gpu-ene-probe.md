@@ -1,18 +1,22 @@
 # gpu-ene-probe: read-only probe for the ENE RGB controller on ASUS NVIDIA GPUs
 
 Source: `tools/gpu-ene-probe` (binary + library). Transport: `crates/zerorgb-nvapi-i2c`.
-Protocol source: `docs/protocols/ene-smbus-gpu.md` (clean-room spec; section numbers below refer to it).
+Protocol source: `docs/protocols/ene-smbus-gpu.md` (section numbers below refer to it).
 
 ## What it does
 
 1. Loads `nvapi64.dll` (installed with the NVIDIA display driver), resolves six interfaces through
    `nvapi_QueryInterface` and calls `NvAPI_Initialize`.
-2. Enumerates physical GPUs (`NvAPI_EnumPhysicalGPUs`) and prints each one's PCI ids
-   (`NvAPI_GPU_GetPCIIdentifiers`).
-3. **PCI gate (spec 3.1).** Only a GPU with exactly vendor 0x10DE, device 0x2C05, subsystem
-   vendor 0x1043, subsystem device 0x8A37 (ASUS TUF RTX 5070 Ti O16G Gaming BTF White) is
-   probed. Every other GPU, and any GPU whose PCI ids cannot be read, gets no I2C traffic.
-4. On the gated GPU it talks only to I2C port 1, 7-bit slave 0x67 (8-bit 0xCE), and runs the
+2. Enumerates physical GPUs (`NvAPI_EnumPhysicalGPUs`) and prints each one's four PCI ids
+   (`vid:pid:subvid:subpid`, `NvAPI_GPU_GetPCIIdentifiers`) and whether they are in the
+   asus-ene-gpu plugin's match table. **Without `--pci` it stops here: no I2C traffic at all.**
+3. **PCI gate (spec 3.1).** The GPU to probe is chosen with `--pci vid:pid:subvid:subpid`
+   (hex, case-insensitive, optional `0x`). It is refused unless a present GPU has exactly those
+   four ids **and** they are an entry of the plugin's `[[match]]` table
+   (`plugins/asus-ene-gpu/plugin.toml`, embedded into the tool at build time, so the tool and the
+   plugin cannot disagree). Every other GPU, and any GPU whose PCI ids cannot be read, gets no
+   I2C traffic.
+4. On the selected GPU it talks only to I2C port 1, 7-bit slave 0x67 (8-bit 0xCE), and runs the
    spec 3.2 verification in order, stopping at the first failure:
    1. presence, 2. signature 0xA0-0xAF, 3. vendor exclusion ("Micron" at ENE 0x1030),
    4. version string at ENE 0x1000 must be one of the known GPU strings in spec 4.5.
@@ -22,6 +26,11 @@ Protocol source: `docs/protocols/ene-smbus-gpu.md` (clean-room spec; section num
 6. Prints a PASS/FAIL line per gate, hex dumps and a decoded summary: version, LED count
    (config 0x03), channel ids with names, mode/speed/direction names, colours as #RRGGBB
    (the wire order is R,B,G; spec 4.3).
+7. Ends with a **Summary**: the version string, whether it is in the plugin's `KNOWN_VERSIONS`
+   (the tool's list is checked against `plugins/asus-ene-gpu/main.luau` by a unit test), the
+   config LED count, and, if everything passed with a known version and 1-10 LEDs, a
+   ready-to-paste `[[match]]` block. Send that block with the output; it lets the card move from
+   "from OpenRGB's table (unverified)" to "verified on hardware".
 
 It never writes lighting, mode, commit (0x80A0), flash-save, slot (0x80F8) or address (0x80F9)
 registers. It does not scan other ports or addresses.
@@ -92,19 +101,25 @@ Copy the single exe to the target PC.
 Recommended sequence on the target PC (close Armoury Crate / other RGB tools first):
 
 ```
-gpu-ene-probe.exe --dry-run                 # no NvAPI at all: shows every call it would make
-gpu-ene-probe.exe --signature-only --trace  # live: 17 pure reads, zero writes
-gpu-ene-probe.exe --trace > probe.txt       # live: full read-only probe, 337 transactions
+gpu-ene-probe.exe                           # live: list GPUs + ids + table membership, no I2C
+gpu-ene-probe.exe --dry-run --pci 10de:2f04:1043:89f2   # no NvAPI at all: every call it would make
+gpu-ene-probe.exe --pci 10de:2f04:1043:89f2 --signature-only --trace  # 17 pure reads, zero writes
+gpu-ene-probe.exe --pci 10de:2f04:1043:89f2 --trace > probe.txt        # full probe, 337 transactions
 ```
 
-Exit codes: 0 = all gates passed, 1 = a gate failed (including "no allow-listed GPU"),
-2 = environment error (NvAPI not loadable, enumeration failed).
+Use the ids printed by the first command (lines with `in plugin match table: YES`). `--dry-run`
+without `--pci` simulates the hardware-verified 5070 Ti ids. `--trace` and `--signature-only`
+need `--pci` (live) because the default mode never touches the bus.
+
+Exit codes: 0 = listing done / all gates passed, 1 = a gate failed (including "no GPU with these
+ids is present" and "not in the match table"), 2 = environment error (NvAPI not loadable,
+enumeration failed, bad usage). A malformed `--pci` value is rejected by the argument parser.
 
 `--trace` prints every transaction with its result. Without it, the last failing transaction
 is still printed.
 
 ## What to send back
 
-The full output of the `--trace` run. The key facts for the next step (lighting writes) are:
+The full output of the `--trace` run, including the Summary block with the `[[match]]` entry. The key facts for the next step (lighting writes) are:
 the version string, config byte 0x03 (LED count), the channel table, and the current mode and
 colours. Those also answer spec open questions 1, 2 and 3.

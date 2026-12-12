@@ -245,3 +245,202 @@ fn select_wire_order_is_high_byte_first() {
         }
     );
 }
+
+// ---- PCI selection, listing, match table ----------------------------------------------------
+
+mod selection {
+    use super::*;
+    use crate::gpus::{
+        fmt_ids, parse_pci_arg, render_listing, render_summary, select, table_entry, GpuInfo,
+        GpuSource,
+    };
+    use crate::table::{parse_table, plugin_known_versions, targets};
+    use std::cell::RefCell;
+
+    struct Fake {
+        gpus: Vec<GpuInfo>,
+        opened: RefCell<Vec<(usize, u8, u8)>>,
+        enumerated: RefCell<usize>,
+    }
+
+    impl Fake {
+        fn new(ids: &[[u16; 4]]) -> Self {
+            let gpus = ids
+                .iter()
+                .enumerate()
+                .map(|(index, i)| GpuInfo {
+                    index,
+                    pci: Ok(PciIds {
+                        vendor: i[0],
+                        device: i[1],
+                        subsys_vendor: i[2],
+                        subsys_device: i[3],
+                        revision: 0xA1,
+                    }),
+                })
+                .collect();
+            Self {
+                gpus,
+                opened: RefCell::default(),
+                enumerated: RefCell::default(),
+            }
+        }
+    }
+
+    impl GpuSource for Fake {
+        fn gpus(&self) -> Result<Vec<GpuInfo>> {
+            *self.enumerated.borrow_mut() += 1;
+            Ok(self.gpus.clone())
+        }
+        fn open(&self, index: usize, port: u8, address: u8) -> Result<DynBus<'_>> {
+            self.opened.borrow_mut().push((index, port, address));
+            let mut sim = SimEne::new("AUMA0-E6K5-1107");
+            sim.set(0x1C03, &[4]);
+            Ok(DynBus(Box::new(sim)))
+        }
+    }
+
+    const TUF_5070: [u16; 4] = [0x10DE, 0x2F04, 0x1043, 0x89F2];
+    const VERIFIED: [u16; 4] = [0x10DE, 0x2C05, 0x1043, 0x8A37];
+    const OTHER: [u16; 4] = [0x10DE, 0x2684, 0x1462, 0x5108];
+
+    #[test]
+    fn pci_arg_parsing() {
+        assert_eq!(parse_pci_arg("10de:2f04:1043:89f2"), Ok(TUF_5070));
+        assert_eq!(parse_pci_arg("10DE:2F04:1043:89F2"), Ok(TUF_5070));
+        assert_eq!(parse_pci_arg(" 0x10de:0x2f04:1043:0X89f2 "), Ok(TUF_5070));
+        assert_eq!(parse_pci_arg("a:b:c:d"), Ok([0xA, 0xB, 0xC, 0xD]));
+        for bad in [
+            "",
+            "10de:2f04:1043",
+            "10de:2f04:1043:89f2:1",
+            "10de:2f04:1043:zz",
+            "10de:2f04:1043:10000",
+            "10de::1:2",
+        ] {
+            assert!(parse_pci_arg(bad).is_err(), "{bad}");
+        }
+        assert_eq!(fmt_ids(TUF_5070), "10de:2f04:1043:89f2");
+    }
+
+    #[test]
+    fn match_table_embeds_verified_and_openrgb_cards() {
+        let t = targets();
+        assert!(t.len() >= 150, "{}", t.len());
+        let v = table_entry(VERIFIED).expect("verified card");
+        assert!(v.verified);
+        assert_eq!((v.port, v.address), (1, 0x67));
+        let tuf = table_entry(TUF_5070).expect("TUF 5070");
+        assert!(!tuf.verified);
+        assert_eq!(tuf.name, "ASUS TUF GeForce RTX 5070 Gaming OC");
+        assert!(table_entry(OTHER).is_none());
+        assert!(t
+            .iter()
+            .all(|c| c.vendor == 0x10DE && c.port == 1 && c.address == 0x67));
+        // the plugin manifest has exactly as many [[match]] blocks as the embedded table
+        assert!(parse_table("[[match]]\nvid = 1\n").is_err());
+    }
+
+    #[test]
+    fn known_versions_equal_the_plugins_table() {
+        let mut ours: Vec<String> = KNOWN_GPU_VERSIONS
+            .iter()
+            .map(|k| k.version.to_string())
+            .collect();
+        let mut theirs = plugin_known_versions();
+        ours.sort();
+        theirs.sort();
+        assert_eq!(
+            ours, theirs,
+            "KNOWN_GPU_VERSIONS and asus-ene-gpu/main.luau KNOWN_VERSIONS differ"
+        );
+    }
+
+    #[test]
+    fn listing_shows_ids_and_table_membership_without_i2c() {
+        let src = Fake::new(&[OTHER, TUF_5070, VERIFIED]);
+        let gpus = src.gpus().unwrap();
+        let text = render_listing(&gpus);
+        assert!(text.contains("GPU #0: 10de:2684:1462:5108"), "{text}");
+        assert!(text.contains("GPU #1: 10de:2f04:1043:89f2"), "{text}");
+        assert!(
+            text.contains("gpu-ene-probe --pci 10de:2f04:1043:89f2"),
+            "{text}"
+        );
+        assert!(text.contains("verified on hardware"), "{text}");
+        assert!(text.contains("from OpenRGB, unverified"), "{text}");
+        assert_eq!(text.matches("in plugin match table: no").count(), 1);
+        assert!(
+            src.opened.borrow().is_empty(),
+            "listing must not open any I2C device"
+        );
+        let broken = [GpuInfo {
+            index: 3,
+            pci: Err("NVAPI_ERROR".into()),
+        }];
+        assert!(render_listing(&broken).contains("ids unavailable"));
+    }
+
+    #[test]
+    fn selection_refuses_absent_or_unlisted_ids() {
+        let src = Fake::new(&[OTHER, TUF_5070]);
+        let gpus = src.gpus().unwrap();
+        let ok = select(&gpus, TUF_5070).unwrap();
+        assert_eq!(ok.len(), 1);
+        assert_eq!(ok[0].0.index, 1);
+        // in the table but not installed
+        let e = select(&gpus, VERIFIED).unwrap_err();
+        assert!(
+            e.contains("no GPU with ids 10de:2c05:1043:8a37 is present"),
+            "{e}"
+        );
+        // installed but not in the table
+        let e = select(&gpus, OTHER).unwrap_err();
+        assert!(e.contains("not in the asus-ene-gpu match table"), "{e}");
+        // a near miss (subsystem device off by one) is not a match
+        assert!(select(&gpus, [0x10DE, 0x2F04, 0x1043, 0x89F3]).is_err());
+        assert!(src.opened.borrow().is_empty());
+    }
+
+    #[test]
+    fn probe_through_a_boxed_source_and_summary_block() {
+        let src = Fake::new(&[TUF_5070]);
+        let gpus = src.gpus().unwrap();
+        let (g, card) = select(&gpus, TUF_5070).unwrap().remove(0);
+        let bus = src.open(g.index, card.port, card.address).unwrap();
+        assert_eq!(*src.opened.borrow(), vec![(0, 1, 0x67)]);
+        let mut bus = ReadOnlyGuard::new(Trace::new(bus));
+        let r = probe(&mut bus, &ProbeOptions::default());
+        assert!(r.passed(), "{}", render_report(&r));
+        let s = render_summary(&r, TUF_5070, Some(card));
+        assert!(s.contains("\"AUMA0-E6K5-1107\""), "{s}");
+        assert!(s.contains("yes (plugin will drive it)"), "{s}");
+        assert!(s.contains(": 4"), "{s}");
+        assert!(
+            s.contains("pid = 0x2F04") && s.contains("subsys_pid = 0x89F2"),
+            "{s}"
+        );
+        assert!(
+            s.contains("[[match]]") && s.contains("address = 0x67"),
+            "{s}"
+        );
+        // an unknown version gets no block
+        let r = simulate("AUMA0-E6K5-9999", &ProbeOptions::default());
+        let s = render_summary(&r, TUF_5070, Some(card));
+        assert!(s.contains("NO (plugin declines this card)"), "{s}");
+        assert!(!s.contains("[[match]]"), "{s}");
+    }
+
+    #[test]
+    fn dry_run_simulation_still_passes_with_zero_unexpected_writes() {
+        let r = simulate("AUMA0-E6K5-0107", &ProbeOptions::default());
+        assert!(r.passed(), "{}", render_report(&r));
+        let r = simulate(
+            "AUMA0-E6K5-0107",
+            &ProbeOptions {
+                signature_only: true,
+            },
+        );
+        assert!(r.passed() && r.stopped_by_request);
+    }
+}

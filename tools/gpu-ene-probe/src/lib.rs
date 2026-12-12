@@ -1,6 +1,6 @@
 //! Read-only probe logic for the ENE RGB controller on ASUS NVIDIA GPUs.
 //!
-//! Written only from `docs/protocols/ene-smbus-gpu.md` (clean-room spec). The logic is generic
+//! Written from `docs/protocols/ene-smbus-gpu.md`. The logic is generic
 //! over [`I2cBus`] so it runs against the real NvAPI bus, the dry-run simulator and test fakes.
 //!
 //! Safety layers:
@@ -12,34 +12,42 @@
 
 use std::fmt::Write as _;
 
+pub mod gpus;
+pub mod table;
+
+pub use gpus::{DynBus, GpuInfo, GpuSource};
 pub use zerorgb_nvapi_i2c::{Error, I2cBus, PciIds, Result};
 
-/// A card this tool is allowed to touch (spec 3.1).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// A card this tool is allowed to touch (spec 3.1): one `[[match]]` entry of the asus-ene-gpu
+/// plugin manifest, embedded at build time (see [`table`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TargetCard {
     pub vendor: u16,
     pub device: u16,
     pub subsys_vendor: u16,
     pub subsys_device: u16,
-    pub name: &'static str,
+    pub name: String,
+    /// Marked `-- verified on hardware` in the manifest (otherwise: from OpenRGB's table).
+    pub verified: bool,
     pub port: u8,
     pub address: u8,
 }
 
-pub const TARGETS: &[TargetCard] = &[TargetCard {
-    vendor: 0x10DE,
-    device: 0x2C05,
-    subsys_vendor: 0x1043,
-    subsys_device: 0x8A37,
-    name: "ASUS TUF GeForce RTX 5070 Ti Gaming BTF White OC",
-    port: 1,
-    address: 0x67,
-}];
+impl TargetCard {
+    pub fn ids(&self) -> [u16; 4] {
+        [
+            self.vendor,
+            self.device,
+            self.subsys_vendor,
+            self.subsys_device,
+        ]
+    }
+}
 
 /// Spec 3.1 gate: exact match on all four PCI ids. A GPU whose ids could not be read never matches.
 pub fn gate(pci: Option<&PciIds>) -> Option<&'static TargetCard> {
     let p = pci?;
-    TARGETS.iter().find(|t| {
+    table::targets().iter().find(|t| {
         (t.vendor, t.device, t.subsys_vendor, t.subsys_device)
             == (p.vendor, p.device, p.subsys_vendor, p.subsys_device)
     })
@@ -830,6 +838,13 @@ impl I2cBus for SimEne {
         buf.fill(v);
         Ok(())
     }
+}
+
+/// Dry-run / test probe of a simulated controller (placeholder values, 4 LEDs).
+pub fn simulate(version: &str, opts: &ProbeOptions) -> ProbeReport {
+    let mut sim = SimEne::new(version);
+    sim.set(REG_CONFIG + LED_COUNT_OFFSET as u16, &[4]);
+    probe(&mut ReadOnlyGuard::new(sim), opts)
 }
 
 /// Number of transactions a fully successful probe issues (presence read-byte succeeding).

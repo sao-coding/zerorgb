@@ -1,19 +1,25 @@
-//! gpu-ene-probe: read-only probe of the ENE RGB controller on an allow-listed ASUS NVIDIA GPU.
-//! See `docs/hardware/gpu-ene-probe.md`.
+//! gpu-ene-probe: read-only probe of the ENE RGB controller on an ASUS NVIDIA GPU that is in the
+//! asus-ene-gpu plugin's match table. See `docs/hardware/gpu-ene-probe.md`.
 
 use clap::Parser;
+use gpu_ene_probe::gpus::{fmt_ids, ids_of, parse_pci_arg, render_listing, render_summary, select};
 use gpu_ene_probe::{
-    gate, probe, render_report, ProbeOptions, ReadOnlyGuard, SimEne, Trace, Txn,
-    FULL_PROBE_TRANSACTIONS,
+    probe, render_report, GpuSource, I2cBus, PciIds, ProbeOptions, ReadOnlyGuard, SimEne,
+    TargetCard, Trace, Txn, FULL_PROBE_TRANSACTIONS,
 };
-use zerorgb_nvapi_i2c::{I2cBus, NvApi, PciIds};
+use zerorgb_nvapi_i2c::NvApi;
 
 #[derive(Parser)]
 #[command(
     version,
-    about = "Read-only probe for the ENE RGB controller on ASUS NVIDIA GPUs (NvAPI I2C)"
+    about = "Read-only probe for the ENE RGB controller on ASUS NVIDIA GPUs (NvAPI I2C). \
+             Without --pci it only lists the GPUs (no I2C traffic)."
 )]
 struct Args {
+    /// GPU to probe, as vid:pid:subvid:subpid in hex (e.g. 10de:2f04:1043:89f2), as printed by the
+    /// default listing. Must be present and in the plugin's match table.
+    #[arg(long, value_name = "VID:PID:SUBVID:SUBPID", value_parser = parse_pci_arg)]
+    pci: Option<[u16; 4]>,
     /// Do not call NvAPI: print every call and bus transaction the probe would issue,
     /// against a simulated controller (placeholder values).
     #[arg(long)]
@@ -33,12 +39,16 @@ const EXIT_ENV_FAIL: i32 = 2;
 fn main() {
     let args = Args::parse();
     println!("gpu-ene-probe {} (READ-ONLY)", env!("CARGO_PKG_VERSION"));
+    if !args.dry_run && args.pci.is_none() && (args.trace || args.signature_only) {
+        println!("--trace / --signature-only need --pci (without it the tool only lists GPUs)");
+        std::process::exit(EXIT_ENV_FAIL);
+    }
     println!(
         "Mode: {}{}",
-        if args.dry_run {
-            "DRY RUN (no NvAPI calls)"
-        } else {
-            "LIVE (NvAPI)"
+        match (args.dry_run, args.pci) {
+            (true, _) => "DRY RUN (no NvAPI calls)",
+            (false, Some(_)) => "LIVE (NvAPI), probe",
+            (false, None) => "LIVE (NvAPI), list only (no I2C traffic)",
         },
         if args.signature_only {
             ", --signature-only (zero writes)"
@@ -50,47 +60,20 @@ fn main() {
         signature_only: args.signature_only,
     };
     let code = if args.dry_run {
-        dry_run(&opts)
+        dry_run(&args, &opts)
     } else {
         live(&args, &opts)
     };
     std::process::exit(code);
 }
 
-fn print_gate(
-    index: usize,
-    pci: Option<&PciIds>,
-    err: Option<String>,
-) -> Option<&'static gpu_ene_probe::TargetCard> {
-    match (pci, err) {
-        (Some(p), _) => {
-            println!("  GPU #{index}: PCI {p}");
-            match gate(Some(p)) {
-                Some(t) => {
-                    println!(
-                        "    [PASS] PCI gate (spec 3.1): {} -> port {}, address 0x{:02X}",
-                        t.name, t.port, t.address
-                    );
-                    Some(t)
-                }
-                None => {
-                    println!("    [FAIL] PCI gate (spec 3.1): not allow-listed -> not touched");
-                    None
-                }
-            }
-        }
-        (None, e) => {
-            println!(
-                "  GPU #{index}: PCI identifiers unavailable ({})",
-                e.unwrap_or_default()
-            );
-            println!("    [FAIL] PCI gate (spec 3.1): no PCI ids -> not touched");
-            None
-        }
-    }
-}
-
-fn run_probe<B: I2cBus>(bus: B, live_trace: bool, opts: &ProbeOptions) -> i32 {
+fn run_probe<B: I2cBus>(
+    bus: B,
+    ids: [u16; 4],
+    card: Option<&TargetCard>,
+    live_trace: bool,
+    opts: &ProbeOptions,
+) -> i32 {
     let hook = move |n: usize, t: &Txn| {
         if live_trace {
             println!("    #{n:03} {t}");
@@ -113,6 +96,7 @@ fn run_probe<B: I2cBus>(bus: B, live_trace: bool, opts: &ProbeOptions) -> i32 {
         }
     }
     print!("{}", render_report(&report));
+    print!("{}", render_summary(&report, ids, card));
     if report.passed() {
         EXIT_PASS
     } else {
@@ -129,7 +113,7 @@ fn live(args: &Args, opts: &ProbeOptions) -> i32 {
         }
     };
     println!("[PASS] NvAPI loaded and initialised");
-    let gpus = match api.gpus() {
+    let gpus = match GpuSource::gpus(&api) {
         Ok(g) => g,
         Err(e) => {
             println!("[FAIL] GPU enumeration: {e}");
@@ -137,30 +121,29 @@ fn live(args: &Args, opts: &ProbeOptions) -> i32 {
         }
     };
     println!("NVIDIA GPUs: {}", gpus.len());
-    let mut targets = Vec::new();
-    for g in &gpus {
-        if let Some(t) = print_gate(
-            g.index,
-            g.pci.as_ref().ok(),
-            g.pci.err().map(|e| e.to_string()),
-        ) {
-            targets.push((*g, t));
+    print!("{}", render_listing(&gpus));
+    let Some(ids) = args.pci else {
+        println!("List only: no I2C traffic was issued. Pick one with --pci <ids> to probe it.");
+        return EXIT_PASS;
+    };
+    let chosen = match select(&gpus, ids) {
+        Ok(c) => c,
+        Err(e) => {
+            println!("RESULT: FAIL: {e}; no I2C traffic issued");
+            return EXIT_GATE_FAIL;
         }
-    }
-    if targets.is_empty() {
-        println!("RESULT: FAIL: no allow-listed GPU; no I2C traffic issued");
-        return EXIT_GATE_FAIL;
-    }
+    };
     let mut code = EXIT_PASS;
-    for (g, t) in targets {
+    for (g, t) in chosen {
         println!(
-            "Probing GPU #{}: port {}, 7-bit address 0x{:02X} (8-bit 0x{:02X})",
+            "Probing GPU #{} ({}): port {}, 7-bit address 0x{:02X} (8-bit 0x{:02X})",
             g.index,
+            t.name,
             t.port,
             t.address,
             t.address << 1
         );
-        let dev = match api.device(&g, t.port, t.address) {
+        let dev = match GpuSource::open(&api, g.index, t.port, t.address) {
             Ok(d) => d,
             Err(e) => {
                 println!("  [FAIL] cannot bind I2C device: {e}");
@@ -168,12 +151,12 @@ fn live(args: &Args, opts: &ProbeOptions) -> i32 {
                 continue;
             }
         };
-        code = code.max(run_probe(dev, args.trace, opts));
+        code = code.max(run_probe(dev, ids, Some(t), args.trace, opts));
     }
     code
 }
 
-fn dry_run(opts: &ProbeOptions) -> i32 {
+fn dry_run(args: &Args, opts: &ProbeOptions) -> i32 {
     println!("Would load nvapi64.dll and resolve via nvapi_QueryInterface:");
     for (id, name) in [
         (0x0150_E828u32, "NvAPI_Initialize"),
@@ -186,17 +169,39 @@ fn dry_run(opts: &ProbeOptions) -> i32 {
         println!("  0x{id:08X} {name}");
     }
     println!("Would call NvAPI_Initialize, NvAPI_EnumPhysicalGPUs, then NvAPI_GPU_GetPCIIdentifiers per GPU.");
-    println!("Simulating one GPU with the allow-listed ids:");
-    let pci = PciIds::from_raw(0x2C05_10DE, 0x8A37_1043, 0xA1);
-    let Some(t) = print_gate(0, Some(&pci), None) else {
-        return EXIT_GATE_FAIL;
+    let ids = args.pci.unwrap_or([0x10DE, 0x2C05, 0x1043, 0x8A37]);
+    println!("Simulating one GPU with ids {}:", fmt_ids(ids));
+    let pci = PciIds {
+        vendor: ids[0],
+        device: ids[1],
+        subsys_vendor: ids[2],
+        subsys_device: ids[3],
+        revision: 0xA1,
     };
+    let listing = [gpu_ene_probe::GpuInfo {
+        index: 0,
+        pci: Ok(pci),
+    }];
+    print!("{}", render_listing(&listing));
+    let chosen = match select(&listing, ids_of(&pci)) {
+        Ok(c) => c,
+        Err(e) => {
+            println!("RESULT: FAIL: {e}");
+            return EXIT_GATE_FAIL;
+        }
+    };
+    let t = chosen[0].1;
     println!(
         "Each transaction below = one NvAPI_I2CReadEx/WriteEx call: NV_I2C_INFO_V3 version 0x00030040, \
          port {} (port-id-set 1), is-DDC 0, display mask 0, device address 0x{:02X}, speed 0xFFFF / default.",
         t.port,
         t.address << 1
     );
-    println!("SIMULATED controller (placeholder version AUMA0-E6K5-0107, zeroed registers; NOT real data):");
-    run_probe(SimEne::new("AUMA0-E6K5-0107"), true, opts)
+    println!("SIMULATED controller (placeholder version AUMA0-E6K5-0107, 4 LEDs, other registers zero; NOT real data):");
+    let mut sim = SimEne::new("AUMA0-E6K5-0107");
+    sim.set(
+        gpu_ene_probe::REG_CONFIG + gpu_ene_probe::LED_COUNT_OFFSET as u16,
+        &[4],
+    );
+    run_probe(sim, ids, Some(t), true, opts)
 }
