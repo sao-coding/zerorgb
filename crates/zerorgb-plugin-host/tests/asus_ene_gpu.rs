@@ -361,7 +361,9 @@ fn manifest_lists_openrgb_cards_and_keeps_the_verified_one() {
     assert!(!m(0x10DE, 0x2F04, 0x1043, 0x0000));
     assert!(!m(0x1002, 0x744C, 0x1043, 0x0506));
     let toml = std::fs::read_to_string(plugin_dir().join("plugin.toml")).unwrap();
-    assert!(toml.contains("protocol_provenance = \"gpl:OpenRGB@7c0a47cd1f5826359fd044a15f469866e75d5024\""));
+    assert!(toml.contains(
+        "protocol_provenance = \"gpl:OpenRGB@7c0a47cd1f5826359fd044a15f469866e75d5024\""
+    ));
     assert!(toml.matches("[[match]]").count() >= 150);
     assert!(!toml.contains("0xAA"));
 }
