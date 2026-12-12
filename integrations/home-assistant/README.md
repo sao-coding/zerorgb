@@ -1,7 +1,7 @@
 # zerorgb for Home Assistant
 
-Control the lighting, fans and screens that [zerorgb](../../README.md) manages on your PC from
-Home Assistant. It only uses zerorgb's documented [local HTTP + WebSocket API](../../docs/api.md):
+Control the lighting, fans and screens that [zerorgb](https://github.com/sao-coding/zerorgb) manages on your PC from
+Home Assistant. It only uses zerorgb's documented [local HTTP + WebSocket API](https://github.com/sao-coding/zerorgb/blob/main/docs/api.md):
 state is **pushed** over the event socket (`local_push`), so changes made in zerorgb, by a profile
 or by another client show up immediately.
 
@@ -13,19 +13,25 @@ or by another client show up immediately.
   `_zerorgb._tcp` (mDNS) so Home Assistant can offer it under *Discovered*.
 - The API **token** (Settings → Local API → copy). Regenerating it in zerorgb makes Home Assistant
   ask for the new one (re-authentication).
-- Home Assistant 2024.12 or newer.
+- Home Assistant **2026.11** or newer.
 
 ## Install
 
-**HACS (custom repository).** HACS expects `custom_components/` at the root of a repository, so
-publish (or mirror) the contents of this folder as its own repo, then HACS → ⋮ → *Custom
-repositories* → add it as type *Integration* → install **zerorgb** → restart Home Assistant.
+**HACS (custom repository).** HACS → ⋮ → *Custom repositories* → repository
+`https://github.com/sao-coding/zerorgb-ha`, category *Integration* → install **zerorgb** →
+restart Home Assistant.
 
 **Manual.** Copy `custom_components/zerorgb` into your Home Assistant config directory
 (`<config>/custom_components/zerorgb`) and restart.
 
 Then *Settings → Devices & services → Add integration → zerorgb*. Enter host, port (default
 `6743`) and the token. The setup checks `GET /v1/info` and an authenticated `GET /v1/devices`.
+
+## Setup
+
+*Settings → Devices & services*: if zerorgb has *Allow LAN access* on, it appears under
+*Discovered* (zeroconf) — click *Add* and paste the token. Otherwise *Add integration → zerorgb*
+and enter host, port and token.
 
 ## Entities
 
@@ -50,6 +56,25 @@ becomes *unavailable* when the event socket drops; it reconnects with exponentia
 
 *Live fan telemetry* (default on) controls `?telemetry=` on the event socket. Turn it off if you do
 not need second-by-second RPM.
+
+## Troubleshooting
+
+- **Not discovered:** mDNS only works on the same network segment, and only while *Allow LAN
+  access* is on. Add it manually with host and port instead.
+- **Cannot connect:** check that *Local API* is on in zerorgb, the port matches (default `6743`),
+  and the firewall on the zerorgb PC allows it. There is no TLS.
+- **Invalid token / re-authentication prompt:** the token was regenerated in zerorgb; copy the new
+  one from *Settings → Local API*.
+- **Everything unavailable:** the event socket dropped (zerorgb closed or PC asleep). It
+  reconnects automatically with backoff.
+- **Debug logs:** add `custom_components.zerorgb: debug` under `logger:` in
+  `configuration.yaml`, then attach the log when [opening an issue](https://github.com/sao-coding/zerorgb-ha/issues).
+
+## Development
+
+This folder is developed in the [zerorgb monorepo](https://github.com/sao-coding/zerorgb)
+(`integrations/home-assistant/`) and mirrored here by a GitHub Action; please open issues here
+and pull requests against the monorepo.
 
 ## Tests
 

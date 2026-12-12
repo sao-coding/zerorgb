@@ -1,0 +1,81 @@
+# Mirrors integrations/home-assistant/ to the root of sao-coding/zerorgb-ha.
+# Requires the repo secret ZERORGB_HA_TOKEN (fine-grained PAT, Contents: read/write on zerorgb-ha).
+name: sync-ha-integration
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "integrations/home-assistant/**"
+      - ".github/workflows/sync-ha-integration.yml"
+    tags:
+      - "ha-v*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-ha-integration
+  cancel-in-progress: false
+
+env:
+  TARGET_REPO: sao-coding/zerorgb-ha
+  SRC_DIR: integrations/home-assistant
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check the manifest version matches the tag
+        if: startsWith(github.ref, 'refs/tags/ha-v')
+        run: |
+          tag_version="${GITHUB_REF_NAME#ha-v}"
+          manifest_version="$(jq -r .version "$SRC_DIR/custom_components/zerorgb/manifest.json")"
+          if [ "$tag_version" != "$manifest_version" ]; then
+            echo "::error::tag ha-v$tag_version does not match manifest version $manifest_version"
+            exit 1
+          fi
+
+      - name: Check the secret is set
+        env:
+          TOKEN: ${{ secrets.ZERORGB_HA_TOKEN }}
+        run: |
+          [ -n "$TOKEN" ] || { echo "::error::secret ZERORGB_HA_TOKEN is not set"; exit 1; }
+
+      - name: Mirror to the target repo
+        env:
+          TOKEN: ${{ secrets.ZERORGB_HA_TOKEN }}
+        run: |
+          set -euo pipefail
+          # Split the subdirectory history: keeps each commit's message and author.
+          git subtree split --prefix="$SRC_DIR" -b ha-split
+          git push --force \
+            "https://x-access-token:${TOKEN}@github.com/${TARGET_REPO}.git" \
+            ha-split:refs/heads/main
+
+      - name: Create the GitHub release in the target repo
+        if: startsWith(github.ref, 'refs/tags/ha-v')
+        env:
+          GH_TOKEN: ${{ secrets.ZERORGB_HA_TOKEN }}
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#ha-v}"
+          tag="v${version}"
+          sha="$(git rev-parse ha-split)"
+          if gh release view "$tag" --repo "$TARGET_REPO" >/dev/null 2>&1; then
+            echo "::error::release $tag already exists in $TARGET_REPO"
+            exit 1
+          fi
+          prev="$(git tag --list 'ha-v*' --sort=-v:refname | grep -vx "$GITHUB_REF_NAME" | head -n1 || true)"
+          range="${prev:+$prev..}${GITHUB_REF_NAME}"
+          {
+            echo "## zerorgb for Home Assistant ${version}"
+            echo
+            git log "$range" --no-merges --pretty='- %s' -- "$SRC_DIR"
+          } > notes.md
+          gh release create "$tag" --repo "$TARGET_REPO" --target "$sha" \
+            --title "$tag" --notes-file notes.md
