@@ -5,12 +5,15 @@
 //! Reads two files of an OpenRGB checkout (GPL-2.0-or-later, see the plugin's NOTICE):
 //!   * `Controllers/ENESMBusController/ENESMBusControllerDetect.cpp` (REGISTER_I2C_PCI_DETECTOR lines)
 //!   * `pci_ids/pci_ids.h` (the `#define` constants those lines refer to)
-//! and rewrites the text between the BEGIN/END markers in `<plugin-dir>/plugin.toml` and
+//!
+//! It rewrites the text between the BEGIN/END markers in `<plugin-dir>/plugin.toml` and
 //! `<plugin-dir>/README.md`. Hand-verified entries (above the markers) are never touched and are
 //! skipped if OpenRGB lists the same four ids. Only NVIDIA (vendor 0x10DE) cards at address 0x67
 //! are emitted: they are reached through NvAPI's GPU I2C port 1. AMD cards use ADL, a bus layer
 //! zerorgb's i2c transport does not have, so they are listed on stdout as skipped.
 //! With `--check` nothing is written and the exit code says whether the files are up to date.
+
+mod toml_string;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
@@ -195,8 +198,8 @@ fn run(orgb: &Path, plugin: &Path, check: bool) -> Result<(), String> {
     let mut t = String::new();
     for e in &keep {
         t += &format!(
-            "\n[[match]]\ndisplay_name = {:?}\ntransport = \"i2c\"\nvid = 0x{:04X}\npid = 0x{:04X}\nsubsys_vid = 0x{:04X}\nsubsys_pid = 0x{:04X}\nport = 1\naddress = 0x{:02X}\n",
-            e.name, e.vendor, e.device, e.sub_vendor, e.sub_device, e.address
+            "\n[[match]]\ndisplay_name = {}\ntransport = \"i2c\"\nvid = 0x{:04X}\npid = 0x{:04X}\nsubsys_vid = 0x{:04X}\nsubsys_pid = 0x{:04X}\nport = 1\naddress = 0x{:02X}\n",
+            toml_string::toml_str(&e.name), e.vendor, e.device, e.sub_vendor, e.sub_device, e.address
         );
     }
     let mut md = String::from("| Card (OpenRGB name) | PCI | Subsystem |\n|---|---|---|\n");

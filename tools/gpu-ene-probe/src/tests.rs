@@ -324,6 +324,19 @@ mod selection {
     }
 
     #[test]
+    fn match_block_preserves_escapes_and_verification_across_blank_lines() {
+        let name = "ASUS \"OC\" \\ # GPU\0\n\x7f™";
+        let block = crate::gpus::match_block(TUF_5070, name, 1, 0x67, " (4 LEDs)")
+            .replace("[[match]]", "\n  \n[[match]]")
+            .replace("\ntransport", " # model\ntransport");
+        let unverified = block.split_once("[[match]]").unwrap().1;
+        let cards = parse_table(&format!("{block}[[match]]{unverified}")).unwrap();
+        assert_eq!(cards[0].name, name);
+        assert!(cards[0].verified);
+        assert!(!cards[1].verified);
+    }
+
+    #[test]
     fn match_table_embeds_verified_and_openrgb_cards() {
         let t = targets();
         assert!(t.len() >= 150, "{}", t.len());

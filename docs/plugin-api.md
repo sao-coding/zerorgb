@@ -75,6 +75,14 @@ when given. For `transport = "usb"`, `interface` is the USB interface the host w
 matches. `matches` only looks at enumeration data; it never opens the device. Every rule's
 transport must be covered by a permission (`"hid"` or `"usb"`).
 
+Each `[[match]]` rule can specify an optional `display_name` string for the model.
+The host uses the first available device name in this order:
+
+1. The `name` returned by `probe`.
+2. The primary transport's product name.
+3. The first matching rule's `display_name`.
+4. The plugin's top-level `name`.
+
 Unknown permissions are an error. `protocol_provenance` is free text; recommended values:
 `own` / `own-capture`, `permissive:<repo>@<commit>`, `cleanroom-spec:<doc>`.
 

@@ -20,14 +20,20 @@ pub use zerorgb_nvapi_i2c::{Error, I2cBus, PciIds, Result};
 
 /// A card this tool is allowed to touch (spec 3.1): one `[[match]]` entry of the asus-ene-gpu
 /// plugin manifest, embedded at build time (see [`table`]).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 pub struct TargetCard {
+    #[serde(rename = "vid")]
     pub vendor: u16,
+    #[serde(rename = "pid")]
     pub device: u16,
+    #[serde(rename = "subsys_vid")]
     pub subsys_vendor: u16,
+    #[serde(rename = "subsys_pid")]
     pub subsys_device: u16,
+    #[serde(rename = "display_name")]
     pub name: String,
     /// Marked `# Verified on hardware` in the manifest (otherwise: from OpenRGB's table).
+    #[serde(skip)]
     pub verified: bool,
     pub port: u8,
     pub address: u8,
