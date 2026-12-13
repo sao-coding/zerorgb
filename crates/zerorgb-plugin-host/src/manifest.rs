@@ -95,8 +95,9 @@ fn default_entry() -> String {
 struct Selector {
     transport: TransportKind,
     vid: u16,
-    pid: u16,
+    pid: Option<u16>,
     usage_page: Option<u16>,
+    usage: Option<u16>,
     interface: Option<i32>,
     i2c: I2cSelector,
 }
@@ -128,19 +129,20 @@ impl I2cSelector {
 }
 
 impl Selector {
-    /// HID: vid/pid equal; `usage_page` / `interface` (HID interface number) only constrain when
-    /// present. USB: vid/pid equal; `interface` is the interface to claim, so it only has to
-    /// exist when the device reports its interfaces.
+    /// HID: `vid` equal, and `pid` / `usage_page` / `usage` / `interface` (HID interface number)
+    /// constrain when present. USB: `vid`/`pid` equal; `interface` is the interface to claim, so
+    /// it only has to exist when the device reports its interfaces.
     fn matches(&self, info: &TransportInfo) -> bool {
         if TransportKind::of(info) != self.transport
             || info.vendor_id() != self.vid
-            || info.product_id() != self.pid
+            || !self.pid.is_none_or(|p| p == info.product_id())
         {
             return false;
         }
         match info {
             TransportInfo::Hid(h) => {
                 self.usage_page.is_none_or(|u| u == h.usage_page)
+                    && self.usage.is_none_or(|u| u == h.usage)
                     && self.interface.is_none_or(|i| i == h.interface_number)
             }
             TransportInfo::Usb(u) => {
@@ -164,10 +166,18 @@ impl Selector {
     }
 
     fn validate(&self, what: &str) -> Result<(), String> {
+        if self.transport == TransportKind::Hid && self.pid.is_none() && self.usage_page.is_none() {
+            return Err(format!(
+                "{what}: HID rule without `pid` requires `usage_page`"
+            ));
+        }
         if self.transport == TransportKind::I2c {
-            if self.usage_page.is_some() || self.interface.is_some() {
+            if self.pid.is_none() {
+                return Err(format!("{what}: transport \"i2c\" requires `pid`"));
+            }
+            if self.usage_page.is_some() || self.usage.is_some() || self.interface.is_some() {
                 return Err(format!(
-                    "{what}: `usage_page` / `interface` are not valid for transport \"i2c\""
+                    "{what}: `usage_page` / `usage` / `interface` are not valid for transport \"i2c\""
                 ));
             }
             if self.i2c.subsys_vid.is_none() || self.i2c.subsys_pid.is_none() {
@@ -190,9 +200,17 @@ impl Selector {
             ));
         }
         if self.transport == TransportKind::Usb {
+            if self.pid.is_none() {
+                return Err(format!("{what}: transport \"usb\" requires `pid`"));
+            }
             if self.usage_page.is_some() {
                 return Err(format!(
                     "{what}: `usage_page` is only valid for transport \"hid\""
+                ));
+            }
+            if self.usage.is_some() {
+                return Err(format!(
+                    "{what}: `usage` is only valid for transport \"hid\""
                 ));
             }
             if let Some(i) = self.interface {
@@ -210,12 +228,17 @@ pub struct MatchRule {
     /// Model name used when neither probe nor transport supplies a name.
     pub display_name: Option<String>,
     pub vid: u16,
-    pub pid: u16,
+    /// Required for `"usb"` and `"i2c"`. May be omitted on `"hid"` rules when `usage_page` is set.
+    #[serde(default)]
+    pub pid: Option<u16>,
     #[serde(default)]
     pub transport: TransportKind,
     /// HID only.
     #[serde(default)]
     pub usage_page: Option<u16>,
+    /// HID only.
+    #[serde(default)]
+    pub usage: Option<u16>,
     /// HID: interface number constraint. USB: the interface to claim (default 0).
     #[serde(default)]
     pub interface: Option<i32>,
@@ -231,6 +254,7 @@ impl MatchRule {
             vid: self.vid,
             pid: self.pid,
             usage_page: self.usage_page,
+            usage: self.usage,
             interface: self.interface,
             i2c: self.i2c,
         }
@@ -258,11 +282,14 @@ impl MatchRule {
 pub struct CompanionRule {
     pub role: String,
     pub vid: u16,
-    pub pid: u16,
+    #[serde(default)]
+    pub pid: Option<u16>,
     #[serde(default)]
     pub transport: TransportKind,
     #[serde(default)]
     pub usage_page: Option<u16>,
+    #[serde(default)]
+    pub usage: Option<u16>,
     #[serde(default)]
     pub interface: Option<i32>,
     /// When `false` the driver is created without this role if no endpoint is available.
@@ -288,6 +315,7 @@ impl CompanionRule {
             vid: self.vid,
             pid: self.pid,
             usage_page: self.usage_page,
+            usage: self.usage,
             interface: self.interface,
             i2c: I2cSelector::default(),
         }

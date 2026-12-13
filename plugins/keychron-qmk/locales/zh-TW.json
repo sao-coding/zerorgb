@@ -1,0 +1,34 @@
+{
+  "_meta": {
+    "name": "繁體中文"
+  },
+  "plugin": {
+    "name": "Keychron QMK/ZMK 鍵盤"
+  },
+  "zone": {
+    "keyboard": "鍵盤"
+  },
+  "effect": {
+    "hw:breathing": { "name": "呼吸" },
+    "hw:band_spiral": { "name": "螺旋波帶" },
+    "hw:cycle_all": { "name": "全鍵色彩循環" },
+    "hw:cycle_left_right": { "name": "左右彩虹循環" },
+    "hw:cycle_up_down": { "name": "上下彩虹循環" },
+    "hw:rainbow_moving_chevron": { "name": "彩虹箭頭波浪" },
+    "hw:cycle_out_in": { "name": "外擴內收循環" },
+    "hw:cycle_out_in_dual": { "name": "雙向外擴內收循環" },
+    "hw:cycle_pinwheel": { "name": "風車循環" },
+    "hw:cycle_spiral": { "name": "螺旋彩虹" },
+    "hw:dual_beacon": { "name": "雙信標" },
+    "hw:rainbow_beacon": { "name": "彩虹信標" },
+    "hw:jellybean_raindrops": { "name": "彩色雨滴" },
+    "hw:pixel_rain": { "name": "像素雨" },
+    "hw:typing_heatmap": { "name": "打字熱力圖" },
+    "hw:digital_rain": { "name": "數位雨" },
+    "hw:solid_reactive_simple": { "name": "單鍵觸發亮燈" },
+    "hw:solid_reactive_multiwide": { "name": "廣域觸發漣漪" },
+    "hw:solid_reactive_multinexus": { "name": "十字觸發漣漪" },
+    "hw:splash": { "name": "彩虹漣漪" },
+    "hw:solid_splash": { "name": "單色漣漪" }
+  }
+}

@@ -76,6 +76,7 @@
 | [`plugins/asus-aura`](plugins/asus-aura) | 華碩 Aura USB 主機板 | 多區域 RGB 燈效（潔淨室協議規範） |
 | [`plugins/asus-ene-gpu`](plugins/asus-ene-gpu) | 華碩顯示卡（NVIDIA GPU I2C ENE 控制器） | 顯示卡 RGB 燈效（潔淨室協議規範） |
 | [`plugins/asus-tuf-lc3-lcd`](plugins/asus-tuf-lc3-lcd) | 華碩 TUF GAMING LC III 360 ARGB LCD 水冷（`0b05:1c7b`） | 320×320 HID LCD 螢幕 |
+| [`plugins/keychron-qmk`](plugins/keychron-qmk) | Keychron QMK/ZMK 鍵盤（`3434:*`，VIA Keychron RGB） | 逐鍵 RGB 燈效與硬體內建燈效 |
 | 內建 `zerorgb-ram` | DDR4 / DDR5 記憶體 SMBus（ENE / Kingston / Corsair） | 記憶體 RGB 燈效（需啟用 [PawnIO](docs/pawnio-and-ram.md)） |
 | [`examples/plugins`](examples/plugins) | 虛擬燈條、風扇與雙 LCD 演示裝置 | 免硬體全端測試（`ZERORGB_DEMO=1`） |
 

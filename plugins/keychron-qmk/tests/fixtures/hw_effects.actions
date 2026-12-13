@@ -1,0 +1,6 @@
+static:keyboard:#ff0000
+off:keyboard
+effect:keyboard:hw:breathing
+effect:keyboard:hw:cycle_left_right:80
+effect:keyboard:hw:typing_heatmap
+shutdown

@@ -1,0 +1,19 @@
+id = "community.keychron-qmk-keyboard"
+name = "Keychron QMK/ZMK Keyboard"
+version = "0.1.0"
+api = "1"
+license = "AGPL-3.0-or-later"
+# Protocol: QMK/ZMK VIA + Keychron RGB extension (0xA8), ported from OpenRGB (GPL-2.0-or-later)
+# and Keychron QMK firmware (GPL-2.0-or-later); see NOTICE.
+protocol_provenance = "gpl:OpenRGB@dd35cb8cbfeb37481cceb4bb1bbf90311074ae2a"
+entry = "main.luau"
+permissions = ["hid"]
+call_budget_ms = 400
+
+# All Keychron QMK/ZMK keyboards and 2.4GHz wireless dongles exposing the VIA Raw HID
+# interface (0xFF60:0x61). Devices without the Keychron RGB extension (0xA8) are declined
+# read-only in probe().
+[[match]]
+vid = 0x3434
+usage_page = 0xFF60
+usage = 0x61

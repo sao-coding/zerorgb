@@ -447,6 +447,59 @@ pid = 4
     assert!(!m(&h));
 }
 
+#[test]
+fn hid_wildcard_pid_and_usage_matching() {
+    let tmp = TempDir::new();
+    let manifest = r#"
+id = "m-hid"
+name = "m-hid"
+version = "1"
+api = "1"
+permissions = ["hid"]
+[[match]]
+vid = 0x3434
+usage_page = 0xFF60
+usage = 0x61
+[[match]]
+vid = 0x1234
+pid = 0x5678
+usage = 0x02
+"#;
+    write_plugin(tmp.path(), "p", manifest, Some("return {}"));
+    let loaded = load_plugins(&[tmp.path().to_path_buf()]);
+    let f = &loaded.factories[0];
+    let mut h = hid_info();
+    let m = |h: &HidDeviceInfo| f.matches(&TransportInfo::Hid(h.clone()));
+
+    // Rule 1: wildcard PID matches any product/interface on 0x3434 with 0xFF60:0x61.
+    h.vendor_id = 0x3434;
+    h.product_id = 0x0230;
+    h.usage_page = 0xFF60;
+    h.usage = 0x61;
+    h.interface_number = 1;
+    assert!(m(&h));
+    h.product_id = 0x0610;
+    h.interface_number = 2;
+    assert!(m(&h));
+    h.usage = 0x62;
+    assert!(!m(&h));
+    h.usage = 0x61;
+    h.usage_page = 0xFF00;
+    assert!(!m(&h));
+    h.usage_page = 0xFF60;
+    h.vendor_id = 0x9999;
+    assert!(!m(&h));
+
+    // Rule 2: explicit pid + usage without interface.
+    h.vendor_id = 0x1234;
+    h.product_id = 0x5678;
+    h.usage_page = 0x0001;
+    h.usage = 0x02;
+    assert!(m(&h));
+    h.usage = 0x01;
+    assert!(!m(&h));
+}
+
 // ---------------------------------------------------------------------------------------
 // Crypto / checksum vectors
 // ---------------------------------------------------------------------------------------
@@ -1243,6 +1296,12 @@ fn usb_and_companion_manifest_validation() {
         ("comp_no_perm", format!("{head}permissions=[\"usb\"]\n[[match]]\ntransport=\"usb\"\nvid=1\npid=2\n[[companion]]\nrole=\"rx\"\nvid=1\npid=3\n"), "permission \"hid\""),
         ("required_mismatch", format!("{head}permissions=[\"usb\"]\n[[match]]\ntransport=\"usb\"\nvid=1\npid=2\n[[companion]]\nrole=\"rx\"\ntransport=\"usb\"\nvid=1\npid=3\n[[companion]]\nrole=\"rx\"\ntransport=\"usb\"\nvid=1\npid=4\nrequired=false\n"), "required"),
         ("bad_transport", format!("{head}permissions=[\"usb\"]\n[[match]]\ntransport=\"smbus\"\nvid=1\npid=2\n"), "plugin.toml"),
+        ("hid_no_pid_no_up", format!("{head}permissions=[\"hid\"]\n[[match]]\nvid=1\n"), "usage_page"),
+        ("usb_no_pid", format!("{head}permissions=[\"usb\"]\n[[match]]\ntransport=\"usb\"\nvid=1\n"), "pid"),
+        ("i2c_no_pid", format!("{head}permissions=[\"i2c\"]\n[[match]]\ntransport=\"i2c\"\nvid=1\nsubsys_vid=2\nsubsys_pid=3\naddress=0x67\n"), "pid"),
+        ("usb_hid_usage", format!("{head}permissions=[\"usb\"]\n[[match]]\ntransport=\"usb\"\nvid=1\npid=2\nusage=1\n"), "usage"),
+        ("i2c_hid_usage", format!("{head}permissions=[\"i2c\"]\n[[match]]\ntransport=\"i2c\"\nvid=1\npid=2\nsubsys_vid=2\nsubsys_pid=3\naddress=0x67\nusage=1\n"), "usage"),
+        ("comp_hid_no_pid_no_up", format!("{head}permissions=[\"hid\"]\n[[match]]\nvid=1\npid=2\n[[companion]]\nrole=\"aux\"\nvid=1\n"), "usage_page"),
         ("both_ok", format!("{head}permissions=[\"hid\",\"usb\"]\n[[match]]\nvid=1\npid=2\n[[companion]]\nrole=\"rx_2\"\ntransport=\"usb\"\nvid=1\npid=3\ninterface=1\n"), ""),
     ];
     for (dir, manifest, _) in &cases {

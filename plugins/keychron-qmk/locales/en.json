@@ -1,0 +1,34 @@
+{
+  "_meta": {
+    "name": "English"
+  },
+  "plugin": {
+    "name": "Keychron QMK/ZMK Keyboard"
+  },
+  "zone": {
+    "keyboard": "Keyboard"
+  },
+  "effect": {
+    "hw:breathing": { "name": "Breathing" },
+    "hw:band_spiral": { "name": "Band Spiral" },
+    "hw:cycle_all": { "name": "Cycle All" },
+    "hw:cycle_left_right": { "name": "Cycle Left Right" },
+    "hw:cycle_up_down": { "name": "Cycle Up Down" },
+    "hw:rainbow_moving_chevron": { "name": "Rainbow Moving Chevron" },
+    "hw:cycle_out_in": { "name": "Cycle Out In" },
+    "hw:cycle_out_in_dual": { "name": "Cycle Out In Dual" },
+    "hw:cycle_pinwheel": { "name": "Cycle Pinwheel" },
+    "hw:cycle_spiral": { "name": "Cycle Spiral" },
+    "hw:dual_beacon": { "name": "Dual Beacon" },
+    "hw:rainbow_beacon": { "name": "Rainbow Beacon" },
+    "hw:jellybean_raindrops": { "name": "Jellybean Raindrops" },
+    "hw:pixel_rain": { "name": "Pixel Rain" },
+    "hw:typing_heatmap": { "name": "Typing Heatmap" },
+    "hw:digital_rain": { "name": "Digital Rain" },
+    "hw:solid_reactive_simple": { "name": "Solid Reactive Simple" },
+    "hw:solid_reactive_multiwide": { "name": "Solid Reactive Multiwide" },
+    "hw:solid_reactive_multinexus": { "name": "Solid Reactive Multinexus" },
+    "hw:splash": { "name": "Splash" },
+    "hw:solid_splash": { "name": "Solid Splash" }
+  }
+}

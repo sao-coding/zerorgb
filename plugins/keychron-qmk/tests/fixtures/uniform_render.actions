@@ -1,0 +1,5 @@
+render:keyboard:#ff0000
+render:keyboard:#800000
+render:keyboard:#000000
+render:keyboard:#0000ff
+shutdown

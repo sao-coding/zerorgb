@@ -76,6 +76,7 @@
 | [`plugins/asus-aura`](plugins/asus-aura) | ASUS Aura USB motherboards | Multi-zone RGB lighting |
 | [`plugins/asus-ene-gpu`](plugins/asus-ene-gpu) | ASUS graphics cards (ENE over NVIDIA GPU I2C) | GPU RGB lighting |
 | [`plugins/asus-tuf-lc3-lcd`](plugins/asus-tuf-lc3-lcd) | ASUS TUF GAMING LC III 360 ARGB LCD (`0b05:1c7b`) | 320×320 HID LCD display |
+| [`plugins/keychron-qmk`](plugins/keychron-qmk) | Keychron QMK/ZMK keyboards (`3434:*`, VIA Keychron RGB) | Per-key RGB lighting &amp; hardware effects |
 | Built-in `zerorgb-ram` | DDR4 / DDR5 RAM over SMBus (ENE / Kingston / Corsair) | RGB lighting (opt-in via [PawnIO](docs/pawnio-and-ram.md)) |
 | [`examples/plugins`](examples/plugins) | Virtual demo strip, fan &amp; dual LCDs | Full-stack testing without hardware (`ZERORGB_DEMO=1`) |
 
