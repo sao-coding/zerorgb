@@ -356,7 +356,7 @@ fn pk02_driver(
 }
 
 fn forced() -> Vec<(&'static str, SettingValue)> {
-    vec![("layout", SettingValue::Text("pk02".into()))]
+    vec![("model", SettingValue::Text("pk02".into()))]
 }
 
 const PK02_LEDS: usize = 100; // 102 CSV rows, two (ISO \ and ISO #) without a drawn key
@@ -385,6 +385,9 @@ fn pk02_layout_is_manual_and_sends_no_get_rev() {
     let (d, fake) = pk02_driver(&forced(), vec![]);
     assert_eq!(led_count(d.as_ref()), PK02_LEDS as u32);
     assert_eq!(fake.0.lock().ident_requests, 0);
+    // The deprecated `layout` key still selects the model.
+    let (d, _) = pk02_driver(&[("layout", SettingValue::Text("pk02".into()))], vec![]);
+    assert_eq!(led_count(d.as_ref()), PK02_LEDS as u32);
     // A reply that happens to contain 0x040A changes nothing.
     let mut reply = vec![0u8; 65];
     reply[8] = 0x0A;

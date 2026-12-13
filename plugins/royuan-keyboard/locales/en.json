@@ -13,17 +13,17 @@
       "label": "Random colours",
       "description": "Let the keyboard pick random/rainbow colours in effects that support it (ignores the chosen colour). Changing it re-applies the current effect once."
     },
-    "layout": {
-      "label": "Key layout",
-      "description": "Per-key layout of this model, picked by hand: the keyboard exposes no known model id to detect it from.",
-      "option": {
-        "none": "None (one colour)",
-        "pk02": "PK02 KEYBOARD (yc500_kg039_24_2m)"
-      }
-    },
     "realtime_direct": {
       "label": "Realtime colour (experimental)",
       "description": "Software effects drive the whole keyboard with their average colour (mode 21 + 0x0E). Off until it is proven not to wear the keyboard flash."
+    },
+    "model": {
+      "label": "Model",
+      "description": "Keyboard model. Pick one for per-key lighting; Generic only has the built-in effects and one colour. The model cannot be detected, so it is chosen by hand.",
+      "option": {
+        "generic": "Generic (built-in effects only)",
+        "pk02": "POJUN PK02"
+      }
     }
   },
   "effect": {

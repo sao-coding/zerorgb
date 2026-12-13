@@ -11,7 +11,7 @@ yet, and the legacy profile has no readback to record.
 * `random` - `random_colors=true`: the dazzle byte is `0x08` only for modes that support random
   colours (not breathing / spectrum cycle).
 
-* `pk02` - `layout=pk02`: the per-key zone (100 LEDs); static still a hardware write, a frame
+* `pk02` - `model=pk02`: the per-key zone (100 LEDs); static still a hardware write, a frame
   after it is not a write. The picture / realtime byte layouts are in the Rust test.
 
 Hand check of one line: `static #ff8000` = `00 07 01 00 04 07 ff 80 00 6d`: bytes 1..8 sum to

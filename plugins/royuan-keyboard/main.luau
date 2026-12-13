@@ -55,18 +55,20 @@ end
 function M.probe(dev, companions, settings)
 	random_colors = settings ~= nil and settings.random_colors == true
 	realtime = settings ~= nil and settings.realtime_direct == true
-	local choice = (settings ~= nil and settings.layout) or "none"
+	-- Setting "model" (generic | a layout name). "layout" is the deprecated name of the same setting.
+	local choice = settings ~= nil and (settings.model or (settings.layout ~= "none" and settings.layout)) or nil
+	choice = choice or "generic"
 	layout = nil
-	if choice ~= "none" then
+	if choice ~= "generic" then
 		layout = royuan.layout_by_name(layouts, choice)
 		if layout == nil then
-			zrgb.log("royuan-keyboard: unknown layout " .. tostring(choice) .. ", using the legacy profile")
+			zrgb.log("royuan-keyboard: unknown model " .. tostring(choice) .. ", using the generic profile")
 		end
 	end
 	leds = nil
 	if layout ~= nil then
 		leds = royuan.layout_leds(layout)
-		algo = royuan.CHECKSUM_PROFILES[layout.name] or royuan.CHECKSUM_PROFILES.pk02
+		algo = layout.checksum or royuan.CHECKSUM_PROFILES.legacy
 	else
 		algo = royuan.CHECKSUM_PROFILES.legacy
 	end
@@ -83,7 +85,7 @@ function M.probe(dev, companions, settings)
 	else
 		zone = { id = "keyboard", name = "Keyboard", leds = 1, kind = "single", hardware_effects = hw }
 	end
-	local layout_options = { { value = "none", name = "None (one colour)" } }
+	local layout_options = { { value = "generic", name = "Generic (built-in effects only)" } }
 	for _, l in ipairs(layouts) do
 		layout_options[#layout_options + 1] = { value = l.name, name = l.display_name }
 	end
@@ -98,8 +100,8 @@ function M.probe(dev, companions, settings)
 				description = "Let the keyboard pick random/rainbow colours in effects that support it (ignores the chosen colour).",
 			},
 			{
-				key = "layout", name = "Key layout", type = "choice", default = "none", options = layout_options,
-				description = "Per-key layout of this model, picked by hand: the keyboard exposes no known model id to detect it from.",
+				key = "model", name = "Model", type = "choice", default = "generic", options = layout_options,
+				description = "Keyboard model. Pick one for per-key lighting; Generic only has the built-in effects and one colour. The model cannot be detected, so it is chosen by hand.",
 			},
 			{
 				key = "realtime_direct", name = "Realtime colour (experimental)", type = "bool", default = false,

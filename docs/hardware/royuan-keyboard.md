@@ -130,21 +130,23 @@ plugin is **not** changed):
 (The vendor ids are decimal in the JS: 13 = `0x0D`, 21 = `0x15`; the table above uses hex.) The
 speed direction and range mismatch is the one that matters; both are unverified.
 
-### Checksum algorithm (single constant per profile)
+### Checksum algorithm (one constant per profile / model)
 
-`R.CHECKSUM_PROFILES` in `plugins/royuan-keyboard/royuan.luau` holds one value per profile:
+The generic profile's value is `R.CHECKSUM_PROFILES.legacy` in `plugins/royuan-keyboard/royuan.luau`;
+each model carries its own in `layouts/<name>.meta.toml` (`checksum`). Values:
 `"npot"` (OpenRGB NextPowerOfTwo) or `"ones"` (`0xFF - (sum & 0xFF)`). The two only agree when the
 byte sum is 129..512, so ordinary packets can pass with the wrong algorithm.
 
-* `pk02` (yc500) = **`ones`**. Verified on a PK02: `royuan-probe checksum-test` (sum 37 case)
+* model `pk02` (yc500) = **`ones`**. Verified on a PK02: `royuan-probe checksum-test` (sum 37 case)
   showed SET_LEDPARAM accepted with ones complement and rejected with NextPowerOfTwo.
-* `legacy` (generic OpenRGB / TH80 Pro class) = `npot`, unchanged, until another board proves
+* generic (`legacy`; OpenRGB / TH80 Pro class) = `npot`, unchanged, until another board proves
   otherwise.
 
 ### What the plugin does with a chosen layout
 
-* **The model is chosen by hand**: device setting `layout` = `pk02` (default `none` = legacy single
-  colour). Auto-detection is **off**: the vendor software identifies the model by a numeric device id
+* **The model is chosen by hand**: device setting `model` (display name "Model") = `pk02` "POJUN PK02" (default
+  `generic` = "Generic (built-in effects only)": legacy single colour). The option list comes from the
+  layout files; the old key `layout` is still read as an alias. Auto-detection is **off**: the vendor software identifies the model by a numeric device id
   (PK02 wired = 1034) that its helper reads from the firmware, but **where that id comes from is
   unknown**. `GET_REV` (`0x80`) does not contain it (PK02: bytes 1..2 = `0x0501`, firmware
   version). The plugin sends no reads at all. The `device_ids` in the layout files are kept as
@@ -168,19 +170,19 @@ byte sum is 129..512, so ordinary packets can pass with the wrong algorithm.
 
 Royuan boards share the PIDs `0x4010` / `0x4011` between dozens of models with different key
 counts, so the layout is per model. It cannot be chosen by PID; until the vendor's device id source is
-found it is chosen by hand with the `layout` setting.
+found it is chosen by hand with the `model` setting.
 
 1. Note the model's vendor device id from the vendor software if it shows one (`royuan-probe ident`
    prints the `GET_REV` reply and searches it for `--id`, but on the PK02 it is not there).
 2. Put the LED map in `plugins/royuan-keyboard/layouts/<name>.csv` with the PK02 columns
    (`slot,matrix_bytes,hid_usage,key,x,y,w,h`; y is negative downwards, empty rect = no key).
-3. Add `layouts/<name>.meta.toml` with `name`, `display_name`, `device_ids = [wired, dongle]` and
-   `slot_count`.
+3. Add `layouts/<name>.meta.toml` with `name`, `display_name` (shown in the Model setting),
+   `checksum` (`ones` / `npot`), `device_ids = [wired, dongle]` and `slot_count`.
 4. `cargo run --manifest-path plugins/royuan-keyboard/tools/gen-layout/Cargo.toml` writes
    `layouts/<name>.toml` and `layouts.luau` (`--check` fails when they are out of date). Add
    `<name>` to the per-profile checksum table if it differs from the default.
 5. Verify with `royuan-probe pic --walk` that every slot lights the key the CSV names, then add
-   the model to the `layout` choice (automatic from `layouts.luau`).
+   the model to the `model` choice (automatic from `layouts.luau`).
 
 ## Hardware probe (`royuan-probe`)
 
@@ -216,10 +218,10 @@ Hardware results are from a PK02 (`3151:4010`, wired, GET_REV firmware `0x0501`)
 | `0x87` GET_LEDPARAM readback; the keyboard was in mode 13, option 0, rgb `00c8c8` (what the vendor writes with mode 13) | **verified** |
 | SET_LEDPARAM checksum on the PK02: ones complement accepted, NextPowerOfTwo rejected | **verified** |
 | SET_USERPIC picture write, slot map of `pk02.csv` (`pic --slot 0` lit exactly Esc, `--walk` order confirmed) | **verified** |
+| USERPIC byte order is R, G, B per slot (`ff0000` lit Esc red; the restored `e6 08 89` picture showed the original pink) | **verified** |
 | GET_USERPIC: six raw 64-byte pages, no echo header; `pic --restore` restores the picture | **verified** |
 | Vendor model id (1034) in the `GET_REV` reply | **verified absent**; source of the id unknown, auto-detect stays off |
 | Plugin per-key path end to end (host Direct frames -> picture -> mode 13) | not run on hardware (byte layout unit-tested) |
-| R, G, B byte order per slot in the picture | assumed R, G, B, not separately confirmed |
 | Pictures and LEDPARAM are stored in flash | **assumed** (hence 2 s spacing, change-only) |
 | `0x0E` in mode 21 shows colour and is RAM-only (safe to stream) | **unverified**; `realtime_direct` stays off |
 | Realtime `realtime_direct` path in the plugin | **unverified** |

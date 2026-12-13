@@ -21,7 +21,7 @@ R.BRIGHTNESS_MAX = 4
 R.BRIGHTNESS_DEFAULT = 4
 R.SPEED_DEFAULT = 4
 
--- Checksum algorithm, one constant per profile. "npot" = OpenRGB's NextPowerOfTwo: sum of the
+-- Checksum algorithm: `legacy` here, per model in layouts/<name>.meta.toml (`checksum`). "npot" = OpenRGB's NextPowerOfTwo: sum of the
 -- covered bytes, p = smallest power of two >= sum (starting at 1), checksum = (p - sum - 1) & 0xFF.
 -- "ones" = ones complement, 0xFF - (sum & 0xFF) (what the vendor software computes by hand). The
 -- two only agree when 128 < sum <= 255 (and for some larger sums), so a single capture cannot tell
@@ -29,7 +29,6 @@ R.SPEED_DEFAULT = 4
 -- (OpenRGB, TH80 Pro class) keeps "npot" until another board proves otherwise.
 R.CHECKSUM_PROFILES = {
 	legacy = "npot", -- POJUN / Epomaker TH80 Pro class (OpenRGB)
-	pk02 = "ones", -- verified on a PK02: SET_LEDPARAM is accepted with ones complement only, npot is rejected
 }
 
 -- Sum of bytes[first..last] -> checksum byte. `algo` defaults to the legacy profile's.
