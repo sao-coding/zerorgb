@@ -446,6 +446,7 @@
     "fanScope": "Fan scope",
     "allFansInGroup": "All fans",
     "perKey": "Per-key",
+    "perKeyReading": "Reading keyboard colors…",
     "perKeySelected": "{{count}} of {{total}} keys selected",
     "perKeyInvert": "Invert selection",
     "perKeyColor": "Color for selected keys",

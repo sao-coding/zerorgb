@@ -328,6 +328,7 @@
     "fanScope": "ファン範囲",
     "allFansInGroup": "すべてのファン",
     "perKey": "キー単位",
+    "perKeyReading": "キーボードの色を読み取り中…",
     "perKeySelected": "{{total}} キー中 {{count}} キーを選択",
     "perKeyInvert": "選択を反転",
     "perKeyColor": "選択キーの色",

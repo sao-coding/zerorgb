@@ -259,9 +259,24 @@ struct SpawnedWorker {
     telemetry: Arc<Mutex<Telemetry>>,
     join: JoinHandle<()>,
     generation: u64,
+    read_state: ReadState,
 }
 
+type DirectCache = Arc<std::sync::RwLock<HashMap<String, Vec<zerorgb_core::Rgb>>>>;
+
+/// What `read_direct` needs to answer without queueing behind device writes.
+#[derive(Clone)]
+struct ReadState {
+    busy: Arc<AtomicBool>,
+    cache: DirectCache,
+    driver_cache: Option<DirectCache>,
+}
+
+/// How long `read_direct` waits for the worker while it is busy writing to the device.
+const READ_DIRECT_BUSY_WAIT: Duration = Duration::from_millis(1500);
+
 struct DeviceEntry {
+    read_state: ReadState,
     info: DeviceInfo,
     /// What was claimed; reused to reopen the endpoints when the driver is recreated.
     plan: ClaimPlan,
@@ -532,19 +547,49 @@ impl Runtime {
         device: &DeviceId,
         zone: &str,
     ) -> zerorgb_core::Result<Option<Vec<zerorgb_core::Rgb>>> {
-        let tx = self
+        let (tx, rs) = self
             .inner
             .devices
             .read()
             .get(device)
-            .map(|e| e.tx.clone())
+            .map(|e| (e.tx.clone(), e.read_state.clone()))
             .ok_or_else(|| Error::NotFound(format!("device {device}")))?;
+        let busy = rs.busy.load(Ordering::Acquire);
+        if busy {
+            // The worker is inside a (possibly seconds-long) device call: answer from a cache.
+            let cached = rs
+                .driver_cache
+                .as_ref()
+                .and_then(|c| c.read().ok().and_then(|g| g.get(zone).cloned()))
+                .or_else(|| rs.cache.read().ok().and_then(|g| g.get(zone).cloned()));
+            if cached.is_some() {
+                return Ok(cached);
+            }
+        }
         let (reply_tx, reply_rx) = std::sync::mpsc::channel();
-        tx.send(WorkerCmd::ReadDirect(zone.to_owned(), reply_tx))
-            .map_err(|_| Error::Disconnected)?;
-        reply_rx
-            .recv_timeout(Duration::from_secs(15))
-            .map_err(|_| Error::Other("timed out reading the device".into()))?
+        let cancelled = Arc::new(AtomicBool::new(false));
+        tx.send(WorkerCmd::ReadDirect(worker::ReadDirectReq {
+            zone: zone.to_owned(),
+            reply: reply_tx,
+            cancelled: Arc::clone(&cancelled),
+        }))
+        .map_err(|_| Error::Disconnected)?;
+        let wait = if busy {
+            READ_DIRECT_BUSY_WAIT
+        } else {
+            Duration::from_secs(15)
+        };
+        match reply_rx.recv_timeout(wait) {
+            Ok(r) => r,
+            Err(_) => {
+                cancelled.store(true, Ordering::Release);
+                if busy {
+                    Ok(None)
+                } else {
+                    Err(Error::Other("timed out reading the device".into()))
+                }
+            }
+        }
     }
 
     /// Every USB / HID / I2C endpoint the last device scan enumerated (claimed or not).
@@ -1797,7 +1842,14 @@ impl Manager {
         let inner = &self.inner;
         let telemetry = Arc::new(Mutex::new(Telemetry::default()));
         let (tx, rx) = crossbeam_channel::unbounded();
+        let read_state = ReadState {
+            busy: Arc::default(),
+            cache: Arc::default(),
+            driver_cache: driver.direct_cache(),
+        };
         let ctx = WorkerCtx {
+            busy: Arc::clone(&read_state.busy),
+            direct_cache: Arc::clone(&read_state.cache),
             driver,
             info: info.clone(),
             rx,
@@ -1820,6 +1872,7 @@ impl Manager {
                 telemetry,
                 join,
                 generation,
+                read_state,
             }),
             Err(e) => {
                 tracing::error!("{id}: cannot spawn worker: {e}");
@@ -1866,6 +1919,7 @@ impl Manager {
             telemetry,
             join,
             generation,
+            read_state,
         }) = self.spawn_worker(&info, driver, &state)
         else {
             return false;
@@ -1882,6 +1936,7 @@ impl Manager {
                 join: Some(join),
                 generation,
                 external,
+                read_state,
             },
         );
         let paths: Vec<&str> = endpoints.iter().map(|e| e.path.as_str()).collect();
@@ -2009,6 +2064,7 @@ impl Manager {
                         telemetry,
                         join,
                         generation,
+                        read_state,
                     }) = self.spawn_worker(&info, driver, &state)
                     else {
                         drop(state);
@@ -2029,6 +2085,7 @@ impl Manager {
                             join: Some(join),
                             generation,
                             external: false,
+                            read_state,
                         },
                     );
                     drop(state);

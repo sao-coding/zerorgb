@@ -1,9 +1,10 @@
-import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { PaintBucket } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { ColorField } from "@/components/color-field";
 import { useDebouncedCallback } from "@/hooks/use-debounced-callback";
+import { readZoneColors } from "@/lib/api";
 import { send } from "@/store/app-store";
 import type { LightingMode, Target, ZoneInfo } from "@/types/api";
 import { cn } from "cn";
@@ -27,6 +28,16 @@ export function seedColors(mode: LightingMode | undefined, count: number): strin
   return Array<string>(count).fill(BLACK);
 }
 
+/** Last keyboard read per device+zone, so reopening the editor starts from a real picture. */
+const readCache = new Map<string, string[]>();
+const cacheKey = (deviceId: string, zoneId: string) => `${deviceId}#${zoneId}`;
+
+/** The last colours read from the device for this zone, if they still fit `count` LEDs. */
+export function cachedZoneColors(deviceId: string, zoneId: string, count: number): string[] | undefined {
+  const c = readCache.get(cacheKey(deviceId, zoneId));
+  return c && c.length === count ? [...c] : undefined;
+}
+
 function labelColor(hex: string): string {
   const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
   if (!m) return "#fff";
@@ -43,6 +54,7 @@ export function PerKeyEditor({
   target,
   deviceId,
   seedMode,
+  readOnOpen,
   disabled,
 }: {
   zone: ZoneInfo;
@@ -50,11 +62,21 @@ export function PerKeyEditor({
   deviceId: string;
   /** Mode to seed the colours from when the editor opens. */
   seedMode: LightingMode | undefined;
+  /**
+   * Read the colours the device shows in the background and swap them in unless the user already
+   * edited. The editor never waits for it: it opens on the local seed.
+   */
+  readOnOpen?: boolean;
   disabled?: boolean;
 }) {
   const { t } = useTranslation();
   const info = zone.led_info ?? [];
-  const [colors, setColors] = useState<string[]>(() => seedColors(seedMode, info.length));
+  const [colors, setColors] = useState<string[]>(() => {
+    if (seedMode?.mode === "direct" || seedMode?.mode === "static") return seedColors(seedMode, info.length);
+    return cachedZoneColors(deviceId, zone.id, info.length) ?? seedColors(undefined, info.length);
+  });
+  const edited = useRef(false);
+  const [reading, setReading] = useState(!!readOnOpen);
   const [selected, setSelected] = useState<Set<number>>(() => new Set());
   const [pick, setPick] = useState("#ffffff");
   const [box, setBox] = useState<Box | null>(null);
@@ -86,7 +108,31 @@ export function PerKeyEditor({
     void send({ cmd: "set_lighting", target, mode: { mode: "direct", colors: next } }, deviceId);
   }, SEND_DEBOUNCE_MS);
 
+  useEffect(() => {
+    if (!readOnOpen) return;
+    let live = true;
+    const count = info.length;
+    readZoneColors(deviceId, zone.id)
+      .then((c) => (c && c.length === count && c.some((x) => x.toLowerCase() !== BLACK) ? c : null))
+      .catch(() => null)
+      .then((c) => {
+        if (!live) return;
+        setReading(false);
+        if (!c) return;
+        readCache.set(cacheKey(deviceId, zone.id), c);
+        if (edited.current) return;
+        setColors(c);
+        void send({ cmd: "set_lighting", target, mode: { mode: "direct", colors: c } }, deviceId);
+      });
+    return () => {
+      live = false;
+    };
+    // Once per open editor.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const apply = (next: string[]) => {
+    edited.current = true;
     setColors(next);
     commit(next);
   };
@@ -174,6 +220,7 @@ export function PerKeyEditor({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-xs text-muted-foreground" aria-live="polite">
           {t("lighting.perKeySelected", { count: selected.size, total: info.length })}
+          {reading && <span className="ml-2">{t("lighting.perKeyReading")}</span>}
         </span>
         <div className="flex flex-wrap items-center gap-2">
           <Button

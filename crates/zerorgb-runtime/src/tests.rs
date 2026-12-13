@@ -96,6 +96,8 @@ struct Log {
     brightness: Vec<u8>,
     /// Next `set_display_brightness` fails with a transient plugin error.
     fail_brightness_once: bool,
+    /// Every `render` sleeps this long (a slow radio device).
+    render_delay_ms: u64,
 }
 
 struct FakeDriver {
@@ -108,6 +110,10 @@ impl DeviceDriver for FakeDriver {
         &self.info
     }
     fn render(&mut self, frame: &LightingFrame) -> zerorgb_core::Result<()> {
+        let delay = self.log.lock().render_delay_ms;
+        if delay > 0 {
+            std::thread::sleep(Duration::from_millis(delay));
+        }
         let mut log = self.log.lock();
         if log.disconnect {
             return Err(Error::Disconnected);
@@ -3176,5 +3182,68 @@ fn external_driver_lifecycle_and_reload_preservation() {
     wait_until("external driver removed", Duration::from_secs(3), || {
         !devices(&h.rt).iter().any(|d| d.info.id == ext_id)
     });
+    h.rt.shutdown();
+}
+
+#[test]
+fn set_lighting_returns_before_a_slow_device_write() {
+    let h = start(temp_state_path("slow-set"), &["a"]);
+    wait_until("device", Duration::from_secs(5), || {
+        devices(&h.rt).len() == 1
+    });
+    h.log.lock().render_delay_ms = 1200;
+    let started = Instant::now();
+    for c in [RED, BLUE] {
+        h.rt.execute(
+            Command::SetLighting {
+                target: zone_target("a"),
+                mode: static_color(c),
+                ttl_secs: None,
+            },
+            Origin::Cli,
+        )
+        .unwrap();
+    }
+    assert!(
+        started.elapsed() < Duration::from_millis(500),
+        "set_lighting waited for the device: {:?}",
+        started.elapsed()
+    );
+    // The state is stored at once and the device ends on the latest mode.
+    assert_eq!(devices(&h.rt)[0].lighting["z1"].mode, static_color(BLUE));
+    h.log.lock().render_delay_ms = 0;
+    wait_until("blue frame", Duration::from_secs(6), || {
+        h.log.lock().last.get("z1") == Some(&vec![BLUE; 4])
+    });
+    h.rt.shutdown();
+}
+
+#[test]
+fn read_direct_gives_up_quickly_while_the_device_is_busy() {
+    let h = start(temp_state_path("slow-read"), &["a"]);
+    wait_until("device", Duration::from_secs(5), || {
+        devices(&h.rt).len() == 1
+    });
+    h.log.lock().render_delay_ms = 4000;
+    h.rt.execute(
+        Command::SetLighting {
+            target: zone_target("a"),
+            mode: static_color(RED),
+            ttl_secs: None,
+        },
+        Origin::Cli,
+    )
+    .unwrap();
+    // Let the worker enter the slow render.
+    std::thread::sleep(Duration::from_millis(300));
+    let started = Instant::now();
+    let r = h.rt.read_direct(&dev_id("a"), "z1").unwrap();
+    assert_eq!(r, None);
+    assert!(
+        started.elapsed() < Duration::from_millis(2500),
+        "read_direct waited {:?}",
+        started.elapsed()
+    );
+    h.log.lock().render_delay_ms = 0;
     h.rt.shutdown();
 }

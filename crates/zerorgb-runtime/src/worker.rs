@@ -7,6 +7,7 @@ use crossbeam_channel::{Receiver, RecvTimeoutError, Sender};
 use parking_lot::Mutex;
 use std::collections::HashMap;
 use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::sync::broadcast;
@@ -26,13 +27,19 @@ const FAN_RESEND: Duration = Duration::from_secs(5);
 const MAX_FPS: u32 = 60;
 const MAX_RENDER_BACKOFF: Duration = Duration::from_secs(30);
 
+pub(crate) struct ReadDirectReq {
+    pub zone: String,
+    pub reply: std::sync::mpsc::Sender<Result<Option<Vec<Rgb>>>>,
+    pub cancelled: Arc<AtomicBool>,
+}
+
 pub(crate) enum WorkerCmd {
     Apply(Desired),
     /// The display engine put a frame into the slot of this display.
     DisplayReady,
     /// Read the colours a zone currently shows (`DeviceDriver::read_direct`) and answer on the
     /// channel. Runs between renders, on the worker thread that owns the driver.
-    ReadDirect(String, std::sync::mpsc::Sender<Result<Option<Vec<Rgb>>>>),
+    ReadDirect(ReadDirectReq),
     Stop,
 }
 
@@ -58,6 +65,25 @@ pub(crate) struct WorkerCtx {
     pub generation: u64,
     /// System sensors merged into every fan evaluation.
     pub sensors: Arc<crate::sensors::SensorHub>,
+    /// True while the worker is executing a driver call (write/read/tick).
+    pub busy: Arc<AtomicBool>,
+    /// Runtime-side cache of `read_direct` results per zone.
+    pub direct_cache: Arc<std::sync::RwLock<HashMap<String, Vec<Rgb>>>>,
+}
+
+struct BusyGuard<'a>(&'a AtomicBool);
+
+impl<'a> BusyGuard<'a> {
+    fn enter(flag: &'a AtomicBool) -> Self {
+        flag.store(true, Ordering::Release);
+        Self(flag)
+    }
+}
+
+impl Drop for BusyGuard<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
+    }
 }
 
 /// Run a driver call, turning a panic into an error so a buggy plugin cannot kill the worker.
@@ -128,13 +154,19 @@ pub(crate) fn run(mut ctx: WorkerCtx) {
         )
     };
     let mut displays: HashMap<String, DisplayRun> = HashMap::new();
+    let busy_flag = Arc::clone(&ctx.busy);
     let mut lut = ctx.desired.color_correction.lut();
 
-    if let Err(Error::Disconnected) = sync_zones(&mut ctx, &mut zones, &lut, false) {
-        gone = true;
-    }
-    if let Err(Error::Disconnected) = sync_displays(&mut ctx, engine.as_ref(), &mut displays) {
-        gone = true;
+    {
+        let _busy = BusyGuard::enter(&busy_flag);
+        if let Err(Error::Disconnected) = sync_zones(&mut ctx, &mut zones, &lut, false) {
+            gone = true;
+        }
+        if !gone {
+            if let Err(Error::Disconnected) = sync_displays(&mut ctx, engine.as_ref(), &mut displays) {
+                gone = true;
+            }
+        }
     }
 
     'outer: loop {
@@ -151,55 +183,55 @@ pub(crate) fn run(mut ctx: WorkerCtx) {
         };
         let wait = deadline.saturating_duration_since(now);
         match ctx.rx.recv_timeout(wait) {
-            Ok(WorkerCmd::Apply(d)) => {
-                let mut corr_changed = d.color_correction != ctx.desired.color_correction;
-                if corr_changed {
-                    lut = d.color_correction.lut();
-                }
-                ctx.desired = d;
-                let mut synced = sync_zones(&mut ctx, &mut zones, &lut, corr_changed);
-                synced =
-                    synced.and_then(|()| sync_displays(&mut ctx, engine.as_ref(), &mut displays));
-                // Drain further queued commands before rendering.
-                while let Ok(cmd) = ctx.rx.try_recv() {
-                    match cmd {
-                        WorkerCmd::Apply(d) => {
-                            if d.color_correction != ctx.desired.color_correction {
-                                lut = d.color_correction.lut();
-                                corr_changed = true;
-                            }
-                            ctx.desired = d;
-                            synced = synced.and_then(|()| {
-                                sync_zones(&mut ctx, &mut zones, &lut, corr_changed)
-                            });
-                            synced = synced.and_then(|()| {
-                                sync_displays(&mut ctx, engine.as_ref(), &mut displays)
-                            });
-                        }
-                        WorkerCmd::DisplayReady => {}
-                        WorkerCmd::ReadDirect(zone, reply) => {
-                            let _ = reply.send(guarded(|| ctx.driver.read_direct(&zone)));
-                        }
-                        WorkerCmd::Stop => break 'outer,
-                    }
-                }
-                if let Err(Error::Disconnected) = synced {
+            Ok(cmd) => match process_commands(
+                &mut ctx,
+                cmd,
+                &mut zones,
+                &mut displays,
+                engine.as_ref(),
+                &mut lut,
+                &mut next_render,
+                &mut next_fan,
+                render_backoff,
+            ) {
+                Ok(true) => {}
+                Ok(false) => break 'outer,
+                Err(Error::Disconnected) => {
                     gone = true;
-                    break;
+                    break 'outer;
                 }
-                if render_backoff.is_zero() {
-                    next_render = next_render.min(Instant::now());
+                Err(_) => {}
+            },
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => break,
+        }
+
+        // Drain any commands that arrived while `sync_zones` / `sync_displays` ran so we
+        // coalesce to the latest mode before rendering.
+        while let Ok(cmd) = ctx.rx.try_recv() {
+            match process_commands(
+                &mut ctx,
+                cmd,
+                &mut zones,
+                &mut displays,
+                engine.as_ref(),
+                &mut lut,
+                &mut next_render,
+                &mut next_fan,
+                render_backoff,
+            ) {
+                Ok(true) => {}
+                Ok(false) => break 'outer,
+                Err(Error::Disconnected) => {
+                    gone = true;
+                    break 'outer;
                 }
-                next_fan = next_fan.min(Instant::now());
+                Err(_) => {}
             }
-            Ok(WorkerCmd::ReadDirect(zone, reply)) => {
-                let _ = reply.send(guarded(|| ctx.driver.read_direct(&zone)));
-            }
-            Ok(WorkerCmd::DisplayReady) | Err(RecvTimeoutError::Timeout) => {}
-            Ok(WorkerCmd::Stop) | Err(RecvTimeoutError::Disconnected) => break,
         }
 
         if let Some(engine) = &engine {
+            let _busy = BusyGuard::enter(&busy_flag);
             if let Err(Error::Disconnected) = pump_displays(&mut ctx, engine, &mut displays) {
                 gone = true;
                 break;
@@ -208,7 +240,11 @@ pub(crate) fn run(mut ctx: WorkerCtx) {
 
         let now = Instant::now();
         if now >= next_render && zones.values().any(ZoneRender::wants_frame) {
-            match render(&mut ctx, &mut zones, &lut, now) {
+            let res = {
+                let _busy = BusyGuard::enter(&busy_flag);
+                render(&mut ctx, &mut zones, &lut, now)
+            };
+            match res {
                 Ok(()) => {
                     if !render_backoff.is_zero() {
                         render_backoff = Duration::ZERO;
@@ -241,6 +277,7 @@ pub(crate) fn run(mut ctx: WorkerCtx) {
         }
 
         if now >= next_fan {
+            let _busy = BusyGuard::enter(&busy_flag);
             match guarded(|| ctx.driver.tick()) {
                 Err(Error::Disconnected) => {
                     gone = true;
@@ -272,6 +309,77 @@ pub(crate) fn run(mut ctx: WorkerCtx) {
             ctx.generation,
         )));
     }
+}
+
+fn handle_read_direct(ctx: &mut WorkerCtx, req: ReadDirectReq) {
+    if req.cancelled.load(Ordering::Acquire) {
+        return;
+    }
+    let busy_flag = Arc::clone(&ctx.busy);
+    let _busy = BusyGuard::enter(&busy_flag);
+    let res = guarded(|| ctx.driver.read_direct(&req.zone));
+    if let Ok(Some(ref colors)) = res {
+        if let Ok(mut guard) = ctx.direct_cache.write() {
+            guard.insert(req.zone, colors.clone());
+        }
+    }
+    let _ = req.reply.send(res);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn process_commands(
+    ctx: &mut WorkerCtx,
+    first: WorkerCmd,
+    zones: &mut HashMap<String, ZoneRender>,
+    displays: &mut HashMap<String, DisplayRun>,
+    engine: Option<&DisplayEngine>,
+    lut: &mut ColorCorrectionLut,
+    next_render: &mut Instant,
+    next_fan: &mut Instant,
+    render_backoff: Duration,
+) -> Result<bool> {
+    let mut desired: Option<Desired> = None;
+    let mut reads = Vec::new();
+    let mut push = |cmd: WorkerCmd| -> bool {
+        match cmd {
+            WorkerCmd::Apply(d) => desired = Some(d),
+            WorkerCmd::DisplayReady => {}
+            WorkerCmd::ReadDirect(req) => reads.push(req),
+            WorkerCmd::Stop => return false,
+        }
+        true
+    };
+    if !push(first) {
+        return Ok(false);
+    }
+    while let Ok(cmd) = ctx.rx.try_recv() {
+        if !push(cmd) {
+            return Ok(false);
+        }
+    }
+
+    for req in reads {
+        handle_read_direct(ctx, req);
+    }
+
+    if let Some(d) = desired {
+        let corr_changed = d.color_correction != ctx.desired.color_correction;
+        if corr_changed {
+            *lut = d.color_correction.lut();
+        }
+        ctx.desired = d;
+        {
+            let busy_flag = Arc::clone(&ctx.busy);
+            let _busy = BusyGuard::enter(&busy_flag);
+            sync_zones(ctx, zones, lut, corr_changed)?;
+            sync_displays(ctx, engine, displays)?;
+        }
+        if render_backoff.is_zero() {
+            *next_render = (*next_render).min(Instant::now());
+        }
+        *next_fan = (*next_fan).min(Instant::now());
+    }
+    Ok(true)
 }
 
 /// Compare the desired screen states with what was handed to the engine / driver and push the

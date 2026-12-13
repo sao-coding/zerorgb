@@ -990,16 +990,18 @@ impl DeviceDriver for PluginDriver {
                         ),
                     ));
                 }
-                Ok(Some(
-                    bytes
-                        .chunks_exact(3)
-                        .map(|c| Rgb {
-                            r: c[0],
-                            g: c[1],
-                            b: c[2],
-                        })
-                        .collect(),
-                ))
+                let colors: Vec<Rgb> = bytes
+                    .chunks_exact(3)
+                    .map(|c| Rgb {
+                        r: c[0],
+                        g: c[1],
+                        b: c[2],
+                    })
+                    .collect();
+                if let Ok(mut guard) = self.vm.direct_cache.write() {
+                    guard.insert(zone.to_owned(), colors.clone());
+                }
+                Ok(Some(colors))
             }
             other => Err(bad(
                 &self.vm.plugin,
@@ -1009,6 +1011,12 @@ impl DeviceDriver for PluginDriver {
                 ),
             )),
         }
+    }
+
+    fn direct_cache(
+        &self,
+    ) -> Option<std::sync::Arc<std::sync::RwLock<HashMap<String, Vec<Rgb>>>>> {
+        Some(std::sync::Arc::clone(&self.vm.direct_cache))
     }
 
     fn display_frame(&mut self, display: &str, image: &EncodedImage) -> Result<()> {

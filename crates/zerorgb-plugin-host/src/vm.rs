@@ -104,6 +104,7 @@ pub(crate) struct Vm {
     pub lua: Lua,
     budget: Arc<Budget>,
     pub plugin: String,
+    pub direct_cache: Arc<std::sync::RwLock<HashMap<String, Vec<zerorgb_core::Rgb>>>>,
 }
 
 impl Vm {
@@ -203,6 +204,41 @@ impl Vm {
                 lua.create_buffer(out)
             })?,
         )?;
+        let direct_cache: Arc<std::sync::RwLock<HashMap<String, Vec<zerorgb_core::Rgb>>>> =
+            Arc::default();
+        {
+            let cache = Arc::clone(&direct_cache);
+            zrgb.raw_set(
+                "cache_direct",
+                lua.create_function(move |_, (zone, value): (String, Value)| {
+                    if matches!(value, Value::Nil) {
+                        if let Ok(mut guard) = cache.write() {
+                            guard.remove(&zone);
+                        }
+                        return Ok(());
+                    }
+                    let bytes = value_to_bytes(&value)?;
+                    if bytes.len() % 3 != 0 {
+                        return Err(mlua::Error::runtime(format!(
+                            "zrgb.cache_direct: byte count ({}) must be a multiple of 3",
+                            bytes.len()
+                        )));
+                    }
+                    let colors: Vec<zerorgb_core::Rgb> = bytes
+                        .chunks_exact(3)
+                        .map(|c| zerorgb_core::Rgb {
+                            r: c[0],
+                            g: c[1],
+                            b: c[2],
+                        })
+                        .collect();
+                    if let Ok(mut guard) = cache.write() {
+                        guard.insert(zone, colors);
+                    }
+                    Ok(())
+                })?,
+            )?;
+        }
         globals.raw_set("zrgb", zrgb)?;
 
         // Make all libraries (and `zrgb`) read-only and give scripts their own globals table.
@@ -222,6 +258,7 @@ impl Vm {
             lua,
             budget,
             plugin: plugin.to_string(),
+            direct_cache,
         })
     }
 

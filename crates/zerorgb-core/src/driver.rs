@@ -100,6 +100,15 @@ pub trait DeviceDriver: Send {
         Ok(None)
     }
 
+    /// Thread-safe handle to cached per-LED colours (`zone_id -> colours`).
+    /// When provided, the runtime can answer `read_direct` immediately while the worker thread is
+    /// busy writing to the device.
+    fn direct_cache(
+        &self,
+    ) -> Option<std::sync::Arc<std::sync::RwLock<HashMap<String, Vec<crate::Rgb>>>>> {
+        None
+    }
+
     /// Put the device into a sane standalone state (hardware effect / safe fan speed).
     /// Called on app exit, before sleep, and before the driver is dropped.
     fn shutdown(&mut self) {}

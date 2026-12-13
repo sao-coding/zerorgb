@@ -153,6 +153,31 @@ function M.probe(dev, companions, settings)
 	}
 end
 
+local function picture_to_buffer(pic)
+	if leds == nil then
+		return nil
+	end
+	local out = buffer.create(#leds * 3)
+	for i, led in ipairs(leds) do
+		local d = led.slot * 3
+		for c = 1, 3 do
+			buffer.writeu8(out, (i - 1) * 3 + c - 1, pic[d + c] or 0)
+		end
+	end
+	return out
+end
+
+local function sync_direct_cache()
+	if zrgb.cache_direct == nil then
+		return
+	end
+	if layout == nil or leds == nil or last_pic == nil then
+		zrgb.cache_direct("keyboard", nil)
+	else
+		zrgb.cache_direct("keyboard", picture_to_buffer(last_pic))
+	end
+end
+
 function M.init(dev, companions, settings)
 	relay = royuan.DONGLE_PIDS[dev.pid] == true
 	rf_offline = false
@@ -175,6 +200,7 @@ function M.init(dev, companions, settings)
 	last_pic_at = nil
 	pending_pic = nil
 	warned = false
+	sync_direct_cache()
 end
 
 -- zrgb.sleep takes at most 1000 ms per call.
@@ -435,6 +461,7 @@ local function pic_failed()
 	kbd_checked = false
 	verify_pic = nil
 	verify_rounds = 0
+	sync_direct_cache()
 end
 
 -- The readback matched (or is trusted): record it and select the picture mode.
@@ -446,6 +473,7 @@ local function pic_accept(dev, pic, how, keep_mode)
 	verify_rounds = 0
 	unreadable_reads = 0
 	full_fails = 0
+	sync_direct_cache()
 	local selected
 	if keep_mode then
 		-- per key edits: select the picture mode only when the keyboard is not in it already
@@ -513,6 +541,7 @@ local function verify_upload(dev, pic)
 			pic_accept(dev, pic, "never matched (acks trusted)")
 		else
 			last_pic = nil -- unknown content; the next upload starts over
+			sync_direct_cache()
 			pending_pic = pic
 		end
 		return true
@@ -564,10 +593,12 @@ local function write_picture(dev, pic)
 		if not ok or kp == nil then
 			zrgb.log("royuan-keyboard: per key readback failed, uploading the whole picture")
 			last_pic, kbd_checked, force_full = nil, false, true
+			sync_direct_cache()
 			pending_pic = pic
 			return
 		end
 		last_pic, kbd_checked = kp, true
+		sync_direct_cache()
 		if royuan.same_picture(pic, kp) then
 			pending_pic = nil
 			pic_accept(dev, pic, "matches", true)
@@ -604,6 +635,7 @@ local function write_picture(dev, pic)
 		if ok and kp ~= nil then
 			kbd_checked = true
 			last_pic = kp
+			sync_direct_cache()
 			if royuan.same_picture(pic, kp) then
 				zrgb.log("royuan-keyboard: the keyboard already holds this picture, flash not written")
 				pending_pic = nil
@@ -698,6 +730,7 @@ local function apply_wake()
 	last_direct = nil
 	last_pic = nil
 	kbd_checked = false
+	sync_direct_cache()
 	verify_pic = nil
 	verify_rounds = 0
 	device_mode = "unknown"
@@ -767,6 +800,7 @@ function M.tick(dev)
 		if ok and kp ~= nil then
 			last_pic = kp
 			kbd_checked = true
+			sync_direct_cache()
 			return -- (the reads took a while; a pending write follows next tick)
 		elseif not (relay and rf_offline) then
 			kbd_checked = true -- unreadable: do not try again every second
@@ -783,18 +817,17 @@ function M.read_direct(dev, zone_id)
 	if layout == nil or leds == nil or zone_id ~= "keyboard" then
 		return nil
 	end
+	if last_pic ~= nil then
+		return picture_to_buffer(last_pic)
+	end
 	local ok, kp = pcall(read_picture, dev)
 	if not ok or kp == nil then
 		return nil
 	end
-	local out = buffer.create(#leds * 3)
-	for i, led in ipairs(leds) do
-		local d = led.slot * 3
-		for c = 1, 3 do
-			buffer.writeu8(out, (i - 1) * 3 + c - 1, kp[d + c] or 0)
-		end
-	end
-	return out
+	last_pic = kp
+	kbd_checked = true
+	sync_direct_cache()
+	return picture_to_buffer(kp)
 end
 
 function M.render(dev, frame)

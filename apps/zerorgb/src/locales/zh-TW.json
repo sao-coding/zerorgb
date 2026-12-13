@@ -436,6 +436,7 @@
     "fanScope": "風扇範圍",
     "allFansInGroup": "全部風扇",
     "perKey": "逐鍵",
+    "perKeyReading": "正在讀取鍵盤顏色…",
     "perKeySelected": "已選 {{count}} / {{total}} 個按鍵",
     "perKeyInvert": "反向選擇",
     "perKeyColor": "所選按鍵的顏色",
