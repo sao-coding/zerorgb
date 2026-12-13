@@ -1,0 +1,15 @@
+[package]
+name = "plugin-index"
+description = "Builds and signs the zerorgb plugin store index (CI tool)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+zerorgb-store.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+serde_json.workspace = true
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+minisign = "0.11"

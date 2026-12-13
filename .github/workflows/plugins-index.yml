@@ -1,0 +1,95 @@
+name: plugins-index
+
+# Builds the plugin store index (docs/plugin-store.md): one deterministic zip per plugin, a signed
+# index.json, uploaded to the rolling GitHub release `plugins-index`.
+#   * pull requests touching plugins/**: build + version-bump check only (nothing is published)
+#   * push to main touching plugins/** (and manual runs): also sign and publish
+
+on:
+  pull_request:
+    paths:
+      - "plugins/**"
+      - "tools/plugin-index/**"
+      - "crates/zerorgb-store/**"
+      - ".github/workflows/plugins-index.yml"
+  push:
+    branches: [main]
+    paths:
+      - "plugins/**"
+      - "tools/plugin-index/**"
+      - "crates/zerorgb-store/**"
+      - ".github/workflows/plugins-index.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: plugins-index-${{ github.event_name == 'pull_request' && github.ref || 'publish' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  RELEASE_TAG: plugins-index
+  INDEX_URL: https://github.com/sao-coding/zerorgb/releases/download/plugins-index/index.json
+
+jobs:
+  index:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create / update the rolling release (skipped on pull requests)
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: toolchain (rust-toolchain.toml)
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: plugins-index
+          save-if: ${{ github.event_name != 'pull_request' }}
+      - name: plugin golden packet tests
+        run: bash tools/check-plugins.sh
+      - name: build plugin-index
+        run: cargo build --locked --release -p plugin-index
+      - name: previous published index
+        run: |
+          mkdir -p prev
+          # 404 on the very first publish: nothing to compare against.
+          curl -fsSL -o prev/index.json "$INDEX_URL" || rm -f prev/index.json
+          ls -l prev
+      - name: build packages and index
+        run: ./target/release/plugin-index build --plugins plugins --out dist
+      - name: versions bumped where files changed
+        run: ./target/release/plugin-index check --index dist/index.json --previous prev/index.json
+      - name: sign index.json
+        if: github.event_name != 'pull_request'
+        env:
+          ZERORGB_INDEX_SIGNING_KEY: ${{ secrets.ZERORGB_INDEX_SIGNING_KEY }}
+          ZERORGB_INDEX_SIGNING_KEY_PASSWORD: ${{ secrets.ZERORGB_INDEX_SIGNING_KEY_PASSWORD }}
+        run: |
+          test -n "$ZERORGB_INDEX_SIGNING_KEY" || { echo "::error::secret ZERORGB_INDEX_SIGNING_KEY is not set (docs/plugin-store.md)"; exit 1; }
+          ./target/release/plugin-index sign --index dist/index.json
+      - name: verify with the key embedded in the app
+        if: github.event_name != 'pull_request'
+        # Fails while INDEX_PUBKEY is still the placeholder, or when it is not the public half of
+        # the signing secret: an index the app cannot verify is never published.
+        run: ./target/release/plugin-index verify --index dist/index.json
+      - name: publish to the rolling release
+        if: github.event_name != 'pull_request'
+        run: |
+          # Never "latest": the app updater reads releases/latest/download/latest.json.
+          gh release view "$RELEASE_TAG" >/dev/null 2>&1 || gh release create "$RELEASE_TAG" \
+            --target "$GITHUB_SHA" --latest=false --prerelease \
+            --title "Plugin store index" \
+            --notes "Rolling release: signed plugin index and plugin packages used by the in-app plugin store. Do not delete."
+          # Packages first, then the index and its signature, so the index never points at a
+          # missing package.
+          gh release upload "$RELEASE_TAG" dist/*.zip --clobber
+          gh release upload "$RELEASE_TAG" dist/index.json dist/index.json.minisig --clobber
+          # Drop packages of old versions.
+          gh release view "$RELEASE_TAG" --json assets -q '.assets[].name' | while read -r name; do
+            [ -e "dist/$name" ] || gh release delete-asset "$RELEASE_TAG" "$name" --yes
+          done
