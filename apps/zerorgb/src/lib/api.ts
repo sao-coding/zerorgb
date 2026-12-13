@@ -19,6 +19,16 @@ import type {
   OpenRgbInfo,
   OpenRgbStatus,
   PluginSummary,
+  AppUpdateInfo,
+  AppUpdateProgress,
+  AvailableUpdate,
+  StoreCmdError,
+  StoreEntry,
+  StoreIndexView,
+  StoreInstalled,
+  StoreSettings,
+  StoreSettingsView,
+  StoreUpdate,
   ProfileMeta,
   ProfilesPayload,
   Query,
@@ -138,4 +148,39 @@ export function onOpenRgbStatus(cb: (s: OpenRgbStatus) => void): Promise<Unliste
 
 export function onOpenRgbClients(cb: (list: OpenRgbClient[]) => void): Promise<UnlistenFn> {
   return listen<OpenRgbClient[]>(OPENRGB_CLIENTS_EVENT, (e) => cb(e.payload));
+}
+
+// ---- plugin store + app updates ----
+export const STORE_EVENT = "zerorgb://store";
+export const APP_UPDATE_EVENT = "zerorgb://app-update";
+export const APP_UPDATE_AVAILABLE_EVENT = "zerorgb://app-update-available";
+
+/** Store / updater errors are `{kind, message}`; ApiError-shaped ones have no `kind`. */
+export function storeErrorKind(e: unknown): string {
+  return e && typeof e === "object" && "kind" in e ? String((e as StoreCmdError).kind) : "unknown";
+}
+
+/** `refresh = false` reads the verified cache (error kind `not_found` when empty). */
+export const storeIndex = (refresh: boolean) => invoke<StoreIndexView>("store_index", { refresh });
+export const storeUpdates = () => invoke<StoreUpdate[]>("store_updates");
+export const storeRecommendations = () => invoke<{ entry: StoreEntry }[]>("store_recommendations");
+export const storeInstall = (id: string) => invoke<{ id: string; version: string }>("store_install", { id });
+export const storeUninstall = (id: string) => invoke<void>("store_uninstall", { id });
+export const storeInstalled = () => invoke<StoreInstalled[]>("store_installed");
+export const storeGetSettings = () => invoke<StoreSettingsView>("store_get_settings");
+export const storeSetSettings = (settings: StoreSettings) => invoke<void>("store_set_settings", { settings });
+
+export const appUpdateInfo = () => invoke<AppUpdateInfo>("app_update_info");
+export const appUpdateCheck = () => invoke<AvailableUpdate | null>("app_update_check");
+export const appUpdateDownload = () => invoke<AvailableUpdate>("app_update_download");
+export const appUpdateInstall = () => invoke<void>("app_update_install");
+
+export function onStoreEvent(cb: (p: { updates: number; recommendations: number }) => void): Promise<UnlistenFn> {
+  return listen<{ updates: number; recommendations: number }>(STORE_EVENT, (e) => cb(e.payload));
+}
+export function onAppUpdateProgress(cb: (p: AppUpdateProgress) => void): Promise<UnlistenFn> {
+  return listen<AppUpdateProgress>(APP_UPDATE_EVENT, (e) => cb(e.payload));
+}
+export function onAppUpdateAvailable(cb: (u: AvailableUpdate) => void): Promise<UnlistenFn> {
+  return listen<AvailableUpdate>(APP_UPDATE_AVAILABLE_EVENT, (e) => cb(e.payload));
 }

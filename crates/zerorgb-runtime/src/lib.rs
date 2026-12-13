@@ -282,6 +282,9 @@ struct Inner {
     smbus_backends: Vec<Arc<dyn SmbusBackend>>,
     factories: RwLock<Vec<Arc<dyn DriverFactory>>>,
     plugins: RwLock<Vec<PluginSummary>>,
+    /// Endpoints seen by the last scan (healthy sources only), claimed or not. Feeds the plugin
+    /// store's device recommendations.
+    present: RwLock<Vec<TransportInfo>>,
     loader: Option<PluginLoader>,
     devices: RwLock<BTreeMap<DeviceId, DeviceEntry>>,
     state: Mutex<StateStore>,
@@ -456,6 +459,7 @@ impl Runtime {
             smbus_backends,
             factories: RwLock::new(factories),
             plugins: RwLock::new(plugin_summaries),
+            present: RwLock::new(Vec::new()),
             loader,
             devices: RwLock::new(BTreeMap::new()),
             state: Mutex::new(StateStore {
@@ -519,6 +523,11 @@ impl Runtime {
         }
         self.inner.sensors.shutdown();
         self.inner.flush_state(true);
+    }
+
+    /// Every USB / HID / I2C endpoint the last device scan enumerated (claimed or not).
+    pub fn present_endpoints(&self) -> Vec<TransportInfo> {
+        self.inner.present.read().clone()
     }
 
     /// Shared system sensor hub (fan curves, API, future widgets).
@@ -1343,6 +1352,7 @@ impl Manager {
             .enumerate()
             .flat_map(|(si, l)| l.iter().flatten().map(move |i| (si, i.clone())))
             .collect();
+        *inner.present.write() = all.iter().map(|(_, i)| i.clone()).collect();
         let all_paths: HashSet<&str> = all.iter().map(|(_, i)| i.path()).collect();
         if all_paths.len() != self.last_paths.len()
             || all_paths.iter().any(|p| !self.last_paths.contains(*p))

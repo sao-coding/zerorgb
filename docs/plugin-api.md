@@ -46,6 +46,8 @@ entry = "main.luau"                 # optional, default "main.luau"; relative pa
 # modules = ["effects"]             # optional, see "Modules"
 permissions = ["hid", "usb"]        # required: "hid" and/or "usb" (at least one); this example uses both
 # call_budget_ms = 400              # optional, 100..=5000, see "Sandbox and limits"
+# min_app_version = "0.2.0"         # optional: oldest zerorgb the plugin store offers it to
+#                                   # (default: the app version of the release that published it)
 
 [[match]]                           # at least one rule
 vid = 0x1209

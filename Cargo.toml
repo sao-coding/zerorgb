@@ -74,6 +74,7 @@ tauri = { version = "2.13", features = ["tray-icon"] }
 tauri-build = { version = "2", features = [] }
 tauri-plugin-single-instance = "2"
 tauri-plugin-dialog = "2"
+tauri-plugin-updater = "2"
 base64 = "0.23"
 libloading = "0.9"
 keyring = { version = "3.6", features = ["windows-native"] }

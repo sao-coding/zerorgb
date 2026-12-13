@@ -146,7 +146,10 @@ pub fn parse_version(v: &str) -> Result<semver::Version, StoreError> {
 
 /// Is `candidate` strictly newer than `current`? Unparsable versions are never newer.
 pub fn is_newer(candidate: &str, current: &str) -> bool {
-    match (semver::Version::parse(candidate), semver::Version::parse(current)) {
+    match (
+        semver::Version::parse(candidate),
+        semver::Version::parse(current),
+    ) {
         (Ok(a), Ok(b)) => a > b,
         _ => false,
     }
@@ -249,8 +252,7 @@ pub fn build_zip(files: &[PackageFile]) -> Result<Vec<u8>, StoreError> {
             .map_err(|e| StoreError::Package(e.to_string()))?;
         w.write_all(&f.data)?;
     }
-    Ok(w
-        .finish()
+    Ok(w.finish()
         .map_err(|e| StoreError::Package(e.to_string()))?
         .into_inner())
 }
@@ -269,7 +271,10 @@ fn locale_strings(files: &[PackageFile], field: &str) -> BTreeMap<String, String
             continue;
         }
         if let Ok(v) = serde_json::from_slice::<serde_json::Value>(&f.data) {
-            if let Some(s) = v.pointer(&format!("/plugin/{field}")).and_then(|s| s.as_str()) {
+            if let Some(s) = v
+                .pointer(&format!("/plugin/{field}"))
+                .and_then(|s| s.as_str())
+            {
                 out.insert(locale.to_owned(), s.to_owned());
             }
         }

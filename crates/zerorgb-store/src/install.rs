@@ -94,9 +94,7 @@ pub fn extract_zip(zip_bytes: &[u8], dest: &Path) -> Result<(), StoreError> {
             .map_err(|_| StoreError::Package("entry name is not valid text".into()))?;
         let rel = safe_relative(&name)
             .ok_or_else(|| StoreError::Package(format!("unsafe path in package: {name:?}")))?;
-        let is_link = f.is_symlink()
-            || f.unix_mode()
-                .is_some_and(|m| m & 0o170000 == 0o120000);
+        let is_link = f.is_symlink() || f.unix_mode().is_some_and(|m| m & 0o170000 == 0o120000);
         if is_link {
             return Err(StoreError::Package(format!("symlink in package: {name:?}")));
         }
@@ -107,7 +105,9 @@ pub fn extract_zip(zip_bytes: &[u8], dest: &Path) -> Result<(), StoreError> {
         }
         total = total.saturating_add(f.size());
         if total > MAX_UNPACKED_BYTES {
-            return Err(StoreError::Package("package too large when unpacked".into()));
+            return Err(StoreError::Package(
+                "package too large when unpacked".into(),
+            ));
         }
         if let Some(parent) = target.parent() {
             std::fs::create_dir_all(parent)?;
@@ -118,7 +118,9 @@ pub fn extract_zip(zip_bytes: &[u8], dest: &Path) -> Result<(), StoreError> {
             .take(MAX_UNPACKED_BYTES + 1)
             .read_to_end(&mut data)?;
         if data.len() as u64 > MAX_UNPACKED_BYTES {
-            return Err(StoreError::Package("package too large when unpacked".into()));
+            return Err(StoreError::Package(
+                "package too large when unpacked".into(),
+            ));
         }
         std::fs::write(&target, data)?;
     }
@@ -165,7 +167,10 @@ pub fn install_package(
     supported_api: &str,
 ) -> Result<(), StoreError> {
     if !valid_plugin_id(&entry.id) {
-        return Err(StoreError::Index(format!("invalid plugin id {:?}", entry.id)));
+        return Err(StoreError::Index(format!(
+            "invalid plugin id {:?}",
+            entry.id
+        )));
     }
     parse_version(&entry.version)?;
     if zip_bytes.len() as u64 != entry.size {

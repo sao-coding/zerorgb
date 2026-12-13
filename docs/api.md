@@ -221,6 +221,33 @@ websocat -H "Authorization: Bearer $T" "ws://127.0.0.1:6743/v1/events?telemetry=
 The server closes sockets when the API is disabled or restarted; reconnect and read the
 `devices` frame again.
 
+## Plugin store and app updates (UI commands, not on this HTTP API)
+
+The plugin store and the app updater talk to the internet and install code, so they are
+deliberately **not** reachable through this token API: they exist only as Tauri commands of the
+desktop UI (`apps/zerorgb/src-tauri/src/commands/{store,app_update}.rs`, mirrored in
+`apps/zerorgb/src/lib/api.ts`). Errors are `{ "kind": "...", "message": "..." }` where `kind` is
+one of `not_configured`, `network`, `signature`, `index`, `package`, `checksum`, `incompatible`,
+`not_found`, `io`, `runtime`, `internal` (updater: also `updater`, `portable`, `no_update`,
+`not_downloaded`). Formats and the trust model: [plugin-store.md](plugin-store.md).
+
+| command | arguments | returns |
+|---|---|---|
+| `store_index` | `refresh: bool` | `IndexView`: entries (with `installed_version`, `update_available`, `compat`, `matched_devices`), `recommendations`, `updates`, `fetched_from_cache`. `refresh = true` downloads and verifies a new index (verified cache when offline); `false` reads the cache (`not_found` when empty) |
+| `store_install` | `id` | `{id, version, source: "store", installed_at}`. Downloads, checks size and sha256, extracts safely, atomically replaces `%APPDATA%\zerorgb\plugins\<id>`, reloads plugins (devices appear without a restart) |
+| `store_uninstall` | `id` | removes only that AppData folder (bundled plugins cannot be removed, only overridden), reloads plugins |
+| `store_updates` | - | plugins with a newer, compatible version in the cached index |
+| `store_recommendations` | - | present USB / HID / I2C devices that match an index entry's `match[]` while the plugin is not installed or not loading. Never installs anything |
+| `store_installed` | - | every loaded plugin with `source` (`bundled` / `store` / `local`) and `can_uninstall` |
+| `store_get_settings` / `store_set_settings` | `{check_updates_on_startup, index_url, auto_check_app_updates}` | store settings (`store/settings.json`) |
+| `app_update_info` | - | `{current_version, portable, configured, releases_url}` |
+| `app_update_check` | - | `AvailableUpdate` or `null` |
+| `app_update_download` | - | downloads and verifies the installer; progress events `zerorgb://app-update` `{downloaded, total}` (installed builds only) |
+| `app_update_install` | - | shuts the services down (plugins restore device state), runs the installer, which restarts the app |
+
+Events: `zerorgb://store` `{updates, recommendations}` and `zerorgb://app-update-available` after
+the startup check (8 s after start, each only when its setting is on).
+
 ## OpenAPI
 
 `GET /v1/openapi.json` (token required) returns an OpenAPI 3 document generated from the same

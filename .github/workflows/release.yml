@@ -85,9 +85,16 @@ jobs:
       - name: install frontend deps
         working-directory: apps/zerorgb
         run: npm ci
-      - name: build Tauri app & NSIS installer
+      - name: build Tauri app & NSIS installer (+ signed updater artifact)
         working-directory: apps/zerorgb
-        run: npx tauri build -- --locked
+        env:
+          # bundle.createUpdaterArtifacts signs the installer with this key (docs/plugin-store.md).
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then echo "::error::secret TAURI_SIGNING_PRIVATE_KEY is not set (docs/plugin-store.md, 'App updates')"; exit 1; fi
+          npx tauri build -- --locked
+        shell: bash
       - name: build CLI (zerorgb.exe)
         run: cargo build --locked --release -p zerorgb-cli
       - name: stage portable zip & installer
@@ -111,6 +118,10 @@ jobs:
           $nsis = Get-ChildItem "target/release/bundle/nsis/*-setup.exe" | Select-Object -First 1
           if (-not $nsis) { throw "NSIS setup.exe not found in target/release/bundle/nsis" }
           Copy-Item $nsis.FullName "dist/$base-setup.exe"
+          # Updater signature of the installer (createUpdaterArtifacts); latest.json embeds it.
+          $sig = "$($nsis.FullName).sig"
+          if (-not (Test-Path $sig)) { throw "updater signature $sig not found: is bundle.createUpdaterArtifacts on and TAURI_SIGNING_PRIVATE_KEY set?" }
+          Copy-Item $sig "dist/$base-setup.exe.sig"
 
           Get-ChildItem dist/* -Include *.exe, *.zip -File | ForEach-Object {
             $h = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
@@ -154,6 +165,22 @@ jobs:
         env:
           GH_REPO: ${{ github.repository }}
         run: ./scripts/ci/release-notes.ps1 -Version $env:TAG -Out notes.md
+      - name: updater manifest (latest.json)
+        # Tauri static updater manifest: https://v2.tauri.app/plugin/updater/#static-json-file
+        # The app reads releases/latest/download/latest.json (never a prerelease).
+        run: |
+          ver="${{ inputs.version }}"
+          base="zerorgb-$ver-windows-x64"
+          url="https://github.com/${{ github.repository }}/releases/download/$TAG/$base-setup.exe"
+          jq -n --arg version "$ver" --rawfile notes notes.md \
+            --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --arg sig "$(cat "dist/$base-setup.exe.sig")" --arg url "$url" \
+            '{version: $version, notes: $notes, pub_date: $date,
+              platforms: {
+                "windows-x86_64": {signature: $sig, url: $url},
+                "windows-x86_64-nsis": {signature: $sig, url: $url}
+              }}' > dist/latest.json
+          jq . dist/latest.json
       - name: publish
         env:
           GH_TOKEN: ${{ github.token }}
@@ -161,7 +188,7 @@ jobs:
         run: |
           args=()
           case "$TAG" in *-*) args+=(--prerelease) ;; esac
-          gh release create "$TAG" dist/*.exe dist/*.zip dist/*.sha256 \
+          gh release create "$TAG" dist/*.exe dist/*.zip dist/*.sha256 dist/*.sig dist/latest.json \
             --verify-tag --title "$TAG" --notes-file notes.md "${args[@]}"
 
   notice:

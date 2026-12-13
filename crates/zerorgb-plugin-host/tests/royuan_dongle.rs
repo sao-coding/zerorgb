@@ -114,7 +114,7 @@ impl HidDevice for FakeDev {
     }
     fn get_feature_report(&mut self, buf: &mut [u8]) -> zerorgb_core::Result<usize> {
         let mut s = self.rx.0.lock();
-        let mut out = vec![0u8; 65];
+        let mut out = [0u8; 65];
         match s.last {
             Last::Status => {
                 s.status_polls += 1;

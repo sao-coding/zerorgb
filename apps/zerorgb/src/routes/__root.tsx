@@ -6,12 +6,26 @@ import { Toaster } from "@/components/ui/toast";
 import { AppSidebar } from "@/components/layout/app-sidebar";
 import { useTranslation } from "react-i18next";
 import { useAppStore } from "@/store/app-store";
+import { useEffect } from "react";
+import { onAppUpdateAvailable, onStoreEvent } from "@/lib/api";
+import { notify } from "@/lib/notify";
 
 export const Route = createRootRoute({ component: RootLayout });
 
 function RootLayout() {
   const { t } = useTranslation();
   const startupError = useAppStore((s) => s.startupError);
+  // Results of the background startup checks (plugin index, app version).
+  useEffect(() => {
+    const unlisten = [
+      onStoreEvent((p) => {
+        if (p.updates > 0) notify.info(t("plugins.store.toastUpdates", { count: p.updates }));
+        else if (p.recommendations > 0) notify.info(t("plugins.store.toastRecommended", { count: p.recommendations }));
+      }),
+      onAppUpdateAvailable((u) => notify.info(t("settings.appUpdate.toastAvailable", { version: u.version }))),
+    ];
+    return () => unlisten.forEach((u) => void u.then((f) => f()));
+  }, [t]);
   return (
     <ThemeProvider attribute="class" defaultTheme="dark" enableSystem disableTransitionOnChange>
       <TooltipProvider>

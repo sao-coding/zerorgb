@@ -29,7 +29,10 @@ pub fn open_window(app: &AppHandle) {
     }
 }
 
-pub fn quit(app: &AppHandle) {
+/// Stop every service and release the devices: drivers run `shutdown()` so plugins restore their
+/// state. The one path used by "quit", normal exit and before an app update installer starts.
+/// Safe to call more than once.
+pub fn shutdown_services(app: &AppHandle) {
     if let Some(state) = app.try_state::<AppState>() {
         if let Some(mqtt) = &state.mqtt {
             mqtt.shutdown();
@@ -44,6 +47,10 @@ pub fn quit(app: &AppHandle) {
             rt.shutdown();
         }
     }
+}
+
+pub fn quit(app: &AppHandle) {
+    shutdown_services(app);
     app.exit(0);
 }
 

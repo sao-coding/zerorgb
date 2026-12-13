@@ -254,12 +254,18 @@ impl Store {
         &self.cfg
     }
 
+    /// False while the embedded index key is the placeholder.
+    pub fn is_configured(&self) -> bool {
+        let k = self.cfg.pubkey.trim();
+        !k.is_empty() && k != crate::PUBKEY_PLACEHOLDER
+    }
+
     fn check_configured(&self) -> Result<(), StoreError> {
-        if self.cfg.pubkey.trim() == crate::PUBKEY_PLACEHOLDER || self.cfg.pubkey.trim().is_empty()
-        {
-            return Err(StoreError::NotConfigured);
+        if self.is_configured() {
+            Ok(())
+        } else {
+            Err(StoreError::NotConfigured)
         }
-        Ok(())
     }
 
     // ---- settings ----------------------------------------------------------------------

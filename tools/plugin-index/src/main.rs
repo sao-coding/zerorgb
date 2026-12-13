@@ -83,7 +83,13 @@ fn main() -> Result<()> {
             base_url,
             generated_at,
             default_min_app_version,
-        } => build(&plugins, &out, &base_url, generated_at, default_min_app_version),
+        } => build(
+            &plugins,
+            &out,
+            &base_url,
+            generated_at,
+            default_min_app_version,
+        ),
         Cmd::Check { index, previous } => check(&index, &previous),
         Cmd::Sign { index } => sign(&index),
         Cmd::Verify { index, sig, pubkey } => verify(&index, sig, pubkey),
@@ -98,9 +104,8 @@ fn build(
     generated_at: Option<String>,
     default_min_app_version: String,
 ) -> Result<()> {
-    let generated_at = generated_at.unwrap_or_else(|| {
-        chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
-    });
+    let generated_at = generated_at
+        .unwrap_or_else(|| chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true));
     let built = build_index(
         plugins,
         &BuildOptions {
@@ -115,9 +120,16 @@ fn build(
     }
     std::fs::write(out.join("index.json"), index_to_bytes(&built.index))?;
     for p in &built.index.plugins {
-        println!("{} {} {} bytes sha256 {}", p.id, p.version, p.size, p.sha256);
+        println!(
+            "{} {} {} bytes sha256 {}",
+            p.id, p.version, p.size, p.sha256
+        );
     }
-    println!("{} plugin(s) -> {}", built.index.plugins.len(), out.display());
+    println!(
+        "{} plugin(s) -> {}",
+        built.index.plugins.len(),
+        out.display()
+    );
     Ok(())
 }
 
@@ -186,13 +198,24 @@ fn keygen(out: &Path) -> Result<()> {
     let sk_path = out.join("zerorgb-index.key");
     let pk_path = out.join("zerorgb-index.pub");
     if sk_path.exists() || pk_path.exists() {
-        bail!("{} already holds a key; refusing to overwrite", out.display());
+        bail!(
+            "{} already holds a key; refusing to overwrite",
+            out.display()
+        );
     }
     // Ed25519: the app verifies with minisign-verify, which does not read the SLH-DSA default.
     let kp = KeyPair::generate_encrypted_keypair(KeyAlgorithm::Ed25519, Some(password))?;
-    std::fs::write(&sk_path, kp.sk.to_box(Some("zerorgb plugin index secret key"))?.to_string())?;
+    std::fs::write(
+        &sk_path,
+        kp.sk
+            .to_box(Some("zerorgb plugin index secret key"))?
+            .to_string(),
+    )?;
     std::fs::write(&pk_path, kp.pk.to_box()?.into_string())?;
-    println!("secret key: {}  (keep it OUT of the repository; CI secret {KEY_ENV})", sk_path.display());
+    println!(
+        "secret key: {}  (keep it OUT of the repository; CI secret {KEY_ENV})",
+        sk_path.display()
+    );
     println!("public key file: {}", pk_path.display());
     println!("public key (paste into INDEX_PUBKEY in crates/zerorgb-store/src/lib.rs):");
     println!("{}", kp.pk.to_base64());

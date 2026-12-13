@@ -1,0 +1,195 @@
+//! App updates through the official `tauri-plugin-updater` (docs/plugin-store.md "App updates").
+//!
+//! * Installed (NSIS) build: check, download with progress, then "install and restart". The
+//!   running services are shut down through the normal shutdown path first, so plugins restore
+//!   their device state before the installer replaces the files.
+//! * Portable build (no `uninstall.exe` beside the executable, see [`is_portable`]): only
+//!   reports that a newer version exists, with a link to the release page. Never replaces files.
+//! * Until `plugins.updater.pubkey` in tauri.conf.json is a real key the updater is "not
+//!   configured" and the UI says so instead of failing.
+
+use serde::Serialize;
+use std::sync::Mutex;
+use tauri::{AppHandle, Emitter, Manager, State};
+use tauri_plugin_updater::{Update, UpdaterExt};
+
+use super::store::CmdError;
+
+pub const APP_UPDATE_EVENT: &str = "zerorgb://app-update";
+/// Value of `plugins.updater.pubkey` in tauri.conf.json until the owner generates a key pair.
+pub const PUBKEY_PLACEHOLDER: &str = "REPLACE_WITH_TAURI_UPDATER_PUBKEY";
+const RELEASES_URL: &str = "https://github.com/sao-coding/zerorgb/releases";
+
+#[derive(Default)]
+pub struct AppUpdateState {
+    found: Mutex<Option<Update>>,
+    bytes: Mutex<Option<Vec<u8>>>,
+}
+
+/// Installed with the NSIS installer? That installer puts `uninstall.exe` into the install
+/// folder next to the executable; a portable zip never has it. Documented in
+/// docs/plugin-store.md.
+pub fn is_portable() -> bool {
+    std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(|d| !d.join("uninstall.exe").is_file()))
+        .unwrap_or(true)
+}
+
+/// Has the owner replaced the placeholder updater key?
+pub fn is_configured(app: &AppHandle) -> bool {
+    app.config()
+        .plugins
+        .0
+        .get("updater")
+        .and_then(|u| u.get("pubkey"))
+        .and_then(|k| k.as_str())
+        .is_some_and(|k| !k.trim().is_empty() && k.trim() != PUBKEY_PLACEHOLDER)
+}
+
+#[derive(Serialize)]
+pub struct AppUpdateInfo {
+    pub current_version: String,
+    pub portable: bool,
+    pub configured: bool,
+    pub releases_url: String,
+}
+
+#[derive(Clone, Serialize)]
+pub struct AvailableUpdate {
+    pub version: String,
+    pub current_version: String,
+    pub notes: Option<String>,
+    pub date: Option<String>,
+    pub release_url: String,
+    /// The installer is downloaded and verified, ready for "install and restart".
+    pub downloaded: bool,
+}
+
+#[derive(Clone, Serialize)]
+struct Progress {
+    downloaded: u64,
+    total: Option<u64>,
+}
+
+fn available(update: &Update, downloaded: bool) -> AvailableUpdate {
+    AvailableUpdate {
+        version: update.version.clone(),
+        current_version: update.current_version.clone(),
+        notes: update.body.clone(),
+        date: update.date.map(|d| d.to_string()),
+        release_url: format!("{RELEASES_URL}/tag/v{}", update.version),
+        downloaded,
+    }
+}
+
+#[tauri::command]
+pub fn app_update_info(app: AppHandle) -> AppUpdateInfo {
+    AppUpdateInfo {
+        current_version: app.package_info().version.to_string(),
+        portable: is_portable(),
+        configured: is_configured(&app),
+        releases_url: RELEASES_URL.to_owned(),
+    }
+}
+
+/// Ask the update endpoint for a newer version.
+pub async fn check(app: &AppHandle) -> Result<Option<AvailableUpdate>, CmdError> {
+    if !is_configured(app) {
+        return Err(CmdError::new(
+            "not_configured",
+            "updates are not configured (no updater public key in this build)",
+        ));
+    }
+    let state = app.state::<AppUpdateState>();
+    let updater = app
+        .updater()
+        .map_err(|e| CmdError::new("updater", e.to_string()))?;
+    let found = updater
+        .check()
+        .await
+        .map_err(|e| CmdError::new("network", e.to_string()))?;
+    *state.bytes.lock().unwrap() = None;
+    let out = found.as_ref().map(|u| available(u, false));
+    *state.found.lock().unwrap() = found;
+    Ok(out)
+}
+
+#[tauri::command]
+pub async fn app_update_check(app: AppHandle) -> Result<Option<AvailableUpdate>, CmdError> {
+    check(&app).await
+}
+
+/// Download and verify the installer (installed builds only), emitting `zerorgb://app-update`
+/// progress events `{downloaded, total}`.
+#[tauri::command]
+pub async fn app_update_download(
+    app: AppHandle,
+    state: State<'_, AppUpdateState>,
+) -> Result<AvailableUpdate, CmdError> {
+    if is_portable() {
+        return Err(CmdError::new(
+            "portable",
+            "this is a portable copy: download the new version from the release page",
+        ));
+    }
+    let update = state
+        .found
+        .lock()
+        .unwrap()
+        .clone()
+        .ok_or_else(|| CmdError::new("no_update", "check for updates first"))?;
+    let mut downloaded: u64 = 0;
+    let handle = app.clone();
+    let bytes = update
+        .download(
+            move |chunk, total| {
+                downloaded += chunk as u64;
+                let _ = handle.emit(APP_UPDATE_EVENT, Progress { downloaded, total });
+            },
+            || {},
+        )
+        .await
+        .map_err(|e| CmdError::new("network", e.to_string()))?;
+    *state.bytes.lock().unwrap() = Some(bytes);
+    Ok(available(&update, true))
+}
+
+/// Shut every service down (plugins restore their device state), then start the installer. On
+/// Windows the plugin exits the app after launching it and the installer restarts zerorgb.
+#[tauri::command]
+pub async fn app_update_install(
+    app: AppHandle,
+    state: State<'_, AppUpdateState>,
+) -> Result<(), CmdError> {
+    if is_portable() {
+        return Err(CmdError::new(
+            "portable",
+            "portable copies are never replaced in place",
+        ));
+    }
+    let update = state
+        .found
+        .lock()
+        .unwrap()
+        .clone()
+        .ok_or_else(|| CmdError::new("no_update", "check for updates first"))?;
+    let bytes = state
+        .bytes
+        .lock()
+        .unwrap()
+        .take()
+        .ok_or_else(|| CmdError::new("not_downloaded", "download the update first"))?;
+    let handle = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::system::shutdown_services(&handle);
+        if let Err(e) = update.install(&bytes) {
+            // The services are stopped and cannot be started again in this process.
+            tracing::error!("update install failed: {e}; restarting the app");
+            handle.restart();
+        }
+    })
+    .await
+    .map_err(|e| CmdError::new("internal", e.to_string()))?;
+    Ok(())
+}

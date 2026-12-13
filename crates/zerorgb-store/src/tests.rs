@@ -35,7 +35,11 @@ fn write_plugin(root: &Path, dir: &str, manifest: &str) {
         r#"{"plugin":{"name":"Test keyboard","description":"A test keyboard."}}"#,
     )
     .unwrap();
-    std::fs::write(d.join("locales/zh-TW.json"), r#"{"plugin":{"name":"測試鍵盤"}}"#).unwrap();
+    std::fs::write(
+        d.join("locales/zh-TW.json"),
+        r#"{"plugin":{"name":"測試鍵盤"}}"#,
+    )
+    .unwrap();
     std::fs::write(d.join("tests/golden.txt"), "not packaged").unwrap();
     std::fs::write(d.join("tools/run.sh"), "not packaged").unwrap();
 }
@@ -53,8 +57,8 @@ fn built(root: &Path) -> BuiltIndex {
 }
 
 fn keypair() -> (minisign::KeyPair, String) {
-    let kp = minisign::KeyPair::generate_unencrypted_keypair(minisign::KeyAlgorithm::Ed25519)
-        .unwrap();
+    let kp =
+        minisign::KeyPair::generate_unencrypted_keypair(minisign::KeyAlgorithm::Ed25519).unwrap();
     let b64 = kp.pk.to_base64();
     (kp, b64)
 }
@@ -105,25 +109,50 @@ fn index_generation_is_deterministic_and_complete() {
     assert_eq!(index_to_bytes(&x.index), index_to_bytes(&y.index));
     assert_eq!(x.zips, y.zips, "zip bytes identical");
     assert_eq!(
-        x.index.plugins.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(),
+        x.index
+            .plugins
+            .iter()
+            .map(|p| p.id.as_str())
+            .collect::<Vec<_>>(),
         ["community.other", "community.test-kbd"],
         "sorted by id"
     );
-    let e = x.index.plugins.iter().find(|p| p.id == "community.test-kbd").unwrap();
+    let e = x
+        .index
+        .plugins
+        .iter()
+        .find(|p| p.id == "community.test-kbd")
+        .unwrap();
     assert_eq!(e.version, "1.2.0");
     assert_eq!(e.permissions, ["hid"]);
     assert_eq!(e.matches.len(), 2);
     assert_eq!(e.min_app_version, "0.1.0");
-    assert_eq!(e.url, "https://example.invalid/dl/community.test-kbd-1.2.0.zip");
+    assert_eq!(
+        e.url,
+        "https://example.invalid/dl/community.test-kbd-1.2.0.zip"
+    );
     assert_eq!(e.description["en"], "A test keyboard.");
     assert_eq!(e.names["zh-TW"], "測試鍵盤");
-    let zip = &x.zips.iter().find(|(n, _)| n == "community.test-kbd-1.2.0.zip").unwrap().1;
+    let zip = &x
+        .zips
+        .iter()
+        .find(|(n, _)| n == "community.test-kbd-1.2.0.zip")
+        .unwrap()
+        .1;
     assert_eq!(e.sha256, sha256_hex(zip));
     assert_eq!(e.size, zip.len() as u64);
     // tests/ and tools/ are not packaged.
     let files = collect_files(&a.path().join("test-kbd")).unwrap();
     let names: Vec<_> = files.iter().map(|f| f.path.as_str()).collect();
-    assert_eq!(names, ["locales/en.json", "locales/zh-TW.json", "main.luau", "plugin.toml"]);
+    assert_eq!(
+        names,
+        [
+            "locales/en.json",
+            "locales/zh-TW.json",
+            "main.luau",
+            "plugin.toml"
+        ]
+    );
     // The index round-trips.
     let parsed = parse_index(&index_to_bytes(&x.index)).unwrap();
     assert_eq!(parsed, x.index);
@@ -135,10 +164,7 @@ fn min_app_version_field_overrides_the_default() {
     write_plugin(
         a.path(),
         "p",
-        &format!("min_app_version = \"0.5.0\"\n{MANIFEST}").replace(
-            "min_app_version = \"0.5.0\"\nid",
-            "id",
-        ).replace("api = \"1\"", "api = \"1\"\nmin_app_version = \"0.5.0\""),
+        &MANIFEST.replace("api = \"1\"", "api = \"1\"\nmin_app_version = \"0.5.0\""),
     );
     assert_eq!(built(a.path()).index.plugins[0].min_app_version, "0.5.0");
 }
@@ -150,7 +176,11 @@ fn bad_plugin_ids_and_versions_are_rejected() {
     }
     assert!(valid_plugin_id("community.royuan-keyboard"));
     let a = tempfile::tempdir().unwrap();
-    write_plugin(a.path(), "p", &MANIFEST.replace("community.test-kbd", "../evil"));
+    write_plugin(
+        a.path(),
+        "p",
+        &MANIFEST.replace("community.test-kbd", "../evil"),
+    );
     assert!(build_index(a.path(), &opts()).is_err());
     let b = tempfile::tempdir().unwrap();
     write_plugin(b.path(), "p", &MANIFEST.replace("1.2.0", "one"));
@@ -202,10 +232,17 @@ fn version_compare_and_bump_rule() {
     let root = tempfile::tempdir().unwrap();
     write_plugin(root.path(), "p", MANIFEST);
     let prev = built(root.path()).index;
-    assert!(check_version_bumps(&prev, &prev).is_empty(), "unchanged is fine");
+    assert!(
+        check_version_bumps(&prev, &prev).is_empty(),
+        "unchanged is fine"
+    );
 
     // Files changed, version not.
-    std::fs::write(root.path().join("p/main.luau"), "return { changed = true }\n").unwrap();
+    std::fs::write(
+        root.path().join("p/main.luau"),
+        "return { changed = true }\n",
+    )
+    .unwrap();
     let cur = built(root.path()).index;
     let errs = check_version_bumps(&prev, &cur);
     assert_eq!(errs.len(), 1);
@@ -218,7 +255,11 @@ fn version_compare_and_bump_rule() {
     write_plugin(root.path(), "p", &MANIFEST.replace("1.2.0", "1.1.0"));
     let back = built(root.path()).index;
     assert_eq!(check_version_bumps(&prev, &back).len(), 1);
-    let empty = Index { schema: 1, generated_at: String::new(), plugins: vec![] };
+    let empty = Index {
+        schema: 1,
+        generated_at: String::new(),
+        plugins: vec![],
+    };
     assert!(check_version_bumps(&empty, &cur).is_empty());
 }
 
@@ -250,7 +291,10 @@ fn install_checks_size_and_sha256() {
         install_package(&entry, &longer, &plugins, &tmp, "1"),
         Err(StoreError::Checksum(_))
     ));
-    assert!(!plugins.join("community.test-kbd").exists(), "nothing installed");
+    assert!(
+        !plugins.join("community.test-kbd").exists(),
+        "nothing installed"
+    );
 
     install_package(&entry, &zip, &plugins, &tmp, "1").unwrap();
     assert!(plugins.join("community.test-kbd/plugin.toml").is_file());
@@ -274,8 +318,15 @@ fn install_validates_manifest_against_the_entry() {
     ));
     // The index claims another id / version than the package holds.
     for (mutate, what) in [
-        (Box::new(|e: &mut IndexEntry| e.id = "community.other".into()) as Box<dyn Fn(&mut IndexEntry)>, "id"),
-        (Box::new(|e: &mut IndexEntry| e.version = "9.9.9".into()), "version"),
+        (
+            Box::new(|e: &mut IndexEntry| e.id = "community.other".into())
+                as Box<dyn Fn(&mut IndexEntry)>,
+            "id",
+        ),
+        (
+            Box::new(|e: &mut IndexEntry| e.version = "9.9.9".into()),
+            "version",
+        ),
     ] {
         let mut e = entry.clone();
         mutate(&mut e);
@@ -304,12 +355,21 @@ fn zip_traversal_absolute_and_symlinks_are_rejected() {
     let base = data.path().join("x/y");
     let manifest = MANIFEST.as_bytes();
     let cases: Vec<(&str, Vec<u8>)> = vec![
-        ("parent dir", zip_with(&[("plugin.toml", manifest), ("../evil.txt", b"x")], &[])),
-        ("deep parent dir", zip_with(&[("a/../../evil.txt", b"x")], &[])),
+        (
+            "parent dir",
+            zip_with(&[("plugin.toml", manifest), ("../evil.txt", b"x")], &[]),
+        ),
+        (
+            "deep parent dir",
+            zip_with(&[("a/../../evil.txt", b"x")], &[]),
+        ),
         ("absolute", zip_with(&[("/abs.txt", b"x")], &[])),
         ("drive", zip_with(&[("C:/abs.txt", b"x")], &[])),
         ("backslash", zip_with(&[("..\\evil.txt", b"x")], &[])),
-        ("symlink", zip_with(&[("plugin.toml", manifest)], &[("link", "/etc/passwd")])),
+        (
+            "symlink",
+            zip_with(&[("plugin.toml", manifest)], &[("link", "/etc/passwd")]),
+        ),
     ];
     for (what, zip) in cases {
         let dest = base.join(what.replace(' ', "_"));
@@ -340,8 +400,14 @@ fn uninstall_only_touches_the_appdata_plugin_folder() {
     let plugins = data.path().join("plugins");
     std::fs::create_dir_all(plugins.join("a")).unwrap();
     std::fs::write(data.path().join("keep.txt"), "x").unwrap();
-    assert!(matches!(uninstall_package(&plugins, "../keep.txt"), Err(StoreError::NotFound(_))));
-    assert!(matches!(uninstall_package(&plugins, "missing"), Err(StoreError::NotFound(_))));
+    assert!(matches!(
+        uninstall_package(&plugins, "../keep.txt"),
+        Err(StoreError::NotFound(_))
+    ));
+    assert!(matches!(
+        uninstall_package(&plugins, "missing"),
+        Err(StoreError::NotFound(_))
+    ));
     uninstall_package(&plugins, "a").unwrap();
     assert!(!plugins.join("a").exists());
     assert!(data.path().join("keep.txt").exists());
@@ -355,13 +421,31 @@ fn recommendation_matching() {
     write_plugin(src.path(), "p", MANIFEST);
     let entry = built(src.path()).index.plugins[0].clone();
     // vid/pid + interface 2.
-    assert!(rule_matches(&entry.matches[0], &hid(0x3151, 0x4010, 2, 0xFF02, "a")));
-    assert!(!rule_matches(&entry.matches[0], &hid(0x3151, 0x4010, 0, 0xFF02, "a")), "interface");
-    assert!(!rule_matches(&entry.matches[0], &hid(0x3151, 0x4011, 2, 0xFF02, "a")), "pid");
-    assert!(!rule_matches(&entry.matches[0], &hid(0x3152, 0x4010, 2, 0xFF02, "a")), "vid");
+    assert!(rule_matches(
+        &entry.matches[0],
+        &hid(0x3151, 0x4010, 2, 0xFF02, "a")
+    ));
+    assert!(
+        !rule_matches(&entry.matches[0], &hid(0x3151, 0x4010, 0, 0xFF02, "a")),
+        "interface"
+    );
+    assert!(
+        !rule_matches(&entry.matches[0], &hid(0x3151, 0x4011, 2, 0xFF02, "a")),
+        "pid"
+    );
+    assert!(
+        !rule_matches(&entry.matches[0], &hid(0x3152, 0x4010, 2, 0xFF02, "a")),
+        "vid"
+    );
     // pid "*" needs the usage page.
-    assert!(rule_matches(&entry.matches[1], &hid(0x1234, 0xBEEF, 0, 0xFF00, "a")));
-    assert!(!rule_matches(&entry.matches[1], &hid(0x1234, 0xBEEF, 0, 0x0001, "a")));
+    assert!(rule_matches(
+        &entry.matches[1],
+        &hid(0x1234, 0xBEEF, 0, 0xFF00, "a")
+    ));
+    assert!(!rule_matches(
+        &entry.matches[1],
+        &hid(0x1234, 0xBEEF, 0, 0x0001, "a")
+    ));
     // A rule for HID never matches an I2C bus.
     let i2c = TransportInfo::I2c(I2cBusInfo {
         path: "i2c".into(),
@@ -389,7 +473,11 @@ fn recommendation_matching() {
     assert!(matching_devices(&entry, &[hid(0x9999, 1, 0, 1, "Z")]).is_empty());
 
     // Recommendations: matched + not installed (or broken) + compatible. Never installed ones.
-    let index = Index { schema: 1, generated_at: String::new(), plugins: vec![entry.clone()] };
+    let index = Index {
+        schema: 1,
+        generated_at: String::new(),
+        plugins: vec![entry.clone()],
+    };
     let views = |loaded: &[LoadedPlugin], app: &str, api: &str| {
         entry_views(&index, loaded, &present, app, api)
     };
@@ -401,14 +489,24 @@ fn recommendation_matching() {
         ok,
     };
     assert!(recommendations(&views(&[loaded(true, "1.2.0")], "0.1.0", "1")).is_empty());
-    assert_eq!(recommendations(&views(&[loaded(false, "1.2.0")], "0.1.0", "1")).len(), 1, "broken");
-    assert!(recommendations(&views(&[], "0.0.1", "1")).is_empty(), "app too old");
+    assert_eq!(
+        recommendations(&views(&[loaded(false, "1.2.0")], "0.1.0", "1")).len(),
+        1,
+        "broken"
+    );
+    assert!(
+        recommendations(&views(&[], "0.0.1", "1")).is_empty(),
+        "app too old"
+    );
     assert!(recommendations(&views(&[], "0.1.0", "2")).is_empty(), "api");
     // No device present -> nothing to recommend.
     let none = entry_views(&index, &[], &[], "0.1.0", "1");
     assert!(recommendations(&none).is_empty());
     // Updates: older installed version only.
-    assert_eq!(updates(&views(&[loaded(true, "1.0.0")], "0.1.0", "1")).len(), 1);
+    assert_eq!(
+        updates(&views(&[loaded(true, "1.0.0")], "0.1.0", "1")).len(),
+        1
+    );
     assert!(updates(&views(&[loaded(true, "1.2.0")], "0.1.0", "1")).is_empty());
 }
 
@@ -449,13 +547,19 @@ fn setup(pubkey: &str) -> (tempfile::TempDir, Store, Net) {
 fn publish(net: &Net, kp: &minisign::KeyPair, root: &Path, base: &str) -> Index {
     let b = build_index(
         root,
-        &BuildOptions { base_url: base.into(), ..opts() },
+        &BuildOptions {
+            base_url: base.into(),
+            ..opts()
+        },
     )
     .unwrap();
     let bytes = index_to_bytes(&b.index);
     let mut m = net.0.lock().unwrap();
     m.insert(DEFAULT_INDEX_URL.into(), bytes.clone());
-    m.insert(format!("{DEFAULT_INDEX_URL}.minisig"), sign(kp, &bytes).into_bytes());
+    m.insert(
+        format!("{DEFAULT_INDEX_URL}.minisig"),
+        sign(kp, &bytes).into_bytes(),
+    );
     for (n, z) in b.zips {
         m.insert(format!("{base}/{n}"), z);
     }
@@ -471,27 +575,66 @@ fn store_refresh_install_uninstall_and_offline_cache() {
     let index = publish(&net, &kp, src.path(), "https://dl.invalid/x");
 
     // Nothing cached yet: install needs a refresh first.
-    assert!(matches!(store.install("community.test-kbd"), Err(StoreError::NotFound(_))));
+    assert!(matches!(
+        store.install("community.test-kbd"),
+        Err(StoreError::NotFound(_))
+    ));
     let loaded = store.refresh().unwrap();
     assert!(!loaded.from_cache && loaded.error.is_none());
     assert_eq!(loaded.index, index);
     assert!(dir.path().join("store/index.json").is_file());
 
     let rec = store.install("community.test-kbd").unwrap();
-    assert_eq!((rec.version.as_str(), rec.source.as_str()), ("1.2.0", "store"));
-    assert!(dir.path().join("plugins/community.test-kbd/plugin.toml").is_file());
+    assert_eq!(
+        (rec.version.as_str(), rec.source.as_str()),
+        ("1.2.0", "store")
+    );
+    assert!(dir
+        .path()
+        .join("plugins/community.test-kbd/plugin.toml")
+        .is_file());
     let recorded = store.records();
     assert_eq!(recorded.len(), 1);
     assert!(!recorded[0].installed_at.is_empty());
-    assert!(matches!(store.install("nope"), Err(StoreError::NotFound(_))));
+    assert!(matches!(
+        store.install("nope"),
+        Err(StoreError::NotFound(_))
+    ));
 
     // Source classification.
-    let p = dir.path().join("plugins/community.test-kbd").to_string_lossy().into_owned();
-    let bundled = dir.path().join("exe/plugins/royuan").to_string_lossy().into_owned();
+    let p = dir
+        .path()
+        .join("plugins/community.test-kbd")
+        .to_string_lossy()
+        .into_owned();
+    let bundled = dir
+        .path()
+        .join("exe/plugins/royuan")
+        .to_string_lossy()
+        .into_owned();
     let loaded_plugins = [
-        LoadedPlugin { id: "community.test-kbd".into(), version: "1.2.0".into(), path: p, ok: true },
-        LoadedPlugin { id: "royuan".into(), version: "1".into(), path: bundled, ok: true },
-        LoadedPlugin { id: "hand".into(), version: "1".into(), path: dir.path().join("plugins/hand").to_string_lossy().into_owned(), ok: true },
+        LoadedPlugin {
+            id: "community.test-kbd".into(),
+            version: "1.2.0".into(),
+            path: p,
+            ok: true,
+        },
+        LoadedPlugin {
+            id: "royuan".into(),
+            version: "1".into(),
+            path: bundled,
+            ok: true,
+        },
+        LoadedPlugin {
+            id: "hand".into(),
+            version: "1".into(),
+            path: dir
+                .path()
+                .join("plugins/hand")
+                .to_string_lossy()
+                .into_owned(),
+            ok: true,
+        },
     ];
     let v = store.installed_views(&loaded_plugins);
     assert_eq!(v[0].source, Source::Store);
@@ -511,7 +654,10 @@ fn store_refresh_install_uninstall_and_offline_cache() {
     store.uninstall("community.test-kbd").unwrap();
     assert!(!dir.path().join("plugins/community.test-kbd").exists());
     assert!(store.records().is_empty());
-    assert!(matches!(store.uninstall("community.test-kbd"), Err(StoreError::NotFound(_))));
+    assert!(matches!(
+        store.uninstall("community.test-kbd"),
+        Err(StoreError::NotFound(_))
+    ));
 }
 
 #[test]
@@ -527,13 +673,21 @@ fn unsigned_or_wrongly_signed_index_is_rejected_and_never_cached() {
 
     // Missing signature file.
     publish(&net, &kp, src.path(), "https://dl.invalid/x");
-    net.0.lock().unwrap().remove(&format!("{DEFAULT_INDEX_URL}.minisig"));
+    net.0
+        .lock()
+        .unwrap()
+        .remove(&format!("{DEFAULT_INDEX_URL}.minisig"));
     assert!(matches!(store.refresh(), Err(StoreError::Signature(_))));
 
     // A good cache survives a bad (tampered) refresh and is reported as such.
     publish(&net, &kp, src.path(), "https://dl.invalid/x");
     store.refresh().unwrap();
-    net.0.lock().unwrap().get_mut(DEFAULT_INDEX_URL).unwrap().push(b' ');
+    net.0
+        .lock()
+        .unwrap()
+        .get_mut(DEFAULT_INDEX_URL)
+        .unwrap()
+        .push(b' ');
     let r = store.refresh().unwrap();
     assert!(r.from_cache);
     assert!(r.error.unwrap().contains("signature"));
@@ -548,18 +702,28 @@ fn placeholder_key_means_not_configured() {
     let (_dir, store, _net) = setup(PUBKEY_PLACEHOLDER);
     assert!(matches!(store.refresh(), Err(StoreError::NotConfigured)));
     assert!(matches!(store.install("x"), Err(StoreError::NotConfigured)));
-    assert_eq!(INDEX_PUBKEY, PUBKEY_PLACEHOLDER, "no real key is committed until the owner sets it");
+    assert_eq!(
+        INDEX_PUBKEY, PUBKEY_PLACEHOLDER,
+        "no real key is committed until the owner sets it"
+    );
 }
 
 #[test]
 fn install_refuses_incompatible_entries_and_tampered_downloads() {
     let src = tempfile::tempdir().unwrap();
-    write_plugin(src.path(), "p", &format!("{MANIFEST}").replace("api = \"1\"", "api = \"1\"\nmin_app_version = \"9.0.0\""));
+    write_plugin(
+        src.path(),
+        "p",
+        &MANIFEST.replace("api = \"1\"", "api = \"1\"\nmin_app_version = \"9.0.0\""),
+    );
     let (kp, pk) = keypair();
     let (_dir, store, net) = setup(&pk);
     publish(&net, &kp, src.path(), "https://dl.invalid/x");
     store.refresh().unwrap();
-    assert!(matches!(store.install("community.test-kbd"), Err(StoreError::Incompatible(_))));
+    assert!(matches!(
+        store.install("community.test-kbd"),
+        Err(StoreError::Incompatible(_))
+    ));
 
     // Compatible entry, but the download is not what the signed index says.
     let src2 = tempfile::tempdir().unwrap();
@@ -568,11 +732,16 @@ fn install_refuses_incompatible_entries_and_tampered_downloads() {
     store.refresh().unwrap();
     {
         let mut m = net.0.lock().unwrap();
-        let z = m.get_mut("https://dl.invalid/x/community.test-kbd-1.2.0.zip").unwrap();
+        let z = m
+            .get_mut("https://dl.invalid/x/community.test-kbd-1.2.0.zip")
+            .unwrap();
         let n = z.len() - 40;
         z[n] ^= 0x55;
     }
-    assert!(matches!(store.install("community.test-kbd"), Err(StoreError::Checksum(_))));
+    assert!(matches!(
+        store.install("community.test-kbd"),
+        Err(StoreError::Checksum(_))
+    ));
     assert!(store.records().is_empty());
 }
 
@@ -592,6 +761,9 @@ fn settings_default_and_roundtrip() {
     assert!(!store.settings().check_updates_on_startup);
     assert_eq!(store.index_url(), "https://mirror.invalid/index.json");
     assert!(store
-        .save_settings(&StoreSettings { index_url: Some("ftp://x".into()), ..StoreSettings::default() })
+        .save_settings(&StoreSettings {
+            index_url: Some("ftp://x".into()),
+            ..StoreSettings::default()
+        })
         .is_err());
 }

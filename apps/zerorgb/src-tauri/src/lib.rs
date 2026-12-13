@@ -17,6 +17,56 @@ use crate::state::AppState;
 
 /// Name of the Tauri event the frontend listens to.
 pub const EVENT_NAME: &str = "zerorgb://event";
+/// Emitted once after the startup check when the plugin store has updates or recommendations:
+/// `{updates, recommendations}`.
+pub const STORE_EVENT: &str = "zerorgb://store";
+/// Emitted when the startup check finds a newer app version (payload: `AvailableUpdate`).
+pub const APP_UPDATE_AVAILABLE_EVENT: &str = "zerorgb://app-update-available";
+
+/// Delay of the startup update checks, so they never compete with device start-up.
+const STARTUP_CHECK_DELAY: std::time::Duration = std::time::Duration::from_secs(8);
+
+/// Background checks after start: refresh the plugin index (cached for offline use) and look for
+/// a new app version, each only when its setting is on. Failures are logged, never shown.
+fn spawn_startup_checks(app: tauri::AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(STARTUP_CHECK_DELAY).await;
+        let store = app.state::<commands::store::StoreState>().0.clone();
+        let settings = store.settings();
+        if settings.check_updates_on_startup && store.is_configured() {
+            let s = store.clone();
+            match tauri::async_runtime::spawn_blocking(move || s.refresh()).await {
+                Ok(Ok(loaded)) => {
+                    if let Some(rt) = app.state::<AppState>().runtime.clone() {
+                        if let Ok(plugins) = commands::store::loaded_plugins(&rt) {
+                            let view = store.view(&loaded, &plugins, &rt.present_endpoints());
+                            if !view.updates.is_empty() || !view.recommendations.is_empty() {
+                                let _ = app.emit(
+                                    STORE_EVENT,
+                                    serde_json::json!({
+                                        "updates": view.updates.len(),
+                                        "recommendations": view.recommendations.len(),
+                                    }),
+                                );
+                            }
+                        }
+                    }
+                }
+                Ok(Err(e)) => tracing::info!("plugin index check: {e}"),
+                Err(e) => tracing::warn!("plugin index check failed: {e}"),
+            }
+        }
+        if settings.auto_check_app_updates && commands::app_update::is_configured(&app) {
+            match commands::app_update::check(&app).await {
+                Ok(Some(update)) => {
+                    let _ = app.emit(APP_UPDATE_AVAILABLE_EVENT, update);
+                }
+                Ok(None) => {}
+                Err(e) => tracing::info!("app update check: {}", e.message),
+            }
+        }
+    });
+}
 
 pub fn run() {
     // The built-in MQTT broker runs as a hidden child process of this same executable. Handle it
@@ -33,6 +83,7 @@ pub fn run() {
             system::open_window(app)
         }))
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             commands::runtime::query,
             commands::runtime::execute,
@@ -68,6 +119,18 @@ pub fn run() {
             commands::http_api::get_http_api_status,
             commands::openrgb::get_openrgb_server,
             commands::openrgb::set_openrgb_server_config,
+            commands::store::store_index,
+            commands::store::store_updates,
+            commands::store::store_recommendations,
+            commands::store::store_install,
+            commands::store::store_uninstall,
+            commands::store::store_installed,
+            commands::store::store_get_settings,
+            commands::store::store_set_settings,
+            commands::app_update::app_update_info,
+            commands::app_update::app_update_check,
+            commands::app_update::app_update_download,
+            commands::app_update::app_update_install,
         ])
         .setup(move |app| {
             let (runtime, startup_error) = match Runtime::start(RuntimeConfig::from_env()) {
@@ -188,6 +251,13 @@ pub fn run() {
                     )
                 })
             });
+            app.manage(commands::store::StoreState(Arc::new(
+                zerorgb_store::Store::new(zerorgb_store::StoreConfig::from_env(
+                    env!("CARGO_PKG_VERSION"),
+                    zerorgb_plugin_host::HOST_API_VERSION,
+                )),
+            )));
+            app.manage(commands::app_update::AppUpdateState::default());
             app.manage(AppState {
                 runtime,
                 startup_error,
@@ -198,6 +268,7 @@ pub fn run() {
             });
 
             system::build_tray(app, locale.as_deref())?;
+            spawn_startup_checks(app.handle().clone());
             if !minimized {
                 system::open_window(app.handle());
             }
@@ -210,22 +281,7 @@ pub fn run() {
             RunEvent::ExitRequested { api, code, .. } if code.is_none() => {
                 api.prevent_exit();
             }
-            RunEvent::Exit => {
-                if let Some(state) = app.try_state::<AppState>() {
-                    if let Some(mqtt) = &state.mqtt {
-                        mqtt.shutdown();
-                    }
-                    if let Some(http) = &state.http {
-                        http.shutdown();
-                    }
-                    if let Some(o) = &state.openrgb {
-                        o.shutdown();
-                    }
-                    if let Some(rt) = &state.runtime {
-                        rt.shutdown();
-                    }
-                }
-            }
+            RunEvent::Exit => system::shutdown_services(app),
             _ => {}
         });
 }
