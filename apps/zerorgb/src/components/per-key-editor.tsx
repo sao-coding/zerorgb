@@ -184,6 +184,14 @@ export function PerKeyEditor({
           >
             {t("workspace.selectAll")}
           </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={disabled}
+            onClick={() => setSelected(new Set(allIndices.filter((i) => !selected.has(i))))}
+          >
+            {t("lighting.perKeyInvert")}
+          </Button>
           <Button variant="outline" size="sm" disabled={disabled || selected.size === 0} onClick={() => setSelected(new Set())}>
             {t("workspace.clear")}
           </Button>
