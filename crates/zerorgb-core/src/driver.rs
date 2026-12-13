@@ -20,6 +20,9 @@ pub struct LoopAnimation {
     pub interval_ms: u32,
 }
 
+/// Shared per-LED colour cache: `zone_id -> colours`.
+pub type DirectCache = std::sync::Arc<std::sync::RwLock<HashMap<String, Vec<Rgb>>>>;
+
 /// A live, initialized device. Methods are called from a single runtime worker thread per
 /// device, so implementations may block briefly (USB IO) but must not block for long.
 pub trait DeviceDriver: Send {
@@ -103,9 +106,7 @@ pub trait DeviceDriver: Send {
     /// Thread-safe handle to cached per-LED colours (`zone_id -> colours`).
     /// When provided, the runtime can answer `read_direct` immediately while the worker thread is
     /// busy writing to the device.
-    fn direct_cache(
-        &self,
-    ) -> Option<std::sync::Arc<std::sync::RwLock<HashMap<String, Vec<crate::Rgb>>>>> {
+    fn direct_cache(&self) -> Option<DirectCache> {
         None
     }
 

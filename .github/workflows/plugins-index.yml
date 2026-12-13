@@ -34,7 +34,11 @@ env:
 
 jobs:
   index:
-    runs-on: ubuntu-latest
+    # The workspace (hidapi, Windows-only drivers) builds on Windows only, like ci.yml.
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
     permissions:
       contents: write # create / update the rolling release (skipped on pull requests)
     env:

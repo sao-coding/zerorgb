@@ -163,7 +163,9 @@ pub(crate) fn run(mut ctx: WorkerCtx) {
             gone = true;
         }
         if !gone {
-            if let Err(Error::Disconnected) = sync_displays(&mut ctx, engine.as_ref(), &mut displays) {
+            if let Err(Error::Disconnected) =
+                sync_displays(&mut ctx, engine.as_ref(), &mut displays)
+            {
                 gone = true;
             }
         }

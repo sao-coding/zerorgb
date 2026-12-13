@@ -991,7 +991,9 @@ impl DeviceDriver for PluginDriver {
                     ));
                 }
                 let colors: Vec<Rgb> = bytes
-                    .chunks_exact(3)
+                    .as_chunks::<3>()
+                    .0
+                    .iter()
                     .map(|c| Rgb {
                         r: c[0],
                         g: c[1],
@@ -1013,9 +1015,7 @@ impl DeviceDriver for PluginDriver {
         }
     }
 
-    fn direct_cache(
-        &self,
-    ) -> Option<std::sync::Arc<std::sync::RwLock<HashMap<String, Vec<Rgb>>>>> {
+    fn direct_cache(&self) -> Option<zerorgb_core::driver::DirectCache> {
         Some(std::sync::Arc::clone(&self.vm.direct_cache))
     }
 

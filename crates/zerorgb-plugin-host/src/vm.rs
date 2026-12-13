@@ -225,7 +225,9 @@ impl Vm {
                         )));
                     }
                     let colors: Vec<zerorgb_core::Rgb> = bytes
-                        .chunks_exact(3)
+                        .as_chunks::<3>()
+                        .0
+                        .iter()
                         .map(|c| zerorgb_core::Rgb {
                             r: c[0],
                             g: c[1],
