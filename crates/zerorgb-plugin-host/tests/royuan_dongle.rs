@@ -50,6 +50,8 @@ struct Rx {
     no_ack: Vec<u8>,
     stale_ack: Vec<u8>,
     silent_loss: Vec<u8>,
+    /// SET_USERPIC_SIMPLE slots that are lost (once each, never acknowledged anyway).
+    lose_key: Vec<u8>,
     /// The keyboard's stored user picture (384 bytes), written by 0x0C frames, read by 0x8C.
     kb_pic: Vec<u8>,
 }
@@ -75,6 +77,7 @@ impl Default for Rx {
             no_ack: vec![],
             stale_ack: vec![],
             silent_loss: vec![],
+            lose_key: vec![],
         }
     }
 }
@@ -137,6 +140,15 @@ impl HidDevice for FakeDev {
                         let r = s.kb_pic[page * 64..page * 64 + 64].to_vec();
                         s.reply = Some(r);
                         s.wait_misses_left = 1;
+                    } else if data[1] == 0x14 {
+                        // SET_USERPIC_SIMPLE: stores one slot, never acknowledged (hardware).
+                        let slot = data[3];
+                        if let Some(i) = s.lose_key.iter().position(|&x| x == slot) {
+                            s.lose_key.remove(i);
+                        } else {
+                            let at = slot as usize * 3;
+                            s.kb_pic[at..at + 3].copy_from_slice(&data[9..12]);
+                        }
                     } else if s.set_acks && data[1] < 0x80 {
                         if data[1] == 0x07 {
                             let mut lp = [0u8; 7];
@@ -848,4 +860,138 @@ fn first_edit_is_immediate_later_edits_are_coalesced_by_the_flash_throttle() {
     assert!(!rx.kb_pic.contains(&4), "the middle edit was never written");
     assert!(rx.kb_pic.contains(&1) && rx.kb_pic.contains(&2));
     assert_eq!(rx.ledparam[0], 13);
+}
+
+/// A frame like `frame_of(base)` with the first `n` LEDs (counted in zone order) set to `c`.
+fn frame_with(base: Rgb, n: usize, c: Rgb) -> LightingFrame {
+    let mut f = LightingFrame::default();
+    let mut v = vec![base; 100];
+    for x in v.iter_mut().take(n) {
+        *x = c;
+    }
+    f.zones.insert("keyboard".into(), v);
+    f
+}
+
+fn simple_log(rx: &Rx) -> Vec<Vec<u8>> {
+    rx.delivered
+        .iter()
+        .filter(|p| p[1] == 0x14)
+        .cloned()
+        .collect()
+}
+
+const BASE: Rgb = Rgb { r: 9, g: 8, b: 7 };
+const RED: Rgb = Rgb { r: 250, g: 1, b: 2 };
+
+#[test]
+fn few_changed_keys_are_sent_one_by_one_without_ack_or_throttle() {
+    let (mut d, fake) = driver(0x4011, true);
+    upload(&mut d, &fake, BASE);
+    let (full_frames, sets_before) = {
+        let rx = fake.0.lock();
+        (frame_log(&rx).len(), rx.sets().len())
+    };
+    assert_eq!(full_frames, 7);
+    // Three keys change: three 0x14, then the readback, no 0x0C and no mode write (already 13).
+    d.render(&frame_with(BASE, 3, RED)).unwrap();
+    d.tick().unwrap();
+    d.tick().unwrap();
+    {
+        let rx = fake.0.lock();
+        let simple = simple_log(&rx);
+        assert_eq!(simple.len(), 3);
+        for p in &simple {
+            assert_eq!(&p[9..12], &[250, 1, 2]);
+            assert_eq!(p[2], 0, "layer 0");
+            assert_eq!(p[8], ones(&p[1..8]), "BIT7 ones complement");
+            assert_eq!(&p[4..8], &[0, 0, 0, 0], "bytes 3..6 are zero");
+        }
+        assert_eq!(frame_log(&rx).len(), 7, "no new 0x0C frames");
+        assert_eq!(
+            rx.sets().len(),
+            sets_before + 3,
+            "nothing but the 0x14 packets: no mode write"
+        );
+        assert_eq!(rx.ledparam[0], 13);
+        let lit = rx.kb_pic.chunks(3).filter(|c| *c == [250, 1, 2]).count();
+        assert_eq!(lit, 3);
+        assert_eq!(rx.dropped, 0);
+    }
+    // Another small edit right away is not held back by the 2 s flash spacing.
+    d.render(&frame_with(BASE, 5, RED)).unwrap();
+    d.tick().unwrap();
+    d.tick().unwrap();
+    let rx = fake.0.lock();
+    assert_eq!(simple_log(&rx).len(), 3 + 2, "two more keys");
+    assert_eq!(frame_log(&rx).len(), 7);
+    assert_eq!(rx.kb_pic.chunks(3).filter(|c| *c == [250, 1, 2]).count(), 5);
+}
+
+#[test]
+fn many_changed_keys_use_the_full_acked_upload() {
+    let (mut d, fake) = driver(0x4011, true);
+    upload(&mut d, &fake, BASE);
+    std::thread::sleep(Duration::from_millis(2100));
+    // 13 keys: more than the per key limit.
+    d.render(&frame_with(BASE, 13, RED)).unwrap();
+    for _ in 0..4 {
+        d.tick().unwrap();
+    }
+    let rx = fake.0.lock();
+    assert!(simple_log(&rx).is_empty());
+    assert_eq!(frame_log(&rx).len(), 14);
+    assert_eq!(
+        rx.kb_pic.chunks(3).filter(|c| *c == [250, 1, 2]).count(),
+        13
+    );
+}
+
+#[test]
+fn per_key_readback_that_disagrees_falls_back_to_the_full_upload() {
+    let (mut d, fake) = driver(0x4011, true);
+    upload(&mut d, &fake, BASE);
+    // The keyboard loses one of the two key packets.
+    d.render(&frame_with(BASE, 2, RED)).unwrap();
+    // Which slot did the plugin send first? Lose that one in the keyboard before it arrives:
+    // simulate by removing it from the picture again after the burst.
+    let slot = simple_log(&fake.0.lock())[0][3] as usize;
+    {
+        let mut rx = fake.0.lock();
+        let at = slot * 3;
+        rx.kb_pic[at..at + 3].copy_from_slice(&[9, 8, 7]);
+    }
+    for _ in 0..6 {
+        d.tick().unwrap();
+    }
+    let rx = fake.0.lock();
+    assert_eq!(
+        frame_log(&rx).len(),
+        14,
+        "the whole picture is uploaded after the disagreement"
+    );
+    assert_eq!(rx.kb_pic.chunks(3).filter(|c| *c == [250, 1, 2]).count(), 2);
+    assert_eq!(rx.ledparam[0], 13);
+}
+
+#[test]
+fn per_key_edit_selects_the_picture_mode_when_the_keyboard_is_elsewhere() {
+    let (mut d, fake) = driver(0x4011, true);
+    upload(&mut d, &fake, BASE);
+    // Someone switched the keyboard to a static colour (and the plugin learns it by a wake).
+    {
+        let mut rx = fake.0.lock();
+        rx.ledparam = [1, 4, 4, 0, 5, 6, 7];
+        rx.ready_enabled = false;
+    }
+    d.tick().unwrap();
+    d.tick().unwrap();
+    fake.0.lock().ready_enabled = true;
+    d.render(&frame_with(BASE, 2, RED)).unwrap();
+    for _ in 0..8 {
+        d.tick().unwrap();
+    }
+    let rx = fake.0.lock();
+    assert_eq!(rx.ledparam[0], 13, "picture mode selected");
+    assert_eq!(rx.kb_pic.chunks(3).filter(|c| *c == [250, 1, 2]).count(), 2);
 }

@@ -256,6 +256,33 @@ function R.get_userpic_packet(page, algo)
 	return seal7(p, algo)
 end
 
+-- SET_USERPIC_SIMPLE 0x14: one key of the stored picture. [0x14, layer 0, slot, ..., checksum at 7,
+-- r g b at 8..10], BIT7. Verified on a PK02 over the receiver: it changes exactly that slot's 3
+-- bytes in the stored picture, shows at once in mode 13, survives a power cycle, and is never
+-- acknowledged.
+R.CMD_SET_USERPIC_SIMPLE = 0x14
+function R.userpic_simple_packet(slot, r, g, b, algo)
+	local p = table.create(R.PACKET_LEN, 0)
+	p[2] = R.CMD_SET_USERPIC_SIMPLE
+	p[3] = 0
+	p[4] = slot
+	seal7(p, algo)
+	p[10], p[11], p[12] = r, g, b
+	return p
+end
+
+-- Slots (0..127) whose 3 picture bytes differ between a and b (1-based byte arrays).
+function R.picture_diff_slots(a, b)
+	local slots = {}
+	for s = 0, 127 do
+		local o = s * 3
+		if (a[o + 1] or 0) ~= (b[o + 1] or 0) or (a[o + 2] or 0) ~= (b[o + 2] or 0) or (a[o + 3] or 0) ~= (b[o + 3] or 0) then
+			slots[#slots + 1] = s
+		end
+	end
+	return slots
+end
+
 -- SET_DIRECT 0x0E: R, G, B at bytes 1..3, BIT7 checksum.
 function R.direct_packet(r, g, b, algo)
 	local p = table.create(R.PACKET_LEN, 0)

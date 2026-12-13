@@ -63,6 +63,8 @@ local want_kind = nil -- "hw" | "pic" | "realtime" | nil (nothing requested yet)
 local base_kind = nil -- last request that is not realtime: "hw" | "pic" | nil
 local want_state = nil -- the hw state of the last "hw" request
 local want_pic = nil -- the picture of the last "pic" request
+local burst_pic = nil -- picture whose changed keys (0x14) were just sent, readback due
+local force_full = false -- the next upload skips the per-key path
 local verify_pic = nil -- all frames of this picture were sent, the readback is due
 local verify_rounds = 0
 local unreadable_reads = 0 -- readbacks in a row that returned nothing
@@ -158,6 +160,7 @@ function M.init(dev, companions, settings)
 	last_direct = nil
 	want_kind, base_kind, want_state, want_pic = nil, nil, nil, nil
 	verify_pic, verify_rounds, unreadable_reads, full_fails = nil, 0, 0, 0
+	burst_pic, force_full = nil, false
 	kbd_checked = false
 	wake_pending = false
 	tick_misses = 0
@@ -427,6 +430,7 @@ end
 
 local function pic_failed()
 	-- keyboard unreachable, possibly half written: nothing is known about its picture now
+	burst_pic = nil
 	last_pic = nil
 	kbd_checked = false
 	verify_pic = nil
@@ -434,7 +438,7 @@ local function pic_failed()
 end
 
 -- The readback matched (or is trusted): record it and select the picture mode.
-local function pic_accept(dev, pic, how)
+local function pic_accept(dev, pic, how, keep_mode)
 	last_pic_at = zrgb.clock() -- the 2 s flash spacing counts from the end of the upload
 	last_pic = pic
 	kbd_checked = true
@@ -442,7 +446,13 @@ local function pic_accept(dev, pic, how)
 	verify_rounds = 0
 	unreadable_reads = 0
 	full_fails = 0
-	local selected = send_ledparam(dev, royuan.userpic_select_packet(algo))
+	local selected
+	if keep_mode then
+		-- per key edits: select the picture mode only when the keyboard is not in it already
+		selected = device_mode == "pic" or ensure_picture_mode(dev)
+	else
+		selected = send_ledparam(dev, royuan.userpic_select_packet(algo))
+	end
 	if selected then
 		device_mode = "pic"
 		last_sent = nil
@@ -452,7 +462,7 @@ local function pic_accept(dev, pic, how)
 	end
 	zrgb.log(
 		"royuan-keyboard: picture written: "
-			.. st_frames .. " frames, " .. st_retries .. " re-sent, " .. st_unacked .. " unacked, readback "
+			.. st_frames .. (keep_mode and " keys (0x14), " or " frames, ") .. st_retries .. " re-sent, " .. st_unacked .. " unacked, readback "
 			.. how .. ", mode " .. (selected and "selected" or "pending") .. ", "
 			.. math.floor(zrgb.clock() - st_started) .. " ms"
 	)
@@ -518,8 +528,61 @@ local function verify_upload(dev, pic)
 	return false
 end
 
+-- ---- per key edits (SET_USERPIC_SIMPLE) -----------------------------------------------------
+-- When the new picture differs from the keyboard's cached picture in at most KEY_BURST_MAX keys,
+-- one 0x14 per changed key is sent (never acknowledged, so no ack wait; the relay gap stays), then
+-- one readback confirms and updates the cache. More keys, or a readback that disagrees: the full
+-- acked 0x0C upload. No 2 s spacing for these (an edit arriving meanwhile just replaces the pending
+-- picture; it is looked at after the readback).
+local KEY_BURST_MAX = 12
+
+local function burst_send(dev, pic, slots)
+	st_frames, st_retries, st_unacked, st_started = 0, 0, 0, zrgb.clock()
+	for _, s in ipairs(slots) do
+		local o = s * 3
+		local packet = royuan.userpic_simple_packet(s, pic[o + 1] or 0, pic[o + 2] or 0, pic[o + 3] or 0, algo)
+		if not tx(dev, packet, 0) then
+			return false
+		end
+		st_frames = st_frames + 1
+		zrgb.sleep(relay and RF_FRAME_GAP_MS or FRAME_GAP_MS)
+	end
+	return true
+end
+
 local function write_picture(dev, pic)
 	want_kind, base_kind, want_pic = "pic", "pic", pic
+	if burst_pic ~= nil then
+		-- Per key edits were sent: read the picture back before anything else is decided.
+		if rf_blocked() then
+			pending_pic = pic
+			return
+		end
+		local ok, kp = pcall(read_picture, dev)
+		local sent = burst_pic
+		burst_pic = nil
+		if not ok or kp == nil then
+			zrgb.log("royuan-keyboard: per key readback failed, uploading the whole picture")
+			last_pic, kbd_checked, force_full = nil, false, true
+			pending_pic = pic
+			return
+		end
+		last_pic, kbd_checked = kp, true
+		if royuan.same_picture(pic, kp) then
+			pending_pic = nil
+			pic_accept(dev, pic, "matches", true)
+			return
+		end
+		if not royuan.same_picture(sent, kp) then
+			zrgb.log("royuan-keyboard: per key readback disagrees, uploading the whole picture")
+			force_full = true
+		end
+		if relay then
+			pending_pic = pic -- the next step is its own pass (call budget)
+			return
+		end
+	end
+
 	if verify_pic ~= nil and not royuan.same_picture(verify_pic, pic) then
 		verify_pic = nil -- a newer picture replaces the one being verified
 		verify_rounds = 0
@@ -562,6 +625,29 @@ local function write_picture(dev, pic)
 			kbd_checked = true -- unreadable: write it
 		end
 	end
+	if not force_full and verify_pic == nil and last_pic ~= nil and kbd_checked then
+		local slots = royuan.picture_diff_slots(pic, last_pic)
+		if #slots > 0 and #slots <= KEY_BURST_MAX then
+			if rf_blocked() then
+				pending_pic = pic
+				return
+			end
+			pending_pic = nil
+			if not burst_send(dev, pic, slots) then
+				pic_failed()
+				burst_pic = nil
+				pending_pic = pic
+				return
+			end
+			burst_pic = pic
+			if relay then
+				pending_pic = pic -- the readback is the next pass
+				return
+			end
+			write_picture(dev, pic) -- wired: confirm at once
+			return
+		end
+	end
 	if verify_pic ~= nil then
 		-- All frames are out: read the picture back (and repair) before anything is recorded.
 		if rf_blocked() then
@@ -573,7 +659,7 @@ local function write_picture(dev, pic)
 	end
 	-- Leading edge: the first picture goes out at once; a later one at least PIC_INTERVAL after the
 	-- previous write started (flash), the newest request wins in between.
-	if last_pic_at ~= nil and zrgb.clock() - last_pic_at < MIN_PICTURE_INTERVAL_MS then
+	if not force_full and last_pic_at ~= nil and zrgb.clock() - last_pic_at < MIN_PICTURE_INTERVAL_MS then
 		pending_pic = pic
 		return
 	end
@@ -582,6 +668,7 @@ local function write_picture(dev, pic)
 		return
 	end
 	pending_pic = nil
+	force_full = false
 	last_pic_at = zrgb.clock()
 	st_frames, st_retries, st_unacked, st_started = 0, 0, 0, last_pic_at
 	if not send_pic_frames(dev, pic, nil) then

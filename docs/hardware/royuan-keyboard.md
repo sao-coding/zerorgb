@@ -185,7 +185,16 @@ byte sum is 129..512, so ordinary packets can pass with the wrong algorithm.
   further edits are held back until 2 s after the previous upload ended and only the newest is
   written. Every upload logs one line: frames sent, re-sent, unacked, readback result, mode select,
   total ms. Whether the frame number is really echoed in the ack is **unverified** (the plugin accepts
-  an ack without a number); the readback is the authority. Over the receiver the compare and the
+  an ack without a number); the readback is the authority.
+* **Per key edits (plugin 0.3.2).** `SET_USERPIC_SIMPLE` (`0x14`, `[0x14, layer 0, slot, 0, 0, 0, 0,
+  checksum, r, g, b]`, BIT7) is **verified on a PK02 over the receiver**: it changes exactly that
+  slot's 3 bytes of the stored picture, shows at once in mode 13, survives a power cycle, is never
+  acknowledged, ~280 ms per key over the receiver. When the new picture differs from the cached
+  keyboard picture in at most 12 keys (`KEY_BURST_MAX`) the plugin sends one `0x14` per changed
+  key (no ack wait, relay gap kept, no 2 s spacing), then reads the picture back once, updates the
+  cache and selects mode 13 only if the keyboard is not in it. More keys, or a readback that
+  disagrees with what was sent: the full acked `0x0C` upload. Over the receiver the readback is the
+  next pass (call budget). Wired `0x14` is covered by tests only so far, not hardware-verified. Over the receiver the compare and the
   write are separate passes (call budget). A write skipped while the keyboard is unreachable stays pending
   (nothing is marked as sent; a half written picture is treated as unknown) and the plugin's `tick`
   (once a second) retries it. Two consecutive "not reachable" status polls mark the keyboard asleep;

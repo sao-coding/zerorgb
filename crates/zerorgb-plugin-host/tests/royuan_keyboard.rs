@@ -25,6 +25,11 @@ struct State {
     ident_reads: usize,
     /// Reply to the GET_REV read (report id byte first); empty = no data.
     ident_reply: Vec<u8>,
+    /// The keyboard's stored picture (384 bytes): written by 0x0C frames and 0x14 keys, read by
+    /// 0x8C pages.
+    pic: Vec<u8>,
+    /// Answer to the next GET_REPORT (set by a 0x8C request).
+    reply: Option<Vec<u8>>,
 }
 
 #[derive(Clone, Default)]
@@ -52,14 +57,40 @@ impl HidDevice for FakeDev {
             s.ident_requests += 1;
         } else {
             s.features.push(data.to_vec());
+            if s.pic.is_empty() {
+                s.pic = vec![0; 384];
+            }
+            match data.get(1) {
+                Some(0x0C) => {
+                    let at = data[5] as usize * 56;
+                    for i in 0..56 {
+                        if at + i < 384 {
+                            s.pic[at + i] = data[9 + i];
+                        }
+                    }
+                }
+                Some(0x14) => {
+                    let at = data[3] as usize * 3;
+                    let rgb = [data[9], data[10], data[11]];
+                    s.pic[at..at + 3].copy_from_slice(&rgb);
+                }
+                Some(0x8C) => {
+                    let page = data[3] as usize;
+                    let mut r = vec![0u8; 65];
+                    r[1..65].copy_from_slice(&s.pic[page * 64..page * 64 + 64]);
+                    s.reply = Some(r);
+                }
+                _ => {}
+            }
         }
         Ok(())
     }
     fn get_feature_report(&mut self, buf: &mut [u8]) -> zerorgb_core::Result<usize> {
         let mut s = self.state.0.lock();
         s.ident_reads += 1;
-        let n = s.ident_reply.len().min(buf.len());
-        buf[..n].copy_from_slice(&s.ident_reply[..n]);
+        let src = s.reply.take().unwrap_or_else(|| s.ident_reply.clone());
+        let n = src.len().min(buf.len());
+        buf[..n].copy_from_slice(&src[..n]);
         Ok(n)
     }
     fn read_timeout(&mut self, _buf: &mut [u8], _t: i32) -> zerorgb_core::Result<usize> {
@@ -433,6 +464,10 @@ fn pk02_direct_picture_layout_and_write_policy() {
     let mut colors = vec![Rgb { r: 0, g: 0, b: 0 }; PK02_LEDS];
     colors[0] = Rgb { r: 1, g: 2, b: 3 }; // Esc, slot 0
     colors[1] = Rgb { r: 4, g: 5, b: 6 }; // `, slot 1
+                                          // More than 12 keys differ from the (empty) keyboard picture: the full upload, not per key.
+    for c in colors.iter_mut().skip(PK02_LEDS - 14) {
+        *c = Rgb { r: 1, g: 1, b: 1 };
+    }
     d.render(&frame_of(colors.clone())).unwrap();
     {
         let f = writes(&fake);
@@ -457,7 +492,9 @@ fn pk02_direct_picture_layout_and_write_policy() {
     d.render(&frame_of(colors.clone())).unwrap();
     assert_eq!(writes(&fake).len(), 8);
     // A different frame within 2 s is held back (flash safety), not written.
-    colors[2] = Rgb { r: 9, g: 9, b: 9 };
+    for c in colors.iter_mut().take(20).skip(2) {
+        *c = Rgb { r: 9, g: 9, b: 9 };
+    }
     d.render(&frame_of(colors)).unwrap();
     assert_eq!(writes(&fake).len(), 8, "pictures at least 2 s apart");
     // After 2 s the next pass writes the held picture.
@@ -600,4 +637,60 @@ fn ones_complement_oracle_differs_below_128() {
     let b = [0x07, 0x01, 0x04, 0x01, 0x07, 10, 5, 0]; // sum 35
     assert_eq!(ones(&b), 0xDC);
     assert_eq!(checksum(&b), 0x1C);
+}
+
+#[test]
+fn pk02_few_changed_keys_use_set_userpic_simple_wired() {
+    let (mut d, fake) = pk02_driver(&forced(), vec![]);
+    d.flush_lighting().unwrap();
+    let base = vec![Rgb { r: 9, g: 8, b: 7 }; PK02_LEDS];
+    d.render(&frame_of(base.clone())).unwrap();
+    let count = |op: u8| fake.0.lock().features.iter().filter(|p| p[1] == op).count();
+    assert_eq!(count(0x0C), 7, "first picture: the full upload");
+    assert_eq!(count(0x14), 0);
+    let select_writes = count(0x07);
+    // Two keys change, at once (no 2 s wait): one 0x14 per key, no 0x0C, no mode write.
+    let mut two = base.clone();
+    two[0] = Rgb { r: 200, g: 1, b: 2 }; // Esc, slot 0
+    two[1] = Rgb { r: 3, g: 4, b: 5 }; // `, slot 1
+    d.render(&frame_of(two.clone())).unwrap();
+    assert_eq!(count(0x0C), 7);
+    assert_eq!(count(0x14), 2);
+    assert_eq!(count(0x07), select_writes, "already in picture mode");
+    let keys: Vec<Vec<u8>> = fake
+        .0
+        .lock()
+        .features
+        .iter()
+        .filter(|p| p[1] == 0x14)
+        .cloned()
+        .collect();
+    // [report id, 0x14, layer 0, slot, 0, 0, 0, 0, checksum, r, g, b]; BIT7 ones complement.
+    assert_eq!(&keys[0][..4], &[0, 0x14, 0, 0]);
+    assert_eq!(&keys[0][9..12], &[200, 1, 2]);
+    assert_eq!(&keys[1][..4], &[0, 0x14, 0, 1]);
+    assert_eq!(&keys[1][9..12], &[3, 4, 5]);
+    for p in &keys {
+        assert_eq!(&p[4..8], &[0, 0, 0, 0]);
+        assert_eq!(p[8], ones(&p[1..8]));
+    }
+    {
+        let pic = fake.0.lock().pic.clone();
+        assert_eq!(&pic[..6], &[200, 1, 2, 3, 4, 5]);
+    }
+    // Another edit right away: again only the changed key.
+    let mut three = two;
+    three[2] = Rgb { r: 7, g: 7, b: 7 };
+    d.render(&frame_of(three)).unwrap();
+    assert_eq!(count(0x14), 3);
+    assert_eq!(count(0x0C), 7);
+    // 13 keys at once: the full upload (after the flash spacing).
+    let mut many = base;
+    for c in many.iter_mut().take(13) {
+        *c = Rgb { r: 1, g: 1, b: 1 };
+    }
+    std::thread::sleep(std::time::Duration::from_millis(2100));
+    d.render(&frame_of(many)).unwrap();
+    assert_eq!(count(0x0C), 14);
+    assert_eq!(count(0x14), 3);
 }
