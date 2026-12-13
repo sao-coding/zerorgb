@@ -16,37 +16,25 @@ fn parse_num(v: &str) -> Option<u32> {
     }
 }
 
-/// Card name from the comment line directly above a `[[match]]` line: the generator writes
-/// `# NAME (OpenRGB)`, hand-verified entries `# NAME -- verified on hardware`.
-fn name_from_comment(c: &str) -> (String, bool) {
-    let c = c.trim_start_matches('#').trim();
-    if let Some(n) = c.strip_suffix("-- verified on hardware") {
-        return (n.trim().to_string(), true);
-    }
-    (
-        c.strip_suffix("(OpenRGB)").unwrap_or(c).trim().to_string(),
-        false,
-    )
-}
-
 /// Parse every `[[match]]` block of an asus-ene-gpu `plugin.toml`.
 pub fn parse_table(text: &str) -> Result<Vec<TargetCard>, String> {
     #[derive(Default)]
     struct Cur {
-        name: (String, bool),
+        name: String,
+        verified: bool,
         v: [Option<u32>; 6],
     }
     fn finish(cur: Cur, out: &mut Vec<TargetCard>) -> Result<(), String> {
         let [Some(vid), Some(pid), Some(sv), Some(sp), Some(port), Some(addr)] = cur.v else {
-            return Err(format!("incomplete [[match]] block for {:?}", cur.name.0));
+            return Err(format!("incomplete [[match]] block for {:?}", cur.name));
         };
         out.push(TargetCard {
             vendor: vid as u16,
             device: pid as u16,
             subsys_vendor: sv as u16,
             subsys_device: sp as u16,
-            name: cur.name.0,
-            verified: cur.name.1,
+            name: cur.name,
+            verified: cur.verified,
             port: port as u8,
             address: addr as u8,
         });
@@ -55,28 +43,23 @@ pub fn parse_table(text: &str) -> Result<Vec<TargetCard>, String> {
     const KEYS: [&str; 6] = ["vid", "pid", "subsys_vid", "subsys_pid", "port", "address"];
     let mut out = Vec::new();
     let mut cur: Option<Cur> = None;
-    let mut comment: Option<String> = None;
+    let mut verified = false;
     for line in text.lines().map(str::trim) {
         if line == "[[match]]" {
             if let Some(c) = cur.take() {
                 finish(c, &mut out)?;
             }
             cur = Some(Cur {
-                name: comment
-                    .take()
-                    .map(|c| name_from_comment(&c))
-                    .unwrap_or_default(),
+                verified: std::mem::take(&mut verified),
                 ..Default::default()
             });
             continue;
         }
-        if line.starts_with('#') {
-            comment = Some(line.to_string());
-            continue;
-        }
-        comment = None;
+        verified = line.starts_with("# Verified on hardware");
         if let (Some(c), Some((k, v))) = (cur.as_mut(), line.split_once('=')) {
-            if let Some(i) = KEYS.iter().position(|key| *key == k.trim()) {
+            if k.trim() == "display_name" {
+                c.name = v.trim().trim_matches('"').to_string();
+            } else if let Some(i) = KEYS.iter().position(|key| *key == k.trim()) {
                 c.v[i] = Some(parse_num(v).ok_or_else(|| format!("bad number in `{line}`"))?);
             }
         }

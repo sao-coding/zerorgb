@@ -195,7 +195,7 @@ fn run(orgb: &Path, plugin: &Path, check: bool) -> Result<(), String> {
     let mut t = String::new();
     for e in &keep {
         t += &format!(
-            "\n# {} (OpenRGB)\n[[match]]\ntransport = \"i2c\"\nvid = 0x{:04X}\npid = 0x{:04X}\nsubsys_vid = 0x{:04X}\nsubsys_pid = 0x{:04X}\nport = 1\naddress = 0x{:02X}\n",
+            "\n[[match]]\ndisplay_name = {:?}\ntransport = \"i2c\"\nvid = 0x{:04X}\npid = 0x{:04X}\nsubsys_vid = 0x{:04X}\nsubsys_pid = 0x{:04X}\nport = 1\naddress = 0x{:02X}\n",
             e.name, e.vendor, e.device, e.sub_vendor, e.sub_device, e.address
         );
     }

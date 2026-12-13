@@ -98,10 +98,10 @@ struct Rig {
     log: VirtualI2cHandle,
 }
 
-fn rig(ene: Ene) -> Rig {
+fn rig(info: I2cBusInfo, ene: Ene) -> Rig {
     let backend = VirtualI2cBackend::new();
     let ene = Arc::new(Mutex::new(ene));
-    let log = backend.add_bus(bus(0x8A37), ene.clone());
+    let log = backend.add_bus(info, ene.clone());
     Rig { backend, ene, log }
 }
 
@@ -171,24 +171,39 @@ fn only_the_exact_board_matches() {
 }
 
 #[test]
-fn probe_reads_led_count_without_writing() {
-    let r = rig(Ene::new("AUMA0-E6K5-1107", 4));
-    let drv = create(&r).expect("create");
-    let z = &drv.info().zones[0];
-    assert_eq!((z.id.as_str(), z.led_count), ("gpu", 4));
-    assert!(z.hardware_effects.iter().any(|e| e.id == "hw:rainbow"));
-    assert_eq!(data_writes(&r.log), 0, "probe must only select and read");
+fn probe_reports_board_name_and_led_count_without_writing() {
+    for (info, name) in [
+        (
+            bus(0x8A37),
+            "ASUS TUF GeForce RTX 5070 Ti O16G Gaming BTF White",
+        ),
+        (
+            I2cBusInfo {
+                product_id: 0x2F04,
+                ..bus(0x89F2)
+            },
+            "ASUS TUF GeForce RTX 5070 Gaming OC",
+        ),
+    ] {
+        let r = rig(info, Ene::new("AUMA0-E6K5-1107", 4));
+        let drv = create(&r).expect("create");
+        assert_eq!(drv.info().name, name);
+        let z = &drv.info().zones[0];
+        assert_eq!((z.id.as_str(), z.led_count), ("gpu", 4));
+        assert!(z.hardware_effects.iter().any(|e| e.id == "hw:rainbow"));
+        assert_eq!(data_writes(&r.log), 0, "probe must only select and read");
+    }
 }
 
 #[test]
 fn unknown_version_or_bad_signature_declines_without_writes() {
-    let r = rig(Ene::new("AUMA0-E6K5-9999", 4));
+    let r = rig(bus(0x8A37), Ene::new("AUMA0-E6K5-9999", 4));
     assert!(matches!(create(&r), Err(Error::Unsupported(_))));
     assert_eq!(data_writes(&r.log), 0);
 
     let mut ene = Ene::new("AUMA0-E6K5-1107", 4);
     ene.signature_ok = false;
-    let r = rig(ene);
+    let r = rig(bus(0x8A37), ene);
     assert!(matches!(create(&r), Err(Error::Unsupported(_))));
     assert!(
         r.log
@@ -198,13 +213,13 @@ fn unknown_version_or_bad_signature_declines_without_writes() {
         "no select before the signature passes"
     );
 
-    let r = rig(Ene::new("AUMA0-E6K5-1107", 11));
+    let r = rig(bus(0x8A37), Ene::new("AUMA0-E6K5-1107", 11));
     assert!(create(&r).is_err(), "more LEDs than the v2 colour area");
 }
 
 #[test]
 fn static_mode_writes_effect_colours_and_commits() {
-    let r = rig(Ene::new("AUMA0-E6K5-1107", 2));
+    let r = rig(bus(0x8A37), Ene::new("AUMA0-E6K5-1107", 2));
     let mut drv = create(&r).unwrap();
     let handled = drv
         .apply_hardware_mode(
@@ -228,7 +243,7 @@ fn static_mode_writes_effect_colours_and_commits() {
 
 #[test]
 fn hardware_effect_maps_speed_and_direction() {
-    let r = rig(Ene::new("AUMA0-E6K5-1107", 3));
+    let r = rig(bus(0x8A37), Ene::new("AUMA0-E6K5-1107", 3));
     let mut drv = create(&r).unwrap();
     let mode = LightingMode::Effect {
         effect: "hw:rainbow".into(),
@@ -249,7 +264,7 @@ fn hardware_effect_maps_speed_and_direction() {
 
 #[test]
 fn software_effect_streams_direct_colours_and_shutdown_leaves_direct() {
-    let r = rig(Ene::new("AUMA0-E6K5-1107", 2));
+    let r = rig(bus(0x8A37), Ene::new("AUMA0-E6K5-1107", 2));
     let mut drv = create(&r).unwrap();
     let sw = LightingMode::Effect {
         effect: "rainbow_wave".into(),
@@ -332,13 +347,13 @@ fn every_known_version_probes_and_unlisted_ones_decline_without_writes() {
     let versions = known_versions();
     assert!(versions.len() >= 7, "{versions:?}");
     for v in &versions {
-        let r = rig(Ene::new(v, 4));
+        let r = rig(bus(0x8A37), Ene::new(v, 4));
         let drv = create(&r).unwrap_or_else(|e| panic!("{v}: {e}"));
         assert_eq!(drv.info().zones[0].led_count, 4, "{v}");
         assert_eq!(data_writes(&r.log), 0, "{v}");
     }
     for v in ["AUMA0-E6K5-0106", "LED-0116", "AUMA0-E6K5-1112", ""] {
-        let r = rig(Ene::new(v, 4));
+        let r = rig(bus(0x8A37), Ene::new(v, 4));
         assert!(matches!(create(&r), Err(Error::Unsupported(_))), "{v}");
         assert_eq!(data_writes(&r.log), 0, "{v}");
         assert!(!versions.iter().any(|k| k == v));

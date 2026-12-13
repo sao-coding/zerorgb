@@ -233,16 +233,16 @@ impl DriverFactory for PluginFactory {
         endpoints: Vec<OpenedEndpoint>,
         settings: &zerorgb_core::settings::DeviceSettings,
     ) -> zerorgb_core::Result<Box<dyn DeviceDriver>> {
-        match endpoints.first() {
-            Some(primary)
-                if primary.role == PRIMARY_ROLE && self.manifest.matches(&primary.info) => {}
-            _ => {
-                return Err(Error::Unsupported(format!(
+        let rule = endpoints
+            .first()
+            .filter(|primary| primary.role == PRIMARY_ROLE)
+            .and_then(|primary| self.manifest.match_rule(&primary.info))
+            .ok_or_else(|| {
+                Error::Unsupported(format!(
                     "plugin {} does not match this endpoint",
                     self.manifest.id
-                )))
-            }
-        }
+                ))
+            })?;
         let multiple_roles: Vec<String> = self
             .manifest
             .companion_roles()
@@ -252,7 +252,7 @@ impl DriverFactory for PluginFactory {
             .collect();
         let drv = driver::PluginDriver::create(
             &self.manifest.id,
-            &self.manifest.name,
+            rule.display_name.as_deref().unwrap_or(&self.manifest.name),
             driver::PluginCode {
                 entry: &self.manifest.entry,
                 bytecode: &self.bytecode,

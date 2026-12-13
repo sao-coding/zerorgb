@@ -209,7 +209,6 @@ function M.probe(dev, _companions, _settings)
 		table.insert(effects, { id = e.id, name = e.name, colors = e.colors, speed = e.speed })
 	end
 	return {
-		name = "ASUS GPU (" .. version .. ")",
 		vendor = "ASUS",
 		max_fps = 20, -- 2 NvAPI transactions per changed LED (spec 5.3); conservative
 		zones = {

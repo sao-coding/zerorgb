@@ -207,6 +207,8 @@ impl Selector {
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct MatchRule {
+    /// Model name used when neither probe nor transport supplies a name.
+    pub display_name: Option<String>,
     pub vid: u16,
     pub pid: u16,
     #[serde(default)]

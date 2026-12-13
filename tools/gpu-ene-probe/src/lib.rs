@@ -27,7 +27,7 @@ pub struct TargetCard {
     pub subsys_vendor: u16,
     pub subsys_device: u16,
     pub name: String,
-    /// Marked `-- verified on hardware` in the manifest (otherwise: from OpenRGB's table).
+    /// Marked `# Verified on hardware` in the manifest (otherwise: from OpenRGB's table).
     pub verified: bool,
     pub port: u8,
     pub address: u8,

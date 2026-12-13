@@ -161,7 +161,7 @@ pub fn select(
 /// `[[match]]` block for the plugin manifest.
 pub fn match_block(ids: [u16; 4], name: &str, port: u8, address: u8, note: &str) -> String {
     format!(
-        "# {name} -- verified on hardware{note}\n[[match]]\ntransport = \"i2c\"\nvid = 0x{:04X}\npid = 0x{:04X}\nsubsys_vid = 0x{:04X}\nsubsys_pid = 0x{:04X}\nport = {port}\naddress = 0x{address:02X}\n",
+        "# Verified on hardware{note}\n[[match]]\ndisplay_name = {name:?}\ntransport = \"i2c\"\nvid = 0x{:04X}\npid = 0x{:04X}\nsubsys_vid = 0x{:04X}\nsubsys_pid = 0x{:04X}\nport = {port}\naddress = 0x{address:02X}\n",
         ids[0], ids[1], ids[2], ids[3]
     )
 }
