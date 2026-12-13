@@ -165,6 +165,8 @@ export interface ZoneInfo {
   realtime_whole?: boolean;
   /** Optional per-LED metadata (length == led_count); enables the per-key editor. */
   led_info?: LedInfo[];
+  /** Zones sharing a group id can be targeted together. */
+  group?: { id: string; name: string };
 }
 export interface LedInfo {
   name: string;

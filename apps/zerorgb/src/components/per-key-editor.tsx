@@ -195,8 +195,10 @@ export function PerKeyEditor({
         </div>
       </div>
 
+      <div className="overflow-x-auto">
       <svg
         ref={svgRef}
+        style={{ minWidth: 720 }}
         viewBox={`${-PAD} ${-PAD} ${viewW} ${viewH}`}
         role="group"
         aria-label={t("lighting.perKey")}
@@ -269,6 +271,7 @@ export function PerKeyEditor({
           />
         )}
       </svg>
+      </div>
       <p className="text-xs text-muted-foreground">{t("lighting.perKeyHint")}</p>
     </div>
   );

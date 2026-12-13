@@ -59,6 +59,7 @@ impl MqttLightDriver {
                 animation_upload: None,
                 realtime_whole: false,
                 led_info: Vec::new(),
+                group: None,
             }],
             fans: Vec::new(),
             sensors: Vec::new(),

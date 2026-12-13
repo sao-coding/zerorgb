@@ -325,6 +325,8 @@
     "static": "静态",
     "effect": "效果",
     "hwBuiltin": "硬件内置",
+    "fanScope": "风扇范围",
+    "allFansInGroup": "组内所有风扇",
     "perKey": "逐键",
     "perKeySelected": "已选 {{count}} / {{total}} 个按键",
     "perKeyColor": "所选按键的颜色",

@@ -1,3 +1,4 @@
+import { PAGE_MAX_W } from "@/lib/layout";
 import { Link, Outlet, createFileRoute, useMatchRoute } from "@tanstack/react-router";
 import { Info, SlidersHorizontal } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -41,7 +42,7 @@ function SettingsLayout() {
         }
       />
       <div className="flex-1 overflow-y-auto">
-        <div className="mx-auto w-full max-w-4xl p-6">
+        <div className={cn("mx-auto w-full p-6", PAGE_MAX_W)}>
           <Outlet />
         </div>
       </div>

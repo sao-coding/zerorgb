@@ -219,6 +219,7 @@ impl DriverFactory for FakeFactory {
                     animation_upload: None,
                     realtime_whole: false,
                     led_info: Vec::new(),
+                    group: None,
                 }],
                 fans: vec![FanChannelInfo {
                     id: "fan1".into(),
@@ -356,6 +357,7 @@ impl DriverFactory for PairFactory {
                 animation_upload: None,
                 realtime_whole: false,
                 led_info: Vec::new(),
+                group: None,
             }],
             fans: vec![],
             sensors: vec![],
@@ -2980,6 +2982,7 @@ fn external_driver_lifecycle_and_reload_preservation() {
             animation_upload: None,
             realtime_whole: false,
             led_info: Vec::new(),
+            group: None,
         }],
         fans: vec![],
         sensors: vec![],

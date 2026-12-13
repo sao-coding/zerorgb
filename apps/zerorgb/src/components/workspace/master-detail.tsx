@@ -1,3 +1,4 @@
+import { PAGE_MAX_W } from "@/lib/layout";
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { LayoutGrid, RefreshCw, TriangleAlert, type LucideIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -365,7 +366,7 @@ export function MasterDetail({
 
       {/* Right column: detail + controls + info sections */}
       <div className="min-w-0 flex-1 overflow-y-auto">
-        <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 p-5 min-[900px]:p-7">
+        <div className={cn("mx-auto flex w-full flex-col gap-5 p-5 min-[900px]:p-7", PAGE_MAX_W)}>
           {!loaded ? (
             <div className="flex flex-col gap-5">
               <Skeleton className="h-12 w-64 rounded-lg" />

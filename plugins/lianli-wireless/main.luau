@@ -1569,6 +1569,7 @@ function M.probe(dev, companions, settings)
 				leds = g.spec.leds,
 				kind = "linear",
 				hardware_effects = hw,
+				group = { id = string.format("g%d", gi), name = string.format("群組 %d", gi) },
 			})
 		end
 		log(string.format("group %d: %s %s fans=%d slot=%d rx=%d ch=%d", gi, mac_str(g.mac), g.spec.name, g.fan_count, g.slot, g.dev.pub_rx, g.dev.pub_channel))

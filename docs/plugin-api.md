@@ -216,6 +216,7 @@ function M.probe(dev, companions, settings)  -- required
         hardware_effects = {                                  -- optional, see "Hardware effects"
           { id = "hw:rainbow", name = "Rainbow", colors = 0, speed = true },
         },
+        group = { id = "g1", name = "Group 1" },  -- optional: lets the UI target a set of zones together
         realtime_whole = false,   -- optional: realtime frames end up as ONE colour for the whole zone
         led_info = { { name = "Esc", x = 0, y = 0, w = 29, h = 29 } },  -- optional: one entry per LED
       },

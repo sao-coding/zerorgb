@@ -15,7 +15,7 @@ use zerorgb_core::settings::{
 use zerorgb_core::transport::TransportInfo;
 use zerorgb_core::{
     DeviceDriver, DeviceId, DeviceInfo, DeviceType, Error, FanChannelInfo, LightingFrame, OpenedEndpoint,
-    LedInfo, Result, SensorInfo, ZoneInfo, ZoneKind, PRIMARY_ROLE,
+    LedInfo, Result, SensorInfo, ZoneGroup, ZoneInfo, ZoneKind, PRIMARY_ROLE,
 };
 
 /// Table returned by `probe(dev, companions, settings)`.
@@ -58,6 +58,14 @@ struct ZoneDesc {
     realtime_whole: bool,
     #[serde(default)]
     led_info: Vec<LedInfoDesc>,
+    #[serde(default)]
+    group: Option<ZoneGroupDesc>,
+}
+
+#[derive(Debug, Deserialize)]
+struct ZoneGroupDesc {
+    id: String,
+    name: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -456,6 +464,19 @@ fn build_info(
                 ),
             ));
         }
+        let group = match z.group {
+            None => None,
+            Some(g) if g.id.is_empty() => {
+                return Err(bad(
+                    plugin,
+                    format!("probe: zone {:?}: group needs a non-empty id", z.id),
+                ))
+            }
+            Some(g) => Some(ZoneGroup {
+                name: g.name.unwrap_or_else(|| g.id.clone()),
+                id: g.id,
+            }),
+        };
         let led_info = z
             .led_info
             .into_iter()
@@ -476,6 +497,7 @@ fn build_info(
             animation_upload: None,
             realtime_whole: z.realtime_whole,
             led_info,
+            group,
         });
     }
 

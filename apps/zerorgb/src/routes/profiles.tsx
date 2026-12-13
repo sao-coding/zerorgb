@@ -1,3 +1,5 @@
+import { cn } from "cn";
+import { PAGE_MAX_W } from "@/lib/layout";
 import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { Download, Layers, MoreHorizontal, Pencil, Play, Plus, RefreshCw, Trash2, Upload } from "lucide-react";
@@ -72,7 +74,7 @@ function ProfilesPage() {
         }
       />
       <div className="flex-1 overflow-y-auto">
-        <div className="mx-auto w-full max-w-4xl p-6">
+        <div className={cn("mx-auto w-full p-6", PAGE_MAX_W)}>
         {profiles.length === 0 ? (
           <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed py-16 text-center">
             <Layers className="size-8 text-muted-foreground" />

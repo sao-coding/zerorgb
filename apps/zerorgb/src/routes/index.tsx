@@ -244,42 +244,52 @@ function LightingControls({
 }) {
   const { t } = useTranslation();
   const tp = useTp();
-  const [zoneScope, setZoneScope] = useState<string>("device");
+  const [zoneScope, setZoneScope] = useState<string>("device"); // "device" | "g:<group id>" | <zone id>
+  const [fanScope, setFanScope] = useState<string>("all"); // zone id within the chosen group
 
   const zones = selectedDevice?.info.zones ?? [];
-  const activeZone =
-    selectedDevice && zoneScope !== "device" ? zones.find((z) => z.id === zoneScope) : undefined;
-  const effectiveScope = activeZone ? activeZone.id : "device";
+  const pluginId = selectedDevice?.info.plugin_id;
+  const groups = zones.reduce<{ id: string; name: string }[]>((acc, z) => {
+    if (z.group && !acc.some((g) => g.id === z.group!.id)) acc.push(z.group);
+    return acc;
+  }, []);
+  const hasGroups = groups.length > 0;
+  const activeGroup = zoneScope.startsWith("g:") ? groups.find((g) => `g:${g.id}` === zoneScope) : undefined;
+  const groupZones = activeGroup ? zones.filter((z) => z.group?.id === activeGroup.id) : [];
+  const activeZone = !selectedDevice
+    ? undefined
+    : activeGroup
+      ? groupZones.find((z) => z.id === fanScope)
+      : zones.find((z) => z.id === zoneScope);
+  const effectiveScope = activeGroup ? zoneScope : activeZone ? activeZone.id : "device";
+  const effectiveFan = activeGroup && activeZone ? activeZone.id : "all";
+  const scopeZones: ZoneInfo[] = activeZone ? [activeZone] : activeGroup ? groupZones : zones;
 
-  const target: Target = selectedDevice
-    ? activeZone
-      ? { type: "zone", device: selectedDevice.info.id, zone: activeZone.id }
-      : { type: "device", device: selectedDevice.info.id }
-    : { type: "all" };
+  const targets: Target[] = selectedDevice
+    ? activeZone || activeGroup
+      ? scopeZones.map((z) => ({ type: "zone", device: selectedDevice.info.id, zone: z.id }))
+      : [{ type: "device", device: selectedDevice.info.id }]
+    : [{ type: "all" }];
+  const target = targets[0];
+
+  const groupLabel = (g: { id: string; name: string }) => tp(pluginId, `group.${g.id}`, g.name);
+  const zoneLabel = (z: ZoneInfo) => tp(pluginId, `zone.${z.id}`, z.name);
 
   // The zone the per-key editor works on: the chosen zone, or the only zone of the device.
   const ledZone: ZoneInfo | undefined = selectedDevice
     ? (activeZone ?? (zones.length === 1 ? zones[0] : undefined))
     : undefined;
 
-  const singleHwEffects = selectedDevice
-    ? activeZone
-      ? (activeZone.hardware_effects ?? [])
-      : (zones[0]?.hardware_effects ?? [])
-    : [];
+  const singleHwEffects = selectedDevice ? (scopeZones[0]?.hardware_effects ?? []) : [];
 
   const zoneModes = selectedDevice
-    ? activeZone
-      ? [selectedDevice.lighting[activeZone.id]?.mode].filter((m): m is LightingMode => Boolean(m))
-      : zones.map((z) => selectedDevice.lighting[z.id]?.mode).filter((m): m is LightingMode => Boolean(m))
+    ? scopeZones.map((z) => selectedDevice.lighting[z.id]?.mode).filter((m): m is LightingMode => Boolean(m))
     : targetDevices.flatMap((d) =>
         d.info.zones.map((z) => d.lighting[z.id]?.mode).filter((m): m is LightingMode => Boolean(m)),
       );
 
   const anyUncorrectable = selectedDevice
-    ? activeZone
-      ? Boolean(selectedDevice.lighting[activeZone.id]?.uncorrectable)
-      : zones.some((z) => selectedDevice.lighting[z.id]?.uncorrectable)
+    ? scopeZones.some((z) => selectedDevice.lighting[z.id]?.uncorrectable)
     : targetDevices.some((d) => d.info.zones.some((z) => d.lighting[z.id]?.uncorrectable));
 
   // White balance temperature across targetDevices (preserving each device's gains)
@@ -310,52 +320,94 @@ function LightingControls({
   return (
     <div className="flex flex-col gap-4">
       {selectedDevice && zones.length > 1 && (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
-          <span className="text-xs font-medium text-text-secondary">{t("lighting.targetScope")}</span>
-          {zones.length > 3 ? (
-            <Select
-              items={Object.fromEntries([
-                ["device", t("lighting.wholeDevice")],
-                ...zones.map((z) => [z.id, tp(selectedDevice.info.plugin_id, `zone.${z.id}`, z.name)]),
-              ])}
-              value={effectiveScope}
-              onValueChange={(v) => v && setZoneScope(v)}
-            >
-              <SelectTrigger size="sm" aria-label={t("lighting.targetScope")} className="w-56 max-w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="device">{t("lighting.wholeDevice")}</SelectItem>
-                {zones.map((z) => (
-                  <SelectItem key={z.id} value={z.id}>
-                    {tp(selectedDevice.info.plugin_id, `zone.${z.id}`, z.name)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          ) : (
-          <div className="max-w-full overflow-x-auto">
-            <Segmented<string>
-              ariaLabel={t("lighting.targetScope")}
-              size="sm"
-              value={effectiveScope}
-              onChange={setZoneScope}
-              options={[
-                { value: "device", label: t("lighting.wholeDevice") },
-                ...zones.map((z) => ({
-                  value: z.id,
-                  label: tp(selectedDevice.info.plugin_id, `zone.${z.id}`, z.name),
-                })),
-              ]}
-            />
+        <div className="flex flex-col gap-2 border-b border-border pb-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-medium text-text-secondary">{t("lighting.targetScope")}</span>
+            {!hasGroups && zones.length > 3 ? (
+              <Select
+                items={Object.fromEntries([["device", t("lighting.wholeDevice")], ...zones.map((z) => [z.id, zoneLabel(z)])])}
+                value={effectiveScope}
+                onValueChange={(v) => v && setZoneScope(v)}
+              >
+                <SelectTrigger size="sm" aria-label={t("lighting.targetScope")} className="w-56 max-w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="device">{t("lighting.wholeDevice")}</SelectItem>
+                  {zones.map((z) => (
+                    <SelectItem key={z.id} value={z.id}>
+                      {zoneLabel(z)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            ) : (
+              <div className="max-w-full overflow-x-auto">
+                <Segmented<string>
+                  ariaLabel={t("lighting.targetScope")}
+                  size="sm"
+                  value={effectiveScope}
+                  onChange={(v) => {
+                    setZoneScope(v);
+                    setFanScope("all");
+                  }}
+                  options={[
+                    { value: "device", label: t("lighting.wholeDevice") },
+                    ...(hasGroups
+                      ? [
+                          ...groups.map((g) => ({ value: `g:${g.id}`, label: groupLabel(g) })),
+                          ...zones.filter((z) => !z.group).map((z) => ({ value: z.id, label: zoneLabel(z) })),
+                        ]
+                      : zones.map((z) => ({ value: z.id, label: zoneLabel(z) }))),
+                  ]}
+                />
+              </div>
+            )}
           </div>
+          {activeGroup && groupZones.length > 1 && (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-medium text-text-secondary">{t("lighting.fanScope")}</span>
+              {groupZones.length > 6 ? (
+                <Select
+                  items={Object.fromEntries([["all", t("lighting.allFansInGroup")], ...groupZones.map((z) => [z.id, zoneLabel(z)])])}
+                  value={effectiveFan}
+                  onValueChange={(v) => v && setFanScope(v)}
+                >
+                  <SelectTrigger size="sm" aria-label={t("lighting.fanScope")} className="w-56 max-w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">{t("lighting.allFansInGroup")}</SelectItem>
+                    {groupZones.map((z) => (
+                      <SelectItem key={z.id} value={z.id}>
+                        {zoneLabel(z)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ) : (
+                <div className="max-w-full overflow-x-auto">
+                  <Segmented<string>
+                    ariaLabel={t("lighting.fanScope")}
+                    size="sm"
+                    value={effectiveFan}
+                    onChange={setFanScope}
+                    options={[
+                      { value: "all", label: t("lighting.allFansInGroup") },
+                      ...groupZones.map((z) => ({ value: z.id, label: zoneLabel(z) })),
+                    ]}
+                  />
+                </div>
+              )}
+            </div>
           )}
         </div>
       )}
 
       <LightingModeEditor
-        key={`${selectedKey}::${effectiveScope}`}
+        key={`${selectedKey}::${effectiveScope}::${effectiveFan}`}
         target={target}
+        targets={targets}
         zoneModes={zoneModes}
         effects={effects}
         singleHwEffects={singleHwEffects}
@@ -401,6 +453,7 @@ function LightingControls({
 
 function LightingModeEditor({
   target,
+  targets,
   zoneModes,
   effects,
   singleHwEffects,
@@ -411,6 +464,8 @@ function LightingModeEditor({
   disabled,
 }: {
   target: Target;
+  /** Every target the mode is sent to (one per zone when a zone group is chosen). */
+  targets: Target[];
   zoneModes: LightingMode[];
   effects: EffectDescriptor[];
   singleHwEffects: EffectDescriptor[];
@@ -447,7 +502,7 @@ function LightingModeEditor({
     const f = allEffects.find((e) => e.id === id);
     const mode = toLightingMode(d, f?.color_count ?? 0);
     const devId = target.type === "all" ? undefined : target.device;
-    void send({ cmd: "set_lighting", target, mode }, devId);
+    for (const tg of targets) void send({ cmd: "set_lighting", target: tg, mode }, devId);
   }, 100);
 
   const updateDraft = (patch: Partial<LightingDraft>) => {

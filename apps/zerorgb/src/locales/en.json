@@ -331,6 +331,8 @@
     "static": "Static",
     "effect": "Effect",
     "hwBuiltin": "Hardware",
+    "fanScope": "Fan scope",
+    "allFansInGroup": "All fans in group",
     "perKey": "Per-key",
     "perKeySelected": "{{count}} of {{total}} keys selected",
     "perKeyColor": "Color for selected keys",

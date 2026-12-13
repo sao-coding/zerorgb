@@ -60,5 +60,15 @@
     "hw:echo": {
       "name": "Echo"
     }
+  },
+  "group": {
+    "g1": "Group 1",
+    "g2": "Group 2",
+    "g3": "Group 3",
+    "g4": "Group 4",
+    "g5": "Group 5",
+    "g6": "Group 6",
+    "g7": "Group 7",
+    "g8": "Group 8"
   }
 }

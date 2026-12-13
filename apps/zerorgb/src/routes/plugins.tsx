@@ -1,3 +1,5 @@
+import { cn } from "cn";
+import { PAGE_MAX_W } from "@/lib/layout";
 import { useCallback, useEffect, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { RefreshCw } from "lucide-react";
@@ -44,7 +46,7 @@ function PluginsPage() {
         }
       />
       <div className="flex-1 overflow-y-auto">
-        <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 p-6">
+        <div className={cn("mx-auto flex w-full flex-col gap-4 p-6", PAGE_MAX_W)}>
           {plugins.length === 0 && <p className="text-sm text-muted-foreground">{t("plugins.empty")}</p>}
           {plugins.map((p) => (
             <Card key={p.path} size="sm" className={p.error ? "ring-1 ring-destructive" : undefined}>

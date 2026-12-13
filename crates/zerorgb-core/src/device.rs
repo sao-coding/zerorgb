@@ -115,6 +115,17 @@ pub struct ZoneInfo {
     /// Units are arbitrary; the frontend normalises. Enables a per-key editor.
     #[serde(default)]
     pub led_info: Vec<LedInfo>,
+    /// Group this zone belongs to (e.g. one fan group of a wireless hub): the UI offers to target
+    /// a whole group. Zones of one group share the same `id`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<ZoneGroup>,
+}
+
+/// A named set of zones.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ZoneGroup {
+    pub id: String,
+    pub name: String,
 }
 
 /// Name and rectangle of one LED of a zone (a key on a keyboard).

@@ -23,7 +23,7 @@ pub mod settings;
 pub mod transport;
 
 pub use color::Rgb;
-pub use device::{DeviceId, DeviceInfo, DeviceType, FanChannelInfo, LedInfo, SensorInfo, ZoneInfo, ZoneKind};
+pub use device::{DeviceId, DeviceInfo, DeviceType, FanChannelInfo, LedInfo, SensorInfo, ZoneGroup, ZoneInfo, ZoneKind};
 pub use driver::{
     ClaimPlan, DeviceDriver, DriverFactory, LightingFrame, LoopAnimation, OpenedEndpoint,
     PlannedEndpoint, PRIMARY_ROLE,
