@@ -20,7 +20,7 @@ fn plugin_dir() -> PathBuf {
 struct State {
     features: Vec<Vec<u8>>,
     other_io: usize,
-    /// GET_REV (0x80) requests: the one read-only request the plugin sends at probe time.
+    /// GET_LEDPARAM (0x87) requests: the only read the plugin ever sends.
     ident_requests: usize,
     ident_reads: usize,
     /// Reply to the GET_REV read (report id byte first); empty = no data.
@@ -45,11 +45,10 @@ impl HidDevice for FakeDev {
     }
     fn send_feature_report(&mut self, data: &[u8]) -> zerorgb_core::Result<()> {
         let mut s = self.state.0.lock();
-        if data.get(1) == Some(&0x80) {
-            assert!(
-                data.iter().skip(2).all(|&b| b == 0),
-                "GET_REV carries no arguments"
-            );
+        if data.get(1) == Some(&0x87) {
+            // GET_LEDPARAM: only answered with the BIT7 ones-complement checksum (verified).
+            assert_eq!(data[8], 0x78, "BIT7 checksum of 0x87");
+            assert!(data.iter().skip(2).take(6).all(|&b| b == 0));
             s.ident_requests += 1;
         } else {
             s.features.push(data.to_vec());
@@ -462,7 +461,9 @@ fn pk02_direct_picture_layout_and_write_policy() {
 
 #[test]
 fn pk02_software_effects_never_become_pictures() {
-    let (mut d, fake) = pk02_driver(&forced(), vec![]);
+    let mut s = forced();
+    s.push(("realtime_direct", SettingValue::Bool(false)));
+    let (mut d, fake) = pk02_driver(&s, vec![]);
     assert!(!apply(&mut d, effect("rainbow_wave", 50, 100, None)));
     for _ in 0..3 {
         d.render(&frame_of(vec![Rgb { r: 7, g: 7, b: 7 }; PK02_LEDS]))
@@ -483,27 +484,57 @@ fn pk02_software_effects_never_become_pictures() {
 }
 
 #[test]
-fn pk02_realtime_direct_is_opt_in() {
-    let mut s = forced();
-    s.push(("realtime_direct", SettingValue::Bool(true)));
-    let (mut d, fake) = pk02_driver(&s, vec![]);
+fn pk02_realtime_direct_is_default_on_and_restores_on_exit() {
+    // pk02 default: realtime on (0x0E verified), generic: off.
+    let (mut d, fake) = pk02_driver(&forced(), vec![]);
     assert_eq!(d.info().max_fps, 25);
+    // Hardware state first: it is what must come back.
+    let c = Rgb { r: 10, g: 5, b: 0 };
+    assert!(apply(&mut d, LightingMode::Static { color: c }));
+    let hw_packet = fake.0.lock().features[0].clone();
     assert!(!apply(&mut d, effect("rainbow_wave", 50, 100, None)));
     let mut colors = vec![Rgb { r: 0, g: 0, b: 0 }; PK02_LEDS];
     colors[0] = Rgb { r: 100, g: 0, b: 0 };
     colors[1] = Rgb { r: 100, g: 0, b: 0 };
     d.render(&frame_of(colors.clone())).unwrap();
     d.render(&frame_of(colors)).unwrap();
-    let f = fake.0.lock().features.clone();
-    assert_eq!(f.len(), 3, "mode 21 once, then one 0x0E per frame");
-    assert_eq!(&f[0][1..9], &[0x07, 21, 4, 4, 7, 0, 0, 0]);
-    // Average of 100 LEDs: (200 / 100) = 2 red.
-    for p in &f[1..] {
-        assert_eq!(&p[1..5], &[0x0E, 2, 0, 0]);
-        assert_eq!(p[8], ones(&p[1..8]));
+    {
+        let f = fake.0.lock().features.clone();
+        assert_eq!(f.len(), 4, "static, mode 21 once, then one 0x0E per frame");
+        assert_eq!(&f[1][1..9], &[0x07, 21, 4, 4, 7, 0, 0, 0]);
+        // Average of 100 LEDs: (200 / 100) = 2 red.
+        for p in &f[2..] {
+            assert_eq!(&p[1..5], &[0x0E, 2, 0, 0]);
+            assert_eq!(p[8], ones(&p[1..8]));
+        }
+        assert_eq!(fake.0.lock().ident_requests, 0, "state known: no readback");
     }
-    // Default (off): max_fps 1.
-    let (d, _) = pk02_driver(&forced(), vec![]);
+    // Shutdown puts the selected hardware state back.
+    d.shutdown();
+    let f = fake.0.lock().features.clone();
+    assert_eq!(f.len(), 5);
+    assert_eq!(f[4], hw_packet);
+
+    // Entering from an unknown state reads GET_LEDPARAM and restores that.
+    let mut reply = vec![0u8; 65];
+    reply[1..9].copy_from_slice(&[0x87, 13, 4, 4, 0, 0, 200, 200]);
+    let (mut d, fake) = pk02_driver(&forced(), reply);
+    assert!(!apply(&mut d, effect("rainbow_wave", 50, 100, None)));
+    d.render(&frame_of(vec![Rgb { r: 7, g: 7, b: 7 }; PK02_LEDS]))
+        .unwrap();
+    assert_eq!(fake.0.lock().ident_requests, 1);
+    d.shutdown();
+    let f = fake.0.lock().features.clone();
+    assert_eq!(&f[0][1..9], &[0x07, 21, 4, 4, 7, 0, 0, 0]);
+    assert_eq!(&f.last().unwrap()[1..9], &[0x07, 13, 4, 4, 0, 0, 200, 200]);
+    assert_eq!(f.last().unwrap()[9], ones(&f.last().unwrap()[1..9]));
+
+    // Opt-out and generic: max_fps 1, no realtime.
+    let mut s = forced();
+    s.push(("realtime_direct", SettingValue::Bool(false)));
+    let (d, _) = pk02_driver(&s, vec![]);
+    assert_eq!(d.info().max_fps, 1);
+    let (d, _) = pk02_driver(&[], vec![]);
     assert_eq!(d.info().max_fps, 1);
 }
 

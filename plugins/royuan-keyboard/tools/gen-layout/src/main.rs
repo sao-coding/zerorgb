@@ -21,6 +21,7 @@ struct Layout {
     name: String,
     display_name: String,
     checksum: String,
+    realtime: bool,
     device_ids: Vec<i64>,
     slot_count: u32,
     leds: Vec<Led>,
@@ -118,6 +119,7 @@ fn load(dir: &Path, name: &str) -> Result<Layout, String> {
         name: unq(meta_value(&meta, "name")?),
         display_name: unq(meta_value(&meta, "display_name")?),
         checksum: unq(meta_value(&meta, "checksum")?),
+        realtime: meta_value(&meta, "realtime").map(|v| v == "true").unwrap_or(false),
         device_ids,
         slot_count,
         leds,
@@ -134,6 +136,7 @@ fn toml_out(l: &Layout) -> String {
     let _ = writeln!(s, "name = {}", q(&l.name));
     let _ = writeln!(s, "display_name = {}", q(&l.display_name));
     let _ = writeln!(s, "checksum = {}", q(&l.checksum));
+    let _ = writeln!(s, "realtime = {}", l.realtime);
     let ids: Vec<String> = l.device_ids.iter().map(|i| i.to_string()).collect();
     let _ = writeln!(s, "device_ids = [{}]", ids.join(", "));
     let _ = writeln!(s, "slot_count = {}", l.slot_count);
@@ -158,10 +161,11 @@ fn luau_out(layouts: &[Layout]) -> String {
         let ids: Vec<String> = l.device_ids.iter().map(|i| i.to_string()).collect();
         let _ = writeln!(
             s,
-            "\t{{\n\t\tname = {}, display_name = {}, checksum = {}, slot_count = {},\n\t\tdevice_ids = {{ {} }},\n\t\tleds = {{",
+            "\t{{\n\t\tname = {}, display_name = {}, checksum = {}, realtime = {}, slot_count = {},\n\t\tdevice_ids = {{ {} }},\n\t\tleds = {{",
             q(&l.name),
             q(&l.display_name),
             q(&l.checksum),
+            l.realtime,
             l.slot_count,
             ids.join(", ")
         );

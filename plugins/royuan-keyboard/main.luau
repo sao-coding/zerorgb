@@ -30,6 +30,8 @@ end
 
 local random_colors = false
 local realtime = false
+local realtime_default = false -- the model's default (layout.realtime)
+local restore = nil -- LEDPARAM to put back when realtime colour ends (raw fields), see enter_realtime
 local layout = nil -- chosen layout table, nil = legacy single-LED behaviour
 local leds = nil -- layout LEDs that have a key (host LED i = leds[i])
 local algo = royuan.CHECKSUM_PROFILES.legacy
@@ -54,7 +56,6 @@ end
 
 function M.probe(dev, companions, settings)
 	random_colors = settings ~= nil and settings.random_colors == true
-	realtime = settings ~= nil and settings.realtime_direct == true
 	-- Setting "model" (generic | a layout name). "layout" is the deprecated name of the same setting.
 	local choice = settings ~= nil and (settings.model or (settings.layout ~= "none" and settings.layout)) or nil
 	choice = choice or "generic"
@@ -66,6 +67,12 @@ function M.probe(dev, companions, settings)
 		end
 	end
 	leds = nil
+	realtime_default = layout ~= nil and layout.realtime == true
+	if settings ~= nil and type(settings.realtime_direct) == "boolean" then
+		realtime = layout ~= nil and settings.realtime_direct
+	else
+		realtime = realtime_default
+	end
 	if layout ~= nil then
 		leds = royuan.layout_leds(layout)
 		algo = layout.checksum or royuan.CHECKSUM_PROFILES.legacy
@@ -104,8 +111,8 @@ function M.probe(dev, companions, settings)
 				description = "Keyboard model. Pick one for per-key lighting; Generic only has the built-in effects and one colour. The model cannot be detected, so it is chosen by hand.",
 			},
 			{
-				key = "realtime_direct", name = "Realtime colour (experimental)", type = "bool", default = false,
-				description = "Software effects drive the whole keyboard with their average colour through mode 21 + 0x0E. Off until it is proven not to wear the keyboard's flash.",
+				key = "realtime_direct", name = "Realtime colour", type = "bool", default = realtime_default,
+				description = "Software effects drive the whole keyboard with their average colour through mode 21 + 0x0E (models with a verified 0x0E only; on by default there). Without it software effects are refused.",
 			},
 		},
 	}
@@ -118,6 +125,7 @@ function M.init(dev, companions, settings)
 	device_mode = "hw"
 	apply_called = false
 	sw_mode = nil
+	restore = nil
 	last_pic = nil
 	last_pic_at = nil
 	pending_pic = nil
@@ -154,6 +162,37 @@ function M.apply_mode(dev, zone_id, mode)
 		zrgb.log("royuan-keyboard: software effects are not supported (flash safety); use a hw: effect, static or per-key colours")
 	end
 	return false
+end
+
+-- Read GET_LEDPARAM (BIT7, verified on a PK02). Returns raw fields or nil.
+local function read_ledparam(dev)
+	local ok, state = pcall(function()
+		dev:send_feature(royuan.get_ledparam_packet(algo))
+		for _ = 1, 5 do
+			zrgb.sleep(80)
+			local st = royuan.parse_ledparam(dev:get_feature(0, 65))
+			if st ~= nil then
+				return st
+			end
+		end
+		return nil
+	end)
+	return ok and state or nil
+end
+
+-- Remember what to put back when realtime colour ends, then select mode 21 once.
+local function enter_realtime(dev)
+	if device_mode == "hw" and last_sent ~= nil then
+		restore = royuan.build_packet(last_sent, algo)
+	elseif device_mode == "pic" then
+		restore = royuan.userpic_select_packet(algo)
+	else
+		local st = read_ledparam(dev)
+		restore = st ~= nil and royuan.ledparam_packet(st, algo) or nil
+	end
+	send_ledparam(dev, royuan.screen_select_packet(algo))
+	device_mode = "screen"
+	last_sent = nil
 end
 
 local function write_picture(dev, pic)
@@ -211,16 +250,21 @@ function M.render(dev, frame)
 		write_picture(dev, royuan.picture_from_frame(leds, buf))
 	elseif sw_mode == "realtime" then
 		if device_mode ~= "screen" then
-			send_ledparam(dev, royuan.screen_select_packet(algo))
-			device_mode = "screen"
-			last_sent = nil
+			enter_realtime(dev)
 		end
 		local r, g, b = royuan.average(buf, #leds)
 		dev:send_feature(royuan.direct_packet(r, g, b, algo))
 	end
 end
 
--- Nothing is written on shutdown: the keyboard keeps its last state.
-function M.shutdown(dev) end
+-- Leaving realtime colour: put back the LEDPARAM that was active before mode 21 (the selected
+-- hardware effect, the picture mode, or the state read from the keyboard). Otherwise nothing is
+-- written on shutdown.
+function M.shutdown(dev)
+	if device_mode == "screen" and restore ~= nil then
+		send_ledparam(dev, restore)
+		device_mode = "hw"
+	end
+end
 
 return M

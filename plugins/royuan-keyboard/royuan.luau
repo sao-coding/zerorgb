@@ -11,6 +11,7 @@ R.CMD_SET_LED_PARAMS = 0x07
 -- PK02 (per-key profile) commands, see docs/hardware/royuan-keyboard.md. Never sent: 0x7F, 0x30, 0x31.
 R.CMD_SET_USERPIC = 0x0C
 R.CMD_SET_DIRECT = 0x0E
+R.CMD_GET_LEDPARAM = 0x87
 R.MODE_USERPIC = 13
 R.MODE_SCREEN_COLOR = 21
 R.PIC_BYTES = 392 -- 7 frames x 56 bytes; 128 slots x 3 bytes = 384 are used, the rest is zero
@@ -223,6 +224,24 @@ end
 -- Mode 21 "screen colour": the mode in which 0x0E colours show.
 function R.screen_select_packet(algo)
 	return R.ledparam_packet({ mode = R.MODE_SCREEN_COLOR, speed = 4, brightness = 4, option = 0x07, r = 0, g = 0, b = 0 }, algo)
+end
+
+-- GET_LEDPARAM: only answers with the BIT7 checksum (verified on a PK02).
+function R.get_ledparam_packet(algo)
+	local p = table.create(R.PACKET_LEN, 0)
+	p[2] = R.CMD_GET_LEDPARAM
+	return seal7(p, algo)
+end
+
+-- Reply buffer (byte 0 = report id) -> raw LEDPARAM fields, or nil when it is not a 0x87 reply.
+function R.parse_ledparam(reply)
+	if reply == nil or buffer.len(reply) < 9 or buffer.readu8(reply, 1) ~= R.CMD_GET_LEDPARAM then
+		return nil
+	end
+	return {
+		mode = buffer.readu8(reply, 2), speed = buffer.readu8(reply, 3), brightness = buffer.readu8(reply, 4),
+		option = buffer.readu8(reply, 5), r = buffer.readu8(reply, 6), g = buffer.readu8(reply, 7), b = buffer.readu8(reply, 8),
+	}
 end
 
 -- SET_DIRECT 0x0E: R, G, B at bytes 1..3, BIT7 checksum.

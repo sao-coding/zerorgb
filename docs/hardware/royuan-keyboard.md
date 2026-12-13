@@ -149,7 +149,7 @@ byte sum is 129..512, so ordinary packets can pass with the wrong algorithm.
   layout files; the old key `layout` is still read as an alias. Auto-detection is **off**: the vendor software identifies the model by a numeric device id
   (PK02 wired = 1034) that its helper reads from the firmware, but **where that id comes from is
   unknown**. `GET_REV` (`0x80`) does not contain it (PK02: bytes 1..2 = `0x0501`, firmware
-  version). The plugin sends no reads at all. The `device_ids` in the layout files are kept as
+  version). The plugin sends no read at probe time (its only read is the realtime-exit state below). The `device_ids` in the layout files are kept as
   data for when the source is found.
 * One zone `keyboard` with one LED per key of the layout (100 for the PK02: the two ISO slots
   `10` and `75` have no drawn key). The plugin API has no per-LED positions yet, so the zone is
@@ -161,9 +161,14 @@ byte sum is 129..512, so ordinary packets can pass with the wrong algorithm.
   written on the next pass that is allowed to; if nothing triggers another pass the last one can
   stay unwritten). Writes take ~1.5 s (7 frames, the 1 s settle delay).
 * **Software per-frame effects are refused** for pictures (same rule as the legacy profile).
-* **Realtime whole-keyboard colour**: setting `realtime_direct` (default **off**). When on,
-  software effects drive the keyboard with their average colour: SET_LEDPARAM mode 21 once, then
-  `0x0E` per frame (max_fps 25). Per-key Direct frames still go to the picture.
+* **Realtime whole-keyboard colour** (software effects): on by default for models whose layout
+  has `realtime = true` (PK02: `0x0E` verified); the setting `realtime_direct` can turn it off. The
+  generic model has no realtime (0x0E unverified there) and refuses software effects. Mode 21 is
+  selected once on entry, then one `0x0E` with the average colour per frame (max_fps 25). On entry
+  the plugin remembers what to put back: the last hardware state it wrote, the picture mode, or,
+  if neither is known, the LEDPARAM read with `0x87` (BIT7). It is restored on shutdown; switching
+  to a hardware effect, static or a picture overwrites mode 21 anyway. Per-key Direct frames still
+  go to the picture (change-only, 2 s apart).
 * Static / off / hardware effects behave exactly as in the legacy profile (SET_LEDPARAM only).
 
 ### Adding a model
@@ -223,8 +228,8 @@ Hardware results are from a PK02 (`3151:4010`, wired, GET_REV firmware `0x0501`)
 | Vendor model id (1034) in the `GET_REV` reply | **verified absent**; source of the id unknown, auto-detect stays off |
 | Plugin per-key path end to end (host Direct frames -> picture -> mode 13) | not run on hardware (byte layout unit-tested) |
 | Pictures and LEDPARAM are stored in flash | **assumed** (hence 2 s spacing, change-only) |
-| `0x0E` in mode 21 shows colour and is RAM-only (safe to stream) | **unverified**; `realtime_direct` stays off |
-| Realtime `realtime_direct` path in the plugin | **unverified** |
+| `0x0E` in mode 21 (`direct --cycle --secs 10`: 238 packets, ~42 ms apart): smooth rainbow on the whole keyboard; the stored picture was intact after restoring LEDPARAM mode 13, so `0x0E` does not touch it | **verified** on a PK02 (generic model: unverified) |
+| Plugin realtime path (mode 21 once, `0x0E` per frame, restore on exit) | unit-tested; **not run on hardware** |
 | Speed direction (`4 - speed`) and range 0..4 vs the legacy table | vendor code; **unverified** |
 | Legacy profile (OpenRGB TH80 Pro class) incl. npot checksum | ported, unit-tested; **not run on hardware** |
 | Wired versus dongle: same protocol | assumed |

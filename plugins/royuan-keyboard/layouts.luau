@@ -2,7 +2,7 @@
 -- led row: { slot, key, hid, x, y, w, h }; x..h are nil for slots without a drawn key.
 return {
 	{
-		name = "pk02", display_name = "POJUN PK02", checksum = "ones", slot_count = 128,
+		name = "pk02", display_name = "POJUN PK02", checksum = "ones", realtime = true, slot_count = 128,
 		device_ids = { 1034, -2147484682 },
 		leds = {
 			{ 0, "Esc", 41, 0, 0, 29, 29 },

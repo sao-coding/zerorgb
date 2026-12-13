@@ -2,6 +2,7 @@
 name = "pk02"
 display_name = "POJUN PK02"
 checksum = "ones"
+realtime = true
 device_ids = [1034, -2147484682]
 slot_count = 128
 # x, y, w, h: vendor UI rectangle, screen coordinates (y grows downwards).

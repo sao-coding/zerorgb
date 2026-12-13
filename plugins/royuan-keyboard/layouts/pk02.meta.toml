@@ -4,6 +4,9 @@ name = "pk02"
 display_name = "POJUN PK02"
 # SET_LEDPARAM / SET_USERPIC checksum: "ones" (0xFF - sum) verified on a PK02; "npot" = OpenRGB NextPowerOfTwo.
 checksum = "ones"
+# Realtime whole-keyboard colour (mode 21 + 0x0E) on by default: verified on a PK02 (smooth stream,
+# stored picture untouched). Models where 0x0E is unverified leave this false.
+realtime = true
 # Vendor device ids (read from the firmware by the vendor software, not the USB PID). The wired
 # keyboard is 1034 (0x040A); the 2.4 GHz dongle reports the same model as -2147484682, the wired id
 # with the sign / high bit set. Both are kept as the vendor lists them.
