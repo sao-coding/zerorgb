@@ -8,7 +8,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Segmented, type SegmentedOption } from "@/components/ui/segmented";
 import { Slider } from "@/components/ui/slider";
 import { ColorField } from "@/components/color-field";
-import { PerKeyEditor } from "@/components/per-key-editor";
+import { PerKeyEditor, seedColors } from "@/components/per-key-editor";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ValueSlider } from "@/components/value-slider";
 import { MasterDetail, type MasterDetailItem } from "@/components/workspace/master-detail";
 import {
@@ -311,6 +312,28 @@ function LightingControls({
       {selectedDevice && zones.length > 1 && (
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
           <span className="text-xs font-medium text-text-secondary">{t("lighting.targetScope")}</span>
+          {zones.length > 3 ? (
+            <Select
+              items={Object.fromEntries([
+                ["device", t("lighting.wholeDevice")],
+                ...zones.map((z) => [z.id, tp(selectedDevice.info.plugin_id, `zone.${z.id}`, z.name)]),
+              ])}
+              value={effectiveScope}
+              onValueChange={(v) => v && setZoneScope(v)}
+            >
+              <SelectTrigger size="sm" aria-label={t("lighting.targetScope")} className="w-56 max-w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="device">{t("lighting.wholeDevice")}</SelectItem>
+                {zones.map((z) => (
+                  <SelectItem key={z.id} value={z.id}>
+                    {tp(selectedDevice.info.plugin_id, `zone.${z.id}`, z.name)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          ) : (
           <div className="max-w-full overflow-x-auto">
             <Segmented<string>
               ariaLabel={t("lighting.targetScope")}
@@ -326,6 +349,7 @@ function LightingControls({
               ]}
             />
           </div>
+          )}
         </div>
       )}
 
@@ -412,6 +436,7 @@ function LightingModeEditor({
     { enabled: sharedMode !== undefined },
   );
 
+  const [perKeySeed, setPerKeySeed] = useState<LightingMode | undefined>();
   const allEffects = [...effects, ...singleHwEffects];
   const activeEffectId = draft.kind === "hw" ? draft.hwEffect : draft.effect;
   const fx = allEffects.find((e) => e.id === activeEffectId);
@@ -444,8 +469,7 @@ function LightingModeEditor({
     disabled: effects.length === 0,
     title: effects.length === 0 ? t("lighting.noEffects") : undefined,
   };
-  // Zones that can only show one colour for software effects list the built-in effects first.
-  modeOptions.push(...(realtimeWhole ? [...hwOption, swOption] : [swOption, ...hwOption]));
+  modeOptions.push(swOption, ...hwOption);
   if (ledZone) modeOptions.push({ value: "perkey", label: t("lighting.perKey"), icon: <Grid3x3 /> });
 
   const effectName = (e: EffectDescriptor) =>
@@ -471,7 +495,16 @@ function LightingModeEditor({
             disabled={disabled}
             onChange={(kind) => {
               if (kind === "perkey") {
+                if (!ledZone || !deviceId) return;
+                // Switch the zone to Direct right away so the server mode (the source of truth the
+                // draft reconciles to) is perkey too; seeded from the current static/direct colours.
+                const cur: LightingMode | undefined =
+                  draft.kind === "static" ? { mode: "static", color: draft.color } : firstMode;
+                const colors = seedColors(cur, ledZone.led_info?.length ?? 0);
+                setPerKeySeed({ mode: "direct", colors });
                 setDraft({ ...draft, kind });
+                commitLighting.cancel();
+                void send({ cmd: "set_lighting", target, mode: { mode: "direct", colors } }, deviceId);
               } else if (kind === "hw" && !draft.hwEffect && singleHwEffects[0]) {
                 updateDraft({ kind, hwEffect: singleHwEffects[0].id });
               } else {
@@ -489,7 +522,7 @@ function LightingModeEditor({
           zone={ledZone}
           target={target}
           deviceId={deviceId}
-          seedMode={sharedMode?.mode === "direct" || sharedMode?.mode === "static" ? sharedMode : undefined}
+          seedMode={perKeySeed ?? sharedMode}
           disabled={disabled}
         />
       )}

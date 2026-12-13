@@ -21,7 +21,7 @@ interface Box {
 }
 
 /** Colours to start from: the zone's direct colours, else its static colour, else black. */
-function seedColors(mode: LightingMode | undefined, count: number): string[] {
+export function seedColors(mode: LightingMode | undefined, count: number): string[] {
   if (mode?.mode === "direct" && mode.colors.length === count) return [...mode.colors];
   if (mode?.mode === "static") return Array<string>(count).fill(mode.color);
   return Array<string>(count).fill(BLACK);
