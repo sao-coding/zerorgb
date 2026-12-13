@@ -1,0 +1,33 @@
+zerorgb plugin: Royuan keyboard (POJUN / Epomaker TH80 Pro class, legacy profile)
+
+This plugin is licensed AGPL-3.0-or-later. It is a port of code from OpenRGB, which is licensed
+GPL-2.0-or-later (compatible with AGPL-3.0-or-later). The original notices follow.
+
+----------------------------------------------------------------------------
+OpenRGB
+https://gitlab.com/CalcProgrammer1/OpenRGB  (mirror: https://github.com/CalcProgrammer1/OpenRGB)
+Commit 8e12f5b645977b1445a01595d0fe9942b04d8e0e
+
+Files ported (each carries `SPDX-License-Identifier: GPL-2.0-or-later` and "This file is part of
+the OpenRGB project"):
+
+  Controllers/RoyuanKeyboardController/RoyuanKeyboardController.h
+  Controllers/RoyuanKeyboardController/RoyuanKeyboardController.cpp
+      Royuan keyboard controller: the `EpomakerLegacy` profile, the SET_LED_PARAMS (0x07) packet
+      layout (`SendUpdate`), the dazzle / option bytes and the NextPowerOfTwo checksum
+      (`CalculateChecksum`). OpenRGB contributors.
+  Controllers/RoyuanKeyboardController/RoyuanKeyboardControllerDetect.cpp
+      Detection: VID 0x3151, PIDs 0x4010 / 0x4011 ("Epomaker TH80 Pro (USB Cable / Dongle)"),
+      HID interface 2.
+  Controllers/RoyuanKeyboardController/EpomakerController/EpomakerController.h
+  Controllers/RoyuanKeyboardController/EpomakerController/RGBController_EpomakerController.cpp
+      Mode values, per-mode speed ranges, colour support and option bytes.
+      Alvaro Munoz (alvaromunoz), 05 Jun 2023, and OpenRGB contributors.
+
+What was taken: the packet layout, checksum, the list of hardware modes with their speed
+ranges / colour support / option values, and the device ids. The Luau code (`royuan.luau`,
+`main.luau`) is a new implementation; the write policy (never stream, change-only, 500 ms
+spacing, command 0x07 only) is specific to zerorgb.
+
+Full license text of this plugin: `LICENSE` (AGPL-3.0). OpenRGB's license: GPL-2.0-or-later,
+https://gitlab.com/CalcProgrammer1/OpenRGB/-/blob/master/LICENSE

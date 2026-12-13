@@ -1,0 +1,11 @@
+static:keyboard:#ff8000
+static:keyboard:#ff8000
+off:keyboard
+effect:keyboard:hw:breathing:100
+effect:keyboard:hw:spectrum_cycle:100
+effect:keyboard:hw:drift_up:60
+effect:keyboard:hw:steady_stream_return:0
+effect:keyboard:hw:peak_turn_clockwise:100
+effect:keyboard:hw:meteor:50
+effect:keyboard:hw:waves_ripple:50
+render:keyboard:#00ff00

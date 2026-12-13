@@ -1,0 +1,304 @@
+//! `plugins/royuan-keyboard` (Royuan "legacy" profile, POJUN / Epomaker TH80 Pro class).
+//!
+//! The expected byte layouts are written out here independently of the Luau code, from OpenRGB
+//! (GPL-2.0-or-later) commit 8e12f5b645977b1445a01595d0fe9942b04d8e0e,
+//! `EpomakerController.h` / `RGBController_EpomakerController.cpp` / `RoyuanKeyboardController.cpp`.
+
+use parking_lot::Mutex;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use zerorgb_core::lighting::{EffectParams, LightingMode};
+use zerorgb_core::transport::{HidDevice, HidDeviceInfo, TransportHandle, TransportInfo};
+use zerorgb_core::{DeviceDriver, DriverFactory, Error, OpenedEndpoint, Rgb, PRIMARY_ROLE};
+use zerorgb_plugin_host::PluginFactory;
+
+fn plugin_dir() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/royuan-keyboard")
+}
+
+#[derive(Default)]
+struct State {
+    features: Vec<Vec<u8>>,
+    other_io: usize,
+}
+
+#[derive(Clone, Default)]
+struct Fake(Arc<Mutex<State>>);
+
+struct FakeDev {
+    info: HidDeviceInfo,
+    state: Fake,
+}
+
+impl HidDevice for FakeDev {
+    fn info(&self) -> &HidDeviceInfo {
+        &self.info
+    }
+    fn write(&mut self, data: &[u8]) -> zerorgb_core::Result<usize> {
+        self.state.0.lock().other_io += 1;
+        Ok(data.len())
+    }
+    fn send_feature_report(&mut self, data: &[u8]) -> zerorgb_core::Result<()> {
+        self.state.0.lock().features.push(data.to_vec());
+        Ok(())
+    }
+    fn get_feature_report(&mut self, _buf: &mut [u8]) -> zerorgb_core::Result<usize> {
+        self.state.0.lock().other_io += 1;
+        Ok(0)
+    }
+    fn read_timeout(&mut self, _buf: &mut [u8], _t: i32) -> zerorgb_core::Result<usize> {
+        self.state.0.lock().other_io += 1;
+        Ok(0)
+    }
+}
+
+fn info(pid: u16, interface: i32) -> HidDeviceInfo {
+    HidDeviceInfo {
+        path: "fake:royuan".into(),
+        vendor_id: 0x3151,
+        product_id: pid,
+        usage_page: 0xFF02,
+        usage: 2,
+        interface_number: interface,
+        serial_number: Some("R1".into()),
+        manufacturer: None,
+        product: Some("POJUN".into()),
+    }
+}
+
+fn factory() -> PluginFactory {
+    PluginFactory::from_dir(&plugin_dir()).expect("plugin loads")
+}
+
+fn driver(random: bool) -> (Box<dyn DeviceDriver>, Fake) {
+    let fake = Fake::default();
+    let i = info(0x4010, 2);
+    let ep = OpenedEndpoint {
+        role: PRIMARY_ROLE.into(),
+        info: TransportInfo::Hid(i.clone()),
+        handle: TransportHandle::Hid(Box::new(FakeDev {
+            info: i,
+            state: fake.clone(),
+        })),
+    };
+    let mut settings = zerorgb_core::settings::DeviceSettings::new();
+    settings.insert(
+        "random_colors".into(),
+        zerorgb_core::settings::SettingValue::Bool(random),
+    );
+    let d = factory().create(vec![ep], &settings).expect("driver");
+    (d, fake)
+}
+
+fn apply(d: &mut Box<dyn DeviceDriver>, mode: LightingMode) -> bool {
+    let ok = d.apply_hardware_mode("keyboard", &mode).expect("apply");
+    d.flush_lighting().expect("flush");
+    ok
+}
+
+fn effect(id: &str, speed: u8, brightness: u8, color: Option<Rgb>) -> LightingMode {
+    LightingMode::Effect {
+        effect: id.into(),
+        params: EffectParams {
+            speed,
+            brightness,
+            colors: color.into_iter().collect(),
+            reverse: false,
+        },
+    }
+}
+
+/// Independent NextPowerOfTwo checksum of OpenRGB's `CalculateChecksum`.
+fn checksum(bytes: &[u8]) -> u8 {
+    let sum: u32 = bytes.iter().map(|&b| u32::from(b)).sum();
+    let mut p = 1u32;
+    while p < sum {
+        p <<= 1;
+    }
+    (p.wrapping_sub(sum).wrapping_sub(1) & 0xFF) as u8
+}
+
+/// Expected report: report id 0, then bytes 1..=9 of OpenRGB's SendUpdate, rest 0.
+fn expected(mode: u8, speed: u8, brightness: u8, option_dazzle: u8, rgb: [u8; 3]) -> Vec<u8> {
+    let mut v = vec![0u8; 65];
+    v[1] = 0x07;
+    v[2] = mode;
+    v[3] = speed;
+    v[4] = brightness;
+    v[5] = option_dazzle;
+    v[6..9].copy_from_slice(&rgb);
+    v[9] = checksum(&v[1..9]);
+    v
+}
+
+#[test]
+fn checksum_hand_computed_vectors() {
+    // Hand computed: sum -> next power of two -> (p - sum - 1) & 0xFF.
+    let cases: [(&[u8], u8); 7] = [
+        (&[0; 8], 0x00),                       // sum 0   -> p 1    -> 0
+        (&[1, 0, 0, 0, 0, 0, 0, 0], 0xFF),     // sum 1   -> p 1    -> -1
+        (&[7, 0, 0, 0, 7, 0, 0, 0], 0x01),     // sum 14  -> p 16   -> 1
+        (&[7, 1, 0, 4, 7, 255, 128, 0], 0x6D), // sum 402 -> p 512  -> 109
+        (&[255, 1, 0, 0, 0, 0, 0, 0], 0xFF),   // sum 256 -> p 256  -> -1
+        (&[255, 2, 0, 0, 0, 0, 0, 0], 0xFE),   // sum 257 -> p 512  -> 254
+        (&[255; 8], 0x07),                     // sum 2040 -> p 2048 -> 7
+    ];
+    let f = factory();
+    f.with_script_vm("return require(\"royuan\")", |lua, v| {
+        let mlua::Value::Table(t) = v else {
+            panic!("module table")
+        };
+        let func: mlua::Function = t.get("checksum")?;
+        for (bytes, want) in cases {
+            assert_eq!(checksum(bytes), want, "test oracle {bytes:?}");
+            let arr = lua.create_sequence_from(bytes.iter().copied())?;
+            let got: u8 = func.call((arr, 1, 8))?;
+            assert_eq!(got, want, "luau checksum of {bytes:?}");
+        }
+        Ok(())
+    })
+    .unwrap_or_else(|e| panic!("{e}"));
+}
+
+#[test]
+fn matches_only_interface_2_of_the_two_pids() {
+    let f = factory();
+    let m = |pid, iface| f.matches(&TransportInfo::Hid(info(pid, iface)));
+    assert!(m(0x4010, 2));
+    assert!(m(0x4011, 2));
+    for iface in [0, 1, 3] {
+        assert!(!m(0x4010, iface), "interface {iface}");
+        assert!(!m(0x4011, iface), "interface {iface}");
+    }
+    // Other Royuan profiles (Akko 0x4003, 0x4015, 0x5029) must not be claimed.
+    for pid in [0x4003, 0x4015, 0x5029] {
+        assert!(!m(pid, 2));
+    }
+}
+
+#[test]
+fn static_off_and_every_mode_layout() {
+    let c = Rgb {
+        r: 0x12,
+        g: 0xAB,
+        b: 0xFE,
+    };
+
+    // Off / static.
+    let (mut d, fake) = driver(false);
+    assert!(apply(&mut d, LightingMode::Static { color: c }));
+    assert_eq!(
+        fake.0.lock().features[0],
+        expected(0x01, 0, 4, 0x07, [0x12, 0xAB, 0xFE])
+    );
+    let (mut d, fake) = driver(false);
+    assert!(apply(&mut d, LightingMode::Off));
+    assert_eq!(
+        fake.0.lock().features[0],
+        expected(0x00, 0, 0, 0x07, [0, 0, 0])
+    );
+
+    // (effect id, mode, speed max (None = no speed), supports random, option byte)
+    #[rustfmt::skip]
+    let table: &[(&str, u8, Option<u8>, bool, u8)] = &[
+        ("breathing", 0x02, Some(5), false, 0x00),
+        ("spectrum_cycle", 0x03, Some(4), false, 0x00),
+        ("drift", 0x04, Some(5), true, 0x00),
+        ("drift_left", 0x04, Some(5), true, 0x10),
+        ("drift_down", 0x04, Some(5), true, 0x20),
+        ("drift_up", 0x04, Some(5), true, 0x30),
+        ("waves_ripple", 0x05, None, true, 0x00),
+        ("stars_twinkle", 0x06, Some(5), true, 0x00),
+        ("steady_stream", 0x07, Some(5), true, 0x00),
+        ("steady_stream_return", 0x07, Some(5), true, 0x10),
+        ("reactive", 0x08, Some(5), true, 0x00),
+        ("peaks_rising", 0x09, Some(5), true, 0x00),
+        ("sine_wave", 0x0A, Some(5), true, 0x00),
+        ("caispring_surging", 0x0B, Some(5), true, 0x00),
+        ("caispring_surging_in", 0x0B, Some(5), true, 0x10),
+        ("flowers_blooming", 0x0C, Some(5), true, 0x00),
+        ("flowers_blooming_left", 0x0C, Some(5), true, 0x10),
+        ("laser", 0x0E, Some(5), true, 0x00),
+        ("peak_turn", 0x0F, Some(4), true, 0x00),
+        ("peak_turn_clockwise", 0x0F, Some(4), true, 0x10),
+        ("inclined_rain", 0x10, Some(5), true, 0x00),
+        ("snow", 0x11, Some(4), true, 0x00),
+        ("meteor", 0x12, Some(4), true, 0x00),
+        ("through_the_snow", 0x13, Some(4), true, 0x00),
+    ];
+    for &(id, mode, speed_max, random, option) in table {
+        for random_on in [false, true] {
+            let (mut d, fake) = driver(random_on);
+            let hw = format!("hw:{id}");
+            assert!(apply(&mut d, effect(&hw, 100, 100, Some(c))), "{hw}");
+            let dazzle = if random && random_on { 0x08 } else { 0x07 };
+            let colour = if id == "spectrum_cycle" {
+                [0; 3]
+            } else {
+                [c.r, c.g, c.b]
+            };
+            let want = expected(mode, speed_max.unwrap_or(0), 4, option | dazzle, colour);
+            let got = fake.0.lock().features.clone();
+            assert_eq!(got, vec![want], "{hw} random={random_on}");
+        }
+        // Mid-range speed / brightness scale linearly and are rounded.
+        let (mut d, fake) = driver(false);
+        apply(&mut d, effect(&format!("hw:{id}"), 50, 50, Some(c)));
+        let want_speed = speed_max.map_or(0, |m| (f64::from(m) / 2.0).round() as u8);
+        assert_eq!(fake.0.lock().features[0][3], want_speed, "{id} speed");
+        assert_eq!(fake.0.lock().features[0][4], 2, "{id} brightness");
+    }
+}
+
+#[test]
+fn safety_rules_no_streaming_no_other_commands() {
+    let (mut d, fake) = driver(false);
+    let red = Rgb { r: 255, g: 0, b: 0 };
+    let st = || LightingMode::Static { color: red };
+
+    // First write goes out; the identical state is never written again.
+    assert!(apply(&mut d, st()));
+    assert!(apply(&mut d, st()));
+    assert!(apply(&mut d, st()));
+    assert_eq!(
+        fake.0.lock().features.len(),
+        1,
+        "unchanged state must not be re-sent"
+    );
+
+    // A changed state is sent, but not faster than once per 500 ms.
+    let t = std::time::Instant::now();
+    assert!(apply(&mut d, effect("hw:breathing", 50, 100, Some(red))));
+    assert!(
+        t.elapsed() >= std::time::Duration::from_millis(450),
+        "writes must be paced"
+    );
+    assert_eq!(fake.0.lock().features.len(), 2);
+
+    // Software effects / frames never become writes.
+    assert!(!apply(&mut d, effect("rainbow_wave", 50, 100, None)));
+    let frame = zerorgb_core::LightingFrame::default();
+    let _ = d.render(&frame);
+    d.shutdown();
+    let s = fake.0.lock();
+    assert_eq!(
+        s.features.len(),
+        2,
+        "no write for software effects, render or shutdown"
+    );
+    assert_eq!(s.other_io, 0, "no output report, GET or read");
+    for f in &s.features {
+        assert_eq!(f.len(), 65);
+        assert_eq!(f[0], 0x00, "report id");
+        assert_eq!(f[1], 0x07, "only SET_LED_PARAMS");
+        assert!(f[10..].iter().all(|&b| b == 0));
+    }
+}
+
+#[test]
+fn unknown_effect_is_rejected() {
+    let (mut d, fake) = driver(false);
+    let r = d.apply_hardware_mode("keyboard", &effect("hw:nope", 50, 50, None));
+    assert!(matches!(r, Err(Error::InvalidArgument(_))));
+    assert!(fake.0.lock().features.is_empty());
+}

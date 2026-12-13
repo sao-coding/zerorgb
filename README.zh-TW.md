@@ -75,6 +75,7 @@
 | [`plugins/lianli-universal-screen`](plugins/lianli-universal-screen) | 聯力 8.8 吋通用副螢幕（`1cbe:a088` / `0416:8050`） | 480×1920 寬螢幕 LCD＋60 顆燈珠環形燈條 |
 | [`plugins/asus-aura`](plugins/asus-aura) | 華碩 Aura USB 主機板 | 多區域 RGB 燈效（潔淨室協議規範） |
 | [`plugins/asus-ene-gpu`](plugins/asus-ene-gpu) | 華碩顯示卡（NVIDIA GPU I2C ENE 控制器） | 顯示卡 RGB 燈效（潔淨室協議規範） |
+| [`plugins/royuan-keyboard`](plugins/royuan-keyboard) | 樂源 Royuan 鍵盤：POJUN / Epomaker TH80 Pro（`3151:4010` 有線、`3151:4011` 接收器）— 尚未在硬體上驗證 | 內建燈效＋整把鍵盤單色（不支援逐鍵、不支援軟體燈效） |
 | [`plugins/asus-tuf-lc3-lcd`](plugins/asus-tuf-lc3-lcd) | 華碩 TUF GAMING LC III 360 ARGB LCD 水冷（`0b05:1c7b`） | 320×320 HID LCD 螢幕 |
 | [`plugins/keychron-qmk`](plugins/keychron-qmk) | Keychron QMK/ZMK 鍵盤（`3434:*`，VIA Keychron RGB） | 逐鍵 RGB 燈效與硬體內建燈效 |
 | 內建 `zerorgb-ram` | DDR4 / DDR5 記憶體 SMBus（ENE / Kingston / Corsair） | 記憶體 RGB 燈效（需啟用 [PawnIO](docs/pawnio-and-ram.md)） |

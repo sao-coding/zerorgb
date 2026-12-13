@@ -1,0 +1,91 @@
+{
+  "_meta": {
+    "name": "简体中文"
+  },
+  "plugin": {
+    "name": "Royuan 键盘（POJUN / Epomaker TH80 Pro，legacy 协议）"
+  },
+  "zone": {
+    "keyboard": "键盘"
+  },
+  "setting": {
+    "random_colors": {
+      "label": "随机颜色",
+      "description": "让键盘在支持的效果中自行选择随机/彩虹色（忽略所选颜色）。更改后会重新应用当前效果一次。"
+    }
+  },
+  "effect": {
+    "hw:breathing": {
+      "name": "呼吸"
+    },
+    "hw:spectrum_cycle": {
+      "name": "光谱循环"
+    },
+    "hw:drift": {
+      "name": "漂移 (向右)"
+    },
+    "hw:drift_left": {
+      "name": "漂移 (向左)"
+    },
+    "hw:drift_down": {
+      "name": "漂移 (向下)"
+    },
+    "hw:drift_up": {
+      "name": "漂移 (向上)"
+    },
+    "hw:waves_ripple": {
+      "name": "波浪涟漪"
+    },
+    "hw:stars_twinkle": {
+      "name": "星光闪烁"
+    },
+    "hw:steady_stream": {
+      "name": "稳定流动 (之字形)"
+    },
+    "hw:steady_stream_return": {
+      "name": "稳定流动 (往返)"
+    },
+    "hw:reactive": {
+      "name": "按键反应"
+    },
+    "hw:peaks_rising": {
+      "name": "山峰渐起"
+    },
+    "hw:sine_wave": {
+      "name": "正弦波"
+    },
+    "hw:caispring_surging": {
+      "name": "彩泉涌动 (向外)"
+    },
+    "hw:caispring_surging_in": {
+      "name": "彩泉涌动 (向内)"
+    },
+    "hw:flowers_blooming": {
+      "name": "繁花盛开 (向右)"
+    },
+    "hw:flowers_blooming_left": {
+      "name": "繁花盛开 (向左)"
+    },
+    "hw:laser": {
+      "name": "激光"
+    },
+    "hw:peak_turn": {
+      "name": "峰回路转 (逆时针)"
+    },
+    "hw:peak_turn_clockwise": {
+      "name": "峰回路转 (顺时针)"
+    },
+    "hw:inclined_rain": {
+      "name": "斜雨"
+    },
+    "hw:snow": {
+      "name": "飘雪"
+    },
+    "hw:meteor": {
+      "name": "流星"
+    },
+    "hw:through_the_snow": {
+      "name": "穿雪而过"
+    }
+  }
+}

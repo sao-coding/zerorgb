@@ -17,6 +17,7 @@ members = [
     "apps/zerorgb-cli",
     "apps/zerorgb/src-tauri",
     "tools/gpu-ene-probe",
+    "tools/royuan-capture-decode",
 ]
 exclude = ["tools/tauri-mem-probe"]
 

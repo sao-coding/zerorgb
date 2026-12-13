@@ -1,0 +1,91 @@
+{
+  "_meta": {
+    "name": "English"
+  },
+  "plugin": {
+    "name": "Royuan keyboard (POJUN / Epomaker TH80 Pro, legacy profile)"
+  },
+  "zone": {
+    "keyboard": "Keyboard"
+  },
+  "setting": {
+    "random_colors": {
+      "label": "Random colours",
+      "description": "Let the keyboard pick random/rainbow colours in effects that support it (ignores the chosen colour). Changing it re-applies the current effect once."
+    }
+  },
+  "effect": {
+    "hw:breathing": {
+      "name": "Breathing"
+    },
+    "hw:spectrum_cycle": {
+      "name": "Spectrum cycle"
+    },
+    "hw:drift": {
+      "name": "Drift (right)"
+    },
+    "hw:drift_left": {
+      "name": "Drift (left)"
+    },
+    "hw:drift_down": {
+      "name": "Drift (down)"
+    },
+    "hw:drift_up": {
+      "name": "Drift (up)"
+    },
+    "hw:waves_ripple": {
+      "name": "Waves ripple"
+    },
+    "hw:stars_twinkle": {
+      "name": "Stars twinkle"
+    },
+    "hw:steady_stream": {
+      "name": "Steady stream (zig-zag)"
+    },
+    "hw:steady_stream_return": {
+      "name": "Steady stream (return)"
+    },
+    "hw:reactive": {
+      "name": "Reactive"
+    },
+    "hw:peaks_rising": {
+      "name": "Peaks rising"
+    },
+    "hw:sine_wave": {
+      "name": "Sine wave"
+    },
+    "hw:caispring_surging": {
+      "name": "Caispring surging (out)"
+    },
+    "hw:caispring_surging_in": {
+      "name": "Caispring surging (in)"
+    },
+    "hw:flowers_blooming": {
+      "name": "Flowers blooming (right)"
+    },
+    "hw:flowers_blooming_left": {
+      "name": "Flowers blooming (left)"
+    },
+    "hw:laser": {
+      "name": "Laser"
+    },
+    "hw:peak_turn": {
+      "name": "Peak turn (anticlockwise)"
+    },
+    "hw:peak_turn_clockwise": {
+      "name": "Peak turn (clockwise)"
+    },
+    "hw:inclined_rain": {
+      "name": "Inclined rain"
+    },
+    "hw:snow": {
+      "name": "Snow"
+    },
+    "hw:meteor": {
+      "name": "Meteor"
+    },
+    "hw:through_the_snow": {
+      "name": "Through the snow"
+    }
+  }
+}

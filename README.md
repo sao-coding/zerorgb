@@ -75,6 +75,7 @@
 | [`plugins/lianli-universal-screen`](plugins/lianli-universal-screen) | Lian Li Universal Screen 8.8" (`1cbe:a088` / `0416:8050`) | 480×1920 wide LCD + 60-LED light ring |
 | [`plugins/asus-aura`](plugins/asus-aura) | ASUS Aura USB motherboards | Multi-zone RGB lighting |
 | [`plugins/asus-ene-gpu`](plugins/asus-ene-gpu) | ASUS graphics cards (ENE over NVIDIA GPU I2C) | GPU RGB lighting |
+| [`plugins/royuan-keyboard`](plugins/royuan-keyboard) | Royuan keyboards: POJUN / Epomaker TH80 Pro (`3151:4010` wired, `3151:4011` dongle) — unverified on hardware | Built-in effects + whole-keyboard colour (no per-key, no software effects) |
 | [`plugins/asus-tuf-lc3-lcd`](plugins/asus-tuf-lc3-lcd) | ASUS TUF GAMING LC III 360 ARGB LCD (`0b05:1c7b`) | 320×320 HID LCD display |
 | [`plugins/keychron-qmk`](plugins/keychron-qmk) | Keychron QMK/ZMK keyboards (`3434:*`, VIA Keychron RGB) | Per-key RGB lighting &amp; hardware effects |
 | Built-in `zerorgb-ram` | DDR4 / DDR5 RAM over SMBus (ENE / Kingston / Corsair) | RGB lighting (opt-in via [PawnIO](docs/pawnio-and-ram.md)) |

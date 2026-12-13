@@ -1,0 +1,16 @@
+{
+  "description": "Synthetic Royuan 3151:4010, HID interface 2 (vendor defined, MI_02). No readback exists in the legacy profile, so the fixture has no responses.",
+  "endpoints": [
+    {
+      "transport": "hid",
+      "name": "kbd",
+      "vid": "0x3151",
+      "pid": "0x4010",
+      "usage_page": "0xFF02",
+      "usage": 2,
+      "interface": 2,
+      "serial": "ROYUAN-1",
+      "product": "POJUN Keyboard"
+    }
+  ]
+}

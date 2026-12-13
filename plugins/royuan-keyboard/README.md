@@ -1,0 +1,99 @@
+# Royuan keyboard (POJUN / Epomaker TH80 Pro class)
+
+Hardware effects and one whole-keyboard colour for Royuan (樂源) keyboards that speak the
+"legacy" profile. **Not verified on hardware yet.**
+
+| | |
+|---|---|
+| Wired | `3151:4010` |
+| 2.4 GHz dongle | `3151:4011` |
+| Lighting interface | HID interface 2 (MI_02, vendor defined) |
+| Never opened | interfaces 0 and 1 (keyboard / consumer / mouse) |
+
+Other Royuan products (Akko `0x4003`, `0x4015`, `0x5029`, ...) use different profiles and are
+deliberately **not** matched.
+
+## Provenance
+
+`protocol_provenance = "gpl:OpenRGB@8e12f5b645977b1445a01595d0fe9942b04d8e0e"`: ported from
+OpenRGB's `RoyuanKeyboardController` (`EpomakerLegacy` profile) and the Epomaker controller by
+Alvaro Munoz; see [NOTICE](NOTICE). Background and open questions:
+[docs/hardware/royuan-keyboard.md](../../docs/hardware/royuan-keyboard.md).
+
+## Matching interface 2
+
+`[[match]]` uses `interface = 2` (the HID interface number the OS reports; hidapi derives it
+from `&MI_02` in the Windows path). The plugin API supports this key directly (`docs/plugin-api.md`,
+`[[match]]`), so no usage page is needed. The usage page of MI_02 has not been read from a
+report descriptor on real hardware; if a future capture shows one it can be added as an extra
+constraint.
+
+## Protocol (SET_LED_PARAMS only)
+
+One HID **feature report**, report id `0x00` + 64 data bytes (65 bytes). Offsets are after the
+report id:
+
+| byte | value |
+|---|---|
+| 1 | `0x07` SET_LED_PARAMS |
+| 2 | mode |
+| 3 | speed 0..5 (not reversed) |
+| 4 | brightness 0..4 |
+| 5 | option \| dazzle (`0x07` = single colour, `0x08` = random / rainbow) |
+| 6, 7, 8 | R, G, B |
+| 9 | checksum over bytes 1..8 |
+| 10.. | 0 |
+
+Checksum (NextPowerOfTwo): `sum = bytes[1..=8]`, `p` = smallest power of two >= sum (starting at
+1), `checksum = (p - sum - 1) & 0xFF`.
+
+Modes: `0x00` off, `0x01` always on (the host's *static*), `0x02` breathing, `0x03` spectrum
+cycle, `0x04` drift, `0x05` waves ripple, `0x06` stars twinkle, `0x07` steady stream, `0x08`
+reactive, `0x09` peaks rising, `0x0A` sine wave, `0x0B` caispring surging, `0x0C` flowers
+blooming, `0x0E` laser, `0x0F` peak turn, `0x10` inclined rain, `0x11` snow, `0x12` meteor,
+`0x13` through the snow. Speed maximum is 4 for spectrum cycle, peak turn, snow, meteor and
+through the snow, 5 for the others; waves ripple and always-on have no speed. Options
+(`byte 5` high nibble): drift right / left / down / up = `0x00 / 0x10 / 0x20 / 0x30`; steady
+stream zig-zag / return, caispring out / in, flowers right / left, peak turn anticlockwise /
+clockwise = `0x00 / 0x10`. Each option is its own effect (`hw:drift_left`, ...).
+
+The plugin sends nothing else: no `0x87` (GET), `0x0E` (direct colour) or `0x0C` (user picture).
+
+## Safety: never stream
+
+OpenRGB marks this device `@save`: the keyboard stores every SET_LED_PARAMS, probably in flash.
+Therefore:
+
+1. `apply_mode` only records the requested state; `flush` (called once per host pass) writes it
+   **only if it differs** from the last state this plugin sent, and never closer than 500 ms to
+   the previous write (it sleeps the remainder, inside the 5 s call budget). The plugin API has no
+   timer callback, so it cannot hold a state back and merge a burst into one write: every
+   *distinct* state the host offers is written, 500 ms apart. Merging bursts (for example a slider
+   being dragged) has to happen in the host / UI before `apply_mode`.
+2. Software effects and per-frame (direct) rendering are **refused** (`apply_mode` returns
+   `false`, `render` does nothing). Only the keyboard's own effects and a static colour work. A
+   host zone running a software effect leaves the keyboard unchanged.
+3. Only command `0x07` is ever sent, only to interface 2. `probe`, `init` and `shutdown` write
+   nothing, and nothing is ever read.
+
+Limits that follow: the keyboard has no readback, so the first change after the plugin starts
+always writes once (the plugin cannot know what is stored), and the host re-applies the saved
+mode on every start. Brightness and speed are the host's 0..100 scaled to 0..4 / 0..max.
+
+## Mapping from the host
+
+| Host | Keyboard |
+|---|---|
+| static colour | mode `0x01`, speed 0, brightness 4, colour |
+| off | mode `0x00` |
+| `hw:<effect>` | its mode, scaled speed and brightness, first palette colour (white if none) |
+| device setting *Random colours* | dazzle `0x08` for modes that support it (colour ignored) |
+
+Not mapped from OpenRGB: the "Direct" mode of the *Always on* effect with random colours
+(use *Random colours* with any other effect), and light shadow (`0x15`), which the header lists
+but OpenRGB never exposes as a mode.
+
+## Tests
+
+`tools/run_all.sh check` (golden IO logs, see `tests/README.md`) and
+`cargo test -p zerorgb-plugin-host --test royuan_keyboard`.
