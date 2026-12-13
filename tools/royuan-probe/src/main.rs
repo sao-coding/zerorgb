@@ -487,7 +487,11 @@ fn main() -> Result<()> {
                 println!(
                     "sent {n} x 0x0E in {el:.2} s = {:.1} packets/s{}",
                     f64::from(n) / el,
-                    if k.relay { " (through the receiver relay)" } else { "" }
+                    if k.relay {
+                        " (through the receiver relay)"
+                    } else {
+                        ""
+                    }
                 );
                 Ok(())
             })();

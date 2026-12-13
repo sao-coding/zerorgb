@@ -11,9 +11,7 @@ use std::time::Duration;
 use zerorgb_core::lighting::{EffectParams, LightingMode};
 use zerorgb_core::settings::{DeviceSettings, SettingValue};
 use zerorgb_core::transport::{HidDevice, HidDeviceInfo, TransportHandle, TransportInfo};
-use zerorgb_core::{
-    DeviceDriver, DriverFactory, LightingFrame, OpenedEndpoint, Rgb, PRIMARY_ROLE,
-};
+use zerorgb_core::{DeviceDriver, DriverFactory, LightingFrame, OpenedEndpoint, Rgb, PRIMARY_ROLE};
 use zerorgb_plugin_host::PluginFactory;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -90,7 +88,9 @@ impl HidDevice for FakeDev {
                 s.last = Last::Nothing;
             }
             0xFC => s.last = Last::Reply,
-            0xF8 | 0xF0 | 0xF1 => panic!("forbidden / unsupported receiver opcode {:#04x}", data[1]),
+            0xF8 | 0xF0 | 0xF1 => {
+                panic!("forbidden / unsupported receiver opcode {:#04x}", data[1])
+            }
             _ => {
                 s.last = Last::Nothing;
                 if s.targeted {
@@ -215,7 +215,10 @@ fn set_goes_through_status_target_payload() {
     assert_eq!(rx.dropped, 0);
     // Receiver opcodes carry the Bit7 ones-complement checksum; F6 carries its argument.
     assert_eq!(&rx.log[0][1..9], &[0xF7, 0, 0, 0, 0, 0, 0, 0xFF - 0xF7]);
-    assert_eq!(&rx.log[1][1..9], &[0xF6, 10, 0, 0, 0, 0, 0, ones(&[0xF6, 10])]);
+    assert_eq!(
+        &rx.log[1][1..9],
+        &[0xF6, 10, 0, 0, 0, 0, 0, ones(&[0xF6, 10])]
+    );
     // The keyboard packet is the usual one (PK02: BIT8 ones complement).
     let p = &rx.delivered[0];
     assert_eq!(&p[1..9], &[0x07, 0x01, 0x00, 0x04, 0x07, 255, 128, 0]);
@@ -253,7 +256,10 @@ fn offline_keyboard_skips_writes_and_retries_later() {
         let rx = fake.0.lock();
         assert_eq!(rx.status_polls, 5, "5 polls, then give up");
         assert!(rx.delivered.is_empty());
-        assert!(!cmds(&rx).contains(&0xF6), "no target without a ready receiver");
+        assert!(
+            !cmds(&rx).contains(&0xF6),
+            "no target without a ready receiver"
+        );
     }
     // Inside the retry window nothing is attempted at all.
     assert!(apply(&mut d, static_mode(40, 50, 60)));
@@ -321,7 +327,10 @@ fn get_exchange_and_realtime_over_the_receiver() {
         // Unknown state -> GET_LEDPARAM through the relay: F7, F6, 87, F7 (waiting), FC; then the
         // mode 21 select and the first colour, each as F7, F6, payload.
         assert_eq!(&c[..2], &[0xF7, 0xF6]);
-        let get = c.iter().position(|&x| x == 0x87).expect("GET_LEDPARAM sent");
+        let get = c
+            .iter()
+            .position(|&x| x == 0x87)
+            .expect("GET_LEDPARAM sent");
         assert_eq!(c[get - 1], 0xF6);
         let release = c.iter().position(|&x| x == 0xFC).expect("reply released");
         assert!(release > get && c[get + 1..release].iter().all(|&x| x == 0xF7));
@@ -365,6 +374,10 @@ fn picture_frames_are_each_relayed() {
     assert_eq!(rx.delivered.len(), 8);
     assert!(rx.delivered[..7].iter().all(|p| p[1] == 0x0C));
     assert_eq!(&rx.delivered[7][1..9], &[0x07, 13, 4, 4, 0, 0, 200, 200]);
-    assert_eq!(c.iter().filter(|&&x| x == 0xF6).count(), 8, "one handshake per packet");
+    assert_eq!(
+        c.iter().filter(|&&x| x == 0xF6).count(),
+        8,
+        "one handshake per packet"
+    );
     assert_eq!(rx.dropped, 0);
 }
