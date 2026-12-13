@@ -1,4 +1,4 @@
-# plugin community.royuan-keyboard 0.3.0 (permissions ["hid"])
+# plugin community.royuan-keyboard 0.3.1 (permissions ["hid"])
 # enumerated 1 endpoint(s)
 # candidate [match] hid path=virtual:kbd 3151:4010 usage_page=0xff02 usage=2 interface=2 serial=Some("ROYUAN-1") product=Some("POJUN Keyboard")
 # plan: main=virtual:kbd

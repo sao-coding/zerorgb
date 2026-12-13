@@ -487,27 +487,41 @@ end
 
 -- Relayed SET. Returns true when the packet was sent, false (+ reason) when the keyboard is
 -- unreachable (nothing was written). After the packet the receiver holds an acknowledgement that
--- must be drained (poll 0xF7 byte 0, 0xFC, read); the second return value tells whether the
--- acknowledgement was seen and echoed the opcode.
-function R.relay_set(dev, sleep, packet)
+-- must be drained (poll 0xF7 byte 0, 0xFC, read); the second return value is that reply buffer
+-- (byte 0 = report id, byte 1 = the echoed opcode) or nil when none showed up within `polls`
+-- status polls (default R.RF_ACK_POLLS).
+function R.relay_set(dev, sleep, packet, polls)
+	polls = polls or R.RF_ACK_POLLS
 	local st, why = rf_begin(dev, sleep)
 	if st == nil then
 		return false, why
 	end
 	dev:send_feature(packet)
 	sleep(R.RF_GAP_MS)
-	for i = 1, R.RF_ACK_POLLS do
+	for i = 1, polls do
 		dev:send_feature(R.rf_packet(R.CMD_RF_STATUS))
 		local s = R.parse_rf_status(dev:get_feature(0, R.PACKET_LEN))
 		if s ~= nil and s.waiting then
-			local reply = rf_release(dev)
-			return true, reply ~= nil and buffer.readu8(reply, 0) == packet[2]
+			return true, rf_release(dev)
 		end
-		if i < R.RF_ACK_POLLS then
+		if i < polls then
 			sleep(R.RF_ACK_POLL_MS)
 		end
 	end
-	return true, false
+	return true, nil
+end
+
+-- Does `reply` (a drained acknowledgement) acknowledge SET_USERPIC frame `frame` (0..6)? It must
+-- echo opcode 0x0C. The request header is [0x0C, layer, len lo, len hi, frame]: when the reply
+-- carries a frame number that is not this one it is the ack of an earlier frame (stale). A reply
+-- without any frame number (all zero there) is accepted for frame 0 and 1 by opcode alone; the
+-- picture readback is the authority, this only decides about re-sending a frame early.
+function R.userpic_ack_ok(reply, frame)
+	if reply == nil or buffer.len(reply) < 6 or buffer.readu8(reply, 1) ~= R.CMD_SET_USERPIC then
+		return false
+	end
+	local n = buffer.readu8(reply, 5)
+	return n == frame or n == 0
 end
 
 -- Relayed GET. Returns the keyboard's reply buffer, or nil + "offline" (receiver not ready) /

@@ -43,6 +43,13 @@ struct Rx {
     set_acks: bool,
     /// LEDPARAM the keyboard reports for 0x87 (updated by every relayed SET_LEDPARAM).
     ledparam: [u8; 7],
+    /// Fault injection for SET_USERPIC frames; each entry (a frame number) fires once, in order:
+    /// the frame is lost (no store, no ack) / stored but not acknowledged / acknowledged with the
+    /// previous frame's number / acknowledged but not stored.
+    lose_frame: Vec<u8>,
+    no_ack: Vec<u8>,
+    stale_ack: Vec<u8>,
+    silent_loss: Vec<u8>,
     /// The keyboard's stored user picture (384 bytes), written by 0x0C frames, read by 0x8C.
     kb_pic: Vec<u8>,
 }
@@ -64,7 +71,22 @@ impl Default for Rx {
             set_acks: true,
             ledparam: [13, 4, 4, 0, 0, 200, 200],
             kb_pic: vec![0; 384],
+            lose_frame: vec![],
+            no_ack: vec![],
+            stale_ack: vec![],
+            silent_loss: vec![],
         }
+    }
+}
+
+impl Rx {
+    /// Packets that reached the keyboard, without the reads (GET opcodes are >= 0x80).
+    fn sets(&self) -> Vec<Vec<u8>> {
+        self.delivered
+            .iter()
+            .filter(|p| p[1] < 0x80)
+            .cloned()
+            .collect()
     }
 }
 
@@ -121,18 +143,49 @@ impl HidDevice for FakeDev {
                             lp.copy_from_slice(&data[2..9]);
                             s.ledparam = lp;
                         }
+                        let mut ack = true;
+                        let mut ack_frame = data[5];
                         if data[1] == 0x0C {
-                            let at = data[5] as usize * 56;
-                            for i in 0..56 {
-                                if at + i < 384 {
-                                    s.kb_pic[at + i] = data[9 + i];
+                            let f = data[5];
+                            let take = |v: &mut Vec<u8>| {
+                                v.iter()
+                                    .position(|&x| x == f)
+                                    .map(|i| v.remove(i))
+                                    .is_some()
+                            };
+                            let mut store = true;
+                            if take(&mut s.lose_frame) {
+                                store = false;
+                                ack = false;
+                            } else if take(&mut s.silent_loss) {
+                                store = false;
+                            }
+                            if take(&mut s.no_ack) {
+                                ack = false;
+                            }
+                            if take(&mut s.stale_ack) {
+                                ack_frame = f.saturating_sub(1).max(1);
+                            }
+                            if store {
+                                let at = f as usize * 56;
+                                for i in 0..56 {
+                                    if at + i < 384 {
+                                        s.kb_pic[at + i] = data[9 + i];
+                                    }
                                 }
                             }
                         }
-                        let mut r = vec![0u8; 64];
-                        r[0] = data[1];
-                        s.reply = Some(r);
-                        s.wait_misses_left = 1;
+                        if ack {
+                            // The ack echoes the request header: opcode, layer, length, frame.
+                            let mut r = vec![0u8; 64];
+                            r[..5].copy_from_slice(&data[1..6]);
+                            r[0] = data[1];
+                            if data[1] == 0x0C {
+                                r[4] = ack_frame;
+                            }
+                            s.reply = Some(r);
+                            s.wait_misses_left = 1;
+                        }
                     }
                 } else {
                     s.dropped += 1;
@@ -313,17 +366,17 @@ fn offline_keyboard_skips_writes_and_retries_later() {
     std::thread::sleep(Duration::from_millis(2200));
     assert!(apply(&mut d, static_mode(40, 50, 60)));
     let rx = fake.0.lock();
-    assert_eq!(rx.delivered.len(), 1);
-    assert_eq!(&rx.delivered[0][6..9], &[40, 50, 60]);
+    assert_eq!(rx.sets().len(), 1);
+    assert_eq!(&rx.sets()[0][6..9], &[40, 50, 60]);
     drop(rx);
     // The write that found the keyboard again already is the re-apply: no second one follows.
     d.tick().unwrap();
     let rx = fake.0.lock();
-    assert_eq!(rx.delivered.len(), 1);
+    assert_eq!(rx.sets().len(), 1);
     // An identical request is not written again.
     drop(rx);
     assert!(apply(&mut d, static_mode(40, 50, 60)));
-    assert_eq!(fake.0.lock().delivered.len(), 1);
+    assert_eq!(fake.0.lock().sets().len(), 1);
 }
 
 #[test]
@@ -417,18 +470,25 @@ fn picture_frames_are_each_relayed() {
     // a picture upload (7 SET_USERPIC + mode 13).
     d.flush_lighting().unwrap();
     d.render(&frame_of(Rgb { r: 9, g: 8, b: 7 })).unwrap();
-    // First the stored picture is read and compared (6 pages), then the write is its own pass.
+    // The stored picture is read and compared first (6 pages); the 7 frames go out in the same
+    // pass only when it was cached already (it was not), so they follow with the next pass, then
+    // the readback pass, then the mode select.
     assert_eq!(fake.0.lock().delivered.len(), 6);
+    d.tick().unwrap();
     d.tick().unwrap();
     let rx = fake.0.lock();
     let c = cmds(&rx);
-    assert_eq!(rx.delivered.len(), 6 + 8);
     assert!(rx.delivered[..6].iter().all(|p| p[1] == 0x8C));
     assert!(rx.delivered[6..13].iter().all(|p| p[1] == 0x0C));
-    assert_eq!(&rx.delivered[13][1..9], &[0x07, 13, 4, 4, 0, 0, 200, 200]);
+    // 6 compare reads + 7 frames + 6 readback reads + mode 13
+    assert_eq!(rx.delivered.len(), 6 + 7 + 6 + 1);
+    assert_eq!(
+        &rx.delivered.last().unwrap()[1..9],
+        &[0x07, 13, 4, 4, 0, 0, 200, 200]
+    );
     assert_eq!(
         c.iter().filter(|&&x| x == 0xF6).count(),
-        14,
+        20,
         "one handshake per packet"
     );
     assert_eq!(rx.dropped, 0);
@@ -552,7 +612,7 @@ fn a_matching_picture_selects_the_picture_mode_when_needed() {
 fn wake_applies_the_current_state_once() {
     let (mut d, fake) = driver(0x4011, true);
     assert!(apply(&mut d, static_mode(255, 128, 0)));
-    assert_eq!(fake.0.lock().delivered.len(), 1);
+    assert_eq!(fake.0.lock().sets().len(), 1);
     // The keyboard goes to sleep: two status polls without "ready" mark it unreachable.
     fake.0.lock().ready_enabled = false;
     d.tick().unwrap();
@@ -566,13 +626,13 @@ fn wake_applies_the_current_state_once() {
     d.tick().unwrap();
     {
         let rx = fake.0.lock();
-        assert_eq!(rx.delivered.len(), 2, "the state is written again");
-        assert_eq!(&rx.delivered[1][2..4], &rx.delivered[0][2..4]);
-        assert_eq!(&rx.delivered[1][6..9], &[255, 128, 0]);
+        assert_eq!(rx.sets().len(), 2, "the state is written again");
+        assert_eq!(&rx.sets()[1][2..4], &rx.sets()[0][2..4]);
+        assert_eq!(&rx.sets()[1][6..9], &[255, 128, 0]);
     }
     d.tick().unwrap();
     d.tick().unwrap();
-    assert_eq!(fake.0.lock().delivered.len(), 2, "only once per wake");
+    assert_eq!(fake.0.lock().sets().len(), 2, "only once per wake");
 }
 
 #[test]
@@ -637,4 +697,155 @@ fn wired_and_wireless_share_one_device_identity() {
         wired.info().id.as_str(),
         "community.royuan-keyboard/keyboard"
     );
+}
+
+/// Frame numbers of the SET_USERPIC packets that reached the keyboard, in order.
+fn frame_log(rx: &Rx) -> Vec<u8> {
+    rx.delivered
+        .iter()
+        .filter(|p| p[1] == 0x0C)
+        .map(|p| p[5])
+        .collect()
+}
+
+/// Render the picture and run passes until the mode is selected (or give up after a while).
+fn upload(d: &mut Box<dyn DeviceDriver>, fake: &Fake, c: Rgb) {
+    d.flush_lighting().unwrap();
+    d.render(&frame_of(c)).unwrap();
+    for _ in 0..12 {
+        d.tick().unwrap();
+        if fake.0.lock().ledparam[0] == 13 && !fake.0.lock().kb_pic.iter().all(|&b| b == 0) {
+            // let the verification pass finish too
+            d.tick().unwrap();
+            return;
+        }
+    }
+}
+
+#[test]
+fn a_frame_without_ack_is_sent_again() {
+    let (mut d, fake) = driver(0x4011, true);
+    {
+        let mut rx = fake.0.lock();
+        rx.no_ack = vec![3];
+        rx.stale_ack = vec![5];
+    }
+    upload(&mut d, &fake, Rgb { r: 9, g: 8, b: 7 });
+    let rx = fake.0.lock();
+    let log = frame_log(&rx);
+    assert_eq!(
+        log,
+        vec![0, 1, 2, 3, 3, 4, 5, 5, 6],
+        "frames 3 and 5 repeated once each"
+    );
+    assert_eq!(rx.ledparam[0], 13);
+    assert!(rx.kb_pic.contains(&9));
+}
+
+#[test]
+fn a_lost_frame_is_retried_up_to_three_times() {
+    let (mut d, fake) = driver(0x4011, true);
+    fake.0.lock().lose_frame = vec![2, 2];
+    upload(&mut d, &fake, Rgb { r: 9, g: 8, b: 7 });
+    let rx = fake.0.lock();
+    assert_eq!(
+        frame_log(&rx),
+        vec![0, 1, 2, 2, 2, 3, 4, 5, 6],
+        "third try gets through"
+    );
+    assert_eq!(rx.ledparam[0], 13);
+}
+
+#[test]
+fn readback_repairs_only_the_frames_that_differ() {
+    let (mut d, fake) = driver(0x4011, true);
+    // Frame 4 is acknowledged but never stored (half-saved picture).
+    fake.0.lock().silent_loss = vec![4];
+    d.flush_lighting().unwrap();
+    d.render(&frame_of(Rgb { r: 9, g: 8, b: 7 })).unwrap();
+    for _ in 0..4 {
+        d.tick().unwrap();
+        if frame_log(&fake.0.lock()).len() >= 7 {
+            break;
+        }
+    }
+    {
+        // All frames are out but the readback has not happened yet: no mode select, nothing recorded.
+        let rx = fake.0.lock();
+        assert_eq!(frame_log(&rx), vec![0, 1, 2, 3, 4, 5, 6]);
+        assert!(
+            !rx.sets().iter().any(|p| p[1] == 0x07),
+            "mode 13 is not selected before the readback matches"
+        );
+    }
+    for _ in 0..4 {
+        d.tick().unwrap();
+    }
+    let rx = fake.0.lock();
+    assert_eq!(
+        frame_log(&rx),
+        vec![0, 1, 2, 3, 4, 5, 6, 4],
+        "only frame 4 is written again"
+    );
+    assert_eq!(rx.ledparam[0], 13, "selected after the readback matched");
+    let want = {
+        // The same picture written without faults.
+        let (mut d2, f2) = driver(0x4011, true);
+        upload(&mut d2, &f2, Rgb { r: 9, g: 8, b: 7 });
+        let v = f2.0.lock().kb_pic.clone();
+        v
+    };
+    assert_eq!(rx.kb_pic, want);
+}
+
+#[test]
+fn a_picture_that_never_reads_back_stops_rewriting_flash() {
+    let (mut d, fake) = driver(0x4011, true);
+    // Frame 1 is stored wrong forever (every try is acknowledged and silently dropped).
+    fake.0.lock().silent_loss = vec![1; 40];
+    d.flush_lighting().unwrap();
+    d.render(&frame_of(Rgb { r: 9, g: 8, b: 7 })).unwrap();
+    for _ in 0..30 {
+        d.tick().unwrap();
+        std::thread::sleep(Duration::from_millis(120));
+    }
+    let n = {
+        let rx = fake.0.lock();
+        frame_log(&rx).len()
+    };
+    for _ in 0..5 {
+        d.tick().unwrap();
+    }
+    assert_eq!(frame_log(&fake.0.lock()).len(), n, "no endless rewriting");
+    assert!(n < 40, "bounded number of writes, got {n}");
+}
+
+#[test]
+fn first_edit_is_immediate_later_edits_are_coalesced_by_the_flash_throttle() {
+    let (mut d, fake) = driver(0x4011, true);
+    upload(&mut d, &fake, Rgb { r: 9, g: 8, b: 7 });
+    assert_eq!(
+        frame_log(&fake.0.lock()).len(),
+        7,
+        "first picture: written at once"
+    );
+    // Two more edits right away: held back (flash), only the newest is written later.
+    d.render(&frame_of(Rgb { r: 4, g: 5, b: 6 })).unwrap();
+    d.render(&frame_of(Rgb { r: 1, g: 2, b: 3 })).unwrap();
+    d.tick().unwrap();
+    d.tick().unwrap();
+    assert_eq!(frame_log(&fake.0.lock()).len(), 7, "inside the 2 s window");
+    std::thread::sleep(Duration::from_millis(2100));
+    for _ in 0..4 {
+        d.tick().unwrap();
+    }
+    let rx = fake.0.lock();
+    assert_eq!(
+        frame_log(&rx).len(),
+        14,
+        "one more upload, the newest picture"
+    );
+    assert!(!rx.kb_pic.contains(&4), "the middle edit was never written");
+    assert!(rx.kb_pic.contains(&1) && rx.kb_pic.contains(&2));
+    assert_eq!(rx.ledparam[0], 13);
 }

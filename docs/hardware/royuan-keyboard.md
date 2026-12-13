@@ -171,10 +171,22 @@ byte sum is 129..512, so ordinary packets can pass with the wrong algorithm.
   mode is undone on exit: the per-key picture is in flash and stays, and nothing is written on exit
   otherwise. Switching to a hardware effect, static or a picture overwrites mode 21 anyway. Per-key
   Direct frames still go to the picture (change-only, 2 s apart).
-* **Start and wake.** Before a picture is written the plugin reads the keyboard's stored picture
-  (`GET_USERPIC`, 6 pages) and writes flash only when it differs; if the keyboard is not in picture
-  mode only the mode is selected (after a `0x87` read). Over the receiver the compare and the write
-  are separate passes (call budget). A write skipped while the keyboard is unreachable stays pending
+* **Picture upload (plugin 0.3.1).** The keyboard's stored picture is read once after start / wake
+  (`GET_USERPIC`, 6 pages) and kept as a cache; a write goes out only when the new picture differs
+  from it (if the keyboard is not in picture mode only the mode is selected, after a `0x87` read).
+  An upload is 7 `SET_USERPIC` frames. Over the receiver each frame is acknowledged (the drained
+  reply echoes `0x0C`; a reply that carries another frame number is a stale ack): a missing or wrong
+  ack re-sends that frame, up to 3 tries. Then the picture is read back and only the frames whose 56
+  bytes differ are written again (3 repair rounds); mode 13 is selected and the cache updated **only
+  when the readback matches** (wired: a second read 300 ms later before rewriting anything). There is
+  no fixed settle delay: over the receiver the readback is the next pass (~1 s later), wired it
+  follows at once. If the readback never matches in two uploads in a row, or cannot be read at all,
+  the plugin trusts the acks instead of rewriting flash for ever. The first edit is written at once;
+  further edits are held back until 2 s after the previous upload ended and only the newest is
+  written. Every upload logs one line: frames sent, re-sent, unacked, readback result, mode select,
+  total ms. Whether the frame number is really echoed in the ack is **unverified** (the plugin accepts
+  an ack without a number); the readback is the authority. Over the receiver the compare and the
+  write are separate passes (call budget). A write skipped while the keyboard is unreachable stays pending
   (nothing is marked as sent; a half written picture is treated as unknown) and the plugin's `tick`
   (once a second) retries it. Two consecutive "not reachable" status polls mark the keyboard asleep;
   when it answers again the current request is applied once more (hardware state rewritten, picture
@@ -286,6 +298,7 @@ through the relay exchange; `0xF8` is refused).
 | `read-ledparam` | `0x87` with BIT7, BIT8 and no checksum; prints the replies and which is valid (only BIT7 is on a PK02) |
 | `checksum-test` | two static SET_LEDPARAMs with byte sum < 128 (ones vs npot), reads each back, prints which was accepted, restores the original |
 | `direct --rgb RRGGBB --secs N [--cycle]` | mode 21, `0x0E` every 40 ms (through the relay on the receiver, slower), prints the achieved packets/s, restores LEDPARAM |
+| `key-set --slot S --rgb RRGGBB [--select] [--secs N] [--no-restore]` | tests `SET_USERPIC_SIMPLE` (`0x14`, unverified, not used by the plugin): reads the stored picture, sets ONE key, reads it again (stored? other keys untouched?), holds N s so you can see whether it shows at once, then writes the old colour back. `--no-restore` leaves it for a power cycle test |
 | `pic --slot S --rgb RRGGBB` / `--all` / `--walk [--from --to]` | writes picture 1 (backup of the old one to `--backup` first), selects mode 13. `--walk` is one flash write per key |
 | `pic --restore FILE` | writes the backup (picture and LEDPARAM) back |
 

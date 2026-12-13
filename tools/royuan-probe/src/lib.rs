@@ -15,6 +15,8 @@ pub const CMD_SET_USERPIC: u8 = 0x0C;
 pub const CMD_GET_REV: u8 = 0x80;
 pub const CMD_GET_LEDPARAM: u8 = 0x87;
 pub const CMD_GET_USERPIC: u8 = 0x8C;
+/// SET_USERPIC_SIMPLE: one key of a picture (layer, slot, RGB). Unverified; only `key-set` sends it.
+pub const CMD_SET_USERPIC_SIMPLE: u8 = 0x14;
 
 /// Commands this tool must never send (bootloader / OLED boot, receiver RF bootloader).
 pub const FORBIDDEN: [u8; 4] = [0x7F, 0x30, 0x31, 0xF8];
@@ -247,6 +249,19 @@ pub fn set_userpic_frames(data: &[u8], algo: Algo) -> Vec<Packet> {
         .collect()
 }
 
+/// SET_USERPIC_SIMPLE (0x14): `[0x14, layer, slot, 0, 0, 0, 0, checksum, r, g, b]`, BIT7 checksum
+/// over bytes 0..6. The layout is from the vendor protocol notes (docs/hardware/royuan-keyboard.md);
+/// whether it changes one key at once and whether it is stored is what `key-set` finds out.
+pub fn set_userpic_simple(layer: u8, slot: u8, rgb: [u8; 3], algo: Algo) -> Packet {
+    let mut b = [0u8; 64];
+    b[0] = CMD_SET_USERPIC_SIMPLE;
+    b[1] = layer;
+    b[2] = slot;
+    seal(&mut b, Pos::Bit7, algo);
+    b[8..11].copy_from_slice(&rgb);
+    b
+}
+
 /// GET_USERPIC request for read page 0..6: `[0x8C, layer 0, page]` with the BIT7 ones-complement checksum (verified: reads only answer with it).
 pub fn get_userpic_request(page: u8) -> Packet {
     get_request(CMD_GET_USERPIC, &[0, page], Pos::Bit7, Algo::OnesComplement)
@@ -448,6 +463,15 @@ mod tests {
         let p = set_direct([255, 0, 128], Algo::OnesComplement);
         assert_eq!(&p[..4], &[0x0E, 255, 0, 128]);
         assert_eq!(p[7], 0xFF - ((0x0E + 255 + 128) & 0xFF) as u8);
+    }
+
+    #[test]
+    fn simple_userpic_packet() {
+        let p = set_userpic_simple(0, 5, [1, 2, 3], Algo::OnesComplement);
+        assert_eq!(&p[..3], &[0x14, 0, 5]);
+        assert_eq!(p[7], 0xFF - (0x14 + 5));
+        assert_eq!(&p[8..11], &[1, 2, 3]);
+        assert!(p[11..].iter().all(|&b| b == 0));
     }
 
     #[test]

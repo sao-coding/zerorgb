@@ -89,6 +89,28 @@ enum Cmd {
         #[arg(long, default_value_t = 10)]
         secs: u64,
     },
+    /// Test SET_USERPIC_SIMPLE (0x14): set ONE key of picture 1 (layer 0) and watch. Reads the
+    /// stored picture before and after (that shows whether it was stored), holds, then writes the
+    /// old colour back with the same command. Use --no-restore plus a power cycle to see whether the
+    /// key persists. Unverified command: the plugin does not use it.
+    KeySet {
+        /// Matrix slot 0..127 (the `slot` column of pk02.csv, e.g. Esc = 0).
+        #[arg(long)]
+        slot: u8,
+        #[arg(long, value_parser = parse_rgb, default_value = "ff0000")]
+        rgb: [u8; 3],
+        #[arg(long, default_value_t = 0)]
+        layer: u8,
+        /// Select the picture mode (mode 13, picture 1) first so the key is visible.
+        #[arg(long)]
+        select: bool,
+        /// Seconds to hold the new colour (look at the keyboard).
+        #[arg(long, default_value_t = 8)]
+        secs: u64,
+        /// Leave the new colour (and the mode) in place, e.g. for a power cycle test.
+        #[arg(long)]
+        no_restore: bool,
+    },
     /// Read-only: send GET_REV (0x80), print the raw reply and search it for the device id.
     Ident {
         /// Value to search for in the reply (PK02 wired = 1034 = 0x040A).
@@ -415,6 +437,17 @@ fn show(l: &LedParam) -> String {
     )
 }
 
+/// The stored picture (layer 0, 6 raw pages of 64 bytes = 384 bytes), as the relay or wired GETs
+/// return it.
+fn read_pic(k: &mut Kbd) -> Result<Vec<u8>> {
+    let mut out = Vec::with_capacity(PIC_READ_PAGES * 64);
+    for page in 0..PIC_READ_PAGES {
+        let rep = k.request(&get_userpic_request(page as u8))?;
+        out.extend_from_slice(&rep);
+    }
+    Ok(out)
+}
+
 fn restore_ledparam(k: &mut Kbd, orig: &LedParam, algo: Algo) -> Result<()> {
     eprintln!("restoring LEDPARAM: {}", show(orig));
     k.send(&set_ledparam(orig, algo))
@@ -531,6 +564,109 @@ fn main() -> Result<()> {
             }
             restore_ledparam(&mut k, &orig, algo)?;
             println!("restored; acked {} unacked {}", k.acked, k.unacked);
+        }
+        Cmd::KeySet {
+            slot,
+            rgb,
+            layer,
+            select,
+            secs,
+            no_restore,
+        } => {
+            if slot as usize >= PIC_SLOTS {
+                bail!("slot must be 0..{}", PIC_SLOTS - 1);
+            }
+            k.trace = true;
+            let (orig, _, _) = read_ledparam(&mut k, algo)
+                .context("cannot read the original state, not changing anything")?;
+            println!("original LEDPARAM: {}", show(&orig));
+            let before = read_pic(&mut k)?;
+            let at = slot as usize * 3;
+            println!(
+                "slot {slot} before: {:02x}{:02x}{:02x} (stored picture, {} bytes read)",
+                before[at],
+                before[at + 1],
+                before[at + 2],
+                before.len()
+            );
+            if select {
+                let sel = LedParam {
+                    mode: MODE_USERPIC,
+                    speed_raw: MAX_SPEED,
+                    brightness: 4,
+                    option: userpic_option(1),
+                    rgb: [0, 200, 200],
+                };
+                k.send(&set_ledparam(&sel, algo))?;
+                sleep(Duration::from_millis(500));
+            }
+            let t0 = Instant::now();
+            k.send(&set_userpic_simple(layer, slot, rgb, algo))?;
+            println!(
+                "sent SET_USERPIC_SIMPLE slot {slot} -> {:02x}{:02x}{:02x} in {} ms (acked {} unacked {})",
+                rgb[0],
+                rgb[1],
+                rgb[2],
+                t0.elapsed().as_millis(),
+                k.acked,
+                k.unacked
+            );
+            sleep(Duration::from_millis(300));
+            let after = read_pic(&mut k)?;
+            println!(
+                "slot {slot} after:  {:02x}{:02x}{:02x}",
+                after[at],
+                after[at + 1],
+                after[at + 2]
+            );
+            let others: Vec<usize> = (0..before.len().min(after.len()))
+                .filter(|&i| !(at..at + 3).contains(&i) && before[i] != after[i])
+                .collect();
+            println!(
+                "stored picture: slot bytes {}; {} other byte(s) changed{}",
+                if after[at..at + 3] == rgb {
+                    "CHANGED to the requested colour"
+                } else {
+                    "NOT changed"
+                },
+                others.len(),
+                if others.is_empty() {
+                    String::new()
+                } else {
+                    format!(" (first at byte {})", others[0])
+                }
+            );
+            println!(
+                "holding {secs} s: does key {slot} show {:02x}{:02x}{:02x} right now? (mode 13 must be active; --select does that)",
+                rgb[0], rgb[1], rgb[2]
+            );
+            sleep(Duration::from_secs(secs));
+            if no_restore {
+                println!(
+                    "left in place. Old colour of slot {slot}: {:02x}{:02x}{:02x}. Power cycle the keyboard now: does the key keep the new colour? Put it back with: key-set --slot {slot} --rgb {:02x}{:02x}{:02x}{}",
+                    before[at], before[at + 1], before[at + 2], before[at], before[at + 1], before[at + 2],
+                    if select { format!("   (and restore the LEDPARAM: {})", show(&orig)) } else { String::new() }
+                );
+            } else {
+                let old = [before[at], before[at + 1], before[at + 2]];
+                k.send(&set_userpic_simple(layer, slot, old, algo))?;
+                sleep(Duration::from_millis(300));
+                let back = read_pic(&mut k)?;
+                println!(
+                    "restored slot {slot}: {:02x}{:02x}{:02x} ({})",
+                    back[at],
+                    back[at + 1],
+                    back[at + 2],
+                    if back[at..at + 3] == old {
+                        "matches the old colour"
+                    } else {
+                        "DOES NOT match, restore with pic --restore"
+                    }
+                );
+                if select {
+                    restore_ledparam(&mut k, &orig, algo)?;
+                }
+            }
         }
         Cmd::Ident { id } => {
             let req = get_request(CMD_GET_REV, &[], Pos::Bit7, algo);

@@ -19,7 +19,6 @@ local M = {}
 local MIN_WRITE_INTERVAL_MS = 500
 local MIN_PICTURE_INTERVAL_MS = 2000 -- picture to picture (flash)
 local FRAME_GAP_MS = 50 -- between the 7 SET_USERPIC frames (vendor delay unknown)
-local SETTLE_MS = 1000 -- after the last frame, before selecting mode 13 (vendor BIGCMDDELAY)
 local REALTIME_FPS = 25
 local RF_OFFLINE_RETRY_MS = 2000 -- after the receiver reported the keyboard unreachable, try again this late
 -- Over 2.4 GHz the vendor app waits longer (vendor app facts): +800 ms after a mode change, 400 ms
@@ -64,6 +63,10 @@ local want_kind = nil -- "hw" | "pic" | "realtime" | nil (nothing requested yet)
 local base_kind = nil -- last request that is not realtime: "hw" | "pic" | nil
 local want_state = nil -- the hw state of the last "hw" request
 local want_pic = nil -- the picture of the last "pic" request
+local verify_pic = nil -- all frames of this picture were sent, the readback is due
+local verify_rounds = 0
+local unreadable_reads = 0 -- readbacks in a row that returned nothing
+local full_fails = 0 -- uploads in a row whose readback never matched
 local kbd_checked = false -- the keyboard's picture was compared with ours (or written) since the last unknown state
 local wake_pending = false -- the receiver found the keyboard reachable again: re-apply once
 local tick_misses = 0 -- consecutive status polls that said "keyboard not reachable"
@@ -154,6 +157,7 @@ function M.init(dev, companions, settings)
 	rf_retry_at = 0
 	last_direct = nil
 	want_kind, base_kind, want_state, want_pic = nil, nil, nil, nil
+	verify_pic, verify_rounds, unreadable_reads, full_fails = nil, 0, 0, 0
 	kbd_checked = false
 	wake_pending = false
 	tick_misses = 0
@@ -202,17 +206,17 @@ end
 
 -- Sends one packet (through the relay exchange on the receiver). false = the keyboard cannot be
 -- reached, nothing was sent; the caller keeps its request and retries later.
-local function tx(dev, packet)
+local function tx(dev, packet, polls)
 	if not relay then
 		dev:send_feature(packet)
-		return true
+		return true, nil
 	end
 	if rf_blocked() then
 		return false
 	end
-	local ok = royuan.relay_set(dev, zrgb.sleep, packet)
+	local ok, ack = royuan.relay_set(dev, zrgb.sleep, packet, polls)
 	rf_mark(ok)
-	return ok
+	return ok, ack
 end
 
 -- GET exchange on the receiver: the keyboard's reply buffer or nil.
@@ -363,17 +367,172 @@ local function ensure_picture_mode(dev)
 	return false
 end
 
+-- ---- picture write -------------------------------------------------------------------------
+-- A picture upload is 7 SET_USERPIC frames. Over the receiver every frame is acknowledged (the
+-- drained reply echoes 0x0C and the frame number): a missing / wrong ack re-sends that frame, up to
+-- PIC_FRAME_TRIES times. After the frames the picture is read back (GET_USERPIC) and only frames
+-- that differ are sent again; the picture mode is selected and `last_pic` recorded only when the
+-- readback matches. Over the receiver the readback is its own pass (call budget), about a second
+-- after the frames, which is also the settle time the flash needs; wired it follows at once.
+local PIC_FRAME_TRIES = 3
+local PIC_FRAME_ACK_POLLS = 5
+local PIC_VERIFY_ROUNDS = 3 -- readback + repair rounds per upload
+local PIC_TRUST_AFTER = 2 -- uploads in a row whose readback never matched: stop rewriting flash, trust the acks
+
+local st_frames, st_retries, st_unacked, st_started = 0, 0, 0, 0 -- per upload, for the log
+
+-- Sends SET_USERPIC frame `idx` (0..6) and, over the receiver, makes sure it was acknowledged.
+-- Returns false when the keyboard is unreachable, else true.
+local function send_frame(dev, packet, idx)
+	for attempt = 1, PIC_FRAME_TRIES do
+		local ok, ack = tx(dev, packet, PIC_FRAME_ACK_POLLS)
+		if not ok then
+			return false
+		end
+		st_frames = st_frames + 1
+		if not relay or royuan.userpic_ack_ok(ack, idx) then
+			return true
+		end
+		if attempt < PIC_FRAME_TRIES then
+			st_retries = st_retries + 1
+		else
+			st_unacked = st_unacked + 1 -- left to the readback
+		end
+	end
+	return true
+end
+
+local function pic_chunk_differs(a, b, frame)
+	for i = frame * 56 + 1, frame * 56 + 56 do
+		if (a[i] or 0) ~= (b[i] or 0) then
+			return true
+		end
+	end
+	return false
+end
+
+local function send_pic_frames(dev, pic, only)
+	local frames = royuan.userpic_frames(pic, algo)
+	for i, p in ipairs(frames) do
+		local idx = i - 1
+		if only == nil or only[idx] then
+			if not send_frame(dev, p, idx) then
+				return false
+			end
+			zrgb.sleep(relay and RF_FRAME_GAP_MS or FRAME_GAP_MS)
+		end
+	end
+	return true
+end
+
+local function pic_failed()
+	-- keyboard unreachable, possibly half written: nothing is known about its picture now
+	last_pic = nil
+	kbd_checked = false
+	verify_pic = nil
+	verify_rounds = 0
+end
+
+-- The readback matched (or is trusted): record it and select the picture mode.
+local function pic_accept(dev, pic, how)
+	last_pic_at = zrgb.clock() -- the 2 s flash spacing counts from the end of the upload
+	last_pic = pic
+	kbd_checked = true
+	verify_pic = nil
+	verify_rounds = 0
+	unreadable_reads = 0
+	full_fails = 0
+	local selected = send_ledparam(dev, royuan.userpic_select_packet(algo))
+	if selected then
+		device_mode = "pic"
+		last_sent = nil
+		wake_pending = false
+	else
+		pending_pic = pic -- the picture is written, the mode select is retried
+	end
+	zrgb.log(
+		"royuan-keyboard: picture written: "
+			.. st_frames .. " frames, " .. st_retries .. " re-sent, " .. st_unacked .. " unacked, readback "
+			.. how .. ", mode " .. (selected and "selected" or "pending") .. ", "
+			.. math.floor(zrgb.clock() - st_started) .. " ms"
+	)
+end
+
+-- One readback of the picture just written. Returns true when the upload is finished (accepted or
+-- failed for good), false when it continues in the next pass.
+local function verify_upload(dev, pic)
+	local ok, kp = pcall(read_picture, dev)
+	if not ok then
+		kp = nil
+	end
+	if kp ~= nil and not royuan.same_picture(pic, kp) and not relay then
+		-- wired: the flash may need a moment, look again before rewriting anything
+		zrgb.sleep(300)
+		local ok2, kp2 = pcall(read_picture, dev)
+		if ok2 and kp2 ~= nil then
+			kp = kp2
+		end
+	end
+	if kp == nil then
+		unreadable_reads = unreadable_reads + 1
+		if unreadable_reads >= 2 and not rf_blocked() then
+			pic_accept(dev, pic, "unavailable (acks trusted)")
+			return true
+		end
+		pending_pic = pic
+		return false
+	end
+	unreadable_reads = 0
+	if royuan.same_picture(pic, kp) then
+		pic_accept(dev, pic, "matches")
+		return true
+	end
+	local differ, n = {}, 0
+	for fr = 0, 6 do
+		if pic_chunk_differs(pic, kp, fr) then
+			differ[fr] = true
+			n = n + 1
+		end
+	end
+	if verify_rounds >= PIC_VERIFY_ROUNDS then
+		full_fails = full_fails + 1
+		zrgb.log("royuan-keyboard: picture readback still differs in " .. n .. " frame(s) after " .. verify_rounds .. " repair rounds")
+		verify_pic = nil
+		verify_rounds = 0
+		if full_fails >= PIC_TRUST_AFTER then
+			pic_accept(dev, pic, "never matched (acks trusted)")
+		else
+			last_pic = nil -- unknown content; the next upload starts over
+			pending_pic = pic
+		end
+		return true
+	end
+	verify_rounds = verify_rounds + 1
+	zrgb.log("royuan-keyboard: readback differs in " .. n .. " frame(s), rewriting only those (round " .. verify_rounds .. ")")
+	if not send_pic_frames(dev, pic, differ) then
+		pic_failed()
+		pending_pic = pic
+		return true
+	end
+	pending_pic = pic
+	return false
+end
+
 local function write_picture(dev, pic)
 	want_kind, base_kind, want_pic = "pic", "pic", pic
-	if royuan.same_picture(pic, last_pic) then
+	if verify_pic ~= nil and not royuan.same_picture(verify_pic, pic) then
+		verify_pic = nil -- a newer picture replaces the one being verified
+		verify_rounds = 0
+	end
+	if verify_pic == nil and royuan.same_picture(pic, last_pic) then
 		pending_pic = nil
 		if device_mode ~= "pic" and not ensure_picture_mode(dev) then
 			pending_pic = pic -- retried by the next pass
 		end
 		return
 	end
-	if not kbd_checked then
-		-- Unknown keyboard content (app start, after a wake): compare before writing flash.
+	if verify_pic == nil and not kbd_checked then
+		-- The keyboard's picture is not cached yet (edit before the first tick, or after a wake).
 		if rf_blocked() then
 			pending_pic = pic
 			return
@@ -381,9 +540,9 @@ local function write_picture(dev, pic)
 		local ok, kp = pcall(read_picture, dev)
 		if ok and kp ~= nil then
 			kbd_checked = true
+			last_pic = kp
 			if royuan.same_picture(pic, kp) then
 				zrgb.log("royuan-keyboard: the keyboard already holds this picture, flash not written")
-				last_pic = pic
 				pending_pic = nil
 				if device_mode ~= "pic" and not ensure_picture_mode(dev) then
 					pending_pic = pic
@@ -403,8 +562,19 @@ local function write_picture(dev, pic)
 			kbd_checked = true -- unreadable: write it
 		end
 	end
+	if verify_pic ~= nil then
+		-- All frames are out: read the picture back (and repair) before anything is recorded.
+		if rf_blocked() then
+			pending_pic = pic
+			return
+		end
+		verify_upload(dev, pic)
+		return
+	end
+	-- Leading edge: the first picture goes out at once; a later one at least PIC_INTERVAL after the
+	-- previous write started (flash), the newest request wins in between.
 	if last_pic_at ~= nil and zrgb.clock() - last_pic_at < MIN_PICTURE_INTERVAL_MS then
-		pending_pic = pic -- written by the next render / flush that is allowed to
+		pending_pic = pic
 		return
 	end
 	if rf_blocked() then
@@ -413,25 +583,20 @@ local function write_picture(dev, pic)
 	end
 	pending_pic = nil
 	last_pic_at = zrgb.clock()
-	for _, f in ipairs(royuan.userpic_frames(pic, algo)) do
-		if not tx(dev, f) then
-			-- keyboard unreachable, possibly half written: nothing is known about its picture now
-			pending_pic = pic
-			last_pic = nil
-			kbd_checked = false
-			return
-		end
-		zrgb.sleep(relay and RF_FRAME_GAP_MS or FRAME_GAP_MS)
+	st_frames, st_retries, st_unacked, st_started = 0, 0, 0, last_pic_at
+	if not send_pic_frames(dev, pic, nil) then
+		pic_failed()
+		pending_pic = pic
+		return
 	end
-	last_pic = pic
-	kbd_checked = true
-	sleep_ms(SETTLE_MS + (relay and RF_MODE_EXTRA_MS or 0))
-	if send_ledparam(dev, royuan.userpic_select_packet(algo)) then
-		device_mode = "pic"
-		last_sent = nil
-		wake_pending = false
-	else
-		pending_pic = pic -- the picture is written, the mode select is retried
+	verify_pic = pic
+	verify_rounds = 0
+	if relay then
+		pending_pic = pic -- the readback is the next pass
+		return
+	end
+	while not verify_upload(dev, pic) do
+		-- wired: repair rounds follow at once
 	end
 end
 
@@ -446,6 +611,8 @@ local function apply_wake()
 	last_direct = nil
 	last_pic = nil
 	kbd_checked = false
+	verify_pic = nil
+	verify_rounds = 0
 	device_mode = "unknown"
 	if want_kind == "hw" and want_state ~= nil then
 		pending = want_state
@@ -504,6 +671,20 @@ function M.tick(dev)
 		end
 	end
 	apply_wake()
+	-- Read the keyboard's picture once after start / wake and keep it as the cache the writes are
+	-- compared with (so an edit does not have to read first).
+	if layout ~= nil and (sw_mode == "direct" or want_kind == "pic")
+		and not kbd_checked and last_pic == nil and verify_pic == nil
+		and not rf_blocked() and not (relay and rf_offline) then
+		local ok, kp = pcall(read_picture, dev)
+		if ok and kp ~= nil then
+			last_pic = kp
+			kbd_checked = true
+			return -- (the reads took a while; a pending write follows next tick)
+		elseif not (relay and rf_offline) then
+			kbd_checked = true -- unreadable: do not try again every second
+		end
+	end
 	if pending ~= nil or pending_pic ~= nil then
 		flush_pending(dev)
 	end
