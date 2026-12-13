@@ -219,7 +219,13 @@ Relayed exchange (what the plugin and the probe do for every packet):
 3. send the keyboard packet with its usual checksum (BIT7 for GETs, the model's SET checksum);
 4. GET: poll `0xF7` until byte 0 = 1 (5 x 100 ms), send `0xFC`, then `get_feature` returns the
    keyboard's reply with the opcode echoed (bulk reads such as USERPIC are raw pages as wired);
-   SET: nothing to read, the receiver accepts the next packet about 70 ms later.
+   SET: the receiver **also keeps an acknowledgement for a SET** (hardware observation on 3151:4011:
+   after a relayed SET_LEDPARAM `0xF7` byte 0 stays 1 with no GET pending; a later GET then fails or
+   reads the stale reply). So after every SET the plugin / probe polls `0xF7`, and on byte 0 = 1
+   sends `0xFC` and reads the reply (expected to echo the SET opcode); before every exchange any
+   waiting reply is drained first. The probe prints what it drains (`--rf-trace`, `raw-set`).
+   Delays are tunable in the probe: `--rf-gap-ms` (default 70), `--rf-settle-ms` (extra wait after a
+   SET before polling for the acknowledgement, default 0), `--rf-ack-polls` (default 3).
 
 Without step 2 the packet is dropped. Timing defaults in the plugin (relay path): 70 ms after every
 relayed packet, +800 ms after a mode change and 400 ms after entering realtime colour, 5 ms between
@@ -260,6 +266,7 @@ through the relay exchange; `0xF8` is refused).
 |---|---|
 | `list` | enumerate matching devices and interfaces, no traffic |
 | `rf-status` | receiver only, read-only: `0xF7` and `0xFB` printed raw and decoded (check the keyboard-online flag with the keyboard on / asleep) |
+| `raw-set` | one SET_LEDPARAM static colour (`--rgb`, `--brightness`, `--secs` hold), prints every `0xF7` status and drained reply, reads the state back, restores the original |
 | `ident` | `GET_REV` (BIT7), print the reply, search it for the device id (LE / BE) |
 | `read-ledparam` | `0x87` with BIT7, BIT8 and no checksum; prints the replies and which is valid (only BIT7 is on a PK02) |
 | `checksum-test` | two static SET_LEDPARAMs with byte sum < 128 (ones vs npot), reads each back, prints which was accepted, restores the original |

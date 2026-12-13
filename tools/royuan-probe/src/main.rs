@@ -31,6 +31,19 @@ struct Args {
     /// auto = on for the receiver pids (0x4011 and the dongle rules of plugin.toml).
     #[arg(long, global = true, value_enum, default_value = "auto")]
     relay: RelayArg,
+    /// Receiver delay in ms between the relay packets (target select, payload, ack poll).
+    /// The vendor app uses 5-10 ms for some steps; default 70 ms.
+    #[arg(long, global = true, default_value_t = RF_GAP_MS)]
+    rf_gap_ms: u64,
+    /// Extra wait in ms after a relayed SET before the receiver is polled for its acknowledgement.
+    #[arg(long, global = true, default_value_t = 0)]
+    rf_settle_ms: u64,
+    /// Status polls after a relayed SET looking for its acknowledgement (0 = do not look).
+    #[arg(long, global = true, default_value_t = 3)]
+    rf_ack_polls: usize,
+    /// Print every 0xF7 status and every drained reply.
+    #[arg(long, global = true)]
+    rf_trace: bool,
     #[command(subcommand)]
     cmd: Cmd,
 }
@@ -65,6 +78,17 @@ enum Cmd {
     List,
     /// Receiver only, read-only: send 0xF7 (status) and 0xFB (link state) and print them decoded.
     RfStatus,
+    /// Send ONE SET_LEDPARAM (static colour), hold it, then restore the original. Prints every
+    /// 0xF7 status and every reply drained from the receiver (use with --relay on).
+    RawSet {
+        #[arg(long, value_parser = parse_rgb, default_value = "ff0000")]
+        rgb: [u8; 3],
+        #[arg(long, default_value_t = 4)]
+        brightness: u8,
+        /// Hold the colour this many seconds.
+        #[arg(long, default_value_t = 10)]
+        secs: u64,
+    },
     /// Read-only: send GET_REV (0x80), print the raw reply and search it for the device id.
     Ident {
         /// Value to search for in the reply (PK02 wired = 1034 = 0x040A).
@@ -127,6 +151,13 @@ struct Kbd {
     /// Packets go through the receiver relay exchange.
     relay: bool,
     pid: u16,
+    gap_ms: u64,
+    settle_ms: u64,
+    ack_polls: usize,
+    trace: bool,
+    /// Relayed SETs that were acknowledged by an echo of their opcode / not.
+    acked: u32,
+    unacked: u32,
 }
 
 fn is_dongle(pid: u16) -> bool {
@@ -134,7 +165,7 @@ fn is_dongle(pid: u16) -> bool {
 }
 
 impl Kbd {
-    fn open(api: &HidApi, pid: Option<u16>, relay: RelayArg) -> Result<Kbd> {
+    fn open(api: &HidApi, pid: Option<u16>, relay: RelayArg, a: &Args) -> Result<Kbd> {
         let info = api
             .device_list()
             .find(|d| {
@@ -172,6 +203,12 @@ impl Kbd {
             last: Instant::now() - Duration::from_secs(1),
             relay,
             pid,
+            gap_ms: a.rf_gap_ms,
+            settle_ms: a.rf_settle_ms,
+            ack_polls: a.rf_ack_polls,
+            trace: a.rf_trace,
+            acked: 0,
+            unacked: 0,
         })
     }
 
@@ -190,7 +227,74 @@ impl Kbd {
     /// 0xF7 status poll.
     fn rf_status(&mut self) -> Result<RfStatus> {
         self.raw_send(&rf_packet(CMD_RF_STATUS, None))?;
-        Ok(parse_rf_status(&self.get()?))
+        let rep = self.get()?;
+        if self.trace {
+            eprintln!("  F7 {}", hex(&rep[..8]));
+        }
+        Ok(parse_rf_status(&rep))
+    }
+
+    /// Release the reply the receiver holds (0xFC) and read it.
+    fn rf_release(&mut self) -> Result<Packet> {
+        self.raw_send(&rf_packet(CMD_RF_RELEASE, None))?;
+        let rep = self.get()?;
+        if self.trace {
+            eprintln!("  FC reply {}", hex(&rep[..16]));
+        }
+        Ok(rep)
+    }
+
+    /// Drain every reply the receiver still holds (a SET leaves an acknowledgement behind), so a
+    /// later GET cannot read a stale one. Returns how many were drained.
+    fn rf_drain(&mut self) -> Result<usize> {
+        let mut n = 0;
+        for _ in 0..4 {
+            if !self.rf_status()?.waiting {
+                break;
+            }
+            let rep = self.rf_release()?;
+            eprintln!("drained stale reply: {}", hex(&rep[..16]));
+            n += 1;
+        }
+        Ok(n)
+    }
+
+    /// After a relayed SET: look for its acknowledgement and drain it.
+    fn rf_ack(&mut self, opcode: u8) -> Result<()> {
+        sleep(Duration::from_millis(self.settle_ms));
+        for i in 0..self.ack_polls {
+            if self.rf_status()?.waiting {
+                let rep = self.rf_release()?;
+                let echo = rep[0] == opcode;
+                if echo {
+                    self.acked += 1;
+                } else {
+                    self.unacked += 1;
+                }
+                if self.trace || !echo {
+                    eprintln!(
+                        "ack for {opcode:#04x}: {} ({})",
+                        hex(&rep[..16]),
+                        if echo {
+                            "echoes the opcode"
+                        } else {
+                            "NOT an opcode echo"
+                        }
+                    );
+                }
+                return Ok(());
+            }
+            if i + 1 < self.ack_polls {
+                sleep(Duration::from_millis(self.gap_ms));
+            }
+        }
+        if self.ack_polls > 0 {
+            self.unacked += 1;
+            if self.trace {
+                eprintln!("no acknowledgement seen for {opcode:#04x}");
+            }
+        }
+        Ok(())
     }
 
     /// Poll 0xF7 until `want` holds (RF_POLLS x RF_POLL_MS).
@@ -210,11 +314,12 @@ impl Kbd {
     /// Steps 1 and 2 of a relayed exchange: wait until the receiver accepts a command, then
     /// select the keyboard.
     fn rf_begin(&mut self) -> Result<()> {
+        self.rf_drain()?;
         if self.rf_wait(|s| s.ready)?.is_none() {
             bail!("receiver does not accept a command to relay (keyboard off or asleep?)");
         }
         self.raw_send(&rf_packet(CMD_RF_TARGET, Some(RF_TARGET_KEYBOARD)))?;
-        sleep(Duration::from_millis(RF_GAP_MS));
+        sleep(Duration::from_millis(self.gap_ms));
         Ok(())
     }
 
@@ -225,7 +330,11 @@ impl Kbd {
         if self.relay {
             self.rf_begin()?;
             self.raw_send(p)?;
-            sleep(Duration::from_millis(RF_GAP_MS));
+            sleep(Duration::from_millis(self.gap_ms));
+            if p[0] < 0x80 {
+                // SET opcodes: the receiver keeps an acknowledgement for them.
+                self.rf_ack(p[0])?;
+            }
             return Ok(());
         }
         let el = self.last.elapsed();
@@ -259,8 +368,8 @@ impl Kbd {
             if self.rf_wait(|s| s.waiting)?.is_none() {
                 bail!("the keyboard did not answer through the receiver");
             }
-            self.raw_send(&rf_packet(CMD_RF_RELEASE, None))?;
-            return self.get();
+            let rep = self.rf_release()?;
+            return Ok(rep);
         }
         self.send(p)?;
         // OpenRGB's Royuan readback: poll up to 5 times, 80 ms apart.
@@ -344,7 +453,7 @@ fn main() -> Result<()> {
         }
         return Ok(());
     }
-    let mut k = Kbd::open(&api, args.pid, args.relay)?;
+    let mut k = Kbd::open(&api, args.pid, args.relay, &args)?;
     match args.cmd {
         Cmd::List => unreachable!(),
         Cmd::RfStatus => {
@@ -374,6 +483,54 @@ fn main() -> Result<()> {
                 Some(false) => println!("  link: offline"),
                 None => println!("  link: unrecognised pattern (expected 00 64 0x 01 00)"),
             }
+        }
+        Cmd::RawSet {
+            rgb,
+            brightness,
+            secs,
+        } => {
+            k.trace = true;
+            let (orig, _, _) = read_ledparam(&mut k, algo)
+                .context("cannot read the original state, not changing anything")?;
+            println!("original: {}", show(&orig));
+            let p = LedParam {
+                mode: 1,
+                speed_raw: MAX_SPEED,
+                brightness,
+                option: NORMAL,
+                rgb,
+            };
+            let pkt = set_ledparam(&p, algo);
+            println!("sending SET_LEDPARAM {}", hex(&pkt[..10]));
+            k.send(&pkt)?;
+            println!("sent; acked {} unacked {}", k.acked, k.unacked);
+            // What does the keyboard report now?
+            match read_ledparam(&mut k, algo) {
+                Ok((now, _, _)) => println!(
+                    "readback: {} -> {}",
+                    show(&now),
+                    if now.mode == p.mode && now.rgb == p.rgb {
+                        "APPLIED"
+                    } else {
+                        "not applied"
+                    }
+                ),
+                Err(e) => println!("readback failed: {e:#}"),
+            }
+            println!("holding {secs} s (look at the keyboard); receiver status each second:");
+            for _ in 0..secs {
+                sleep(Duration::from_secs(1));
+                if k.relay {
+                    let s = k.rf_status()?;
+                    println!("  waiting {} ready {} flag {}", s.waiting, s.ready, s.flag);
+                    if s.waiting {
+                        let r = k.rf_release()?;
+                        println!("  drained {}", hex(&r[..16]));
+                    }
+                }
+            }
+            restore_ledparam(&mut k, &orig, algo)?;
+            println!("restored; acked {} unacked {}", k.acked, k.unacked);
         }
         Cmd::Ident { id } => {
             let req = get_request(CMD_GET_REV, &[], Pos::Bit7, algo);
@@ -488,7 +645,7 @@ fn main() -> Result<()> {
                     "sent {n} x 0x0E in {el:.2} s = {:.1} packets/s{}",
                     f64::from(n) / el,
                     if k.relay {
-                        " (through the receiver relay)"
+                        " (through the receiver relay, incl. acknowledgement polls)"
                     } else {
                         ""
                     }

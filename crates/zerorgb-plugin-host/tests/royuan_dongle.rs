@@ -39,6 +39,8 @@ struct Rx {
     /// Keyboard answer waiting to be released, and polls before it shows as waiting.
     reply: Option<Vec<u8>>,
     wait_misses_left: usize,
+    /// A relayed SET leaves an echo of its opcode in the receiver (seen on hardware).
+    set_acks: bool,
     /// LEDPARAM the keyboard reports for 0x87.
     ledparam: [u8; 7],
 }
@@ -57,6 +59,7 @@ impl Default for Rx {
             status_polls: 0,
             reply: None,
             wait_misses_left: 0,
+            set_acks: true,
             ledparam: [13, 4, 4, 0, 0, 200, 200],
         }
     }
@@ -102,6 +105,11 @@ impl HidDevice for FakeDev {
                         r[0] = 0x87;
                         let lp = s.ledparam;
                         r[1..8].copy_from_slice(&lp);
+                        s.reply = Some(r);
+                        s.wait_misses_left = 1;
+                    } else if s.set_acks && data[1] < 0x80 {
+                        let mut r = vec![0u8; 64];
+                        r[0] = data[1];
                         s.reply = Some(r);
                         s.wait_misses_left = 1;
                     }
@@ -211,7 +219,15 @@ fn set_goes_through_status_target_payload() {
     let (mut d, fake) = driver(0x4011, true);
     assert!(apply(&mut d, static_mode(255, 128, 0)));
     let rx = fake.0.lock();
-    assert_eq!(cmds(&rx), vec![0xF7, 0xF6, 0x07], "F7 poll, F6 0A, payload");
+    assert_eq!(
+        cmds(&rx),
+        vec![0xF7, 0xF6, 0x07, 0xF7, 0xF7, 0xFC],
+        "F7 poll, F6 0A, payload, then the acknowledgement is polled and released"
+    );
+    assert!(
+        rx.reply.is_none(),
+        "no acknowledgement left in the receiver"
+    );
     assert_eq!(rx.dropped, 0);
     // Receiver opcodes carry the Bit7 ones-complement checksum; F6 carries its argument.
     assert_eq!(&rx.log[0][1..9], &[0xF7, 0, 0, 0, 0, 0, 0, 0xFF - 0xF7]);
@@ -235,8 +251,11 @@ fn set_waits_until_the_receiver_accepts_a_command() {
     }
     assert!(apply(&mut d, static_mode(1, 2, 3)));
     let rx = fake.0.lock();
-    assert_eq!(cmds(&rx), vec![0xF7, 0xF7, 0xF7, 0xF6, 0x07]);
-    assert_eq!(rx.status_polls, 3);
+    assert_eq!(
+        cmds(&rx),
+        vec![0xF7, 0xF7, 0xF7, 0xF6, 0x07, 0xF7, 0xF7, 0xFC]
+    );
+    assert_eq!(rx.status_polls, 5, "3 until ready, 2 for the acknowledgement");
     assert_eq!(rx.dropped, 0);
 }
 
@@ -380,4 +399,37 @@ fn picture_frames_are_each_relayed() {
         "one handshake per packet"
     );
     assert_eq!(rx.dropped, 0);
+}
+
+#[test]
+fn stale_reply_is_drained_before_the_next_exchange() {
+    let (mut d, fake) = driver(0x4011, true);
+    {
+        // A left-over acknowledgement (e.g. from another tool) is already waiting.
+        let mut rx = fake.0.lock();
+        let mut r = vec![0u8; 64];
+        r[0] = 0x07;
+        rx.reply = Some(r);
+        rx.wait_misses_left = 0;
+    }
+    assert!(apply(&mut d, static_mode(5, 6, 7)));
+    let rx = fake.0.lock();
+    let c = cmds(&rx);
+    assert_eq!(
+        &c[..4],
+        &[0xF7, 0xFC, 0xF7, 0xF6],
+        "drain, then select the keyboard"
+    );
+    assert!(rx.reply.is_none());
+    assert_eq!(rx.dropped, 0);
+}
+
+#[test]
+fn set_without_acknowledgement_is_still_a_success() {
+    let (mut d, fake) = driver(0x4011, true);
+    fake.0.lock().set_acks = false;
+    assert!(apply(&mut d, static_mode(1, 1, 1)));
+    let rx = fake.0.lock();
+    assert_eq!(rx.delivered.len(), 1);
+    assert!(!cmds(&rx).contains(&0xFC));
 }

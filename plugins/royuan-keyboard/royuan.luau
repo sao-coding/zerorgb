@@ -369,6 +369,8 @@ R.RF_TARGET_KEYBOARD = 10
 R.RF_POLLS = 5 -- status polls per wait
 R.RF_POLL_MS = 100 -- between two polls
 R.RF_GAP_MS = 70 -- the receiver accepts the next packet this long after a relayed SET
+R.RF_ACK_POLLS = 3 -- status polls after a SET looking for its acknowledgement (status byte 0)
+R.RF_ACK_POLL_MS = 20
 -- The status byte 3 ("keyboard online") is documented as 0 = online but not verified by us, so
 -- by default only "the receiver accepts a command to relay" (byte 5) decides offline.
 R.RF_TRUST_ONLINE_FLAG = false
@@ -423,19 +425,47 @@ local function rf_wait(dev, sleep, field)
 	return nil, "offline"
 end
 
+-- Read the reply the receiver holds for us: bare 0xFC releases it, then one feature read.
+local function rf_release(dev)
+	dev:send_feature(R.rf_packet(R.CMD_RF_RELEASE))
+	return dev:get_feature(0, R.PACKET_LEN)
+end
+
 -- Steps 1 and 2 of an exchange: wait until the receiver accepts a command, select the keyboard.
+-- The receiver also keeps an answer for a SET (observed on hardware: status byte 0 stays 1 until
+-- the reply is released), and a later GET would read that stale reply, so any waiting reply is
+-- drained first.
 local function rf_begin(dev, sleep)
-	local st, why = rf_wait(dev, sleep, "ready")
-	if st == nil then
-		return nil, why
+	local ready = nil
+	local polls, drains = 0, 0
+	while polls < R.RF_POLLS do
+		dev:send_feature(R.rf_packet(R.CMD_RF_STATUS))
+		local st = R.parse_rf_status(dev:get_feature(0, R.PACKET_LEN))
+		if st ~= nil and st.waiting and drains < 4 then
+			drains = drains + 1
+			rf_release(dev)
+		elseif st ~= nil and st.ready then
+			ready = st
+			break
+		else
+			polls = polls + 1
+			if polls < R.RF_POLLS then
+				sleep(R.RF_POLL_MS)
+			end
+		end
+	end
+	if ready == nil then
+		return nil, "offline"
 	end
 	dev:send_feature(R.rf_packet(R.CMD_RF_TARGET, R.RF_TARGET_KEYBOARD))
 	sleep(R.RF_GAP_MS)
-	return st
+	return ready
 end
 
 -- Relayed SET. Returns true when the packet was sent, false (+ reason) when the keyboard is
--- unreachable (nothing was written).
+-- unreachable (nothing was written). After the packet the receiver holds an acknowledgement that
+-- must be drained (poll 0xF7 byte 0, 0xFC, read); the second return value tells whether the
+-- acknowledgement was seen and echoed the opcode.
 function R.relay_set(dev, sleep, packet)
 	local st, why = rf_begin(dev, sleep)
 	if st == nil then
@@ -443,7 +473,18 @@ function R.relay_set(dev, sleep, packet)
 	end
 	dev:send_feature(packet)
 	sleep(R.RF_GAP_MS)
-	return true
+	for i = 1, R.RF_ACK_POLLS do
+		dev:send_feature(R.rf_packet(R.CMD_RF_STATUS))
+		local s = R.parse_rf_status(dev:get_feature(0, R.PACKET_LEN))
+		if s ~= nil and s.waiting then
+			local reply = rf_release(dev)
+			return true, reply ~= nil and buffer.readu8(reply, 0) == packet[2]
+		end
+		if i < R.RF_ACK_POLLS then
+			sleep(R.RF_ACK_POLL_MS)
+		end
+	end
+	return true, false
 end
 
 -- Relayed GET. Returns the keyboard's reply buffer, or nil + "offline" (receiver not ready) /
@@ -458,8 +499,7 @@ function R.relay_get(dev, sleep, packet)
 	if rf_wait(dev, sleep, "waiting") == nil then
 		return nil, "no_reply"
 	end
-	dev:send_feature(R.rf_packet(R.CMD_RF_RELEASE))
-	return dev:get_feature(0, R.PACKET_LEN)
+	return rf_release(dev)
 end
 
 return R
