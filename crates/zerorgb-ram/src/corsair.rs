@@ -378,15 +378,18 @@ pub struct CorsairDramDriver {
 }
 
 impl CorsairDramDriver {
-    fn wait_ready(&self) {
-        for _ in 0..5 {
+    fn wait_ready(&self) -> Result<()> {
+        for _ in 0..100 {
             if let Ok(status) = self.bus.read_byte_data(self.addr, REG_STATUS) {
                 if (status & 0x08) == 0 {
-                    return;
+                    return Ok(());
                 }
             }
             std::thread::sleep(Duration::from_millis(10));
         }
+        Err(Error::Transport(
+            "Corsair DRAM configuration timed out".into(),
+        ))
     }
 
     fn write_binary_config(&self, config_id: u8, payload: &[u8]) -> Result<()> {
@@ -400,12 +403,12 @@ impl CorsairDramDriver {
         }
         let calc_crc = CRC8.checksum(payload);
         let dev_crc = self.bus.read_byte_data(self.addr, REG_GET_CHECKSUM)?;
-        if calc_crc == dev_crc {
-            self.bus
-                .write_byte_data(self.addr, REG_WRITE_CONFIGURATION, config_id)?;
-            self.wait_ready();
+        if calc_crc != dev_crc {
+            return Err(Error::Transport(format!("Corsair DRAM config {config_id} CRC mismatch: expected {calc_crc:02X}, got {dev_crc:02X}")));
         }
-        Ok(())
+        self.bus
+            .write_byte_data(self.addr, REG_WRITE_CONFIGURATION, config_id)?;
+        self.wait_ready()
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -664,6 +667,8 @@ mod tests {
         addr: u8,
         info_payload: [u8; 32],
         info_idx: usize,
+        config: Vec<u8>,
+        busy_reads: usize,
         blocks: HashMap<u8, Vec<u8>>,
     }
 
@@ -680,6 +685,8 @@ mod tests {
                 addr,
                 info_payload: info,
                 info_idx: 0,
+                config: Vec::new(),
+                busy_reads: 0,
                 blocks: HashMap::new(),
             }
         }
@@ -698,16 +705,28 @@ mod tests {
                     self.info_idx += 1;
                     Ok(b)
                 }
+                REG_STATUS if self.busy_reads > 0 => {
+                    self.busy_reads -= 1;
+                    Ok(0x08)
+                }
+                REG_GET_CHECKSUM if !self.config.is_empty() => Ok(CRC8.checksum(&self.config)),
                 REG_GET_CHECKSUM => Ok(CRC8.checksum(&self.info_payload)),
                 _ => Ok(0),
             }
         }
-        fn write_byte_data(&mut self, addr: u8, cmd: u8, _val: u8) -> Result<()> {
+        fn write_byte_data(&mut self, addr: u8, cmd: u8, val: u8) -> Result<()> {
             if addr != self.addr {
                 return Err(Error::Transport("nak".into()));
             }
-            if cmd == REG_GET_DEVICE_INFO || cmd == REG_BINARY_START {
-                self.info_idx = 0;
+            if self.busy_reads > 0 {
+                return Err(Error::Transport("busy".into()));
+            }
+            match cmd {
+                REG_GET_DEVICE_INFO | REG_BINARY_START => self.info_idx = 0,
+                REG_RESET_BUFFER => self.config.clear(),
+                REG_SET_BINARY_DATA => self.config.push(val),
+                REG_WRITE_CONFIGURATION => self.busy_reads = 6,
+                _ => {}
             }
             Ok(())
         }
@@ -721,7 +740,7 @@ mod tests {
     }
 
     #[test]
-    fn detects_corsair_dominator_ddr5_and_reverses_leds() {
+    fn detects_and_renders_corsair_ddr5() {
         let bus_info = SmbusBusInfo {
             path: "virtual:i801".into(),
             adapter: "virtual".into(),
@@ -734,35 +753,57 @@ mod tests {
             subsystem_product_id: 0,
             name: "Virtual i801".into(),
         };
-        let vbus = VirtualSmbusBus::new(bus_info, Box::new(FakeCorsair::new(0x58, 0x0800, 4)));
-        let bus: Arc<dyn SmbusBus> = vbus.clone();
-        let mut claimed = Vec::new();
-        let mut drivers = detect(&bus, &[], &[], &mut claimed);
-        assert_eq!(drivers.len(), 1);
-        assert_eq!(drivers[0].info().zones[0].led_count, 12);
-        assert!(drivers[0]
-            .info()
-            .name
-            .contains("Dominator Titanium RGB DDR5"));
+        for (addr, pid, name, count) in [
+            (0x58, 0x0800, "Dominator Titanium RGB DDR5", 12),
+            (0x19, 0x0701, "Vengeance RGB DDR5", 10),
+            (0x1B, 0x0701, "Vengeance RGB DDR5", 10),
+        ] {
+            let vbus =
+                VirtualSmbusBus::new(bus_info.clone(), Box::new(FakeCorsair::new(addr, pid, 4)));
+            let bus: Arc<dyn SmbusBus> = vbus.clone();
+            let mut claimed = Vec::new();
+            let mut drivers = detect(&bus, &[], &[], &mut claimed);
+            assert_eq!(drivers.len(), 1);
+            assert_eq!(claimed, [addr]);
+            assert_eq!(drivers[0].info().zones[0].led_count as usize, count);
+            assert!(drivers[0].info().name.contains(name));
+            // Static mode sends two configurations. The second must wait for the first.
+            assert!(drivers[0]
+                .apply_hardware_mode(
+                    "dram",
+                    &LightingMode::Static {
+                        color: Rgb::new(255, 0, 0)
+                    }
+                )
+                .unwrap());
+            let mut cols = vec![Rgb::BLACK; count];
+            cols[0] = Rgb::new(11, 22, 33);
+            let mut frame = LightingFrame::default();
+            frame.zones.insert("dram".into(), cols);
+            drivers[0].render(&frame).unwrap();
+            let transfers = vbus.transfers();
+            let block1 = transfers
+                .iter()
+                .find_map(|t| match t {
+                    zerorgb_transport::SmbusTransfer::WriteBlockData {
+                        cmd: REG_COLOR_BUFFER_BLOCK_1,
+                        data,
+                        ..
+                    } => Some(data),
+                    _ => None,
+                })
+                .unwrap();
+            assert_eq!(block1[0] as usize, count);
+            assert_eq!(block1.len(), 32);
 
-        let mut cols = vec![Rgb::BLACK; 12];
-        cols[0] = Rgb::new(11, 22, 33);
-        let mut frame = LightingFrame::default();
-        frame.zones.insert("dram".into(), cols);
-        drivers[0].render(&frame).unwrap();
-        let transfers = vbus.transfers();
-        let block1 = transfers
-            .iter()
-            .find_map(|t| match t {
-                zerorgb_transport::SmbusTransfer::WriteBlockData {
-                    cmd: REG_COLOR_BUFFER_BLOCK_1,
-                    data,
-                    ..
-                } => Some(data),
-                _ => None,
-            })
-            .unwrap();
-        assert_eq!(block1[0], 12);
-        assert_eq!(block1.len(), 32);
+            assert_eq!(
+                &block1[1..4],
+                if count == 10 {
+                    &[11, 22, 33]
+                } else {
+                    &[0, 0, 0]
+                }
+            );
+        }
     }
 }

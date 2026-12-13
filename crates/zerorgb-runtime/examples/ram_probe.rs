@@ -15,7 +15,7 @@ use clap::Parser;
 use zerorgb_api::{Command, ControlPlane, Origin, Query, Response, Target};
 use zerorgb_core::lighting::{EffectParams, LightingMode};
 use zerorgb_core::Rgb;
-use zerorgb_ram::{detect_ram_drivers, probe_spd_slots_readonly};
+use zerorgb_ram::{detect_ram_drivers, ene::ENE_PLUGIN_ID, probe_spd_slots_readonly};
 use zerorgb_runtime::{Runtime, RuntimeConfig};
 use zerorgb_transport::{read_smbios_dimms, PawnioSmbusBackend, SmbusBackend, SmbusBus};
 
@@ -107,7 +107,30 @@ fn ene_read_reg(bus: &dyn SmbusBus, addr: u8, reg: u16) -> zerorgb_core::Result<
     bus.read_byte_data(addr, 0x81)
 }
 
-fn verify_ene_readback(bus: &dyn SmbusBus, addr: u8, expected: Rgb) {
+fn verify_ene_readback(
+    buses: &[std::sync::Arc<dyn SmbusBus>],
+    info: &zerorgb_core::DeviceInfo,
+    expected: Rgb,
+) {
+    // Reading ENE registers writes an address pointer. Never send it to other controllers.
+    if info.plugin_id != ENE_PLUGIN_ID {
+        return;
+    }
+    let Some((path, hex)) = info
+        .id
+        .as_str()
+        .split_once('/')
+        .and_then(|(_, key)| key.rsplit_once("/0x"))
+    else {
+        return;
+    };
+    let Ok(addr) = u8::from_str_radix(hex, 16) else {
+        return;
+    };
+    let Some(bus) = buses.iter().find(|bus| bus.info().path == path) else {
+        return;
+    };
+    let bus = bus.as_ref();
     let direct = ene_read_reg(bus, addr, 0x8020);
     let mode = ene_read_reg(bus, addr, 0x8021);
     let r = ene_read_reg(bus, addr, 0x8160);
@@ -279,18 +302,8 @@ fn main() {
                 log_line(&format!("  {}: flush error: {e}", drv.info().id));
             }
         }
-        for bus in &buses {
-            if bus.info().is_dram_smbus() && !probe_spd_slots_readonly(bus.as_ref()).is_empty() {
-                for drv in &drivers {
-                    if let Some(hex_addr) = drv.info().id.as_str().rsplit('/').next() {
-                        if let Ok(addr) = u8::from_str_radix(hex_addr.trim_start_matches("0x"), 16)
-                        {
-                            verify_ene_readback(bus.as_ref(), addr, color);
-                        }
-                    }
-                }
-                break;
-            }
+        for drv in &drivers {
+            verify_ene_readback(&buses, drv.info(), color);
         }
         std::thread::sleep(Duration::from_secs(args.hold_secs));
     }
@@ -307,7 +320,14 @@ fn main() {
     for drv in &mut drivers {
         let zone_ids: Vec<String> = drv.info().zones.iter().map(|z| z.id.clone()).collect();
         for z in zone_ids {
-            let _ = drv.apply_hardware_mode(&z, &restore_mode);
+            match drv.apply_hardware_mode(&z, &restore_mode) {
+                Ok(true) => log_line(&format!("  {}#{z}: restored", drv.info().id)),
+                Ok(false) => log_line(&format!(
+                    "  {}#{z}: unsupported restore mode",
+                    drv.info().id
+                )),
+                Err(e) => log_line(&format!("  {}#{z}: restore error: {e}", drv.info().id)),
+            }
         }
         drv.shutdown();
     }
@@ -344,16 +364,11 @@ fn run_runtime_demo(args: &Args) {
         return;
     }
 
-    let ene_addrs: Vec<u8> = devs
-        .iter()
-        .filter_map(|d| d.info.id.as_str().rsplit('/').next())
-        .filter_map(|s| u8::from_str_radix(s.trim_start_matches("0x"), 16).ok())
-        .collect();
-    let readback_backend = PawnioSmbusBackend::new();
-    let readback_buses = readback_backend.enumerate().unwrap_or_default();
-    let dram_bus = readback_buses
-        .iter()
-        .find(|b| b.info().is_dram_smbus() && !probe_spd_slots_readonly(b.as_ref()).is_empty());
+    let readback_buses = if devs.iter().any(|d| d.info.plugin_id == ENE_PLUGIN_ID) {
+        PawnioSmbusBackend::new().enumerate().unwrap_or_default()
+    } else {
+        Vec::new()
+    };
 
     let colors = if let Some(hex) = &args.color {
         vec![("custom", parse_rgb(hex))]
@@ -385,10 +400,8 @@ fn run_runtime_demo(args: &Args) {
         // Runtime SetLighting is asynchronous across per-DIMM worker threads (~1.85s for 2 DIMMs).
         // Wait for both workers to finish before reading back ENE registers on the same SMBus.
         std::thread::sleep(Duration::from_millis(2500));
-        if let Some(bus) = dram_bus {
-            for &addr in &ene_addrs {
-                verify_ene_readback(bus.as_ref(), addr, c);
-            }
+        for d in &devs {
+            verify_ene_readback(&readback_buses, &d.info, c);
         }
         std::thread::sleep(Duration::from_secs(args.hold_secs));
     }
