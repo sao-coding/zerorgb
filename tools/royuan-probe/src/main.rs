@@ -15,7 +15,10 @@ const DIRECT_GAP: Duration = Duration::from_millis(40);
 const PIC_CSV: &str = include_str!("../../../plugins/royuan-keyboard/layouts/pk02.csv");
 
 #[derive(Parser)]
-#[command(version, about = "Probe a Royuan keyboard (3151:4010 / 3151:4011, interface 2)")]
+#[command(
+    version,
+    about = "Probe a Royuan keyboard (3151:4010 / 3151:4011, interface 2)"
+)]
 struct Args {
     /// Product id to open when both a wired keyboard and a dongle are present (hex).
     #[arg(long, global = true, value_parser = parse_hex)]
@@ -116,7 +119,7 @@ impl Kbd {
             .find(|d| {
                 d.vendor_id() == VID
                     && PIDS.contains(&d.product_id())
-                    && pid.map_or(true, |p| p == d.product_id())
+                    && pid.is_none_or(|p| p == d.product_id())
                     && d.interface_number() == INTERFACE
             })
             .context("no 3151:4010/4011 interface 2 found (try `list`)")?;
@@ -129,7 +132,10 @@ impl Kbd {
             info.usage(),
             info.product_string().unwrap_or("?")
         );
-        Ok(Kbd { dev: info.open_device(api)?, last: Instant::now() - Duration::from_secs(1) })
+        Ok(Kbd {
+            dev: info.open_device(api)?,
+            last: Instant::now() - Duration::from_secs(1),
+        })
     }
 
     fn send_gap(&mut self, p: &Packet, gap: Duration) -> Result<()> {
@@ -154,7 +160,10 @@ impl Kbd {
     /// GET_REPORT feature, report id 0. Returns the 64 data bytes.
     fn get(&mut self) -> Result<Packet> {
         let mut buf = [0u8; 65];
-        let n = self.dev.get_feature_report(&mut buf).context("get_feature_report")?;
+        let n = self
+            .dev
+            .get_feature_report(&mut buf)
+            .context("get_feature_report")?;
         let mut out = [0u8; 64];
         let avail = n.saturating_sub(1).min(64);
         out[..avail].copy_from_slice(&buf[1..1 + avail]);
@@ -205,7 +214,10 @@ fn main() -> Result<()> {
     let api = HidApi::new()?;
     if let Cmd::List = args.cmd {
         let mut n = 0;
-        for d in api.device_list().filter(|d| d.vendor_id() == VID && PIDS.contains(&d.product_id())) {
+        for d in api
+            .device_list()
+            .filter(|d| d.vendor_id() == VID && PIDS.contains(&d.product_id()))
+        {
             n += 1;
             println!(
                 "{:04x}:{:04x} interface {} usage {:04x}:{:04x} serial {:?} product {:?} path {}{}",
@@ -217,7 +229,11 @@ fn main() -> Result<()> {
                 d.serial_number().unwrap_or(""),
                 d.product_string().unwrap_or(""),
                 d.path().to_string_lossy(),
-                if d.interface_number() == INTERFACE { "   <- lighting interface" } else { "" }
+                if d.interface_number() == INTERFACE {
+                    "   <- lighting interface"
+                } else {
+                    ""
+                }
             );
         }
         if n == 0 {
@@ -241,7 +257,10 @@ fn main() -> Result<()> {
             for (o, e) in hits {
                 println!("{id} ({id:#06x}) found at byte {o} ({e})");
             }
-            println!("bytes 1..3 as u16 LE (vendor firmware version): {}", u16::from_le_bytes([rep[1], rep[2]]));
+            println!(
+                "bytes 1..3 as u16 LE (vendor firmware version): {}",
+                u16::from_le_bytes([rep[1], rep[2]])
+            );
         }
         Cmd::ReadLedparam => {
             for (name, pos) in [("BIT8 checksum", Pos::Bit8), ("no checksum", Pos::None)] {
@@ -267,15 +286,29 @@ fn main() -> Result<()> {
             ];
             let mut accepted = vec![];
             for (a, rgb) in tests {
-                let p = LedParam { mode: 1, speed_raw: MAX_SPEED, brightness: 1, option: NORMAL, rgb };
+                let p = LedParam {
+                    mode: 1,
+                    speed_raw: MAX_SPEED,
+                    brightness: 1,
+                    option: NORMAL,
+                    rgb,
+                };
                 let pkt = set_ledparam(&p, a);
                 let sum: u32 = pkt[..8].iter().map(|&b| b as u32).sum();
-                println!("{a:?}: sum {sum}, checksum {:#04x}, packet {}", pkt[8], hex(&pkt[..10]));
+                println!(
+                    "{a:?}: sum {sum}, checksum {:#04x}, packet {}",
+                    pkt[8],
+                    hex(&pkt[..10])
+                );
                 k.send(&pkt)?;
                 sleep(Duration::from_millis(300));
                 let now = read_ledparam(&mut k, Algo::OnesComplement)?.0;
                 let ok = now.mode == p.mode && now.rgb == p.rgb;
-                println!("{a:?}: readback {} -> {}", show(&now), if ok { "ACCEPTED" } else { "rejected" });
+                println!(
+                    "{a:?}: readback {} -> {}",
+                    show(&now),
+                    if ok { "ACCEPTED" } else { "rejected" }
+                );
                 if ok {
                     accepted.push(a);
                 }
@@ -291,16 +324,27 @@ fn main() -> Result<()> {
             restore_ledparam(&mut k, &orig, back)?;
         }
         Cmd::Direct { rgb, secs, cycle } => {
-            let (orig, _, _) = read_ledparam(&mut k, algo).context("cannot read the original state, not changing anything")?;
+            let (orig, _, _) = read_ledparam(&mut k, algo)
+                .context("cannot read the original state, not changing anything")?;
             println!("original: {}", show(&orig));
             let res = (|| -> Result<()> {
-                let p = LedParam { mode: MODE_SCREEN_COLOR, speed_raw: MAX_SPEED, brightness: 4, option: NORMAL, rgb: [0; 3] };
+                let p = LedParam {
+                    mode: MODE_SCREEN_COLOR,
+                    speed_raw: MAX_SPEED,
+                    brightness: 4,
+                    option: NORMAL,
+                    rgb: [0; 3],
+                };
                 k.send(&set_ledparam(&p, algo))?;
                 sleep(Duration::from_millis(500));
                 let start = Instant::now();
                 let mut n = 0u32;
                 while start.elapsed() < Duration::from_secs(secs) {
-                    let c = if cycle { hue_rgb(start.elapsed().as_secs_f32() * 90.0) } else { rgb };
+                    let c = if cycle {
+                        hue_rgb(start.elapsed().as_secs_f32() * 90.0)
+                    } else {
+                        rgb
+                    };
                     k.send_gap(&set_direct(c, algo), DIRECT_GAP)?; // 40 ms: the one write faster than 100 ms
                     n += 1;
                 }
@@ -311,11 +355,25 @@ fn main() -> Result<()> {
             restore_ledparam(&mut k, &orig, algo)?;
             res?;
         }
-        Cmd::Pic { slot, rgb, all, walk, from, to, backup, no_backup, restore } => {
+        Cmd::Pic {
+            slot,
+            rgb,
+            all,
+            walk,
+            from,
+            to,
+            backup,
+            no_backup,
+            restore,
+        } => {
             if let Some(file) = restore {
                 let text = std::fs::read_to_string(&file)?;
                 let (orig, pic) = parse_backup(&text)?;
-                println!("restoring {} picture bytes and LEDPARAM {}", pic.len(), show(&orig));
+                println!(
+                    "restoring {} picture bytes and LEDPARAM {}",
+                    pic.len(),
+                    show(&orig)
+                );
                 write_pic(&mut k, &pic, algo)?;
                 restore_ledparam(&mut k, &orig, algo)?;
                 return Ok(());
@@ -323,7 +381,8 @@ fn main() -> Result<()> {
             if slot.is_none() && !all && !walk {
                 bail!("give --slot N, --all or --walk");
             }
-            let (orig, _, _) = read_ledparam(&mut k, algo).context("cannot read the original LEDPARAM")?;
+            let (orig, _, _) =
+                read_ledparam(&mut k, algo).context("cannot read the original LEDPARAM")?;
             if !no_backup {
                 let mut text = format!("ledparam {}\n", hex(&set_ledparam(&orig, algo)[..8]));
                 for page in 0..PIC_READ_PAGES {
@@ -333,7 +392,13 @@ fn main() -> Result<()> {
                 std::fs::write(&backup, text)?;
                 println!("saved current picture + LEDPARAM to {}", backup.display());
             }
-            let sel = LedParam { mode: MODE_USERPIC, speed_raw: MAX_SPEED, brightness: 4, option: userpic_option(1), rgb: [0, 200, 200] };
+            let sel = LedParam {
+                mode: MODE_USERPIC,
+                speed_raw: MAX_SPEED,
+                brightness: 4,
+                option: userpic_option(1),
+                rgb: [0, 200, 200],
+            };
             if walk {
                 let keys = parse_csv_keys(PIC_CSV);
                 for key in keys.iter().filter(|k| k.slot >= from && k.slot <= to) {
@@ -343,10 +408,17 @@ fn main() -> Result<()> {
                     sleep(Duration::from_millis(1500));
                 }
             } else {
-                let lit: Vec<usize> = if all { (0..PIC_SLOTS).collect() } else { vec![slot.unwrap()] };
+                let lit: Vec<usize> = if all {
+                    (0..PIC_SLOTS).collect()
+                } else {
+                    vec![slot.unwrap()]
+                };
                 write_pic(&mut k, &pic_buffer(&lit, rgb), algo)?;
                 k.send(&set_ledparam(&sel, algo))?;
-                println!("picture 1 written, mode 13 selected. Restore with: pic --restore {}", backup.display());
+                println!(
+                    "picture 1 written, mode 13 selected. Restore with: pic --restore {}",
+                    backup.display()
+                );
             }
         }
     }
@@ -370,7 +442,13 @@ fn parse_backup(text: &str) -> Result<(LedParam, Vec<u8>)> {
         match (it.next(), it.next()) {
             (Some("ledparam"), Some(rest)) => {
                 let b = from_hex(rest).map_err(anyhow::Error::msg)?;
-                orig = Some(LedParam { mode: b[1], speed_raw: b[2], brightness: b[3], option: b[4], rgb: [b[5], b[6], b[7]] });
+                orig = Some(LedParam {
+                    mode: b[1],
+                    speed_raw: b[2],
+                    brightness: b[3],
+                    option: b[4],
+                    rgb: [b[5], b[6], b[7]],
+                });
             }
             (Some("userpic"), Some(rest)) => {
                 let (p, h) = rest.split_once(' ').context("bad userpic line")?;

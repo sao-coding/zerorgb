@@ -1,0 +1,3 @@
+static:keyboard:#ff8000
+render:keyboard:#102030
+effect:keyboard:hw:breathing:100

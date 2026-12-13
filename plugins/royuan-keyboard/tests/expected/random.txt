@@ -1,11 +1,14 @@
-# plugin community.royuan-keyboard 0.1.0 (permissions ["hid"])
+# plugin community.royuan-keyboard 0.2.0 (permissions ["hid"])
 # enumerated 1 endpoint(s)
 # candidate [match] hid path=virtual:kbd 3151:4010 usage_page=0xff02 usage=2 interface=2 serial=Some("ROYUAN-1") product=Some("POJUN Keyboard")
 # plan: main=virtual:kbd
 # opened 1 endpoint(s); role "main" is the primary
+main feature_set report=0x00 0080000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
 # device id=community.royuan-keyboard/ROYUAN-1 name="Royuan Keyboard" vendor="Royuan" max_fps=1
 # zone keyboard leds=1 kind=Single hardware_effects=["hw:breathing", "hw:spectrum_cycle", "hw:drift", "hw:drift_left", "hw:drift_down", "hw:drift_up", "hw:waves_ripple", "hw:stars_twinkle", "hw:steady_stream", "hw:steady_stream_return", "hw:reactive", "hw:peaks_rising", "hw:sine_wave", "hw:caispring_surging", "hw:caispring_surging_in", "hw:flowers_blooming", "hw:flowers_blooming_left", "hw:laser", "hw:peak_turn", "hw:peak_turn_clockwise", "hw:inclined_rain", "hw:snow", "hw:meteor", "hw:through_the_snow"]
 # setting random_colors bool default=false
+# setting layout choice [auto,none,pk02] default="auto"
+# setting realtime_direct bool default=false
 # action effect:keyboard:hw:drift_left:100
 main feature_set report=0x00 000704050418ffffffd600000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
 # apply_hardware_mode zone=keyboard -> true

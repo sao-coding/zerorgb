@@ -214,7 +214,10 @@ pub fn parse_rgb(s: &str) -> Result<[u8; 3], String> {
 }
 
 pub fn hex(b: &[u8]) -> String {
-    b.iter().map(|x| format!("{x:02x}")).collect::<Vec<_>>().join(" ")
+    b.iter()
+        .map(|x| format!("{x:02x}"))
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 pub fn from_hex(s: &str) -> Result<Vec<u8>, String> {
@@ -247,7 +250,10 @@ pub fn parse_csv_keys(csv: &str) -> Vec<CsvKey> {
         fields.push(cur);
         if fields.len() >= 4 {
             if let Ok(slot) = fields[0].parse() {
-                out.push(CsvKey { slot, key: fields[3].clone() });
+                out.push(CsvKey {
+                    slot,
+                    key: fields[3].clone(),
+                });
             }
         }
     }
@@ -270,15 +276,24 @@ mod tests {
         let b = [0x07, 0x01, 0x04, 0x01, 0x07, 10, 5, 0]; // sum 35
         assert_eq!(Algo::OnesComplement.compute(&b), 0xFF - 35);
         assert_eq!(Algo::NextPowerOfTwo.compute(&b), 64 - 35 - 1);
-        assert_ne!(Algo::OnesComplement.compute(&b), Algo::NextPowerOfTwo.compute(&b));
+        assert_ne!(
+            Algo::OnesComplement.compute(&b),
+            Algo::NextPowerOfTwo.compute(&b)
+        );
     }
 
     #[test]
     fn checksum_edge_cases() {
         let b = [0x07, 0x01, 0x00, 0x04, 0x07, 100, 0, 0]; // sum 119 -> differ
-        assert_ne!(Algo::OnesComplement.compute(&b), Algo::NextPowerOfTwo.compute(&b));
+        assert_ne!(
+            Algo::OnesComplement.compute(&b),
+            Algo::NextPowerOfTwo.compute(&b)
+        );
         let b = [0x07, 0x01, 0x00, 0x04, 0x07, 200, 0, 0]; // sum 219
-        assert_eq!(Algo::OnesComplement.compute(&b), Algo::NextPowerOfTwo.compute(&b));
+        assert_eq!(
+            Algo::OnesComplement.compute(&b),
+            Algo::NextPowerOfTwo.compute(&b)
+        );
         // exact power of two: p == sum -> p - sum - 1 wraps to 0xFF
         assert_eq!(Algo::NextPowerOfTwo.compute(&[128]), 0xFF);
         assert_eq!(Algo::NextPowerOfTwo.compute(&[0]), 0x00);
@@ -287,7 +302,13 @@ mod tests {
     #[test]
     fn ledparam_layout_and_checksum() {
         let p = set_ledparam(
-            &LedParam { mode: 21, speed_raw: 4, brightness: 4, option: 7, rgb: [1, 2, 3] },
+            &LedParam {
+                mode: 21,
+                speed_raw: 4,
+                brightness: 4,
+                option: 7,
+                rgb: [1, 2, 3],
+            },
             Algo::OnesComplement,
         );
         assert_eq!(&p[..8], &[0x07, 21, 4, 4, 7, 1, 2, 3]);
@@ -354,12 +375,16 @@ mod tests {
         r[5] = 0x0A;
         r[6] = 0x04;
         assert_eq!(find_u16(&r, 0x040A), vec![(5, "LE")]);
-        assert!(FORBIDDEN.iter().all(|c| ![CMD_SET_LEDPARAM, CMD_SET_DIRECT, CMD_SET_USERPIC].contains(c)));
+        assert!(FORBIDDEN
+            .iter()
+            .all(|c| ![CMD_SET_LEDPARAM, CMD_SET_DIRECT, CMD_SET_USERPIC].contains(c)));
     }
 
     #[test]
     fn csv_and_rgb() {
-        let k = parse_csv_keys(include_str!("../../../plugins/royuan-keyboard/layouts/pk02.csv"));
+        let k = parse_csv_keys(include_str!(
+            "../../../plugins/royuan-keyboard/layouts/pk02.csv"
+        ));
         assert_eq!(k.len(), 102);
         assert_eq!(k.iter().find(|k| k.slot == 59).unwrap().key, "FN");
         assert_eq!(parse_rgb("ff8000").unwrap(), [255, 128, 0]);

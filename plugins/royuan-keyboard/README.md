@@ -1,7 +1,8 @@
 # Royuan keyboard (POJUN / Epomaker TH80 Pro class)
 
 Hardware effects and one whole-keyboard colour for Royuan (樂源) keyboards that speak the
-"legacy" profile. **Not verified on hardware yet.**
+"legacy" profile, plus per-key lighting for models with a layout file (PK02). **Not verified on
+hardware yet.**
 
 | | |
 |---|---|
@@ -57,7 +58,23 @@ through the snow, 5 for the others; waves ripple and always-on have no speed. Op
 stream zig-zag / return, caispring out / in, flowers right / left, peak turn anticlockwise /
 clockwise = `0x00 / 0x10`. Each option is its own effect (`hw:drift_left`, ...).
 
-The plugin sends nothing else: no `0x87` (GET), `0x0E` (direct colour) or `0x0C` (user picture).
+The **legacy profile** sends nothing else. The **per-key profile** (a model with a layout file, the
+PK02 first) adds, all unverified on hardware:
+
+* `GET_REV` (`0x80`, read-only) once at probe time to find the model id; the device setting
+  `layout` (`auto` / `none` / `pk02`) overrides it. An unknown id logs the raw reply and keeps
+  the legacy single-colour behaviour.
+* Per-key static colours: `SET_USERPIC` (`0x0C`, 7 frames) + SET_LED_PARAMS mode 13, only on change
+  and at least 2 s apart (assumed flash).
+* Setting `realtime_direct` (default off): mode 21 + `SET_DIRECT` (`0x0E`) stream with the average
+  colour of software effects.
+* The checksum algorithm is one constant per profile (`CHECKSUM_PROFILES` in `royuan.luau`);
+  NextPowerOfTwo until `royuan-probe checksum-test` says otherwise.
+
+Details, the vendor protocol table, how to add a model and the verified / unverified table:
+[docs/hardware/royuan-keyboard.md](../../docs/hardware/royuan-keyboard.md). Layout files are
+generated: `cargo run --manifest-path tools/gen-layout/Cargo.toml [-- --check]` (CSV + meta ->
+`layouts/<name>.toml` and `layouts.luau`). Never sent by any profile: `0x7F`, `0x30`, `0x31`.
 
 ## Safety: never stream
 

@@ -20,6 +20,11 @@ fn plugin_dir() -> PathBuf {
 struct State {
     features: Vec<Vec<u8>>,
     other_io: usize,
+    /// GET_REV (0x80) requests: the one read-only request the plugin sends at probe time.
+    ident_requests: usize,
+    ident_reads: usize,
+    /// Reply to the GET_REV read (report id byte first); empty = no data.
+    ident_reply: Vec<u8>,
 }
 
 #[derive(Clone, Default)]
@@ -39,12 +44,24 @@ impl HidDevice for FakeDev {
         Ok(data.len())
     }
     fn send_feature_report(&mut self, data: &[u8]) -> zerorgb_core::Result<()> {
-        self.state.0.lock().features.push(data.to_vec());
+        let mut s = self.state.0.lock();
+        if data.get(1) == Some(&0x80) {
+            assert!(
+                data.iter().skip(2).all(|&b| b == 0),
+                "GET_REV carries no arguments"
+            );
+            s.ident_requests += 1;
+        } else {
+            s.features.push(data.to_vec());
+        }
         Ok(())
     }
-    fn get_feature_report(&mut self, _buf: &mut [u8]) -> zerorgb_core::Result<usize> {
-        self.state.0.lock().other_io += 1;
-        Ok(0)
+    fn get_feature_report(&mut self, buf: &mut [u8]) -> zerorgb_core::Result<usize> {
+        let mut s = self.state.0.lock();
+        s.ident_reads += 1;
+        let n = s.ident_reply.len().min(buf.len());
+        buf[..n].copy_from_slice(&s.ident_reply[..n]);
+        Ok(n)
     }
     fn read_timeout(&mut self, _buf: &mut [u8], _t: i32) -> zerorgb_core::Result<usize> {
         self.state.0.lock().other_io += 1;
@@ -286,7 +303,12 @@ fn safety_rules_no_streaming_no_other_commands() {
         2,
         "no write for software effects, render or shutdown"
     );
-    assert_eq!(s.other_io, 0, "no output report, GET or read");
+    assert_eq!(s.other_io, 0, "no output report or input read");
+    assert_eq!(
+        (s.ident_requests, s.ident_reads),
+        (1, 1),
+        "probe sends exactly one read-only GET_REV"
+    );
     for f in &s.features {
         assert_eq!(f.len(), 65);
         assert_eq!(f[0], 0x00, "report id");
@@ -301,4 +323,188 @@ fn unknown_effect_is_rejected() {
     let r = d.apply_hardware_mode("keyboard", &effect("hw:nope", 50, 50, None));
     assert!(matches!(r, Err(Error::InvalidArgument(_))));
     assert!(fake.0.lock().features.is_empty());
+}
+
+// ---------------------------------------------------------------------------------------------
+// PK02 per-key profile. Byte layouts below are written from the vendor protocol notes in
+// docs/hardware/royuan-keyboard.md, independently of the Luau code. Unverified on hardware.
+// ---------------------------------------------------------------------------------------------
+
+use zerorgb_core::settings::SettingValue;
+use zerorgb_core::LightingFrame;
+
+fn pk02_driver(
+    settings: &[(&str, SettingValue)],
+    ident_reply: Vec<u8>,
+) -> (Box<dyn DeviceDriver>, Fake) {
+    let fake = Fake::default();
+    fake.0.lock().ident_reply = ident_reply;
+    let i = info(0x4010, 2);
+    let ep = OpenedEndpoint {
+        role: PRIMARY_ROLE.into(),
+        info: TransportInfo::Hid(i.clone()),
+        handle: TransportHandle::Hid(Box::new(FakeDev {
+            info: i,
+            state: fake.clone(),
+        })),
+    };
+    let mut s = zerorgb_core::settings::DeviceSettings::new();
+    for (k, v) in settings {
+        s.insert((*k).into(), v.clone());
+    }
+    (factory().create(vec![ep], &s).expect("driver"), fake)
+}
+
+fn forced() -> Vec<(&'static str, SettingValue)> {
+    vec![("layout", SettingValue::Text("pk02".into()))]
+}
+
+const PK02_LEDS: usize = 100; // 102 CSV rows, two (ISO \ and ISO #) without a drawn key
+
+fn led_count(d: &dyn DeviceDriver) -> u32 {
+    d.info().zones[0].led_count
+}
+
+fn frame_of(colors: Vec<Rgb>) -> LightingFrame {
+    let mut f = LightingFrame::default();
+    f.zones.insert("keyboard".into(), colors);
+    f
+}
+
+fn ones(bytes: &[u8]) -> u8 {
+    0xFF - (bytes.iter().map(|&b| u32::from(b)).sum::<u32>() & 0xFF) as u8
+}
+
+#[test]
+fn pk02_layout_forced_detected_and_unknown() {
+    // Forced by the setting: no GET_REV traffic at all.
+    let (d, fake) = pk02_driver(&forced(), vec![]);
+    assert_eq!(led_count(d.as_ref()), PK02_LEDS as u32);
+    assert_eq!(fake.0.lock().ident_requests, 0);
+
+    // Detected: 1034 = 0x040A (little endian 0a 04) somewhere in the reply.
+    let mut reply = vec![0u8; 65];
+    reply[1] = 0x80;
+    reply[8] = 0x0A;
+    reply[9] = 0x04;
+    let (d, fake) = pk02_driver(&[], reply.clone());
+    assert_eq!(led_count(d.as_ref()), PK02_LEDS as u32);
+    assert_eq!(fake.0.lock().ident_requests, 1);
+
+    // Dongle id -2147484682: magnitude 0x8000040A, low 16 bits 0x040A as well.
+    // Unknown id: legacy single colour.
+    reply[8] = 0x0B;
+    let (d, _) = pk02_driver(&[], reply);
+    assert_eq!(led_count(d.as_ref()), 1);
+    // No reply at all: legacy single colour.
+    let (d, _) = pk02_driver(&[], vec![]);
+    assert_eq!(led_count(d.as_ref()), 1);
+    // `none` forces the legacy profile.
+    let (d, fake) = pk02_driver(&[("layout", SettingValue::Text("none".into()))], vec![]);
+    assert_eq!(led_count(d.as_ref()), 1);
+    assert_eq!(fake.0.lock().ident_requests, 0);
+}
+
+#[test]
+fn pk02_direct_picture_layout_and_write_policy() {
+    let (mut d, fake) = pk02_driver(&forced(), vec![]);
+    // Direct is never offered to apply_mode: the pass only calls flush.
+    d.flush_lighting().unwrap();
+    let mut colors = vec![Rgb { r: 0, g: 0, b: 0 }; PK02_LEDS];
+    colors[0] = Rgb { r: 1, g: 2, b: 3 }; // Esc, slot 0
+    colors[1] = Rgb { r: 4, g: 5, b: 6 }; // `, slot 1
+    d.render(&frame_of(colors.clone())).unwrap();
+    {
+        let f = fake.0.lock().features.clone();
+        assert_eq!(f.len(), 8, "7 SET_USERPIC frames + SET_LEDPARAM");
+        for (n, p) in f[..7].iter().enumerate() {
+            assert_eq!(p.len(), 65);
+            assert_eq!(p[0], 0x00);
+            assert_eq!(&p[1..5], &[0x0C, 0x00, 0x80, 0x01], "cmd, layer, 384 LE");
+            assert_eq!(p[5] as usize, n, "frame number");
+            assert_eq!(&p[6..8], &[0, 0]);
+            assert_eq!(p[8], checksum(&p[1..8]), "BIT7 checksum (npot default)");
+        }
+        // Slot 0 = bytes 0..3 of the picture = frame 0, offset 0; slot 1 = bytes 3..6.
+        assert_eq!(&f[0][9..15], &[1, 2, 3, 4, 5, 6]);
+        assert!(f[0][15..].iter().all(|&b| b == 0));
+        // LEDPARAM: mode 13, speed 4, brightness 4, option 0 (picture 1), rgb 0,200,200.
+        let l = &f[7];
+        assert_eq!(&l[1..9], &[0x07, 13, 4, 4, 0, 0, 200, 200]);
+        assert_eq!(l[9], checksum(&l[1..9]));
+    }
+    // Identical frame: nothing more is written.
+    d.render(&frame_of(colors.clone())).unwrap();
+    assert_eq!(fake.0.lock().features.len(), 8);
+    // A different frame within 2 s is held back (flash safety), not written.
+    colors[2] = Rgb { r: 9, g: 9, b: 9 };
+    d.render(&frame_of(colors)).unwrap();
+    assert_eq!(
+        fake.0.lock().features.len(),
+        8,
+        "pictures at least 2 s apart"
+    );
+    // After 2 s the next pass writes the held picture.
+    std::thread::sleep(std::time::Duration::from_millis(2100));
+    d.flush_lighting().unwrap();
+    assert_eq!(fake.0.lock().features.len(), 16);
+    assert_eq!(
+        &fake.0.lock().features[8][9..18],
+        &[1, 2, 3, 4, 5, 6, 9, 9, 9]
+    );
+}
+
+#[test]
+fn pk02_software_effects_never_become_pictures() {
+    let (mut d, fake) = pk02_driver(&forced(), vec![]);
+    assert!(!apply(&mut d, effect("rainbow_wave", 50, 100, None)));
+    for _ in 0..3 {
+        d.render(&frame_of(vec![Rgb { r: 7, g: 7, b: 7 }; PK02_LEDS]))
+            .unwrap();
+    }
+    assert!(
+        fake.0.lock().features.is_empty(),
+        "no write for software frames"
+    );
+    // Static and hardware effects keep working.
+    assert!(apply(
+        &mut d,
+        LightingMode::Static {
+            color: Rgb { r: 1, g: 2, b: 3 }
+        }
+    ));
+    assert_eq!(fake.0.lock().features.len(), 1);
+}
+
+#[test]
+fn pk02_realtime_direct_is_opt_in() {
+    let mut s = forced();
+    s.push(("realtime_direct", SettingValue::Bool(true)));
+    let (mut d, fake) = pk02_driver(&s, vec![]);
+    assert_eq!(d.info().max_fps, 25);
+    assert!(!apply(&mut d, effect("rainbow_wave", 50, 100, None)));
+    let mut colors = vec![Rgb { r: 0, g: 0, b: 0 }; PK02_LEDS];
+    colors[0] = Rgb { r: 100, g: 0, b: 0 };
+    colors[1] = Rgb { r: 100, g: 0, b: 0 };
+    d.render(&frame_of(colors.clone())).unwrap();
+    d.render(&frame_of(colors)).unwrap();
+    let f = fake.0.lock().features.clone();
+    assert_eq!(f.len(), 3, "mode 21 once, then one 0x0E per frame");
+    assert_eq!(&f[0][1..9], &[0x07, 21, 4, 4, 7, 0, 0, 0]);
+    // Average of 100 LEDs: (200 / 100) = 2 red.
+    for p in &f[1..] {
+        assert_eq!(&p[1..5], &[0x0E, 2, 0, 0]);
+        assert_eq!(p[8], checksum(&p[1..8]));
+    }
+    // Default (off): max_fps 1.
+    let (d, _) = pk02_driver(&forced(), vec![]);
+    assert_eq!(d.info().max_fps, 1);
+}
+
+#[test]
+fn ones_complement_oracle_differs_below_128() {
+    // Documents why the checksum algorithm matters: for a small sum the two disagree.
+    let b = [0x07, 0x01, 0x04, 0x01, 0x07, 10, 5, 0]; // sum 35
+    assert_eq!(ones(&b), 0xDC);
+    assert_eq!(checksum(&b), 0x1C);
 }

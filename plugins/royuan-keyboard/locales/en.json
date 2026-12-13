@@ -3,7 +3,7 @@
     "name": "English"
   },
   "plugin": {
-    "name": "Royuan keyboard (POJUN / Epomaker TH80 Pro, legacy profile)"
+    "name": "Royuan keyboard (legacy profile + PK02 per-key)"
   },
   "zone": {
     "keyboard": "Keyboard"
@@ -12,6 +12,19 @@
     "random_colors": {
       "label": "Random colours",
       "description": "Let the keyboard pick random/rainbow colours in effects that support it (ignores the chosen colour). Changing it re-applies the current effect once."
+    },
+    "layout": {
+      "label": "Key layout",
+      "description": "Per-key layout of this model. Detect reads the model id from the keyboard; pick a model to force it (the id detection is not verified on hardware yet).",
+      "option": {
+        "auto": "Detect",
+        "none": "None (one colour)",
+        "pk02": "PK02 KEYBOARD (yc500_kg039_24_2m)"
+      }
+    },
+    "realtime_direct": {
+      "label": "Realtime colour (experimental)",
+      "description": "Software effects drive the whole keyboard with their average colour (mode 21 + 0x0E). Off until it is proven not to wear the keyboard flash."
     }
   },
   "effect": {

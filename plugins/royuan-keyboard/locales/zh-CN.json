@@ -3,7 +3,7 @@
     "name": "简体中文"
   },
   "plugin": {
-    "name": "Royuan 键盘（POJUN / Epomaker TH80 Pro，legacy 协议）"
+    "name": "Royuan 键盘（legacy 协议 + PK02 逐键）"
   },
   "zone": {
     "keyboard": "键盘"
@@ -12,6 +12,19 @@
     "random_colors": {
       "label": "随机颜色",
       "description": "让键盘在支持的效果中自行选择随机/彩虹色（忽略所选颜色）。更改后会重新应用当前效果一次。"
+    },
+    "layout": {
+      "label": "按键布局",
+      "description": "此型号的逐键布局。“自动检测”会从键盘读取型号 ID；也可手动选择型号（ID 检测尚未在硬件上验证）。",
+      "option": {
+        "auto": "自动检测",
+        "none": "无（单一颜色）",
+        "pk02": "PK02 KEYBOARD (yc500_kg039_24_2m)"
+      }
+    },
+    "realtime_direct": {
+      "label": "实时颜色（实验性）",
+      "description": "软件效果以平均色驱动整把键盘（模式 21 + 0x0E）。在证实不会磨损键盘闪存之前保持关闭。"
     }
   },
   "effect": {

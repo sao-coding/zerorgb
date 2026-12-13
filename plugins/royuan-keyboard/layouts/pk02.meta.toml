@@ -1,0 +1,9 @@
+# Header of the PK02 layout. The key rows come from pk02.csv; `gen-layout` writes pk02.toml and
+# ../layouts.luau from both.
+name = "pk02"
+display_name = "PK02 KEYBOARD (yc500_kg039_24_2m)"
+# Vendor device ids (read from the firmware by the vendor software, not the USB PID). The wired
+# keyboard is 1034 (0x040A); the 2.4 GHz dongle reports the same model as -2147484682, the wired id
+# with the sign / high bit set. Both are kept as the vendor lists them.
+device_ids = [1034, -2147484682]
+slot_count = 128

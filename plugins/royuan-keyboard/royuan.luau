@@ -1,4 +1,4 @@
--- Pure protocol code of the Royuan "legacy" keyboard profile (no device access, unit-testable).
+-- Pure protocol code of the Royuan keyboard profiles (legacy + PK02 per-key; no device access, unit-testable).
 -- Ported from OpenRGB (GPL-2.0-or-later) at commit 8e12f5b645977b1445a01595d0fe9942b04d8e0e:
 --   Controllers/RoyuanKeyboardController/RoyuanKeyboardController.cpp (EpomakerLegacy profile,
 --   SendUpdate, CalculateChecksum) and EpomakerController/*. See NOTICE.
@@ -7,7 +7,14 @@ local R = {}
 
 R.REPORT_ID = 0x00
 R.PACKET_LEN = 65 -- report id + 64 data bytes
-R.CMD_SET_LED_PARAMS = 0x07 -- the ONLY command this plugin ever sends
+R.CMD_SET_LED_PARAMS = 0x07
+-- PK02 (per-key profile) commands, see docs/hardware/royuan-keyboard.md. Never sent: 0x7F, 0x30, 0x31.
+R.CMD_SET_USERPIC = 0x0C
+R.CMD_SET_DIRECT = 0x0E
+R.CMD_GET_REV = 0x80
+R.MODE_USERPIC = 13
+R.MODE_SCREEN_COLOR = 21
+R.PIC_BYTES = 392 -- 7 frames x 56 bytes; 128 slots x 3 bytes = 384 are used, the rest is zero
 
 R.DAZZLE_SINGLE = 0x07
 R.DAZZLE_RANDOM = 0x08
@@ -15,12 +22,26 @@ R.BRIGHTNESS_MAX = 4
 R.BRIGHTNESS_DEFAULT = 4
 R.SPEED_DEFAULT = 4
 
--- Checksum "NextPowerOfTwo": sum of bytes 1..8 (command .. blue), p = smallest power of two >= sum
--- (starting at 1), checksum = (p - sum - 1) & 0xFF.
-function R.checksum(bytes, first, last)
+-- Checksum algorithm, one constant per profile. "npot" = OpenRGB's NextPowerOfTwo: sum of the
+-- covered bytes, p = smallest power of two >= sum (starting at 1), checksum = (p - sum - 1) & 0xFF.
+-- "ones" = ones complement, 0xFF - (sum & 0xFF) (what the vendor software computes by hand). The
+-- two only agree when 128 < sum <= 255 (and for some larger sums), so a single capture cannot tell
+-- them apart. Which one the PK02 firmware wants is UNVERIFIED: `royuan-probe checksum-test` settles
+-- it on hardware, then change the constant of the profile here.
+R.CHECKSUM_PROFILES = {
+	legacy = "npot", -- POJUN / Epomaker TH80 Pro class (OpenRGB)
+	pk02 = "npot", -- per-key profile; keep npot until `royuan-probe checksum-test` says otherwise
+}
+
+-- Sum of bytes[first..last] -> checksum byte. `algo` defaults to the legacy profile's.
+function R.checksum(bytes, first, last, algo)
+	algo = algo or R.CHECKSUM_PROFILES.legacy
 	local sum = 0
 	for i = first, last do
 		sum = sum + bytes[i]
+	end
+	if algo == "ones" then
+		return 255 - bit32.band(sum, 0xFF)
 	end
 	local p = 1
 	while p < sum do
@@ -32,7 +53,7 @@ end
 -- Build the 65 byte SET_LED_PARAMS feature report. Index 1 of the Lua array = report id
 -- (buffer offset 0); the OpenRGB "byte N after the report id" is array index N + 1.
 -- state = { mode, speed, brightness, option, dazzle, r, g, b }
-function R.build_packet(state)
+function R.build_packet(state, algo)
 	local b = table.create(R.PACKET_LEN, 0)
 	b[1] = R.REPORT_ID
 	b[2] = R.CMD_SET_LED_PARAMS
@@ -43,7 +64,7 @@ function R.build_packet(state)
 	b[7] = state.r
 	b[8] = state.g
 	b[9] = state.b
-	b[10] = R.checksum(b, 2, 9)
+	b[10] = R.checksum(b, 2, 9, algo) -- "BIT8": byte 8 over bytes 0..7
 	return b
 end
 
@@ -176,6 +197,154 @@ end
 function R.same_state(a, b)
 	return a ~= nil and b ~= nil and a.mode == b.mode and a.speed == b.speed and a.brightness == b.brightness
 		and a.option == b.option and a.dazzle == b.dazzle and a.r == b.r and a.g == b.g and a.b == b.b
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- PK02 / per-key profile (vendor protocol observed from the vendor app; unverified on hardware)
+-- ---------------------------------------------------------------------------------------------
+
+-- "BIT7": byte 7 over bytes 0..6. `b` is a 65 entry array (index 1 = report id).
+local function seal7(b, algo)
+	b[9] = R.checksum(b, 2, 8, algo)
+	return b
+end
+
+-- Raw SET_LEDPARAM (BIT8). p = { mode, speed, brightness, option, r, g, b }, all raw bytes.
+function R.ledparam_packet(p, algo)
+	return R.build_packet({
+		mode = p.mode, speed = p.speed, brightness = p.brightness, option = p.option, dazzle = 0,
+		r = p.r, g = p.g, b = p.b,
+	}, algo)
+end
+
+-- Mode 13 "user picture", picture 1 (option 0x00); the vendor writes colour 0,200,200 with it.
+function R.userpic_select_packet(algo)
+	return R.ledparam_packet({ mode = R.MODE_USERPIC, speed = 4, brightness = 4, option = 0x00, r = 0, g = 200, b = 200 }, algo)
+end
+
+-- Mode 21 "screen colour": the mode in which 0x0E colours show.
+function R.screen_select_packet(algo)
+	return R.ledparam_packet({ mode = R.MODE_SCREEN_COLOR, speed = 4, brightness = 4, option = 0x07, r = 0, g = 0, b = 0 }, algo)
+end
+
+-- SET_DIRECT 0x0E: R, G, B at bytes 1..3, BIT7 checksum.
+function R.direct_packet(r, g, b, algo)
+	local p = table.create(R.PACKET_LEN, 0)
+	p[2] = R.CMD_SET_DIRECT
+	p[3], p[4], p[5] = r, g, b
+	return seal7(p, algo)
+end
+
+-- The 7 SET_USERPIC frames for `data` (1-based array, up to R.PIC_BYTES bytes, 3 per slot).
+-- Frame: [0]=0x0C [1]=layer 0 [2..3]=u16 LE 384 [4]=frame [5..6]=0 [7]=cksum [8..63]=56 data bytes.
+function R.userpic_frames(data, algo)
+	local frames = {}
+	for f = 0, 6 do
+		local p = table.create(R.PACKET_LEN, 0)
+		p[2] = R.CMD_SET_USERPIC
+		p[3] = 0
+		p[4] = 0x80
+		p[5] = 0x01
+		p[6] = f
+		seal7(p, algo)
+		for i = 1, 56 do
+			p[9 + i] = data[f * 56 + i] or 0
+		end
+		frames[#frames + 1] = p
+	end
+	return frames
+end
+
+function R.get_rev_packet()
+	local p = table.create(R.PACKET_LEN, 0)
+	p[2] = R.CMD_GET_REV
+	return p
+end
+
+-- Vendor device id -> the 16-bit value searched for in the GET_REV reply. 1034 -> 0x040A; the
+-- dongle's -2147484682 is the same model with the sign / high bit set, so the low 16 bits of its
+-- magnitude are 0x040A as well.
+function R.base_id(id)
+	return bit32.band(math.abs(id), 0xFFFF)
+end
+
+-- reply: a buffer (byte 0 = report id). Returns the layout whose device id appears in it
+-- (little or big endian 16 bit), the id and the offset, or nil. UNVERIFIED hypothesis: see docs.
+function R.find_layout(layouts, reply)
+	local n = buffer.len(reply)
+	for _, l in ipairs(layouts) do
+		for _, id in ipairs(l.device_ids) do
+			local v = R.base_id(id)
+			if v > 255 then
+				local lo, hi = bit32.band(v, 0xFF), bit32.rshift(v, 8)
+				for i = 1, n - 2 do
+					local a, b = buffer.readu8(reply, i), buffer.readu8(reply, i + 1)
+					if (a == lo and b == hi) or (a == hi and b == lo) then
+						return l, id, i
+					end
+				end
+			end
+		end
+	end
+	return nil
+end
+
+function R.layout_by_name(layouts, name)
+	for _, l in ipairs(layouts) do
+		if l.name == name then
+			return l
+		end
+	end
+	return nil
+end
+
+-- The LEDs of a layout that have a drawn key (x ~= nil), in slot order: host LED i = list[i].
+function R.layout_leds(layout)
+	local list = {}
+	for _, row in ipairs(layout.leds) do
+		if row[4] ~= nil then
+			list[#list + 1] = { slot = row[1], key = row[2], hid = row[3], x = row[4], y = row[5], w = row[6], h = row[7] }
+		end
+	end
+	return list
+end
+
+-- Zone frame (RGB bytes, 3 per LED, a buffer) -> picture data (1-based array of R.PIC_BYTES).
+function R.picture_from_frame(leds, frame)
+	local pic = table.create(R.PIC_BYTES, 0)
+	for i, led in ipairs(leds) do
+		local o, d = (i - 1) * 3, led.slot * 3
+		pic[d + 1] = buffer.readu8(frame, o)
+		pic[d + 2] = buffer.readu8(frame, o + 1)
+		pic[d + 3] = buffer.readu8(frame, o + 2)
+	end
+	return pic
+end
+
+function R.same_picture(a, b)
+	if a == nil or b == nil then
+		return false
+	end
+	for i = 1, R.PIC_BYTES do
+		if a[i] ~= b[i] then
+			return false
+		end
+	end
+	return true
+end
+
+-- Average colour of a zone frame of n LEDs: r, g, b (0..255).
+function R.average(frame, n)
+	if n == 0 then
+		return 0, 0, 0
+	end
+	local r, g, b = 0, 0, 0
+	for i = 0, n - 1 do
+		r = r + buffer.readu8(frame, i * 3)
+		g = g + buffer.readu8(frame, i * 3 + 1)
+		b = b + buffer.readu8(frame, i * 3 + 2)
+	end
+	return math.floor(r / n + 0.5), math.floor(g / n + 0.5), math.floor(b / n + 0.5)
 end
 
 return R

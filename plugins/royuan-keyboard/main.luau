@@ -1,12 +1,26 @@
--- Royuan (樂源) keyboards, "legacy" profile: POJUN / Epomaker TH80 Pro class, VID 0x3151.
--- Hardware effects and one whole-keyboard colour only. See README.md for the safety rules:
--- the keyboard may store every SET_LED_PARAMS (flash), so this plugin never streams.
+-- Royuan (樂源) keyboards, VID 0x3151.
+--
+-- "legacy" profile (POJUN / Epomaker TH80 Pro class): hardware effects and one whole-keyboard
+-- colour; every write may be stored in flash, so this profile never streams.
+--
+-- "per-key" profile (a model listed in layouts.luau, first one: PK02): additionally
+--   * per-key static colours (host Direct mode) -> user picture 1 + mode 13. Assumed to write
+--     flash: only on change, at least 2 s between pictures.
+--   * realtime whole-keyboard colour (mode 21 + SET_DIRECT 0x0E stream), only when the setting
+--     `realtime_direct` is on. Default off until `royuan-probe direct` proves it is RAM-only.
+-- Software per-frame effects are never turned into pictures. See README.md and
+-- docs/hardware/royuan-keyboard.md (what is verified and what is not).
 
 local royuan = require("royuan")
+local layouts = require("layouts")
 
 local M = {}
 
 local MIN_WRITE_INTERVAL_MS = 500
+local MIN_PICTURE_INTERVAL_MS = 2000 -- picture to picture (flash)
+local FRAME_GAP_MS = 50 -- between the 7 SET_USERPIC frames (vendor delay unknown)
+local SETTLE_MS = 1000 -- after the last frame, before selecting mode 13 (vendor BIGCMDDELAY)
+local REALTIME_FPS = 25
 
 local EFFECTS = royuan.effects()
 local EFFECTS_BY_ID = {}
@@ -15,28 +29,116 @@ for _, e in ipairs(EFFECTS) do
 end
 
 local random_colors = false
-local pending = nil -- latest requested state, not yet written
-local last_sent = nil -- state of the last write (the keyboard has no readback)
-local last_write_at = nil -- zrgb.clock() of the last write
+local realtime = false
+local layout = nil -- chosen layout table, nil = legacy single-LED behaviour
+local leds = nil -- layout LEDs that have a key (host LED i = leds[i])
+local algo = royuan.CHECKSUM_PROFILES.legacy
+
+local pending = nil -- latest requested hardware state, not yet written
+local last_sent = nil -- last SET_LEDPARAM state we wrote (nil after a picture / screen select)
+local last_write_at = nil -- zrgb.clock() of the last SET_LEDPARAM
+local device_mode = "hw" -- hw | pic | screen: what the keyboard currently shows
+local apply_called = false -- apply_mode ran since the last flush (otherwise the host set Direct)
+local sw_mode = nil -- nil | "direct" | "realtime" | "refused" (how render frames are used)
+local last_pic = nil
+local last_pic_at = nil
+local pending_pic = nil
+local warned = false
+
+local function warn_once(msg)
+	if not warned then
+		warned = true
+		zrgb.log("royuan-keyboard: " .. msg)
+	end
+end
+
+local function hex(buf)
+	local t = {}
+	for i = 0, math.min(buffer.len(buf), 24) - 1 do
+		t[#t + 1] = string.format("%02x", buffer.readu8(buf, i))
+	end
+	return table.concat(t, " ")
+end
+
+-- Read the model id: GET_REV (0x80) is a read-only request. The id is expected somewhere in the
+-- reply (hypothesis, unverified). Any failure just means "unknown".
+local function detect_layout(dev)
+	local ok, reply = pcall(function()
+		dev:send_feature(royuan.get_rev_packet())
+		zrgb.sleep(30)
+		return dev:get_feature(0, 65)
+	end)
+	if not ok or reply == nil or buffer.len(reply) < 3 then
+		zrgb.log("royuan-keyboard: GET_REV gave no reply, using the legacy single-colour profile")
+		return nil
+	end
+	local l, id, at = royuan.find_layout(layouts, reply)
+	if l ~= nil then
+		zrgb.log(string.format("royuan-keyboard: layout %s (device id %d found at reply byte %d)", l.name, id, at))
+		return l
+	end
+	zrgb.log(
+		"royuan-keyboard: unknown model, using the legacy single-colour profile. GET_REV reply: "
+			.. hex(reply)
+			.. " - run `royuan-probe ident` and contribute a layout (docs/hardware/royuan-keyboard.md)"
+	)
+	return nil
+end
 
 function M.probe(dev, companions, settings)
-	-- No device traffic here: the legacy profile has no readback and every write may be stored.
 	random_colors = settings ~= nil and settings.random_colors == true
+	realtime = settings ~= nil and settings.realtime_direct == true
+	local choice = (settings ~= nil and settings.layout) or "auto"
+	layout = nil
+	if choice == "auto" then
+		layout = detect_layout(dev)
+	elseif choice ~= "none" then
+		layout = royuan.layout_by_name(layouts, choice)
+		if layout == nil then
+			zrgb.log("royuan-keyboard: unknown layout " .. tostring(choice) .. ", using the legacy profile")
+		end
+	end
+	leds = nil
+	if layout ~= nil then
+		leds = royuan.layout_leds(layout)
+		algo = royuan.CHECKSUM_PROFILES[layout.name] or royuan.CHECKSUM_PROFILES.pk02
+	else
+		algo = royuan.CHECKSUM_PROFILES.legacy
+	end
+
 	local hw = {}
 	for _, e in ipairs(EFFECTS) do
 		hw[#hw + 1] = { id = e.id, name = e.id:sub(4), colors = e.spec.colors, speed = e.spec.speed ~= nil }
 	end
+	local zone
+	if leds ~= nil then
+		-- The host API has no per-LED positions yet: LED i of the zone is leds[i] (x, y, w, h and
+		-- the key name are in layouts/<name>.toml).
+		zone = { id = "keyboard", name = "Keyboard", leds = #leds, kind = "linear", hardware_effects = hw }
+	else
+		zone = { id = "keyboard", name = "Keyboard", leds = 1, kind = "single", hardware_effects = hw }
+	end
+	local layout_options = { { value = "auto", name = "Detect" }, { value = "none", name = "None (one colour)" } }
+	for _, l in ipairs(layouts) do
+		layout_options[#layout_options + 1] = { value = l.name, name = l.display_name }
+	end
 	return {
-		name = "Royuan Keyboard",
+		name = layout ~= nil and layout.display_name or "Royuan Keyboard",
 		vendor = "Royuan",
-		max_fps = 1,
-		zones = {
-			{ id = "keyboard", name = "Keyboard", leds = 1, kind = "single", hardware_effects = hw },
-		},
+		max_fps = (layout ~= nil and realtime) and REALTIME_FPS or 1,
+		zones = { zone },
 		settings = {
 			{
 				key = "random_colors", name = "Random colours", type = "bool", default = false,
 				description = "Let the keyboard pick random/rainbow colours in effects that support it (ignores the chosen colour).",
+			},
+			{
+				key = "layout", name = "Key layout", type = "choice", default = "auto", options = layout_options,
+				description = "Per-key layout of this model. Detect reads the model id from the keyboard; pick one to force it (the id detection is unverified on hardware).",
+			},
+			{
+				key = "realtime_direct", name = "Realtime colour (experimental)", type = "bool", default = false,
+				description = "Software effects drive the whole keyboard with their average colour through mode 21 + 0x0E. Off until it is proven not to wear the keyboard's flash.",
 			},
 		},
 	}
@@ -46,42 +148,112 @@ function M.init(dev, companions, settings)
 	pending = nil
 	last_sent = nil
 	last_write_at = nil
+	device_mode = "hw"
+	apply_called = false
+	sw_mode = nil
+	last_pic = nil
+	last_pic_at = nil
+	pending_pic = nil
+	warned = false
 end
 
--- Records the requested state only. The write happens in flush(), once per host pass, and only if
--- the state differs from what was last sent.
-function M.apply_mode(dev, zone_id, mode)
-	local state = royuan.state_for(mode, EFFECTS_BY_ID, random_colors)
-	if state == nil then
-		-- Software effects / direct would need one write per frame: refused on purpose.
-		zrgb.log("royuan-keyboard: software effects are not supported (flash safety); use a hw: effect or static")
-		return false
-	end
-	pending = state
-	return true
-end
-
-function M.flush(dev)
-	local state = pending
-	pending = nil
-	if state == nil or royuan.same_state(state, last_sent) then
-		return
-	end
+-- Writes one SET_LEDPARAM packet, at least MIN_WRITE_INTERVAL_MS after the previous one.
+local function send_ledparam(dev, packet)
 	if last_write_at ~= nil then
 		local wait = MIN_WRITE_INTERVAL_MS - (zrgb.clock() - last_write_at)
 		if wait > 0 then
 			zrgb.sleep(math.ceil(wait))
 		end
 	end
-	dev:send_feature(royuan.build_packet(state))
-	last_sent = state
+	dev:send_feature(packet)
 	last_write_at = zrgb.clock()
 end
 
--- Software frames are never translated into writes.
-function M.render(dev, frame) end
+-- Records the requested state only. The write happens in flush(), once per host pass, and only if
+-- the state differs from what was last sent.
+function M.apply_mode(dev, zone_id, mode)
+	apply_called = true
+	local state = royuan.state_for(mode, EFFECTS_BY_ID, random_colors)
+	if state ~= nil then
+		pending = state
+		sw_mode = nil
+		return true
+	end
+	-- Software effect: needs one frame at a time. Per-key pictures are never written for it.
+	if layout ~= nil and realtime then
+		sw_mode = "realtime"
+	else
+		sw_mode = "refused"
+		zrgb.log("royuan-keyboard: software effects are not supported (flash safety); use a hw: effect, static or per-key colours")
+	end
+	return false
+end
 
--- Nothing is written on shutdown: the keyboard keeps its last stored state.
+local function write_picture(dev, pic)
+	if royuan.same_picture(pic, last_pic) then
+		pending_pic = nil
+		if device_mode ~= "pic" then
+			send_ledparam(dev, royuan.userpic_select_packet(algo))
+			device_mode = "pic"
+			last_sent = nil
+		end
+		return
+	end
+	if last_pic_at ~= nil and zrgb.clock() - last_pic_at < MIN_PICTURE_INTERVAL_MS then
+		pending_pic = pic -- written by the next render / flush that is allowed to
+		return
+	end
+	pending_pic = nil
+	last_pic_at = zrgb.clock()
+	for _, f in ipairs(royuan.userpic_frames(pic, algo)) do
+		dev:send_feature(f)
+		zrgb.sleep(FRAME_GAP_MS)
+	end
+	last_pic = pic
+	zrgb.sleep(SETTLE_MS)
+	send_ledparam(dev, royuan.userpic_select_packet(algo))
+	device_mode = "pic"
+	last_sent = nil
+end
+
+function M.flush(dev)
+	-- A pass that changed the zone's mode without calling apply_mode is a Direct (per-key) mode.
+	if not apply_called and layout ~= nil then
+		sw_mode = "direct"
+	end
+	apply_called = false
+
+	local state = pending
+	pending = nil
+	if state ~= nil and not royuan.same_state(state, last_sent) then
+		send_ledparam(dev, royuan.build_packet(state, algo))
+		last_sent = state
+		device_mode = "hw"
+	end
+	if pending_pic ~= nil and sw_mode == "direct" then
+		write_picture(dev, pending_pic)
+	end
+end
+
+function M.render(dev, frame)
+	local buf = frame.keyboard
+	if buf == nil or layout == nil or leds == nil then
+		return -- legacy profile: software frames are never translated into writes
+	end
+	if sw_mode == "direct" then
+		write_picture(dev, royuan.picture_from_frame(leds, buf))
+	elseif sw_mode == "realtime" then
+		if device_mode ~= "screen" then
+			send_ledparam(dev, royuan.screen_select_packet(algo))
+			device_mode = "screen"
+			last_sent = nil
+		end
+		local r, g, b = royuan.average(buf, #leds)
+		dev:send_feature(royuan.direct_packet(r, g, b, algo))
+	end
+end
+
+-- Nothing is written on shutdown: the keyboard keeps its last state.
 function M.shutdown(dev) end
 
 return M

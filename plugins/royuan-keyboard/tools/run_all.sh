@@ -15,6 +15,10 @@ PLUGIN_RUN="${PLUGIN_RUN:-plugin_run}"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 fail=0
+# Generated layout files must match their CSV (needs cargo; skipped otherwise).
+if command -v cargo >/dev/null 2>&1; then
+  cargo run -q --manifest-path "$here/tools/gen-layout/Cargo.toml" -- --check "$here" || fail=1
+fi
 for fixture in "$here"/tests/fixtures/*.json; do
   name="$(basename "$fixture" .json)"
   actions="$here/tests/fixtures/$name.actions"
