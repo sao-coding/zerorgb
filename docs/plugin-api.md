@@ -89,6 +89,30 @@ The host uses the first available device name in this order:
 3. The first matching rule's `display_name`.
 4. The plugin's top-level `name`.
 
+### Stable device identity: `state_key`
+
+A device's saved state (lighting, per-key colours, settings) is keyed by its device id,
+`<plugin id>/<serial number or HID path>`. A device that shows up under several transports (the
+same keyboard wired and through its 2.4 GHz receiver) would get one id per path and lose its state
+when switched. A `[[match]]` rule can name a **stable identity** instead:
+
+```toml
+[[match]]
+vid = 0x3151
+pid = 0x4010
+state_key = "keyboard"                       # id becomes "<plugin id>/keyboard"
+legacy_id_contains = ["vid_3151&pid_4010"]   # optional, see below
+```
+
+* Rules with the same `state_key` of one plugin are one device: they can never be present at the
+  same time (the second one is refused as a duplicate id). Use it only when there is one such
+  device per machine. `state_key` is `[A-Za-z0-9._-]+`. It has to be known before `probe` (the saved
+  settings are looked up first), so it is a manifest field and not part of the probe result.
+* `legacy_id_contains` (needs `state_key`): case-insensitive substrings of the old path / serial
+  based ids of the same plugin. When the device has no saved state under its new id the runtime
+  copies the best matching old entry: one that shows a colour beats an all-black one, then the most
+  recently saved wins. The old entries are kept.
+
 Unknown permissions are an error. `protocol_provenance` is free text; recommended values:
 `own` / `own-capture`, `permissive:<repo>@<commit>`, `cleanroom-spec:<doc>`.
 
@@ -242,6 +266,8 @@ function M.read_fans(dev) return { fan1 = 1200 } end        -- optional: channel
 function M.read_sensors(dev) return { coolant = 31.5 } end  -- optional: sensor id -> value
 function M.display(dev, display_id, image) end      -- required when probe declared displays
 function M.set_display_brightness(dev, display_id, percent) end  -- required when a display has brightness
+function M.read_direct(dev, zone_id) return nil end   -- optional, see "Reading colours back"
+function M.tick(dev) end                            -- optional, see "tick"
 function M.shutdown(dev) end                        -- optional
 
 return M
@@ -379,6 +405,20 @@ UI ("裝置內建" group of the effect list), and validates `hw:` ids against th
 * Use `buffer.copy`, `buffer.readu8`, `buffer.fill` etc. to build reports. There is no per-LED
   function call from the host side, so a frame costs a handful of Luau operations.
 * Called at most `max_fps` times per second.
+
+### Reading colours back: `read_direct(dev, zone_id)`
+
+Optional. Returns a `buffer` of `3 * leds` RGB bytes with the colours the device currently shows
+(or stores) for the zone, or `nil` when it cannot say. The app calls it to seed the per-key editor
+from the hardware instead of from black when no per-key colours were saved. It must not change what
+the device shows. Budget: 5 s.
+
+### `tick(dev)`
+
+Optional. Called about once a second while the device is open, also when nothing changed (it runs
+on the device's worker, between renders). Use it for work the host would not re-trigger by itself:
+retrying a write that failed because the device was unreachable, noticing that it woke up. Keep it
+to a cheap status check when idle. Budget: the `call_budget_ms` of the manifest.
 
 ## `dev` (an opened endpoint)
 

@@ -31,6 +31,34 @@ pub(crate) struct DeviceUserState {
     /// Per-device white balance / color temperature correction.
     #[serde(default, skip_serializing_if = "ColorCorrection::is_identity")]
     pub color_correction: ColorCorrection,
+    /// Unix seconds of the last user change (0 = unknown, saved by an older version). Used to pick
+    /// the most recent legacy entry when a device moves to a stable id.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub updated: u64,
+}
+
+fn is_zero(v: &u64) -> bool {
+    *v == 0
+}
+
+fn unix_now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
+
+impl DeviceUserState {
+    /// Does this entry hold something visible? Off and all-black colours do not count.
+    fn has_visible_colour(&self) -> bool {
+        use zerorgb_core::Rgb;
+        let lit = |c: &Rgb| c.r != 0 || c.g != 0 || c.b != 0;
+        self.lighting.values().any(|m| match m {
+            LightingMode::Off => false,
+            LightingMode::Static { color } => lit(color),
+            LightingMode::Direct { colors } => colors.iter().any(lit),
+            LightingMode::Effect { .. } => true,
+        })
+    }
 }
 
 /// The JSON document stored at `RuntimeConfig::state_path`.
@@ -101,6 +129,40 @@ pub(crate) struct StateStore {
 }
 
 impl StateStore {
+    /// The persisted entry of `dev`, created if missing, stamped as changed now.
+    fn user_mut(&mut self, dev: &DeviceId) -> &mut DeviceUserState {
+        let e = self.user.devices.entry(dev.clone()).or_default();
+        e.updated = unix_now();
+        e
+    }
+
+    /// A device moved to a stable id (`new`) that has no saved state yet: copy the best saved
+    /// entry of the same plugin whose id contains one of `patterns` (case-insensitive). Entries
+    /// with a visible colour beat all-black ones; then the most recently saved wins. The old entry
+    /// is kept. Returns the id adopted from.
+    pub fn adopt_legacy(&mut self, new: &DeviceId, patterns: &[String]) -> Option<DeviceId> {
+        if patterns.is_empty() || self.user.devices.contains_key(new) {
+            return None;
+        }
+        let plugin = new.as_str().split_once('/')?.0;
+        let prefix = format!("{plugin}/");
+        let pats: Vec<String> = patterns.iter().map(|p| p.to_ascii_lowercase()).collect();
+        let best = self
+            .user
+            .devices
+            .iter()
+            .filter(|(id, _)| {
+                let lower = id.as_str().to_ascii_lowercase();
+                id.as_str().starts_with(&prefix) && pats.iter().any(|p| lower.contains(p))
+            })
+            .max_by_key(|(_, st)| (st.has_visible_colour(), st.updated))
+            .map(|(id, st)| (id.clone(), st.clone()))?;
+        tracing::info!("{new}: adopting the saved state of {}", best.0);
+        self.user.devices.insert(new.clone(), best.1);
+        self.dirty_since.get_or_insert_with(Instant::now);
+        Some(best.0)
+    }
+
     pub fn effective_zone(&self, dev: &DeviceId, zone: &str) -> (LightingMode, bool) {
         if let Some(o) = self.light_overrides.get(&(dev.clone(), zone.to_owned())) {
             return (o.value.clone(), true);
@@ -264,12 +326,7 @@ impl StateStore {
         let key = (dev.clone(), zone.to_owned());
         match ttl {
             None => {
-                self.user
-                    .devices
-                    .entry(dev.clone())
-                    .or_default()
-                    .lighting
-                    .insert(zone.to_owned(), mode);
+                self.user_mut(dev).lighting.insert(zone.to_owned(), mode);
                 self.mark_dirty(now);
             }
             Some(secs) => {
@@ -295,12 +352,7 @@ impl StateStore {
         let key = (dev.clone(), channel.to_owned());
         match ttl {
             None => {
-                self.user
-                    .devices
-                    .entry(dev.clone())
-                    .or_default()
-                    .fans
-                    .insert(channel.to_owned(), policy);
+                self.user_mut(dev).fans.insert(channel.to_owned(), policy);
                 self.mark_dirty(now);
             }
             Some(secs) => {
@@ -325,7 +377,7 @@ impl StateStore {
     ) {
         match ttl {
             None => {
-                let displays = &mut self.user.devices.entry(dev.clone()).or_default().displays;
+                let displays = &mut self.user_mut(dev).displays;
                 let mode_or_rot_changed = displays
                     .get(display)
                     .is_none_or(|prev| prev.mode != state.mode || prev.rotation != state.rotation);
@@ -349,7 +401,7 @@ impl StateStore {
 
     /// Replace the persisted settings of a device.
     pub fn set_settings(&mut self, dev: &DeviceId, settings: DeviceSettings, now: Instant) {
-        self.user.devices.entry(dev.clone()).or_default().settings = settings;
+        self.user_mut(dev).settings = settings;
         self.mark_dirty(now);
     }
 
@@ -360,11 +412,7 @@ impl StateStore {
         correction: ColorCorrection,
         now: Instant,
     ) {
-        self.user
-            .devices
-            .entry(dev.clone())
-            .or_default()
-            .color_correction = correction;
+        self.user_mut(dev).color_correction = correction;
         self.mark_dirty(now);
     }
 

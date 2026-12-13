@@ -221,11 +221,25 @@ impl DriverFactory for PluginFactory {
 
     fn device_id(&self, plan: &ClaimPlan) -> zerorgb_core::DeviceId {
         let primary = &plan.endpoints[0].info;
+        if let Some(k) = self
+            .manifest
+            .match_rule(primary)
+            .and_then(|r| r.state_key.as_deref())
+        {
+            return zerorgb_core::DeviceId::new(&self.manifest.id, k);
+        }
         let key = primary
             .serial_number()
             .filter(|s| !s.is_empty())
             .unwrap_or_else(|| primary.path());
         zerorgb_core::DeviceId::new(&self.manifest.id, key)
+    }
+
+    fn legacy_id_patterns(&self, plan: &ClaimPlan) -> Vec<String> {
+        self.manifest
+            .match_rule(&plan.endpoints[0].info)
+            .map(|r| r.legacy_id_contains.clone())
+            .unwrap_or_default()
     }
 
     fn create(
@@ -258,6 +272,7 @@ impl DriverFactory for PluginFactory {
                 bytecode: &self.bytecode,
                 modules: &self.modules,
                 multiple_roles: &multiple_roles,
+                state_key: rule.state_key.as_deref(),
             },
             self.manifest.call_budget_ms,
             endpoints,

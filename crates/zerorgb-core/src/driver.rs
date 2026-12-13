@@ -87,6 +87,19 @@ pub trait DeviceDriver: Send {
         Err(crate::Error::Unsupported("display brightness".into()))
     }
 
+    /// Housekeeping, called about once a second while the device is open (also when nothing
+    /// changed). For work the host would not re-trigger by itself: retrying a write that failed
+    /// because the device was unreachable, noticing that it woke up. Keep it cheap when idle.
+    fn tick(&mut self) -> Result<()> {
+        Ok(())
+    }
+
+    /// Read back the colours the device currently shows in a zone (one per LED), to seed a
+    /// per-LED editor. `Ok(None)` = the device cannot say. Must not change what the device shows.
+    fn read_direct(&mut self, _zone: &str) -> Result<Option<Vec<crate::Rgb>>> {
+        Ok(None)
+    }
+
     /// Put the device into a sane standalone state (hardware effect / safe fan speed).
     /// Called on app exit, before sleep, and before the driver is dropped.
     fn shutdown(&mut self) {}
@@ -140,6 +153,13 @@ pub trait DriverFactory: Send + Sync {
     /// Device id the driver created from this plan will have (`"<plugin>/<serial or path>"`),
     /// so the runtime can look up persisted settings before `create`.
     fn device_id(&self, plan: &ClaimPlan) -> crate::DeviceId;
+
+    /// Substrings (matched case-insensitively) of device ids this plan's device used to have
+    /// before it got a stable id (see `device_id`). The runtime copies the best matching saved
+    /// state to the new id when the new id has none. Default: none.
+    fn legacy_id_patterns(&self, _plan: &ClaimPlan) -> Vec<String> {
+        Vec::new()
+    }
 
     /// Initialize a driver from opened endpoints (same order as the plan). `settings` are the
     /// user's persisted values for this device (possibly empty; drivers apply defaults).

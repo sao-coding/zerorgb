@@ -1923,3 +1923,107 @@ return M
     )
     .unwrap_or_else(|e| panic!("create: {e}"));
 }
+
+const STATE_KEY_MANIFEST: &str = r#"
+id = "t.statekey"
+name = "n"
+version = "1"
+api = "1"
+permissions = ["hid"]
+[[match]]
+vid = 0x1234
+pid = 0x5678
+state_key = "main-kb"
+legacy_id_contains = ["PID_5678"]
+[[match]]
+vid = 0x1234
+pid = 0x5679
+"#;
+
+const STATE_KEY_SCRIPT: &str = r#"
+local M = {}
+function M.probe(dev, companions, settings)
+  return { name = "n", zones = { { id = "z", leds = 2, kind = "linear" } } }
+end
+function M.render(dev, frame) end
+function M.read_direct(dev, zone)
+  if zone == "z" then
+    local b = buffer.create(6)
+    buffer.writeu8(b, 0, 10) buffer.writeu8(b, 4, 20)
+    return b
+  end
+  return buffer.create(3) -- wrong size
+end
+return M
+"#;
+
+#[test]
+fn state_key_replaces_serial_and_path_in_the_device_id() {
+    let (_t, f) = load_one(STATE_KEY_MANIFEST, STATE_KEY_SCRIPT);
+    let mut a = hid_info();
+    a.vendor_id = 0x1234;
+    a.product_id = 0x5678;
+    let mut b = a.clone();
+    b.serial_number = None;
+    b.path = "other-path".into();
+    for info in [a.clone(), b] {
+        let plan = f
+            .plan(
+                &TransportInfo::Hid(info.clone()),
+                &[TransportInfo::Hid(info)],
+            )
+            .unwrap();
+        assert_eq!(f.device_id(&plan).as_str(), "t.statekey/main-kb");
+        assert_eq!(f.legacy_id_patterns(&plan), vec!["PID_5678".to_string()]);
+    }
+    // A rule without state_key keeps the serial / path id and has no legacy patterns.
+    let mut c = a;
+    c.product_id = 0x5679;
+    let plan = f
+        .plan(&TransportInfo::Hid(c.clone()), &[TransportInfo::Hid(c)])
+        .unwrap();
+    assert_eq!(f.device_id(&plan).as_str(), "t.statekey/SN1");
+    assert!(f.legacy_id_patterns(&plan).is_empty());
+}
+
+#[test]
+fn driver_id_matches_the_factory_state_key_and_read_direct_is_checked() {
+    let (_t, f) = load_one(STATE_KEY_MANIFEST, STATE_KEY_SCRIPT);
+    let mut info = hid_info();
+    info.vendor_id = 0x1234;
+    info.product_id = 0x5678;
+    let fake = Fake::default();
+    let mut d = f
+        .create(
+            vec![hid_endpoint(PRIMARY_ROLE, info, &fake)],
+            &DeviceSettings::new(),
+        )
+        .unwrap();
+    assert_eq!(d.info().id.as_str(), "t.statekey/main-kb");
+    let colours = d.read_direct("z").unwrap().unwrap();
+    assert_eq!(colours.len(), 2);
+    assert_eq!((colours[0].r, colours[1].g), (10, 20));
+    assert!(d.read_direct("other").is_err(), "unknown zone");
+}
+
+#[test]
+fn state_key_manifest_validation() {
+    let tmp = TempDir::new();
+    let base = "id=\"k\"\nname=\"n\"\nversion=\"1\"\napi=\"1\"\npermissions=[\"hid\"]\n";
+    write_plugin(
+        tmp.path(),
+        "bad_key",
+        &format!("{base}[[match]]\nvid=1\npid=2\nstate_key=\"a b\"\n"),
+        Some("return {}"),
+    );
+    write_plugin(
+        tmp.path(),
+        "legacy_only",
+        &format!("{base}[[match]]\nvid=1\npid=2\nlegacy_id_contains=[\"x\"]\n"),
+        Some("return {}"),
+    );
+    let loaded = load_plugins(&[tmp.path().to_path_buf()]);
+    for s in &loaded.summaries {
+        assert!(s.error.is_some(), "{} must be rejected", s.id);
+    }
+}

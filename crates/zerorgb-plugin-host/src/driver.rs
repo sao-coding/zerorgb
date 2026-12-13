@@ -14,8 +14,8 @@ use zerorgb_core::settings::{
 };
 use zerorgb_core::transport::TransportInfo;
 use zerorgb_core::{
-    DeviceDriver, DeviceId, DeviceInfo, DeviceType, Error, FanChannelInfo, LightingFrame, OpenedEndpoint,
-    LedInfo, Result, SensorInfo, ZoneGroup, ZoneInfo, ZoneKind, PRIMARY_ROLE,
+    DeviceDriver, DeviceId, DeviceInfo, DeviceType, Error, FanChannelInfo, LedInfo, LightingFrame,
+    OpenedEndpoint, Result, Rgb, SensorInfo, ZoneGroup, ZoneInfo, ZoneKind, PRIMARY_ROLE,
 };
 
 /// Table returned by `probe(dev, companions, settings)`.
@@ -368,6 +368,7 @@ fn build_info(
     primary: &TransportInfo,
     d: Descriptor,
     fallback_name: &str,
+    state_key: Option<&str>,
 ) -> Result<DeviceInfo> {
     check_unique(plugin, "zone", d.zones.iter().map(|z| z.id.as_str()))?;
     check_unique(plugin, "fan", d.fans.iter().map(|f| f.id.as_str()))?;
@@ -549,10 +550,12 @@ fn build_info(
         })?),
     };
 
-    let key = primary
-        .serial_number()
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| primary.path());
+    let key = state_key.unwrap_or_else(|| {
+        primary
+            .serial_number()
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| primary.path())
+    });
     Ok(DeviceInfo {
         id: DeviceId::new(plugin, key),
         name: d.name.unwrap_or_else(|| fallback_name.to_string()),
@@ -579,6 +582,8 @@ pub(crate) struct PluginCode<'a> {
     /// Companion roles declared `multiple = true`: the plugin sees `companions.<role>` as an array
     /// (possibly empty).
     pub multiple_roles: &'a [String],
+    /// `state_key` of the matched rule: the device id key instead of serial / path.
+    pub state_key: Option<&'a str>,
 }
 
 pub(crate) struct PluginDriver {
@@ -593,6 +598,8 @@ pub(crate) struct PluginDriver {
     set_fan_fn: Option<Function>,
     read_fans_fn: Option<Function>,
     read_sensors_fn: Option<Function>,
+    read_direct_fn: Option<Function>,
+    tick_fn: Option<Function>,
     shutdown_fn: Option<Function>,
     display_fn: Option<Function>,
     display_brightness_fn: Option<Function>,
@@ -631,6 +638,7 @@ impl PluginDriver {
             bytecode,
             modules,
             multiple_roles,
+            state_key,
         } = code;
         let vm = Vm::new(plugin, modules).map_err(|e| bad(plugin, format!("vm setup: {e}")))?;
         let setup = |e: mlua::Error| bad(plugin, format!("vm setup: {e}"));
@@ -700,7 +708,7 @@ impl PluginDriver {
             .product()
             .filter(|s| !s.is_empty())
             .unwrap_or(plugin_name);
-        let info = build_info(plugin, &primary_info, descriptor, fallback)?;
+        let info = build_info(plugin, &primary_info, descriptor, fallback, state_key)?;
         let fast = fast_budget(info.max_fps, call_budget_ms);
         let display_budget = fast.max(DISPLAY_BUDGET);
 
@@ -720,6 +728,8 @@ impl PluginDriver {
             opt("read_sensors")?,
             opt("shutdown")?,
         );
+        let read_direct_fn = opt("read_direct")?;
+        let tick_fn = opt("tick")?;
         let (display_fn, display_brightness_fn) = (opt("display")?, opt("set_display_brightness")?);
         if display_fn.is_none() && !info.displays.is_empty() {
             return Err(bad(
@@ -767,6 +777,8 @@ impl PluginDriver {
             set_fan_fn,
             read_fans_fn,
             read_sensors_fn,
+            read_direct_fn,
+            tick_fn,
             shutdown_fn,
             display_fn,
             display_brightness_fn,
@@ -942,6 +954,61 @@ impl DeviceDriver for PluginDriver {
         let sensors = &self.info.sensors;
         let map = self.number_map("read_sensors", ret, |k| sensors.iter().any(|s| s.id == k))?;
         Ok(map.into_iter().map(|(k, v)| (k, v as f32)).collect())
+    }
+
+    fn tick(&mut self) -> Result<()> {
+        let Some(f) = self.tick_fn.clone() else {
+            return Ok(());
+        };
+        self.vm.call::<_, ()>("tick", self.fast, &f, &self.dev)
+    }
+
+    fn read_direct(&mut self, zone: &str) -> Result<Option<Vec<Rgb>>> {
+        let Some(f) = self.read_direct_fn.clone() else {
+            return Ok(None);
+        };
+        let leds = self
+            .info
+            .zones
+            .iter()
+            .find(|z| z.id == zone)
+            .ok_or_else(|| Error::NotFound(format!("zone {zone:?}")))?
+            .led_count as usize;
+        let ret: Value = self
+            .vm
+            .call("read_direct", SLOW_BUDGET, &f, (&self.dev, zone))?;
+        match ret {
+            Value::Nil => Ok(None),
+            Value::Buffer(b) => {
+                let bytes = b.to_vec();
+                if bytes.len() != leds * 3 {
+                    return Err(bad(
+                        &self.vm.plugin,
+                        format!(
+                            "read_direct returned {} bytes, zone {zone:?} has {leds} LEDs (3 bytes each)",
+                            bytes.len()
+                        ),
+                    ));
+                }
+                Ok(Some(
+                    bytes
+                        .chunks_exact(3)
+                        .map(|c| Rgb {
+                            r: c[0],
+                            g: c[1],
+                            b: c[2],
+                        })
+                        .collect(),
+                ))
+            }
+            other => Err(bad(
+                &self.vm.plugin,
+                format!(
+                    "read_direct must return a buffer or nil, got {}",
+                    other.type_name()
+                ),
+            )),
+        }
     }
 
     fn display_frame(&mut self, display: &str, image: &EncodedImage) -> Result<()> {

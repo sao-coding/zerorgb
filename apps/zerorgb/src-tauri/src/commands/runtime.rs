@@ -29,6 +29,23 @@ pub fn execute(app: AppHandle, state: State<'_, AppState>, cmd: Command) -> Resu
     res
 }
 
+/// The colours a device currently shows for the keys of a zone, read from the hardware (one hex
+/// colour per LED), to seed the per-key editor. `None` when the device cannot say or cannot be
+/// reached right now. Runs on a blocking thread: a radio device can take a few seconds.
+#[tauri::command]
+pub async fn read_zone_colors(
+    state: State<'_, AppState>,
+    device: String,
+    zone: String,
+) -> Result<Option<Vec<zerorgb_core::Rgb>>, ApiError> {
+    let runtime = state.runtime()?.clone();
+    let id = zerorgb_core::DeviceId(device);
+    tauri::async_runtime::spawn_blocking(move || runtime.read_direct(&id, &zone))
+        .await
+        .map_err(|e| ApiError::new(ErrorCode::Internal, e.to_string()))?
+        .map_err(|e| ApiError::new(ErrorCode::Internal, e.to_string()))
+}
+
 /// Small data-URL preview of what a screen will show for the media file `path` (the runtime's own
 /// pipeline: rotation, fit mode and panel aspect ratio applied; first frame of a GIF). When `mode`
 /// is a gauge or a panel, that mode is drawn with the current (or example) sensor readings instead.

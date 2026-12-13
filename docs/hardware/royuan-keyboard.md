@@ -165,10 +165,25 @@ byte sum is 129..512, so ordinary packets can pass with the wrong algorithm.
   has `realtime = true` (PK02: `0x0E` verified); the setting `realtime_direct` can turn it off. The
   generic model has no realtime (0x0E unverified there) and refuses software effects. Mode 21 is
   selected once on entry, then one `0x0E` with the average colour per frame (max_fps 25). On entry
-  the plugin remembers what to put back: the last hardware state it wrote, the picture mode, or,
-  if neither is known, the LEDPARAM read with `0x87` (BIT7). It is restored on shutdown; switching
-  to a hardware effect, static or a picture overwrites mode 21 anyway. Per-key Direct frames still
-  go to the picture (change-only, 2 s apart).
+  the plugin remembers what to put back: the **last state the user applied through the app** (hardware
+  effect / static colour, or the picture mode), not the state the keyboard had before the app; only
+  when nothing was applied this session, the LEDPARAM read with `0x87` (BIT7). Only that RAM-only
+  mode is undone on exit: the per-key picture is in flash and stays, and nothing is written on exit
+  otherwise. Switching to a hardware effect, static or a picture overwrites mode 21 anyway. Per-key
+  Direct frames still go to the picture (change-only, 2 s apart).
+* **Start and wake.** Before a picture is written the plugin reads the keyboard's stored picture
+  (`GET_USERPIC`, 6 pages) and writes flash only when it differs; if the keyboard is not in picture
+  mode only the mode is selected (after a `0x87` read). Over the receiver the compare and the write
+  are separate passes (call budget). A write skipped while the keyboard is unreachable stays pending
+  (nothing is marked as sent; a half written picture is treated as unknown) and the plugin's `tick`
+  (once a second) retries it. Two consecutive "not reachable" status polls mark the keyboard asleep;
+  when it answers again the current request is applied once more (hardware state rewritten, picture
+  compared / written), because it may have been changed meanwhile.
+* **Identity.** Wired (`4010`) and receiver (`4011`) share the device id
+  `community.royuan-keyboard/keyboard` (`state_key` in plugin.toml), so the per-key colours and
+  settings are the same for both. State saved under the old path based ids is adopted on first start
+  (best entry with visible colours, then most recent). The per-key editor seeds from the keyboard's
+  stored picture (plugin `read_direct`) when no per-key colours are saved.
 * Static / off / hardware effects behave exactly as in the legacy profile (SET_LEDPARAM only).
 
 ### Adding a model

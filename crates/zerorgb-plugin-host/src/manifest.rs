@@ -280,6 +280,17 @@ pub struct MatchRule {
     /// Model name used when neither probe nor transport supplies a name.
     #[serde(default)]
     pub display_name: Option<String>,
+    /// Stable persistence identity of the device: its saved state, settings and profiles are
+    /// keyed `<plugin id>/<state_key>` instead of the serial number / OS path. Use it when one
+    /// physical device can show up under several transports (wired and wireless) and there is one
+    /// per machine. Rules of the same plugin that share a `state_key` share one device identity
+    /// (so they can never be present twice at the same time).
+    #[serde(default)]
+    pub state_key: Option<String>,
+    /// With `state_key`: substrings (case-insensitive) of the old path / serial based device ids
+    /// whose saved state may be adopted when `state_key` has none yet.
+    #[serde(default)]
+    pub legacy_id_contains: Vec<String>,
     pub vid: u16,
     /// Exact product id, or `"*"` (HID only, requires `usage_page`).
     pub pid: PidMatch,
@@ -453,6 +464,20 @@ impl Manifest {
         let granted = |t: TransportKind| self.permissions.iter().any(|p| p == t.permission());
         for (i, m) in self.matches.iter().enumerate() {
             let what = format!("[[match]] #{}", i + 1);
+            if let Some(k) = &m.state_key {
+                if k.is_empty()
+                    || !k
+                        .chars()
+                        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+                {
+                    return Err(format!(
+                        "{what}: invalid state_key {k:?}: use only ASCII letters, digits, '.', '_' and '-'"
+                    ));
+                }
+            }
+            if !m.legacy_id_contains.is_empty() && m.state_key.is_none() {
+                return Err(format!("{what}: legacy_id_contains needs state_key"));
+            }
             m.selector().validate(&what)?;
             if !granted(m.transport) {
                 return Err(format!(

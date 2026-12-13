@@ -58,6 +58,15 @@ local relay = false
 local rf_offline = false -- the last exchange found the keyboard unreachable (off / asleep)
 local rf_retry_at = 0 -- zrgb.clock() before which no new attempt is made while offline
 local last_direct = nil -- last 0x0E colour sent over the receiver (sent only on change there)
+-- What the user asked for last, so it can be written again when the keyboard wakes up and put
+-- back when realtime colour (RAM only) ends. A picture lives in keyboard flash and stays on exit.
+local want_kind = nil -- "hw" | "pic" | "realtime" | nil (nothing requested yet)
+local base_kind = nil -- last request that is not realtime: "hw" | "pic" | nil
+local want_state = nil -- the hw state of the last "hw" request
+local want_pic = nil -- the picture of the last "pic" request
+local kbd_checked = false -- the keyboard's picture was compared with ours (or written) since the last unknown state
+local wake_pending = false -- the receiver found the keyboard reachable again: re-apply once
+local tick_misses = 0 -- consecutive status polls that said "keyboard not reachable"
 
 local function warn_once(msg)
 	if not warned then
@@ -144,6 +153,10 @@ function M.init(dev, companions, settings)
 	rf_offline = false
 	rf_retry_at = 0
 	last_direct = nil
+	want_kind, base_kind, want_state, want_pic = nil, nil, nil, nil
+	kbd_checked = false
+	wake_pending = false
+	tick_misses = 0
 	pending = nil
 	last_sent = nil
 	last_write_at = nil
@@ -171,7 +184,8 @@ local function rf_mark(ok)
 	if ok then
 		if rf_offline then
 			rf_offline = false
-			zrgb.log("royuan-keyboard: keyboard reachable again through the receiver")
+			wake_pending = true
+			zrgb.log("royuan-keyboard: keyboard reachable again through the receiver; the current state is applied again")
 		end
 	else
 		rf_retry_at = zrgb.clock() + RF_OFFLINE_RETRY_MS
@@ -242,11 +256,13 @@ function M.apply_mode(dev, zone_id, mode)
 	if state ~= nil then
 		pending = state
 		sw_mode = nil
+		want_kind, base_kind, want_state = "hw", "hw", state
 		return true
 	end
 	-- Software effect: needs one frame at a time. Per-key pictures are never written for it.
 	if layout ~= nil and realtime then
 		sw_mode = "realtime"
+		want_kind = "realtime"
 	else
 		sw_mode = "refused"
 		zrgb.log("royuan-keyboard: software effects are not supported (flash safety); use a hw: effect, static or per-key colours")
@@ -280,7 +296,13 @@ local function enter_realtime(dev)
 	if rf_blocked() then
 		return false
 	end
-	if device_mode == "hw" and last_sent ~= nil then
+	-- What to put back: the last state the user applied through the app (not the state the
+	-- keyboard had before the app started); only when there is none, what the keyboard reports.
+	if base_kind == "hw" and want_state ~= nil then
+		restore = royuan.build_packet(want_state, algo)
+	elseif base_kind == "pic" then
+		restore = royuan.userpic_select_packet(algo)
+	elseif device_mode == "hw" and last_sent ~= nil then
 		restore = royuan.build_packet(last_sent, algo)
 	elseif device_mode == "pic" then
 		restore = royuan.userpic_select_packet(algo)
@@ -300,14 +322,86 @@ local function enter_realtime(dev)
 	return true
 end
 
+-- The keyboard's stored picture (picture layer 0) as a 1-based array like royuan.picture_from_frame
+-- builds, or nil when it cannot be read. Raw 64 byte pages; 6 pages x 6 GETs are ~2 s over the receiver.
+local function read_picture(dev)
+	local pic = table.create(royuan.PIC_BYTES, 0)
+	for page = 0, royuan.PIC_PAGES - 1 do
+		local req = royuan.get_userpic_packet(page, algo)
+		local reply
+		if relay then
+			reply = rx(dev, req)
+		else
+			dev:send_feature(req)
+			zrgb.sleep(80)
+			reply = dev:get_feature(0, 65)
+		end
+		if reply == nil or buffer.len(reply) < 65 then
+			return nil
+		end
+		for i = 0, 63 do
+			pic[page * 64 + i + 1] = buffer.readu8(reply, i + 1)
+		end
+	end
+	return pic
+end
+
+-- Select the picture mode, but only when the keyboard is not in it already (a LEDPARAM write may
+-- be stored in flash). false = not done (keyboard unreachable): the caller keeps the request.
+local function ensure_picture_mode(dev)
+	local st = read_ledparam(dev)
+	if st ~= nil and st.mode == royuan.MODE_USERPIC and st.option == 0 then
+		device_mode = "pic"
+		last_sent = nil
+		return true
+	end
+	if send_ledparam(dev, royuan.userpic_select_packet(algo)) then
+		device_mode = "pic"
+		last_sent = nil
+		return true
+	end
+	return false
+end
+
 local function write_picture(dev, pic)
+	want_kind, base_kind, want_pic = "pic", "pic", pic
 	if royuan.same_picture(pic, last_pic) then
 		pending_pic = nil
-		if device_mode ~= "pic" and send_ledparam(dev, royuan.userpic_select_packet(algo)) then
-			device_mode = "pic"
-			last_sent = nil
+		if device_mode ~= "pic" and not ensure_picture_mode(dev) then
+			pending_pic = pic -- retried by the next pass
 		end
 		return
+	end
+	if not kbd_checked then
+		-- Unknown keyboard content (app start, after a wake): compare before writing flash.
+		if rf_blocked() then
+			pending_pic = pic
+			return
+		end
+		local ok, kp = pcall(read_picture, dev)
+		if ok and kp ~= nil then
+			kbd_checked = true
+			if royuan.same_picture(pic, kp) then
+				zrgb.log("royuan-keyboard: the keyboard already holds this picture, flash not written")
+				last_pic = pic
+				pending_pic = nil
+				if device_mode ~= "pic" and not ensure_picture_mode(dev) then
+					pending_pic = pic
+				else
+					wake_pending = false
+				end
+				return
+			end
+			if relay then
+				pending_pic = pic -- the write is its own pass (call budget)
+				return
+			end
+		elseif relay and rf_offline then
+			pending_pic = pic
+			return
+		else
+			kbd_checked = true -- unreadable: write it
+		end
 	end
 	if last_pic_at ~= nil and zrgb.clock() - last_pic_at < MIN_PICTURE_INTERVAL_MS then
 		pending_pic = pic -- written by the next render / flush that is allowed to
@@ -321,34 +415,55 @@ local function write_picture(dev, pic)
 	last_pic_at = zrgb.clock()
 	for _, f in ipairs(royuan.userpic_frames(pic, algo)) do
 		if not tx(dev, f) then
-			pending_pic = pic -- keyboard unreachable: retried by the next flush / render
+			-- keyboard unreachable, possibly half written: nothing is known about its picture now
+			pending_pic = pic
+			last_pic = nil
+			kbd_checked = false
 			return
 		end
 		zrgb.sleep(relay and RF_FRAME_GAP_MS or FRAME_GAP_MS)
 	end
 	last_pic = pic
+	kbd_checked = true
 	sleep_ms(SETTLE_MS + (relay and RF_MODE_EXTRA_MS or 0))
 	if send_ledparam(dev, royuan.userpic_select_packet(algo)) then
 		device_mode = "pic"
 		last_sent = nil
+		wake_pending = false
+	else
+		pending_pic = pic -- the picture is written, the mode select is retried
 	end
 end
 
-function M.flush(dev)
-	-- A pass that changed the zone's mode without calling apply_mode is a Direct (per-key) mode.
-	if not apply_called and layout ~= nil then
-		sw_mode = "direct"
+-- The keyboard became reachable again: nothing is known about what it shows, so the current
+-- request is written again once (hardware state) or compared / written again (picture).
+local function apply_wake()
+	if not wake_pending then
+		return
 	end
-	apply_called = false
+	wake_pending = false
+	last_sent = nil
+	last_direct = nil
+	last_pic = nil
+	kbd_checked = false
+	device_mode = "unknown"
+	if want_kind == "hw" and want_state ~= nil then
+		pending = want_state
+	elseif want_kind == "pic" and want_pic ~= nil then
+		pending_pic = want_pic
+	end
+end
 
+local function flush_pending(dev)
 	local state = pending
 	pending = nil
 	if state ~= nil and not royuan.same_state(state, last_sent) then
 		if send_ledparam(dev, royuan.build_packet(state, algo)) then
 			last_sent = state
 			device_mode = "hw"
+			wake_pending = false -- just written: nothing more to re-apply after a wake
 		elseif pending == nil then
-			pending = state -- keyboard unreachable: retried by the next flush
+			pending = state -- keyboard unreachable: retried by the next flush / tick
 		end
 	end
 	if pending_pic ~= nil and sw_mode == "direct" then
@@ -356,7 +471,66 @@ function M.flush(dev)
 	end
 end
 
+function M.flush(dev)
+	apply_wake()
+	-- A pass that changed the zone's mode without calling apply_mode is a Direct (per-key) mode.
+	if not apply_called and layout ~= nil then
+		sw_mode = "direct"
+	end
+	apply_called = false
+	flush_pending(dev)
+end
+
+-- About once a second. Over the receiver: notices that the keyboard went to sleep / woke up and
+-- retries writes that were skipped while it was unreachable. Idle cost: one status poll.
+function M.tick(dev)
+	if relay then
+		local ok, ready = pcall(royuan.relay_ready, dev)
+		if not ok then
+			ready = nil
+		end
+		if rf_offline then
+			if ready == true then
+				rf_mark(true)
+			end
+		elseif ready == false then
+			tick_misses = tick_misses + 1
+			if tick_misses >= 2 then
+				tick_misses = 0
+				rf_mark(false)
+			end
+		elseif ready == true then
+			tick_misses = 0
+		end
+	end
+	apply_wake()
+	if pending ~= nil or pending_pic ~= nil then
+		flush_pending(dev)
+	end
+end
+
+-- The colours the keyboard stores for the keys (its user picture), to seed the per-key editor.
+-- A buffer of 3 bytes per LED, or nil (not a per-key model, keyboard unreachable).
+function M.read_direct(dev, zone_id)
+	if layout == nil or leds == nil or zone_id ~= "keyboard" then
+		return nil
+	end
+	local ok, kp = pcall(read_picture, dev)
+	if not ok or kp == nil then
+		return nil
+	end
+	local out = buffer.create(#leds * 3)
+	for i, led in ipairs(leds) do
+		local d = led.slot * 3
+		for c = 1, 3 do
+			buffer.writeu8(out, (i - 1) * 3 + c - 1, kp[d + c] or 0)
+		end
+	end
+	return out
+end
+
 function M.render(dev, frame)
+	apply_wake()
 	local buf = frame.keyboard
 	if buf == nil or layout == nil or leds == nil then
 		return -- legacy profile: software frames are never translated into writes
@@ -383,8 +557,9 @@ function M.render(dev, frame)
 	end
 end
 
--- Leaving realtime colour: put back the LEDPARAM that was active before mode 21 (the selected
--- hardware effect, the picture mode, or the state read from the keyboard). Otherwise nothing is
+-- On exit only what lives in the keyboard's RAM is undone: realtime colour (mode 21 + 0x0E) is
+-- replaced by the last state the user applied through the app (hardware effect, static colour or
+-- the picture mode; the per-key picture itself is in flash and stays). Otherwise nothing is
 -- written on shutdown.
 function M.shutdown(dev)
 	if device_mode == "screen" and restore ~= nil then

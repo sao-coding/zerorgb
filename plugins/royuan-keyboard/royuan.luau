@@ -244,6 +244,18 @@ function R.parse_ledparam(reply)
 	}
 end
 
+-- GET_USERPIC for read page 0..5: [0x8C, layer 0, page], BIT7 (verified: only answers with it).
+-- The reply is the raw page: 64 picture bytes (6 pages = 384 bytes = 128 slots x 3).
+R.CMD_GET_USERPIC = 0x8C
+R.PIC_PAGES = 6
+function R.get_userpic_packet(page, algo)
+	local p = table.create(R.PACKET_LEN, 0)
+	p[2] = R.CMD_GET_USERPIC
+	p[3] = 0
+	p[4] = page
+	return seal7(p, algo)
+end
+
 -- SET_DIRECT 0x0E: R, G, B at bytes 1..3, BIT7 checksum.
 function R.direct_packet(r, g, b, algo)
 	local p = table.create(R.PACKET_LEN, 0)
@@ -460,6 +472,17 @@ local function rf_begin(dev, sleep)
 	dev:send_feature(R.rf_packet(R.CMD_RF_TARGET, R.RF_TARGET_KEYBOARD))
 	sleep(R.RF_GAP_MS)
 	return ready
+end
+
+-- One status poll: true = the receiver accepts a command to relay (keyboard reachable), false =
+-- not, nil = unreadable reply. Sends nothing to the keyboard.
+function R.relay_ready(dev)
+	dev:send_feature(R.rf_packet(R.CMD_RF_STATUS))
+	local st = R.parse_rf_status(dev:get_feature(0, R.PACKET_LEN))
+	if st == nil then
+		return nil
+	end
+	return st.ready
 end
 
 -- Relayed SET. Returns true when the packet was sent, false (+ reason) when the keyboard is

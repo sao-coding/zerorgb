@@ -52,6 +52,10 @@ export const query = (q: Query) => invoke<Response>("query", { q });
 export const execute = (cmd: Command) => invoke<void>("execute", { cmd });
 export const startupError = () => invoke<string | null>("startup_error");
 
+/** Colours the device shows for the keys of a zone (hex, one per LED), read from the hardware; null when it cannot say. */
+export const readZoneColors = (device: string, zone: string) =>
+  invoke<string[] | null>("read_zone_colors", { device, zone });
+
 /** Small data-URL preview of what a screen will show for a media file (runtime pipeline, first GIF frame). */
 export const displayPreview = (
   device: string,

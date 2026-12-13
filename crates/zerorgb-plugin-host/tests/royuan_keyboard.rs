@@ -407,12 +407,27 @@ fn pk02_profile_uses_ones_complement_for_hardware_modes() {
     let p = fake.0.lock().features[0].clone();
     assert_eq!(&p[1..9], &[0x07, 0x01, 0, 4, 0x07, 10, 5, 0]);
     assert_eq!(p[9], ones(&p[1..9]));
-    assert_ne!(p[9], checksum(&p[1..9]), "npot would differ for this small sum");
+    assert_ne!(
+        p[9],
+        checksum(&p[1..9]),
+        "npot would differ for this small sum"
+    );
 }
 
 #[test]
 fn pk02_direct_picture_layout_and_write_policy() {
     let (mut d, fake) = pk02_driver(&forced(), vec![]);
+    // Writes only: the plugin first reads the stored picture (0x8C) to compare it (the fake keyboard
+    // answers with zeros, so the picture differs and is written).
+    let writes = |fake: &Fake| -> Vec<Vec<u8>> {
+        fake.0
+            .lock()
+            .features
+            .iter()
+            .filter(|p| p[1] != 0x8C && p[1] != 0x87)
+            .cloned()
+            .collect()
+    };
     // Direct is never offered to apply_mode: the pass only calls flush.
     d.flush_lighting().unwrap();
     let mut colors = vec![Rgb { r: 0, g: 0, b: 0 }; PK02_LEDS];
@@ -420,7 +435,7 @@ fn pk02_direct_picture_layout_and_write_policy() {
     colors[1] = Rgb { r: 4, g: 5, b: 6 }; // `, slot 1
     d.render(&frame_of(colors.clone())).unwrap();
     {
-        let f = fake.0.lock().features.clone();
+        let f = writes(&fake);
         assert_eq!(f.len(), 8, "7 SET_USERPIC frames + SET_LEDPARAM");
         for (n, p) in f[..7].iter().enumerate() {
             assert_eq!(p.len(), 65);
@@ -440,23 +455,16 @@ fn pk02_direct_picture_layout_and_write_policy() {
     }
     // Identical frame: nothing more is written.
     d.render(&frame_of(colors.clone())).unwrap();
-    assert_eq!(fake.0.lock().features.len(), 8);
+    assert_eq!(writes(&fake).len(), 8);
     // A different frame within 2 s is held back (flash safety), not written.
     colors[2] = Rgb { r: 9, g: 9, b: 9 };
     d.render(&frame_of(colors)).unwrap();
-    assert_eq!(
-        fake.0.lock().features.len(),
-        8,
-        "pictures at least 2 s apart"
-    );
+    assert_eq!(writes(&fake).len(), 8, "pictures at least 2 s apart");
     // After 2 s the next pass writes the held picture.
     std::thread::sleep(std::time::Duration::from_millis(2100));
     d.flush_lighting().unwrap();
-    assert_eq!(fake.0.lock().features.len(), 16);
-    assert_eq!(
-        &fake.0.lock().features[8][9..18],
-        &[1, 2, 3, 4, 5, 6, 9, 9, 9]
-    );
+    assert_eq!(writes(&fake).len(), 16);
+    assert_eq!(&writes(&fake)[8][9..18], &[1, 2, 3, 4, 5, 6, 9, 9, 9]);
 }
 
 #[test]
@@ -558,7 +566,9 @@ fn pk02_realtime_wave_is_one_saturated_colour_not_grey() {
     assert_eq!(z.led_info[0].name, "Esc");
     // A rainbow wave across the keys: the average is grey, the central key is not.
     assert!(!apply(&mut d, effect("rainbow_wave", 50, 100, None)));
-    let colors: Vec<Rgb> = (0..PK02_LEDS).map(|i| hue(i as f32 / PK02_LEDS as f32)).collect();
+    let colors: Vec<Rgb> = (0..PK02_LEDS)
+        .map(|i| hue(i as f32 / PK02_LEDS as f32))
+        .collect();
     d.render(&frame_of(colors.clone())).unwrap();
     let f = fake.0.lock().features.clone();
     let p = f.last().unwrap();
@@ -578,7 +588,10 @@ fn led_info_length_is_validated() {
     let (d, _) = pk02_driver(&[], vec![]);
     assert!(d.info().zones[0].led_info.is_empty());
     assert!(!d.info().zones[0].realtime_whole);
-    assert_eq!(d.info().device_type, Some(zerorgb_core::DeviceType::Keyboard));
+    assert_eq!(
+        d.info().device_type,
+        Some(zerorgb_core::DeviceType::Keyboard)
+    );
 }
 
 #[test]

@@ -89,6 +89,7 @@ pub fn run() {
             commands::runtime::execute,
             commands::runtime::startup_error,
             commands::runtime::display_preview,
+            commands::runtime::read_zone_colors,
             commands::runtime::read_media_preview,
             commands::profiles::profile_list,
             commands::profiles::profile_active,

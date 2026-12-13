@@ -30,6 +30,9 @@ pub(crate) enum WorkerCmd {
     Apply(Desired),
     /// The display engine put a frame into the slot of this display.
     DisplayReady,
+    /// Read the colours a zone currently shows (`DeviceDriver::read_direct`) and answer on the
+    /// channel. Runs between renders, on the worker thread that owns the driver.
+    ReadDirect(String, std::sync::mpsc::Sender<Result<Option<Vec<Rgb>>>>),
     Stop,
 }
 
@@ -174,6 +177,9 @@ pub(crate) fn run(mut ctx: WorkerCtx) {
                             });
                         }
                         WorkerCmd::DisplayReady => {}
+                        WorkerCmd::ReadDirect(zone, reply) => {
+                            let _ = reply.send(guarded(|| ctx.driver.read_direct(&zone)));
+                        }
                         WorkerCmd::Stop => break 'outer,
                     }
                 }
@@ -185,6 +191,9 @@ pub(crate) fn run(mut ctx: WorkerCtx) {
                     next_render = next_render.min(Instant::now());
                 }
                 next_fan = next_fan.min(Instant::now());
+            }
+            Ok(WorkerCmd::ReadDirect(zone, reply)) => {
+                let _ = reply.send(guarded(|| ctx.driver.read_direct(&zone)));
             }
             Ok(WorkerCmd::DisplayReady) | Err(RecvTimeoutError::Timeout) => {}
             Ok(WorkerCmd::Stop) | Err(RecvTimeoutError::Disconnected) => break,
@@ -232,6 +241,14 @@ pub(crate) fn run(mut ctx: WorkerCtx) {
         }
 
         if now >= next_fan {
+            match guarded(|| ctx.driver.tick()) {
+                Err(Error::Disconnected) => {
+                    gone = true;
+                    break;
+                }
+                Err(e) => tracing::debug!("{id}: tick failed: {e}"),
+                Ok(()) => {}
+            }
             if let Err(Error::Disconnected) = fan_tick(&mut ctx, &mut fans, now) {
                 gone = true;
                 break;

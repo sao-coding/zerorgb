@@ -1,24 +1,31 @@
 id = "community.royuan-keyboard"
 name = "Royuan keyboard (legacy profile + PK02 per-key)"
-version = "0.2.2"
+version = "0.3.0"
 api = "1"
 license = "AGPL-3.0-or-later"
 # Ported from OpenRGB (GPL-2.0-or-later), see NOTICE.
 protocol_provenance = "gpl:OpenRGB@8e12f5b645977b1445a01595d0fe9942b04d8e0e"
 entry = "main.luau"
 modules = ["royuan", "layouts"]
-# A per-key picture write takes ~1.5 s wired and ~3 s over the 2.4 GHz receiver (relay handshake per frame, longer settle).
-call_budget_ms = 4000
+# A per-key picture write takes ~1.5 s wired and ~3.5 s over the 2.4 GHz receiver (relay handshake per frame, longer settle).
+call_budget_ms = 5000
 permissions = ["hid"]
 
 # Lighting lives on HID interface 2 (MI_02, vendor defined). MI_00 / MI_01 (keyboard, consumer,
 # mouse) are never matched. Not verified on hardware.
+# One keyboard per machine: wired and 2.4 GHz are the same device, so they share one saved state
+# (per-key colours, settings) under "community.royuan-keyboard/keyboard". State saved under the
+# old path based ids is adopted the first time.
 [[match]] # wired
 vid = 0x3151
 pid = 0x4010
 interface = 2
+state_key = "keyboard"
+legacy_id_contains = ["vid_3151&pid_4010", "vid_3151&pid_4011"]
 
 [[match]] # 2.4 GHz dongle
 vid = 0x3151
 pid = 0x4011
 interface = 2
+state_key = "keyboard"
+legacy_id_contains = ["vid_3151&pid_4010", "vid_3151&pid_4011"]

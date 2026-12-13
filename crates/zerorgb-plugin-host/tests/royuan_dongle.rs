@@ -41,8 +41,10 @@ struct Rx {
     wait_misses_left: usize,
     /// A relayed SET leaves an echo of its opcode in the receiver (seen on hardware).
     set_acks: bool,
-    /// LEDPARAM the keyboard reports for 0x87.
+    /// LEDPARAM the keyboard reports for 0x87 (updated by every relayed SET_LEDPARAM).
     ledparam: [u8; 7],
+    /// The keyboard's stored user picture (384 bytes), written by 0x0C frames, read by 0x8C.
+    kb_pic: Vec<u8>,
 }
 
 impl Default for Rx {
@@ -61,6 +63,7 @@ impl Default for Rx {
             wait_misses_left: 0,
             set_acks: true,
             ledparam: [13, 4, 4, 0, 0, 200, 200],
+            kb_pic: vec![0; 384],
         }
     }
 }
@@ -107,7 +110,25 @@ impl HidDevice for FakeDev {
                         r[1..8].copy_from_slice(&lp);
                         s.reply = Some(r);
                         s.wait_misses_left = 1;
+                    } else if data[1] == 0x8C {
+                        let page = data[3] as usize;
+                        let r = s.kb_pic[page * 64..page * 64 + 64].to_vec();
+                        s.reply = Some(r);
+                        s.wait_misses_left = 1;
                     } else if s.set_acks && data[1] < 0x80 {
+                        if data[1] == 0x07 {
+                            let mut lp = [0u8; 7];
+                            lp.copy_from_slice(&data[2..9]);
+                            s.ledparam = lp;
+                        }
+                        if data[1] == 0x0C {
+                            let at = data[5] as usize * 56;
+                            for i in 0..56 {
+                                if at + i < 384 {
+                                    s.kb_pic[at + i] = data[9 + i];
+                                }
+                            }
+                        }
                         let mut r = vec![0u8; 64];
                         r[0] = data[1];
                         s.reply = Some(r);
@@ -255,7 +276,10 @@ fn set_waits_until_the_receiver_accepts_a_command() {
         cmds(&rx),
         vec![0xF7, 0xF7, 0xF7, 0xF6, 0x07, 0xF7, 0xF7, 0xFC]
     );
-    assert_eq!(rx.status_polls, 5, "3 until ready, 2 for the acknowledgement");
+    assert_eq!(
+        rx.status_polls, 5,
+        "3 until ready, 2 for the acknowledgement"
+    );
     assert_eq!(rx.dropped, 0);
 }
 
@@ -291,6 +315,11 @@ fn offline_keyboard_skips_writes_and_retries_later() {
     let rx = fake.0.lock();
     assert_eq!(rx.delivered.len(), 1);
     assert_eq!(&rx.delivered[0][6..9], &[40, 50, 60]);
+    drop(rx);
+    // The write that found the keyboard again already is the re-apply: no second one follows.
+    d.tick().unwrap();
+    let rx = fake.0.lock();
+    assert_eq!(rx.delivered.len(), 1);
     // An identical request is not written again.
     drop(rx);
     assert!(apply(&mut d, static_mode(40, 50, 60)));
@@ -388,14 +417,18 @@ fn picture_frames_are_each_relayed() {
     // a picture upload (7 SET_USERPIC + mode 13).
     d.flush_lighting().unwrap();
     d.render(&frame_of(Rgb { r: 9, g: 8, b: 7 })).unwrap();
+    // First the stored picture is read and compared (6 pages), then the write is its own pass.
+    assert_eq!(fake.0.lock().delivered.len(), 6);
+    d.tick().unwrap();
     let rx = fake.0.lock();
     let c = cmds(&rx);
-    assert_eq!(rx.delivered.len(), 8);
-    assert!(rx.delivered[..7].iter().all(|p| p[1] == 0x0C));
-    assert_eq!(&rx.delivered[7][1..9], &[0x07, 13, 4, 4, 0, 0, 200, 200]);
+    assert_eq!(rx.delivered.len(), 6 + 8);
+    assert!(rx.delivered[..6].iter().all(|p| p[1] == 0x8C));
+    assert!(rx.delivered[6..13].iter().all(|p| p[1] == 0x0C));
+    assert_eq!(&rx.delivered[13][1..9], &[0x07, 13, 4, 4, 0, 0, 200, 200]);
     assert_eq!(
         c.iter().filter(|&&x| x == 0xF6).count(),
-        8,
+        14,
         "one handshake per packet"
     );
     assert_eq!(rx.dropped, 0);
@@ -432,4 +465,176 @@ fn set_without_acknowledgement_is_still_a_success() {
     let rx = fake.0.lock();
     assert_eq!(rx.delivered.len(), 1);
     assert!(!cmds(&rx).contains(&0xFC));
+}
+
+fn picture_deliveries(rx: &Rx) -> usize {
+    rx.delivered.iter().filter(|p| p[1] == 0x0C).count()
+}
+
+/// Render the picture of `c` the way the host does for a per-key (Direct) zone and run the passes
+/// that follow (the comparison read, then the write).
+fn per_key(d: &mut Box<dyn DeviceDriver>, c: Rgb) {
+    d.flush_lighting().unwrap();
+    d.render(&frame_of(c)).unwrap();
+    d.tick().unwrap();
+    d.tick().unwrap();
+}
+
+#[test]
+fn per_key_picture_is_written_after_the_keyboard_wakes() {
+    let (mut d, fake) = driver(0x4011, true);
+    fake.0.lock().ready_enabled = false;
+    d.flush_lighting().unwrap();
+    d.render(&frame_of(Rgb { r: 9, g: 8, b: 7 })).unwrap();
+    {
+        let rx = fake.0.lock();
+        assert!(rx.delivered.is_empty(), "keyboard asleep: nothing sent");
+    }
+    // Still asleep: ticks poll the receiver only.
+    d.tick().unwrap();
+    assert!(fake.0.lock().delivered.is_empty());
+    // Wakes: the pending picture is compared, written and the picture mode selected.
+    fake.0.lock().ready_enabled = true;
+    for _ in 0..3 {
+        d.tick().unwrap();
+    }
+    let rx = fake.0.lock();
+    assert_eq!(picture_deliveries(&rx), 7);
+    assert!(rx.kb_pic.contains(&9));
+    assert_eq!(rx.ledparam[0], 13, "picture mode selected");
+    assert_eq!(rx.dropped, 0);
+}
+
+#[test]
+fn a_matching_picture_is_not_written_again() {
+    // First session: the picture reaches the keyboard.
+    let (mut d, fake) = driver(0x4011, true);
+    per_key(&mut d, Rgb { r: 9, g: 8, b: 7 });
+    let stored = {
+        let rx = fake.0.lock();
+        assert_eq!(picture_deliveries(&rx), 7);
+        rx.kb_pic.clone()
+    };
+    // Second session (app restarted): the keyboard holds exactly this picture and is in mode 13.
+    let (mut d2, fake2) = driver(0x4011, true);
+    fake2.0.lock().kb_pic = stored;
+    per_key(&mut d2, Rgb { r: 9, g: 8, b: 7 });
+    let rx = fake2.0.lock();
+    assert_eq!(picture_deliveries(&rx), 0, "no flash write");
+    assert!(
+        !rx.delivered.iter().any(|p| p[1] == 0x07),
+        "already in picture mode: no LEDPARAM write either"
+    );
+    // A different picture is written.
+    drop(rx);
+    per_key(&mut d2, Rgb { r: 1, g: 2, b: 3 });
+    assert_eq!(picture_deliveries(&fake2.0.lock()), 7);
+}
+
+#[test]
+fn a_matching_picture_selects_the_picture_mode_when_needed() {
+    let (mut d, fake) = driver(0x4011, true);
+    per_key(&mut d, Rgb { r: 9, g: 8, b: 7 });
+    let stored = fake.0.lock().kb_pic.clone();
+    let (mut d2, fake2) = driver(0x4011, true);
+    {
+        let mut rx = fake2.0.lock();
+        rx.kb_pic = stored;
+        rx.ledparam = [1, 4, 4, 0, 5, 6, 7]; // static colour: not the picture mode
+    }
+    per_key(&mut d2, Rgb { r: 9, g: 8, b: 7 });
+    let rx = fake2.0.lock();
+    assert_eq!(picture_deliveries(&rx), 0);
+    assert_eq!(rx.ledparam[0], 13);
+}
+
+#[test]
+fn wake_applies_the_current_state_once() {
+    let (mut d, fake) = driver(0x4011, true);
+    assert!(apply(&mut d, static_mode(255, 128, 0)));
+    assert_eq!(fake.0.lock().delivered.len(), 1);
+    // The keyboard goes to sleep: two status polls without "ready" mark it unreachable.
+    fake.0.lock().ready_enabled = false;
+    d.tick().unwrap();
+    d.tick().unwrap();
+    // Someone changed it meanwhile; it comes back.
+    {
+        let mut rx = fake.0.lock();
+        rx.ready_enabled = true;
+        rx.ledparam = [1, 4, 4, 0, 1, 2, 3];
+    }
+    d.tick().unwrap();
+    {
+        let rx = fake.0.lock();
+        assert_eq!(rx.delivered.len(), 2, "the state is written again");
+        assert_eq!(&rx.delivered[1][2..4], &rx.delivered[0][2..4]);
+        assert_eq!(&rx.delivered[1][6..9], &[255, 128, 0]);
+    }
+    d.tick().unwrap();
+    d.tick().unwrap();
+    assert_eq!(fake.0.lock().delivered.len(), 2, "only once per wake");
+}
+
+#[test]
+fn realtime_exit_restores_the_last_applied_state_not_the_pre_app_one() {
+    let (mut d, fake) = driver(0x4011, true);
+    // The keyboard shows something else when the app starts.
+    fake.0.lock().ledparam = [1, 4, 4, 0, 5, 6, 7];
+    assert!(apply(&mut d, static_mode(255, 128, 0)));
+    assert!(!apply(&mut d, software_effect()));
+    d.render(&frame_of(Rgb { r: 100, g: 7, b: 0 })).unwrap();
+    assert_eq!(fake.0.lock().ledparam[0], 21, "realtime mode");
+    d.shutdown();
+    let rx = fake.0.lock();
+    let last = rx.delivered.last().unwrap();
+    assert_eq!(
+        &last[6..9],
+        &[255, 128, 0],
+        "the static colour the user set"
+    );
+    assert_eq!(rx.ledparam[0], 1);
+}
+
+#[test]
+fn realtime_exit_keeps_the_per_key_picture_mode() {
+    let (mut d, fake) = driver(0x4011, true);
+    fake.0.lock().ledparam = [1, 4, 4, 0, 5, 6, 7];
+    per_key(&mut d, Rgb { r: 9, g: 8, b: 7 });
+    let pictures = picture_deliveries(&fake.0.lock());
+    assert_eq!(pictures, 7);
+    assert!(!apply(&mut d, software_effect()));
+    d.render(&frame_of(Rgb { r: 100, g: 7, b: 0 })).unwrap();
+    assert_eq!(fake.0.lock().ledparam[0], 21);
+    d.shutdown();
+    let rx = fake.0.lock();
+    assert_eq!(rx.ledparam[0], 13, "back to the picture mode");
+    assert_eq!(
+        picture_deliveries(&rx),
+        7,
+        "the picture is not written again"
+    );
+}
+
+#[test]
+fn read_direct_returns_the_keyboards_picture() {
+    let (mut d, fake) = driver(0x4011, true);
+    per_key(&mut d, Rgb { r: 9, g: 8, b: 7 });
+    let _ = fake;
+    let colours = d.read_direct("keyboard").unwrap().expect("per-key model");
+    assert!(!colours.is_empty());
+    assert!(colours.iter().all(|c| *c == Rgb { r: 9, g: 8, b: 7 }));
+    // The generic profile has no picture to read.
+    let (mut g, _) = driver(0x4011, false);
+    assert_eq!(g.read_direct("keyboard").unwrap(), None);
+}
+
+#[test]
+fn wired_and_wireless_share_one_device_identity() {
+    let (wired, _) = driver(0x4010, true);
+    let (wireless, _) = driver(0x4011, true);
+    assert_eq!(wired.info().id, wireless.info().id);
+    assert_eq!(
+        wired.info().id.as_str(),
+        "community.royuan-keyboard/keyboard"
+    );
 }

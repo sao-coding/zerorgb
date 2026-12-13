@@ -525,6 +525,28 @@ impl Runtime {
         self.inner.flush_state(true);
     }
 
+    /// Colours the device currently shows in `zone` (one per LED), read from the hardware, for
+    /// seeding a per-LED editor. `Ok(None)` when the driver cannot say.
+    pub fn read_direct(
+        &self,
+        device: &DeviceId,
+        zone: &str,
+    ) -> zerorgb_core::Result<Option<Vec<zerorgb_core::Rgb>>> {
+        let tx = self
+            .inner
+            .devices
+            .read()
+            .get(device)
+            .map(|e| e.tx.clone())
+            .ok_or_else(|| Error::NotFound(format!("device {device}")))?;
+        let (reply_tx, reply_rx) = std::sync::mpsc::channel();
+        tx.send(WorkerCmd::ReadDirect(zone.to_owned(), reply_tx))
+            .map_err(|_| Error::Disconnected)?;
+        reply_rx
+            .recv_timeout(Duration::from_secs(15))
+            .map_err(|_| Error::Other("timed out reading the device".into()))?
+    }
+
     /// Every USB / HID / I2C endpoint the last device scan enumerated (claimed or not).
     pub fn present_endpoints(&self) -> Vec<TransportInfo> {
         self.inner.present.read().clone()
@@ -1425,9 +1447,15 @@ impl Manager {
                     (o, ep)
                 })
                 .unzip();
-            let settings = catch_unwind(AssertUnwindSafe(|| factory.device_id(&plan)))
-                .map(|id| inner.state.lock().settings_of(&id))
-                .unwrap_or_default();
+            let settings = catch_unwind(AssertUnwindSafe(|| {
+                (factory.device_id(&plan), factory.legacy_id_patterns(&plan))
+            }))
+            .map(|(id, legacy)| {
+                let mut state = inner.state.lock();
+                state.adopt_legacy(&id, &legacy);
+                state.settings_of(&id)
+            })
+            .unwrap_or_default();
             match guarded(|| factory.create(opened, &settings)) {
                 Ok(driver) => {
                     if self.add_device(plan.clone(), sources.clone(), driver) {

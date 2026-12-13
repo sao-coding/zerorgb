@@ -23,6 +23,7 @@ import { useSyncedDraft } from "@/hooks/use-synced-draft";
 import { DEFAULT_CORRECTION } from "@/lib/color-correction";
 import { effectGradient, hexToHsv, hsvToHex, sampleModeLeds } from "@/lib/lighting-utils";
 import { refreshDevices, send, useAppStore } from "@/store/app-store";
+import { readZoneColors } from "@/lib/api";
 import { useSelectionStore, useWorkspaceSelection, type DetailTab } from "@/store/selection-store";
 import type { DeviceSnapshot, EffectDescriptor, LightingMode, Target, ZoneInfo } from "@/types/api";
 import { deviceIcon, deviceName } from "@/utils/device";
@@ -492,6 +493,7 @@ function LightingModeEditor({
   );
 
   const [perKeySeed, setPerKeySeed] = useState<LightingMode | undefined>();
+  const [seeding, setSeeding] = useState(false);
   const allEffects = [...effects, ...singleHwEffects];
   const activeEffectId = draft.kind === "hw" ? draft.hwEffect : draft.effect;
   const fx = allEffects.find((e) => e.id === activeEffectId);
@@ -547,7 +549,7 @@ function LightingModeEditor({
           <Segmented<LightingKind>
             ariaLabel={t("lighting.mode")}
             value={draft.kind}
-            disabled={disabled}
+            disabled={disabled || seeding}
             onChange={(kind) => {
               if (kind === "perkey") {
                 if (!ledZone || !deviceId) return;
@@ -555,11 +557,26 @@ function LightingModeEditor({
                 // draft reconciles to) is perkey too; seeded from the current static/direct colours.
                 const cur: LightingMode | undefined =
                   draft.kind === "static" ? { mode: "static", color: draft.color } : firstMode;
-                const colors = seedColors(cur, ledZone.led_info?.length ?? 0);
-                setPerKeySeed({ mode: "direct", colors });
-                setDraft({ ...draft, kind });
-                commitLighting.cancel();
-                void send({ cmd: "set_lighting", target, mode: { mode: "direct", colors } }, deviceId);
+                const count = ledZone.led_info?.length ?? 0;
+                const zoneId = ledZone.id;
+                const open = (colors: string[]) => {
+                  setPerKeySeed({ mode: "direct", colors });
+                  setDraft({ ...draft, kind });
+                  commitLighting.cancel();
+                  void send({ cmd: "set_lighting", target, mode: { mode: "direct", colors } }, deviceId);
+                };
+                if (cur?.mode === "direct" && cur.colors.length === count) {
+                  open(seedColors(cur, count)); // the saved per-key colours
+                } else {
+                  // No saved per-key colours: start from what the keyboard itself shows (its stored
+                  // picture) rather than from black; fall back to the static colour / black.
+                  setSeeding(true);
+                  readZoneColors(deviceId, zoneId)
+                    .then((c) => (c && c.length === count && c.some((x) => x.toLowerCase() !== "#000000") ? c : null))
+                    .catch(() => null)
+                    .then((c) => open(c ?? seedColors(cur, count)))
+                    .finally(() => setSeeding(false));
+                }
               } else if (kind === "hw" && !draft.hwEffect && singleHwEffects[0]) {
                 updateDraft({ kind, hwEffect: singleHwEffects[0].id });
               } else {

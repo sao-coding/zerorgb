@@ -64,14 +64,18 @@ PK02 first) adds (the picture write, slot map and ones checksum are verified on 
 
 * The model is chosen by hand: setting `model` = `pk02` "POJUN PK02" (default `generic`, built-in
   effects only; the old key `layout` is read as an alias). Auto-detection is off
-  (the vendor device id is not in `GET_REV`; its source is unknown). The plugin sends no reads except the `0x87` state read when entering realtime from an unknown state.
+  (the vendor device id is not in `GET_REV`; its source is unknown). The plugin reads `0x87` (state) and `0x8C` (stored picture, compared before a flash write).
 * Per-key static colours: `SET_USERPIC` (`0x0C`, 7 frames) + SET_LED_PARAMS mode 13, only on change
   and at least 2 s apart (assumed flash).
 * Realtime colour: mode 21 selected once + `SET_DIRECT` (`0x0E`) stream with the colour of the central key
   of software effects. On by default for the PK02 (verified: smooth stream, stored picture
   untouched), off for the generic model; setting `realtime_direct` overrides. On entry the plugin
-  keeps the state to restore (last hardware state, picture mode, or a BIT7 `0x87` read) and
-  puts it back on shutdown.
+  restores the last state the user applied through the app (hardware state or picture mode; a BIT7
+  `0x87` read only when none) on shutdown. The picture itself is in flash and stays.
+* The stored picture is read (`GET_USERPIC`) before a write and flash is only written when it
+  differs; writes skipped while the receiver's keyboard is asleep stay pending and are retried by
+  `tick`, and the current state is applied again once after every wake. Wired and receiver share one
+  device id (`state_key`), old path based state is adopted.
 * The checksum is per model (`checksum` in `layouts/<name>.meta.toml`): `pk02` = ones complement
   (verified on hardware); generic = NextPowerOfTwo (`CHECKSUM_PROFILES.legacy`).
 

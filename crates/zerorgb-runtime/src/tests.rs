@@ -164,6 +164,10 @@ struct FakeFactory {
     log: Arc<Mutex<Log>>,
     creates: AtomicUsize,
     keepalive_ms: Option<u32>,
+    /// Device id key instead of the serial (a plugin `state_key`), and the old id patterns whose
+    /// saved state is adopted.
+    stable: Option<&'static str>,
+    legacy: Vec<String>,
 }
 
 impl DriverFactory for FakeFactory {
@@ -179,8 +183,12 @@ impl DriverFactory for FakeFactory {
     fn device_id(&self, plan: &ClaimPlan) -> DeviceId {
         DeviceId::new(
             self.id(),
-            plan.endpoints[0].info.serial_number().unwrap_or("tx"),
+            self.stable
+                .unwrap_or_else(|| plan.endpoints[0].info.serial_number().unwrap_or("tx")),
         )
+    }
+    fn legacy_id_patterns(&self, _plan: &ClaimPlan) -> Vec<String> {
+        self.legacy.clone()
     }
     fn create(
         &self,
@@ -200,7 +208,7 @@ impl DriverFactory for FakeFactory {
             .to_owned();
         Ok(Box::new(FakeDriver {
             info: DeviceInfo {
-                id: DeviceId::new("test.fake", &serial),
+                id: DeviceId::new("test.fake", self.stable.unwrap_or(&serial)),
                 name: "Fake".into(),
                 vendor: "Test".into(),
                 plugin_id: "test.fake".into(),
@@ -450,6 +458,16 @@ fn start_with_keepalive(
     plugged: &[&str],
     keepalive_ms: Option<u32>,
 ) -> Harness {
+    start_full(state_path, plugged, keepalive_ms, None, vec![])
+}
+
+fn start_full(
+    state_path: PathBuf,
+    plugged: &[&str],
+    keepalive_ms: Option<u32>,
+    stable: Option<&'static str>,
+    legacy: Vec<String>,
+) -> Harness {
     let backend = Arc::new(FakeBackend::default());
     for p in plugged {
         backend.plug(p);
@@ -459,6 +477,8 @@ fn start_with_keepalive(
         log: Arc::clone(&log),
         creates: AtomicUsize::new(0),
         keepalive_ms,
+        stable,
+        legacy,
     });
     let config = RuntimeConfig {
         plugin_dirs: vec![],
@@ -793,6 +813,130 @@ fn persistence_round_trip_keeps_absent_devices() {
     });
     h.rt.shutdown();
     let _ = std::fs::remove_dir_all(path.parent().unwrap());
+}
+
+/// One physical device that shows up under two paths (wired / wireless) with a stable id key:
+/// the state set through one path is the state of the other.
+#[test]
+fn stable_id_shares_state_between_paths() {
+    let path = temp_state_path("stable");
+    let id = DeviceId::new("test.fake", "kb");
+    {
+        let h = start_full(path.clone(), &["wired"], None, Some("kb"), vec![]);
+        wait_until("device", Duration::from_secs(5), || {
+            devices(&h.rt).len() == 1
+        });
+        assert_eq!(devices(&h.rt)[0].info.id, id);
+        h.rt.execute(
+            Command::SetLighting {
+                target: Target::Zone {
+                    device: id.clone(),
+                    zone: "z1".into(),
+                },
+                mode: static_color(BLUE),
+                ttl_secs: None,
+            },
+            Origin::Ui,
+        )
+        .unwrap();
+        wait_until("state file", Duration::from_secs(3), || {
+            h.state_path.exists()
+        });
+        h.rt.shutdown();
+    }
+    // Same device through another path (different serial / path): same entry, same colour.
+    let h = start_full(path.clone(), &["wireless"], None, Some("kb"), vec![]);
+    wait_until("device", Duration::from_secs(5), || {
+        devices(&h.rt).len() == 1
+    });
+    let snap = &devices(&h.rt)[0];
+    assert_eq!(snap.info.id, id);
+    assert_eq!(snap.lighting["z1"].mode, static_color(BLUE));
+    h.rt.shutdown();
+    let _ = std::fs::remove_dir_all(path.parent().unwrap());
+}
+
+/// A device that gets a stable id adopts the saved state of its old, path based ids: the entry
+/// with visible colours beats an all-black one, even a newer one.
+#[test]
+fn stable_id_adopts_the_best_legacy_state() {
+    let path = temp_state_path("adopt");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let mode = |m: LightingMode| serde_json::to_value(m).unwrap();
+    let doc = serde_json::json!({
+        "version": 1,
+        "devices": {
+            "test.fake/hid#vid_1&pid_4010#a": {
+                "lighting": { "z1": mode(static_color(BLUE)) },
+                "updated": 100
+            },
+            "test.fake/hid#vid_1&pid_4011#b": {
+                "lighting": { "z1": mode(LightingMode::Direct { colors: vec![Rgb::new(0, 0, 0); 4] }) },
+                "updated": 200
+            },
+            "other.plugin/hid#vid_1&pid_4010#c": {
+                "lighting": { "z1": mode(static_color(RED)) },
+                "updated": 300
+            }
+        }
+    });
+    std::fs::write(&path, serde_json::to_vec(&doc).unwrap()).unwrap();
+    let h = start_full(
+        path.clone(),
+        &["wired"],
+        None,
+        Some("kb"),
+        vec!["vid_1&pid_4010".into(), "VID_1&PID_4011".into()],
+    );
+    wait_until("device", Duration::from_secs(5), || {
+        devices(&h.rt).len() == 1
+    });
+    let snap = &devices(&h.rt)[0];
+    assert_eq!(snap.info.id.as_str(), "test.fake/kb");
+    assert_eq!(snap.lighting["z1"].mode, static_color(BLUE));
+    h.rt.shutdown();
+    // Persisted under the new id; the old entries are still there.
+    let saved: serde_json::Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    assert!(saved["devices"]["test.fake/kb"].is_object());
+    assert!(saved["devices"]["test.fake/hid#vid_1&pid_4010#a"].is_object());
+    let _ = std::fs::remove_dir_all(path.parent().unwrap());
+}
+
+/// The most recently saved entry wins among entries that all show colours; an existing entry of
+/// the new id is never replaced.
+#[test]
+fn legacy_adoption_prefers_recent_and_never_overwrites() {
+    use crate::state::{DeviceUserState, StateStore};
+    let lit = |c: Rgb| {
+        let mut s = DeviceUserState::default();
+        s.lighting.insert("z1".into(), static_color(c));
+        s
+    };
+    let mut store = StateStore::default();
+    let mut older = lit(RED);
+    older.updated = 10;
+    let mut newer = lit(BLUE);
+    newer.updated = 20;
+    store
+        .user
+        .devices
+        .insert(DeviceId::new("p", "x-PID_4010"), older);
+    store
+        .user
+        .devices
+        .insert(DeviceId::new("p", "x-PID_4011"), newer);
+    let new = DeviceId::new("p", "kb");
+    let from = store
+        .adopt_legacy(&new, &["pid_4010".into(), "pid_4011".into()])
+        .unwrap();
+    assert_eq!(from.as_str(), "p/x-PID_4011");
+    assert_eq!(store.user.devices[&new].lighting["z1"], static_color(BLUE));
+    // Has state now: nothing is adopted again.
+    assert!(store.adopt_legacy(&new, &["pid_4010".into()]).is_none());
+    // No pattern, no adoption.
+    let other = DeviceId::new("p", "kb2");
+    assert!(store.adopt_legacy(&other, &[]).is_none());
+    assert!(store.adopt_legacy(&other, &["nomatch".into()]).is_none());
 }
 
 #[test]
@@ -2587,6 +2731,8 @@ fn fan_curve_bound_to_system_sensor_and_stale_fallback() {
         log: Arc::clone(&log),
         creates: AtomicUsize::new(0),
         keepalive_ms: None,
+        stable: None,
+        legacy: vec![],
     });
     let config = RuntimeConfig {
         plugin_dirs: vec![],
@@ -2694,6 +2840,8 @@ fn gauge_display_sends_frames_only_when_the_integer_changes() {
         log: Arc::clone(&log),
         creates: AtomicUsize::new(0),
         keepalive_ms: None,
+        stable: None,
+        legacy: vec![],
     });
     let config = RuntimeConfig {
         plugin_dirs: vec![],
@@ -2871,6 +3019,8 @@ fn panel_display_reads_several_sensors_and_resends_only_on_change() {
         log: Arc::clone(&log),
         creates: AtomicUsize::new(0),
         keepalive_ms: None,
+        stable: None,
+        legacy: vec![],
     });
     let config = RuntimeConfig {
         plugin_dirs: vec![],
