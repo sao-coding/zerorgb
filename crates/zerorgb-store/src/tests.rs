@@ -702,10 +702,6 @@ fn placeholder_key_means_not_configured() {
     let (_dir, store, _net) = setup(PUBKEY_PLACEHOLDER);
     assert!(matches!(store.refresh(), Err(StoreError::NotConfigured)));
     assert!(matches!(store.install("x"), Err(StoreError::NotConfigured)));
-    assert_eq!(
-        INDEX_PUBKEY, PUBKEY_PLACEHOLDER,
-        "no real key is committed until the owner sets it"
-    );
 }
 
 #[test]

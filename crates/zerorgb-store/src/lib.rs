@@ -30,7 +30,7 @@ pub const PUBKEY_PLACEHOLDER: &str = "REPLACE_WITH_INDEX_PUBLIC_KEY";
 
 /// Minisign (Ed25519) public key the index signature is checked against: the base64 line of
 /// the `.pub` file. The private half lives only in the CI secret `ZERORGB_INDEX_SIGNING_KEY`.
-pub const INDEX_PUBKEY: &str = PUBKEY_PLACEHOLDER;
+pub const INDEX_PUBKEY: &str = "RWR8e3j7SR0aNiVSautH7tfuRew/BGfVYPe6zEnHOg8bEju05ZCtxRIK";
 
 #[cfg(test)]
 mod tests;
