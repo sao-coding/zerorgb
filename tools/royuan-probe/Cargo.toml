@@ -1,0 +1,16 @@
+[package]
+name = "royuan-probe"
+description = "Hardware probe for Royuan keyboards (VID 3151, HID interface 2): readback, checksum test, direct colour, user picture"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+hidapi.workspace = true
+clap.workspace = true
+anyhow.workspace = true
+
+[[bin]]
+name = "royuan-probe"
+path = "src/main.rs"

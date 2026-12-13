@@ -1,0 +1,393 @@
+//! royuan-probe: hardware probe for Royuan keyboards (VID 0x3151, PID 0x4010 / 0x4011, HID
+//! interface 2). Every subcommand only sends the commands it documents; the bootloader and OLED
+//! boot commands are never sent. See docs/hardware/royuan-keyboard.md.
+
+use anyhow::{bail, Context, Result};
+use clap::{Parser, Subcommand};
+use hidapi::{HidApi, HidDevice};
+use royuan_probe::*;
+use std::path::PathBuf;
+use std::thread::sleep;
+use std::time::{Duration, Instant};
+
+const MIN_GAP: Duration = Duration::from_millis(100);
+const DIRECT_GAP: Duration = Duration::from_millis(40);
+const PIC_CSV: &str = include_str!("../../../plugins/royuan-keyboard/layouts/pk02.csv");
+
+#[derive(Parser)]
+#[command(version, about = "Probe a Royuan keyboard (3151:4010 / 3151:4011, interface 2)")]
+struct Args {
+    /// Product id to open when both a wired keyboard and a dongle are present (hex).
+    #[arg(long, global = true, value_parser = parse_hex)]
+    pid: Option<u16>,
+    /// Checksum algorithm for every packet except the explicit tests.
+    #[arg(long, global = true, value_enum, default_value = "ones")]
+    checksum: AlgoArg,
+    #[command(subcommand)]
+    cmd: Cmd,
+}
+
+#[derive(Clone, Copy, clap::ValueEnum)]
+enum AlgoArg {
+    /// 0xFF - (sum & 0xFF)
+    Ones,
+    /// OpenRGB legacy NextPowerOfTwo
+    Npot,
+}
+
+impl AlgoArg {
+    fn algo(self) -> Algo {
+        match self {
+            AlgoArg::Ones => Algo::OnesComplement,
+            AlgoArg::Npot => Algo::NextPowerOfTwo,
+        }
+    }
+}
+
+#[derive(Subcommand)]
+enum Cmd {
+    /// Enumerate matching devices (no traffic).
+    List,
+    /// Read-only: send GET_REV (0x80), print the raw reply and search it for the device id.
+    Ident {
+        /// Value to search for in the reply (PK02 wired = 1034 = 0x040A).
+        #[arg(long, default_value_t = 1034)]
+        id: u16,
+    },
+    /// Send GET_LEDPARAM (0x87) with a BIT8 ones-complement checksum and with none; print both.
+    ReadLedparam,
+    /// Settle the checksum algorithm with two static SET_LEDPARAM writes, then restore.
+    ChecksumTest,
+    /// Mode 21 + a 0x0E stream every 40 ms; restores the original LEDPARAM afterwards.
+    Direct {
+        #[arg(long, value_parser = parse_rgb, default_value = "ff0000")]
+        rgb: [u8; 3],
+        #[arg(long, default_value_t = 5)]
+        secs: u64,
+        /// Cycle the hue instead of a fixed colour.
+        #[arg(long)]
+        cycle: bool,
+    },
+    /// Write a user picture (picture 1) and select mode 13. Saves the old picture first.
+    Pic {
+        #[arg(long)]
+        slot: Option<usize>,
+        #[arg(long, value_parser = parse_rgb, default_value = "ff0000")]
+        rgb: [u8; 3],
+        /// Light every slot.
+        #[arg(long)]
+        all: bool,
+        /// Light the slots of pk02.csv one by one, 1.5 s each (one flash write per key!).
+        #[arg(long)]
+        walk: bool,
+        #[arg(long, default_value_t = 0)]
+        from: usize,
+        #[arg(long, default_value_t = 127)]
+        to: usize,
+        /// Backup file written before the first write.
+        #[arg(long, default_value = "royuan-pic-backup.txt")]
+        backup: PathBuf,
+        /// Write without a backup of the current picture (not recommended).
+        #[arg(long)]
+        no_backup: bool,
+        /// Write a backup file back (picture and LEDPARAM) and do nothing else.
+        #[arg(long, value_name = "FILE", conflicts_with_all = ["slot", "all", "walk"])]
+        restore: Option<PathBuf>,
+    },
+}
+
+fn parse_hex(s: &str) -> Result<u16, String> {
+    u16::from_str_radix(s.trim_start_matches("0x"), 16).map_err(|e| e.to_string())
+}
+
+fn parse_rgb(s: &str) -> Result<[u8; 3], String> {
+    royuan_probe::parse_rgb(s)
+}
+
+struct Kbd {
+    dev: HidDevice,
+    last: Instant,
+}
+
+impl Kbd {
+    fn open(api: &HidApi, pid: Option<u16>) -> Result<Kbd> {
+        let info = api
+            .device_list()
+            .find(|d| {
+                d.vendor_id() == VID
+                    && PIDS.contains(&d.product_id())
+                    && pid.map_or(true, |p| p == d.product_id())
+                    && d.interface_number() == INTERFACE
+            })
+            .context("no 3151:4010/4011 interface 2 found (try `list`)")?;
+        eprintln!(
+            "opening {:04x}:{:04x} interface {} usage {:04x}:{:04x} {}",
+            info.vendor_id(),
+            info.product_id(),
+            info.interface_number(),
+            info.usage_page(),
+            info.usage(),
+            info.product_string().unwrap_or("?")
+        );
+        Ok(Kbd { dev: info.open_device(api)?, last: Instant::now() - Duration::from_secs(1) })
+    }
+
+    fn send_gap(&mut self, p: &Packet, gap: Duration) -> Result<()> {
+        if FORBIDDEN.contains(&p[0]) {
+            bail!("refusing to send forbidden command {:#04x}", p[0]);
+        }
+        let el = self.last.elapsed();
+        if el < gap {
+            sleep(gap - el);
+        }
+        let mut buf = [0u8; 65];
+        buf[1..].copy_from_slice(p);
+        let r = self.dev.send_feature_report(&buf);
+        self.last = Instant::now();
+        r.with_context(|| format!("send_feature_report cmd {:#04x}", p[0]))
+    }
+
+    fn send(&mut self, p: &Packet) -> Result<()> {
+        self.send_gap(p, MIN_GAP)
+    }
+
+    /// GET_REPORT feature, report id 0. Returns the 64 data bytes.
+    fn get(&mut self) -> Result<Packet> {
+        let mut buf = [0u8; 65];
+        let n = self.dev.get_feature_report(&mut buf).context("get_feature_report")?;
+        let mut out = [0u8; 64];
+        let avail = n.saturating_sub(1).min(64);
+        out[..avail].copy_from_slice(&buf[1..1 + avail]);
+        Ok(out)
+    }
+
+    fn request(&mut self, p: &Packet) -> Result<Packet> {
+        self.send(p)?;
+        sleep(Duration::from_millis(30));
+        self.get()
+    }
+}
+
+/// A reply counts as valid when it echoes the command and differs from our request (a device that
+/// ignored a bad request may just hand back the request buffer).
+fn valid_reply(req: &Packet, reply: &Packet, cmd: u8) -> bool {
+    reply[0] == cmd && reply != req
+}
+
+fn read_ledparam(k: &mut Kbd, algo: Algo) -> Result<(LedParam, Packet, &'static str)> {
+    for (name, pos) in [("BIT8", Pos::Bit8), ("none", Pos::None)] {
+        let req = get_request(CMD_GET_LEDPARAM, &[], pos, algo);
+        let rep = k.request(&req)?;
+        if valid_reply(&req, &rep, CMD_GET_LEDPARAM) {
+            if let Some(l) = parse_ledparam(&rep) {
+                return Ok((l, rep, name));
+            }
+        }
+    }
+    bail!("no valid GET_LEDPARAM reply with either checksum position")
+}
+
+fn show(l: &LedParam) -> String {
+    format!(
+        "mode {} speed_raw {} brightness {} option {:#04x} rgb {:02x}{:02x}{:02x}",
+        l.mode, l.speed_raw, l.brightness, l.option, l.rgb[0], l.rgb[1], l.rgb[2]
+    )
+}
+
+fn restore_ledparam(k: &mut Kbd, orig: &LedParam, algo: Algo) -> Result<()> {
+    eprintln!("restoring LEDPARAM: {}", show(orig));
+    k.send(&set_ledparam(orig, algo))
+}
+
+fn main() -> Result<()> {
+    let args = Args::parse();
+    let algo = args.checksum.algo();
+    let api = HidApi::new()?;
+    if let Cmd::List = args.cmd {
+        let mut n = 0;
+        for d in api.device_list().filter(|d| d.vendor_id() == VID && PIDS.contains(&d.product_id())) {
+            n += 1;
+            println!(
+                "{:04x}:{:04x} interface {} usage {:04x}:{:04x} serial {:?} product {:?} path {}{}",
+                d.vendor_id(),
+                d.product_id(),
+                d.interface_number(),
+                d.usage_page(),
+                d.usage(),
+                d.serial_number().unwrap_or(""),
+                d.product_string().unwrap_or(""),
+                d.path().to_string_lossy(),
+                if d.interface_number() == INTERFACE { "   <- lighting interface" } else { "" }
+            );
+        }
+        if n == 0 {
+            println!("no 3151:4010 / 3151:4011 device found");
+        }
+        return Ok(());
+    }
+    let mut k = Kbd::open(&api, args.pid)?;
+    match args.cmd {
+        Cmd::List => unreachable!(),
+        Cmd::Ident { id } => {
+            let req = get_request(CMD_GET_REV, &[], Pos::None, algo);
+            let rep = k.request(&req)?;
+            println!("request {}", hex(&req[..16]));
+            println!("reply   {}", hex(&rep));
+            println!("valid   {}", valid_reply(&req, &rep, CMD_GET_REV));
+            let hits = find_u16(&rep, id);
+            if hits.is_empty() {
+                println!("{id} ({id:#06x}) not found in the reply (LE or BE)");
+            }
+            for (o, e) in hits {
+                println!("{id} ({id:#06x}) found at byte {o} ({e})");
+            }
+            println!("bytes 1..3 as u16 LE (vendor firmware version): {}", u16::from_le_bytes([rep[1], rep[2]]));
+        }
+        Cmd::ReadLedparam => {
+            for (name, pos) in [("BIT8 checksum", Pos::Bit8), ("no checksum", Pos::None)] {
+                let req = get_request(CMD_GET_LEDPARAM, &[], pos, algo);
+                let rep = k.request(&req)?;
+                let ok = valid_reply(&req, &rep, CMD_GET_LEDPARAM);
+                println!("{name}: request {}", hex(&req[..10]));
+                println!("{name}: reply   {}", hex(&rep[..16]));
+                match parse_ledparam(&rep) {
+                    Some(l) if ok => println!("{name}: VALID  {}", show(&l)),
+                    _ => println!("{name}: not a valid reply"),
+                }
+            }
+        }
+        Cmd::ChecksumTest => {
+            let (orig, _, pos) = read_ledparam(&mut k, Algo::OnesComplement)?;
+            println!("original ({pos} read): {}", show(&orig));
+            // Static colour, byte sum < 128 so that the two algorithms differ. Different colours
+            // so a stale state cannot look like acceptance.
+            let tests = [
+                (Algo::OnesComplement, [10u8, 5, 0]),
+                (Algo::NextPowerOfTwo, [0u8, 5, 12]),
+            ];
+            let mut accepted = vec![];
+            for (a, rgb) in tests {
+                let p = LedParam { mode: 1, speed_raw: MAX_SPEED, brightness: 1, option: NORMAL, rgb };
+                let pkt = set_ledparam(&p, a);
+                let sum: u32 = pkt[..8].iter().map(|&b| b as u32).sum();
+                println!("{a:?}: sum {sum}, checksum {:#04x}, packet {}", pkt[8], hex(&pkt[..10]));
+                k.send(&pkt)?;
+                sleep(Duration::from_millis(300));
+                let now = read_ledparam(&mut k, Algo::OnesComplement)?.0;
+                let ok = now.mode == p.mode && now.rgb == p.rgb;
+                println!("{a:?}: readback {} -> {}", show(&now), if ok { "ACCEPTED" } else { "rejected" });
+                if ok {
+                    accepted.push(a);
+                }
+            }
+            let verdict = match accepted.as_slice() {
+                [Algo::OnesComplement] => "keyboard accepts OnesComplement only",
+                [Algo::NextPowerOfTwo] => "keyboard accepts NextPowerOfTwo only",
+                [_, _] => "keyboard accepted both (does not verify BIT8 checksum?)",
+                _ => "keyboard accepted neither (or readback is not reliable)",
+            };
+            println!("RESULT: {verdict}");
+            let back = accepted.first().copied().unwrap_or(Algo::OnesComplement);
+            restore_ledparam(&mut k, &orig, back)?;
+        }
+        Cmd::Direct { rgb, secs, cycle } => {
+            let (orig, _, _) = read_ledparam(&mut k, algo).context("cannot read the original state, not changing anything")?;
+            println!("original: {}", show(&orig));
+            let res = (|| -> Result<()> {
+                let p = LedParam { mode: MODE_SCREEN_COLOR, speed_raw: MAX_SPEED, brightness: 4, option: NORMAL, rgb: [0; 3] };
+                k.send(&set_ledparam(&p, algo))?;
+                sleep(Duration::from_millis(500));
+                let start = Instant::now();
+                let mut n = 0u32;
+                while start.elapsed() < Duration::from_secs(secs) {
+                    let c = if cycle { hue_rgb(start.elapsed().as_secs_f32() * 90.0) } else { rgb };
+                    k.send_gap(&set_direct(c, algo), DIRECT_GAP)?; // 40 ms: the one write faster than 100 ms
+                    n += 1;
+                }
+                println!("sent {n} x 0x0E in {secs} s");
+                Ok(())
+            })();
+            sleep(Duration::from_millis(200));
+            restore_ledparam(&mut k, &orig, algo)?;
+            res?;
+        }
+        Cmd::Pic { slot, rgb, all, walk, from, to, backup, no_backup, restore } => {
+            if let Some(file) = restore {
+                let text = std::fs::read_to_string(&file)?;
+                let (orig, pic) = parse_backup(&text)?;
+                println!("restoring {} picture bytes and LEDPARAM {}", pic.len(), show(&orig));
+                write_pic(&mut k, &pic, algo)?;
+                restore_ledparam(&mut k, &orig, algo)?;
+                return Ok(());
+            }
+            if slot.is_none() && !all && !walk {
+                bail!("give --slot N, --all or --walk");
+            }
+            let (orig, _, _) = read_ledparam(&mut k, algo).context("cannot read the original LEDPARAM")?;
+            if !no_backup {
+                let mut text = format!("ledparam {}\n", hex(&set_ledparam(&orig, algo)[..8]));
+                for page in 0..PIC_READ_PAGES {
+                    let rep = k.request(&get_userpic_request(page as u8))?;
+                    text += &format!("userpic {page} {}\n", hex(&rep));
+                }
+                std::fs::write(&backup, text)?;
+                println!("saved current picture + LEDPARAM to {}", backup.display());
+            }
+            let sel = LedParam { mode: MODE_USERPIC, speed_raw: MAX_SPEED, brightness: 4, option: userpic_option(1), rgb: [0, 200, 200] };
+            if walk {
+                let keys = parse_csv_keys(PIC_CSV);
+                for key in keys.iter().filter(|k| k.slot >= from && k.slot <= to) {
+                    println!("slot {:3}  {}", key.slot, key.key);
+                    write_pic(&mut k, &pic_buffer(&[key.slot], rgb), algo)?;
+                    k.send(&set_ledparam(&sel, algo))?;
+                    sleep(Duration::from_millis(1500));
+                }
+            } else {
+                let lit: Vec<usize> = if all { (0..PIC_SLOTS).collect() } else { vec![slot.unwrap()] };
+                write_pic(&mut k, &pic_buffer(&lit, rgb), algo)?;
+                k.send(&set_ledparam(&sel, algo))?;
+                println!("picture 1 written, mode 13 selected. Restore with: pic --restore {}", backup.display());
+            }
+        }
+    }
+    Ok(())
+}
+
+fn write_pic(k: &mut Kbd, data: &[u8], algo: Algo) -> Result<()> {
+    for f in set_userpic_frames(data, algo) {
+        k.send(&f)?;
+    }
+    sleep(Duration::from_millis(1000)); // vendor BIGCMDDELAY after the last frame
+    Ok(())
+}
+
+/// Backup file: `ledparam <8 hex bytes>` and six `userpic <page> <64 hex bytes>` lines.
+fn parse_backup(text: &str) -> Result<(LedParam, Vec<u8>)> {
+    let mut orig = None;
+    let mut pages: Vec<(usize, Vec<u8>)> = vec![];
+    for line in text.lines() {
+        let mut it = line.splitn(2, ' ');
+        match (it.next(), it.next()) {
+            (Some("ledparam"), Some(rest)) => {
+                let b = from_hex(rest).map_err(anyhow::Error::msg)?;
+                orig = Some(LedParam { mode: b[1], speed_raw: b[2], brightness: b[3], option: b[4], rgb: [b[5], b[6], b[7]] });
+            }
+            (Some("userpic"), Some(rest)) => {
+                let (p, h) = rest.split_once(' ').context("bad userpic line")?;
+                pages.push((p.parse()?, from_hex(h).map_err(anyhow::Error::msg)?));
+            }
+            _ => {}
+        }
+    }
+    pages.sort_by_key(|p| p.0);
+    if pages.len() != PIC_READ_PAGES || pages.iter().any(|p| p.1.len() != 64) {
+        bail!("backup must hold {PIC_READ_PAGES} userpic pages of 64 bytes");
+    }
+    // If the replies echo the command, they carry a header and the layout is unknown: refuse
+    // rather than write a shifted picture to flash.
+    if pages.iter().all(|p| p.1[0] == CMD_GET_USERPIC) {
+        bail!("backup replies start with the 0x8C echo: header layout unverified, not restoring automatically");
+    }
+    let pic: Vec<u8> = pages.into_iter().flat_map(|p| p.1).collect();
+    Ok((orig.context("no ledparam line")?, pic))
+}
