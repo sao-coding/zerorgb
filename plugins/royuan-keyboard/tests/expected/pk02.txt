@@ -6,7 +6,7 @@
 # device id=community.royuan-keyboard/ROYUAN-1 name="PK02 KEYBOARD (yc500_kg039_24_2m)" vendor="Royuan" max_fps=1
 # zone keyboard leds=100 kind=Linear hardware_effects=["hw:breathing", "hw:spectrum_cycle", "hw:drift", "hw:drift_left", "hw:drift_down", "hw:drift_up", "hw:waves_ripple", "hw:stars_twinkle", "hw:steady_stream", "hw:steady_stream_return", "hw:reactive", "hw:peaks_rising", "hw:sine_wave", "hw:caispring_surging", "hw:caispring_surging_in", "hw:flowers_blooming", "hw:flowers_blooming_left", "hw:laser", "hw:peak_turn", "hw:peak_turn_clockwise", "hw:inclined_rain", "hw:snow", "hw:meteor", "hw:through_the_snow"]
 # setting random_colors bool default=false
-# setting layout choice [auto,none,pk02] default="auto"
+# setting layout choice [none,pk02] default="none"
 # setting realtime_direct bool default=false
 # action static:keyboard:#ff8000
 main feature_set report=0x00 000701000407ff80006d00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000

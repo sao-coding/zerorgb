@@ -11,7 +11,6 @@ R.CMD_SET_LED_PARAMS = 0x07
 -- PK02 (per-key profile) commands, see docs/hardware/royuan-keyboard.md. Never sent: 0x7F, 0x30, 0x31.
 R.CMD_SET_USERPIC = 0x0C
 R.CMD_SET_DIRECT = 0x0E
-R.CMD_GET_REV = 0x80
 R.MODE_USERPIC = 13
 R.MODE_SCREEN_COLOR = 21
 R.PIC_BYTES = 392 -- 7 frames x 56 bytes; 128 slots x 3 bytes = 384 are used, the rest is zero
@@ -26,11 +25,11 @@ R.SPEED_DEFAULT = 4
 -- covered bytes, p = smallest power of two >= sum (starting at 1), checksum = (p - sum - 1) & 0xFF.
 -- "ones" = ones complement, 0xFF - (sum & 0xFF) (what the vendor software computes by hand). The
 -- two only agree when 128 < sum <= 255 (and for some larger sums), so a single capture cannot tell
--- them apart. Which one the PK02 firmware wants is UNVERIFIED: `royuan-probe checksum-test` settles
--- it on hardware, then change the constant of the profile here.
+-- them apart. PK02 (yc500) verified on hardware: only "ones" is accepted. The generic legacy profile
+-- (OpenRGB, TH80 Pro class) keeps "npot" until another board proves otherwise.
 R.CHECKSUM_PROFILES = {
 	legacy = "npot", -- POJUN / Epomaker TH80 Pro class (OpenRGB)
-	pk02 = "npot", -- per-key profile; keep npot until `royuan-probe checksum-test` says otherwise
+	pk02 = "ones", -- verified on a PK02: SET_LEDPARAM is accepted with ones complement only, npot is rejected
 }
 
 -- Sum of bytes[first..last] -> checksum byte. `algo` defaults to the legacy profile's.
@@ -253,40 +252,6 @@ function R.userpic_frames(data, algo)
 		frames[#frames + 1] = p
 	end
 	return frames
-end
-
-function R.get_rev_packet()
-	local p = table.create(R.PACKET_LEN, 0)
-	p[2] = R.CMD_GET_REV
-	return p
-end
-
--- Vendor device id -> the 16-bit value searched for in the GET_REV reply. 1034 -> 0x040A; the
--- dongle's -2147484682 is the same model with the sign / high bit set, so the low 16 bits of its
--- magnitude are 0x040A as well.
-function R.base_id(id)
-	return bit32.band(math.abs(id), 0xFFFF)
-end
-
--- reply: a buffer (byte 0 = report id). Returns the layout whose device id appears in it
--- (little or big endian 16 bit), the id and the offset, or nil. UNVERIFIED hypothesis: see docs.
-function R.find_layout(layouts, reply)
-	local n = buffer.len(reply)
-	for _, l in ipairs(layouts) do
-		for _, id in ipairs(l.device_ids) do
-			local v = R.base_id(id)
-			if v > 255 then
-				local lo, hi = bit32.band(v, 0xFF), bit32.rshift(v, 8)
-				for i = 1, n - 2 do
-					local a, b = buffer.readu8(reply, i), buffer.readu8(reply, i + 1)
-					if (a == lo and b == hi) or (a == hi and b == lo) then
-						return l, id, i
-					end
-				end
-			end
-		end
-	end
-	return nil
 end
 
 function R.layout_by_name(layouts, name)

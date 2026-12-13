@@ -15,9 +15,8 @@
     },
     "layout": {
       "label": "Key layout",
-      "description": "Per-key layout of this model. Detect reads the model id from the keyboard; pick a model to force it (the id detection is not verified on hardware yet).",
+      "description": "Per-key layout of this model, picked by hand: the keyboard exposes no known model id to detect it from.",
       "option": {
-        "auto": "Detect",
         "none": "None (one colour)",
         "pk02": "PK02 KEYBOARD (yc500_kg039_24_2m)"
       }

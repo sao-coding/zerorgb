@@ -172,8 +172,16 @@ impl Kbd {
 
     fn request(&mut self, p: &Packet) -> Result<Packet> {
         self.send(p)?;
-        sleep(Duration::from_millis(30));
-        self.get()
+        // OpenRGB's Royuan readback: poll up to 5 times, 80 ms apart.
+        let mut last = [0u8; 64];
+        for _ in 0..5 {
+            sleep(Duration::from_millis(80));
+            last = self.get()?;
+            if last[0] == p[0] {
+                break;
+            }
+        }
+        Ok(last)
     }
 }
 
@@ -184,7 +192,11 @@ fn valid_reply(req: &Packet, reply: &Packet, cmd: u8) -> bool {
 }
 
 fn read_ledparam(k: &mut Kbd, algo: Algo) -> Result<(LedParam, Packet, &'static str)> {
-    for (name, pos) in [("BIT8", Pos::Bit8), ("none", Pos::None)] {
+    for (name, pos) in [
+        ("BIT7", Pos::Bit7),
+        ("BIT8", Pos::Bit8),
+        ("none", Pos::None),
+    ] {
         let req = get_request(CMD_GET_LEDPARAM, &[], pos, algo);
         let rep = k.request(&req)?;
         if valid_reply(&req, &rep, CMD_GET_LEDPARAM) {
@@ -245,7 +257,7 @@ fn main() -> Result<()> {
     match args.cmd {
         Cmd::List => unreachable!(),
         Cmd::Ident { id } => {
-            let req = get_request(CMD_GET_REV, &[], Pos::None, algo);
+            let req = get_request(CMD_GET_REV, &[], Pos::Bit7, algo);
             let rep = k.request(&req)?;
             println!("request {}", hex(&req[..16]));
             println!("reply   {}", hex(&rep));
@@ -263,7 +275,11 @@ fn main() -> Result<()> {
             );
         }
         Cmd::ReadLedparam => {
-            for (name, pos) in [("BIT8 checksum", Pos::Bit8), ("no checksum", Pos::None)] {
+            for (name, pos) in [
+                ("BIT7 checksum", Pos::Bit7),
+                ("BIT8 checksum", Pos::Bit8),
+                ("no checksum", Pos::None),
+            ] {
                 let req = get_request(CMD_GET_LEDPARAM, &[], pos, algo);
                 let rep = k.request(&req)?;
                 let ok = valid_reply(&req, &rep, CMD_GET_LEDPARAM);

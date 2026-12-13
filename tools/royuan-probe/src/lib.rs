@@ -157,9 +157,9 @@ pub fn set_userpic_frames(data: &[u8], algo: Algo) -> Vec<Packet> {
         .collect()
 }
 
-/// GET_USERPIC request for read page 0..6: `[0x8C, layer 0, page]`, no checksum.
+/// GET_USERPIC request for read page 0..6: `[0x8C, layer 0, page]` with the BIT7 ones-complement checksum (verified: reads only answer with it).
 pub fn get_userpic_request(page: u8) -> Packet {
-    get_request(CMD_GET_USERPIC, &[0, page], Pos::None, Algo::OnesComplement)
+    get_request(CMD_GET_USERPIC, &[0, page], Pos::Bit7, Algo::OnesComplement)
 }
 
 /// Picture buffer with only `lit` slots coloured.
@@ -362,11 +362,14 @@ mod tests {
 
     #[test]
     fn get_requests() {
+        // Verified on a PK02: GET requests need the BIT7 checksum at byte 7.
         let p = get_userpic_request(3);
         assert_eq!(&p[..3], &[0x8C, 0, 3]);
-        let p = get_request(CMD_GET_LEDPARAM, &[], Pos::Bit8, Algo::OnesComplement);
-        assert_eq!(p[0], 0x87);
-        assert_eq!(p[8], 0xFF - 0x87);
+        assert_eq!(p[7], 0xFF - (0x8C + 3));
+        let p = get_request(CMD_GET_LEDPARAM, &[], Pos::Bit7, Algo::OnesComplement);
+        assert_eq!((p[0], p[7], p[8]), (0x87, 0x78, 0));
+        let p = get_request(CMD_GET_REV, &[], Pos::Bit7, Algo::OnesComplement);
+        assert_eq!((p[0], p[7]), (0x80, 0x7f));
     }
 
     #[test]

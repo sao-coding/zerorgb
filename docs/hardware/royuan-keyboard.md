@@ -1,6 +1,7 @@
 # Royuan keyboard (POJUN / Epomaker TH80 Pro class)
 
-Status: the `plugins/royuan-keyboard` plugin is **not verified on hardware**. It has the legacy
+Status: the `plugins/royuan-keyboard` plugin has not itself run on hardware (the PK02 protocol pieces
+have, via `royuan-probe`; see the verified table). It has the legacy
 profile (effects + one whole-keyboard colour) and, for a model with a layout file (first: the PK02,
 vendor `yc500_kg039_24_2m`), a per-key profile built from the vendor software's protocol
 (see [PK02 per-key profile](#pk02-per-key-profile-vendor-protocol-yc500_kg039_24_2m) and the
@@ -73,22 +74,27 @@ Device identity in the vendor app: name `yc500_kg039_24_2m`, "PK02 KEYBOARD", wi
 
 Each command is a 64-byte feature report (report id 0 added by the OS layer). The vendor's helper
 fills a checksum according to `BIT7` (byte 7 over bytes 0..6), `BIT8` (byte 8 over bytes 0..7) or
-none. The algorithm is assumed to be ones complement `0xFF - (sum & 0xFF)`; OpenRGB's legacy
-profile uses NextPowerOfTwo (see the checksum section).
+none. The algorithm is ones complement `0xFF - (sum & 0xFF)` (verified on a PK02, see below);
+OpenRGB's legacy profile uses NextPowerOfTwo (see the checksum section).
 
 | cmd | name | checksum | layout (bytes after the report id) |
 |---|---|---|---|
 | `0x07` | SET_LEDPARAM | BIT8 | `[1]` mode, `[2]` speed raw (vendor sends `4 - speed`), `[3]` brightness, `[4]` option, `[5..7]` RGB |
-| `0x87` | GET_LEDPARAM | none | reply: `[0]=0x87`, then the same fields as above |
-| `0x80` | GET_REV | none | reply: `[1..2]` firmware version u16 LE (vendor); the model id is hypothesised to be in here |
+| `0x87` | GET_LEDPARAM | BIT7 (required) | reply: `[0]=0x87`, then the same fields as above |
+| `0x80` | GET_REV | BIT7 (required) | reply: `[1..2]` firmware version u16 LE (PK02: `0x0501`). The vendor model id (1034) is **not** in it |
 | `0x0C` | SET_USERPIC | BIT7 | 7 frames: `[0]=0x0C [1]=0 (layer) [2..3]=0x80,0x01 (u16 LE 384) [4]=frame 0..6 [5..6]=0 [7]=checksum [8..63]` = 56 data bytes |
-| `0x8C` | GET_USERPIC | none | request `[0]=0x8C [1]=0 [2]=page 0..5`; six replies |
+| `0x8C` | GET_USERPIC | BIT7 (required) | request `[0]=0x8C [1]=0 [2]=page 0..5`; six replies, each 64 raw data bytes with no echo header |
 | `0x14` | SET_USERPIC_SIMPLE | BIT7 | `[1]` layer, `[2]` slot, `[8..10]` RGB (one key; not used) |
 | `0x0E` | SET_WINDOS (screen colour) | BIT7 | `[1..3]` R, G, B. The vendor streams it every ~40 ms in mode 21 |
 | `0x0D` | SET_AUDIO | BIT7 | music bands; not used |
 
 SET_USERPIC data: 3 bytes R, G, B per matrix slot, slot order = the `slot` column of the layout
-(128 slots = 384 bytes, zero padded to 7 x 56 = 392). The vendor waits a short delay between
+(128 slots = 384 bytes, zero padded to 7 x 56 = 392).
+
+**GET requests need the BIT7 checksum.** On a PK02 a GET request without it returns all zeros, and
+later requests then just return the stale previous reply, so a probe that does not check this can
+think BIT8 / no checksum "worked". `royuan-probe` therefore sends BIT7 and polls up to 5 times, 80 ms
+apart, for a reply whose byte 0 echoes the command. The vendor waits a short delay between
 frames and 1000 ms after the last one (`BIGCMDDELAY`).
 
 LED modes (SET_LEDPARAM `[1]`): `13` = user picture (option = picture number 1..5 -> `0x00`,
@@ -126,20 +132,23 @@ speed direction and range mismatch is the one that matters; both are unverified.
 
 ### Checksum algorithm (single constant per profile)
 
-`R.CHECKSUM_PROFILES` in `plugins/royuan-keyboard/royuan.luau` holds one value per profile
-(`legacy`, `pk02`): `"npot"` (OpenRGB NextPowerOfTwo, the default) or `"ones"` (`0xFF - (sum &
-0xFF)`). The two only agree when the byte sum is 129..512, so a packet with a larger sum can pass with the
-wrong algorithm, and an all-small packet (sum < 129) tells them apart. `royuan-probe checksum-test` settles it on the PK02; change `pk02 = "ones"` if it
-says so. Until then **NextPowerOfTwo stays the default**.
+`R.CHECKSUM_PROFILES` in `plugins/royuan-keyboard/royuan.luau` holds one value per profile:
+`"npot"` (OpenRGB NextPowerOfTwo) or `"ones"` (`0xFF - (sum & 0xFF)`). The two only agree when the
+byte sum is 129..512, so ordinary packets can pass with the wrong algorithm.
 
-### What the plugin does with a recognised model
+* `pk02` (yc500) = **`ones`**. Verified on a PK02: `royuan-probe checksum-test` (sum 37 case)
+  showed SET_LEDPARAM accepted with ones complement and rejected with NextPowerOfTwo.
+* `legacy` (generic OpenRGB / TH80 Pro class) = `npot`, unchanged, until another board proves
+  otherwise.
 
-* The model is read at `probe()`: a read-only `GET_REV` (`0x80`) is sent and the reply is searched
-  for the 16-bit base of each layout's `device_ids` (`1034` -> `0x040A`; the dongle id
-  `-2147484682` has the same low 16 bits), little or big endian. **This location is a
-  hypothesis**. If nothing matches, the plugin logs the raw reply and falls back to the legacy
-  single-colour profile. The device setting `layout` forces a model (`pk02`) or turns the
-  per-key profile off (`none`).
+### What the plugin does with a chosen layout
+
+* **The model is chosen by hand**: device setting `layout` = `pk02` (default `none` = legacy single
+  colour). Auto-detection is **off**: the vendor software identifies the model by a numeric device id
+  (PK02 wired = 1034) that its helper reads from the firmware, but **where that id comes from is
+  unknown**. `GET_REV` (`0x80`) does not contain it (PK02: bytes 1..2 = `0x0501`, firmware
+  version). The plugin sends no reads at all. The `device_ids` in the layout files are kept as
+  data for when the source is found.
 * One zone `keyboard` with one LED per key of the layout (100 for the PK02: the two ISO slots
   `10` and `75` have no drawn key). The plugin API has no per-LED positions yet, so the zone is
   `linear`; LED `i` is the `i`-th row of the layout in slot order, and `x, y, w, h` of every key
@@ -158,11 +167,11 @@ says so. Until then **NextPowerOfTwo stays the default**.
 ### Adding a model
 
 Royuan boards share the PIDs `0x4010` / `0x4011` between dozens of models with different key
-counts, so the layout is per model and picked by a firmware device id, not by the PID.
+counts, so the layout is per model. It cannot be chosen by PID; until the vendor's device id source is
+found it is chosen by hand with the `layout` setting.
 
-1. On the PC with the keyboard (vendor software closed): `royuan-probe ident` sends `GET_REV` and
-   prints the raw reply, searching it for a value (`--id`, default 1034). Note the bytes that
-   identify the model; compare with the id the vendor software lists for the model.
+1. Note the model's vendor device id from the vendor software if it shows one (`royuan-probe ident`
+   prints the `GET_REV` reply and searches it for `--id`, but on the PK02 it is not there).
 2. Put the LED map in `plugins/royuan-keyboard/layouts/<name>.csv` with the PK02 columns
    (`slot,matrix_bytes,hid_usage,key,x,y,w,h`; y is negative downwards, empty rect = no key).
 3. Add `layouts/<name>.meta.toml` with `name`, `display_name`, `device_ids = [wired, dongle]` and
@@ -170,7 +179,8 @@ counts, so the layout is per model and picked by a firmware device id, not by th
 4. `cargo run --manifest-path plugins/royuan-keyboard/tools/gen-layout/Cargo.toml` writes
    `layouts/<name>.toml` and `layouts.luau` (`--check` fails when they are out of date). Add
    `<name>` to the per-profile checksum table if it differs from the default.
-5. Verify with `royuan-probe pic --walk` that every slot lights the key the CSV names.
+5. Verify with `royuan-probe pic --walk` that every slot lights the key the CSV names, then add
+   the model to the `layout` choice (automatic from `layouts.luau`).
 
 ## Hardware probe (`royuan-probe`)
 
@@ -183,8 +193,8 @@ apart (the `direct` stream uses 40 ms, as the vendor does). Global options: `--p
 | command | what it does |
 |---|---|
 | `list` | enumerate matching devices and interfaces, no traffic |
-| `ident` | `GET_REV`, print the reply, search it for the device id (LE / BE) |
-| `read-ledparam` | `0x87` with a BIT8 checksum and with none; prints both replies and which is valid |
+| `ident` | `GET_REV` (BIT7), print the reply, search it for the device id (LE / BE) |
+| `read-ledparam` | `0x87` with BIT7, BIT8 and no checksum; prints the replies and which is valid (only BIT7 is on a PK02) |
 | `checksum-test` | two static SET_LEDPARAMs with byte sum < 128 (ones vs npot), reads each back, prints which was accepted, restores the original |
 | `direct --rgb RRGGBB --secs N [--cycle]` | mode 21, `0x0E` every 40 ms, restores LEDPARAM |
 | `pic --slot S --rgb RRGGBB` / `--all` / `--walk [--from --to]` | writes picture 1 (backup of the old one to `--backup` first), selects mode 13. `--walk` is one flash write per key |
@@ -192,27 +202,29 @@ apart (the `direct` stream uses 40 ms, as the vendor does). Global options: `--p
 
 A reply counts as valid only when byte 0 echoes the command **and** differs from the request
 (a keyboard that ignores a bad request may hand the request buffer back). The picture backup keeps
-the six raw replies; `--restore` refuses a backup whose replies start with the `0x8C` echo
-(header layout unknown) rather than write a shifted picture to flash.
+the six raw 64-byte replies (verified: no echo header); `--restore` still refuses a backup whose
+replies start with the `0x8C` echo rather than write a shifted picture to flash.
 
 ## Verified / unverified
 
-Nothing below has run against a real PK02 yet; "verified" means checked against the vendor
-software's own code or by unit tests of the byte layout.
+Hardware results are from a PK02 (`3151:4010`, wired, GET_REV firmware `0x0501`) driven with
+`royuan-probe`. Everything else is from the vendor software's code or OpenRGB and only unit-tested.
 
 | Item | Status |
 |---|---|
-| Legacy SET_LED_PARAMS layout and mode table (OpenRGB) | ported, byte layout unit-tested; **not run on hardware** |
-| `0x07` / `0x0C` / `0x0E` / `0x87` / `0x8C` / `0x80` byte layouts | read from the vendor software, unit-tested; **unverified on hardware** |
-| Checksum algorithm for the PK02 (ones vs npot) | **unverified**; plugin default npot; `royuan-probe checksum-test` decides |
-| `0x87` readback works on the PK02 | likely (vendor reads it); **unverified**, `read-ledparam` |
-| Model id in the `GET_REV` reply (`0x040A`) | **hypothesis**; `royuan-probe ident`; `layout = pk02` forces it |
-| Slot -> key map of `pk02.csv` | from the vendor UI; **unverified**, `pic --walk` |
-| R, G, B byte order per slot in the picture | assumed R, G, B; **unverified** |
-| Picture write only to layer 0 / picture 1 and mode 13 shows it | from the vendor code; **unverified** |
+| GET requests (`0x87`, `0x80`, `0x8C`) need the BIT7 ones-complement checksum; without it replies are zeros / stale | **verified** |
+| `0x87` GET_LEDPARAM readback; the keyboard was in mode 13, option 0, rgb `00c8c8` (what the vendor writes with mode 13) | **verified** |
+| SET_LEDPARAM checksum on the PK02: ones complement accepted, NextPowerOfTwo rejected | **verified** |
+| SET_USERPIC picture write, slot map of `pk02.csv` (`pic --slot 0` lit exactly Esc, `--walk` order confirmed) | **verified** |
+| GET_USERPIC: six raw 64-byte pages, no echo header; `pic --restore` restores the picture | **verified** |
+| Vendor model id (1034) in the `GET_REV` reply | **verified absent**; source of the id unknown, auto-detect stays off |
+| Plugin per-key path end to end (host Direct frames -> picture -> mode 13) | not run on hardware (byte layout unit-tested) |
+| R, G, B byte order per slot in the picture | assumed R, G, B, not separately confirmed |
 | Pictures and LEDPARAM are stored in flash | **assumed** (hence 2 s spacing, change-only) |
-| `0x0E` in mode 21 is RAM-only (safe to stream) | **unverified**; `realtime_direct` stays off; `royuan-probe direct` |
-| Speed direction (`4 - speed`) and range 0..4 | vendor code; legacy table sends the other way; **unverified** |
+| `0x0E` in mode 21 shows colour and is RAM-only (safe to stream) | **unverified**; `realtime_direct` stays off |
+| Realtime `realtime_direct` path in the plugin | **unverified** |
+| Speed direction (`4 - speed`) and range 0..4 vs the legacy table | vendor code; **unverified** |
+| Legacy profile (OpenRGB TH80 Pro class) incl. npot checksum | ported, unit-tested; **not run on hardware** |
 | Wired versus dongle: same protocol | assumed |
 | Per-LED positions in the host UI | not supported by the plugin API yet; layout positions are data only |
 
@@ -255,8 +267,9 @@ unknown" and is kept unless `--known-only`). Interrupt OUT writes are not decode
 
 ## Open questions
 
-* Everything marked unverified in the table above; first run `royuan-probe ident`, `read-ledparam`,
-  `checksum-test`, `direct` and `pic --walk` on the PK02.
+* Everything marked unverified in the table above; next on the PK02: `royuan-probe direct`.
+* Where the vendor's numeric device id (PK02 wired = 1034) comes from; without it models cannot
+  be auto-detected.
 * Layouts for other Royuan models (see [Adding a model](#adding-a-model)); the TH80 Pro / POJUN
   legacy profile stays a single colour until someone captures or documents its per-key protocol.
 * USB usage page / usage of MI_02: the vendor lists `0xFFFF` / 2 for the PK02, the plugin matches

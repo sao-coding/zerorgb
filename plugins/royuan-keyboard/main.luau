@@ -52,47 +52,12 @@ local function warn_once(msg)
 	end
 end
 
-local function hex(buf)
-	local t = {}
-	for i = 0, math.min(buffer.len(buf), 24) - 1 do
-		t[#t + 1] = string.format("%02x", buffer.readu8(buf, i))
-	end
-	return table.concat(t, " ")
-end
-
--- Read the model id: GET_REV (0x80) is a read-only request. The id is expected somewhere in the
--- reply (hypothesis, unverified). Any failure just means "unknown".
-local function detect_layout(dev)
-	local ok, reply = pcall(function()
-		dev:send_feature(royuan.get_rev_packet())
-		zrgb.sleep(30)
-		return dev:get_feature(0, 65)
-	end)
-	if not ok or reply == nil or buffer.len(reply) < 3 then
-		zrgb.log("royuan-keyboard: GET_REV gave no reply, using the legacy single-colour profile")
-		return nil
-	end
-	local l, id, at = royuan.find_layout(layouts, reply)
-	if l ~= nil then
-		zrgb.log(string.format("royuan-keyboard: layout %s (device id %d found at reply byte %d)", l.name, id, at))
-		return l
-	end
-	zrgb.log(
-		"royuan-keyboard: unknown model, using the legacy single-colour profile. GET_REV reply: "
-			.. hex(reply)
-			.. " - run `royuan-probe ident` and contribute a layout (docs/hardware/royuan-keyboard.md)"
-	)
-	return nil
-end
-
 function M.probe(dev, companions, settings)
 	random_colors = settings ~= nil and settings.random_colors == true
 	realtime = settings ~= nil and settings.realtime_direct == true
-	local choice = (settings ~= nil and settings.layout) or "auto"
+	local choice = (settings ~= nil and settings.layout) or "none"
 	layout = nil
-	if choice == "auto" then
-		layout = detect_layout(dev)
-	elseif choice ~= "none" then
+	if choice ~= "none" then
 		layout = royuan.layout_by_name(layouts, choice)
 		if layout == nil then
 			zrgb.log("royuan-keyboard: unknown layout " .. tostring(choice) .. ", using the legacy profile")
@@ -118,7 +83,7 @@ function M.probe(dev, companions, settings)
 	else
 		zone = { id = "keyboard", name = "Keyboard", leds = 1, kind = "single", hardware_effects = hw }
 	end
-	local layout_options = { { value = "auto", name = "Detect" }, { value = "none", name = "None (one colour)" } }
+	local layout_options = { { value = "none", name = "None (one colour)" } }
 	for _, l in ipairs(layouts) do
 		layout_options[#layout_options + 1] = { value = l.name, name = l.display_name }
 	end
@@ -133,8 +98,8 @@ function M.probe(dev, companions, settings)
 				description = "Let the keyboard pick random/rainbow colours in effects that support it (ignores the chosen colour).",
 			},
 			{
-				key = "layout", name = "Key layout", type = "choice", default = "auto", options = layout_options,
-				description = "Per-key layout of this model. Detect reads the model id from the keyboard; pick one to force it (the id detection is unverified on hardware).",
+				key = "layout", name = "Key layout", type = "choice", default = "none", options = layout_options,
+				description = "Per-key layout of this model, picked by hand: the keyboard exposes no known model id to detect it from.",
 			},
 			{
 				key = "realtime_direct", name = "Realtime colour (experimental)", type = "bool", default = false,

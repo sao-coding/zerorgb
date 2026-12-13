@@ -306,8 +306,8 @@ fn safety_rules_no_streaming_no_other_commands() {
     assert_eq!(s.other_io, 0, "no output report or input read");
     assert_eq!(
         (s.ident_requests, s.ident_reads),
-        (1, 1),
-        "probe sends exactly one read-only GET_REV"
+        (0, 0),
+        "the plugin never reads from the keyboard"
     );
     for f in &s.features {
         assert_eq!(f.len(), 65);
@@ -376,33 +376,36 @@ fn ones(bytes: &[u8]) -> u8 {
 }
 
 #[test]
-fn pk02_layout_forced_detected_and_unknown() {
-    // Forced by the setting: no GET_REV traffic at all.
+fn pk02_layout_is_manual_and_sends_no_get_rev() {
+    // Default: the legacy single-colour zone, no reads at all (no known model id to detect).
+    let (d, fake) = pk02_driver(&[], vec![]);
+    assert_eq!(led_count(d.as_ref()), 1);
+    assert_eq!(fake.0.lock().ident_requests, 0);
+    // Forced by the setting.
     let (d, fake) = pk02_driver(&forced(), vec![]);
     assert_eq!(led_count(d.as_ref()), PK02_LEDS as u32);
     assert_eq!(fake.0.lock().ident_requests, 0);
-
-    // Detected: 1034 = 0x040A (little endian 0a 04) somewhere in the reply.
+    // A reply that happens to contain 0x040A changes nothing.
     let mut reply = vec![0u8; 65];
-    reply[1] = 0x80;
     reply[8] = 0x0A;
     reply[9] = 0x04;
-    let (d, fake) = pk02_driver(&[], reply.clone());
-    assert_eq!(led_count(d.as_ref()), PK02_LEDS as u32);
-    assert_eq!(fake.0.lock().ident_requests, 1);
-
-    // Dongle id -2147484682: magnitude 0x8000040A, low 16 bits 0x040A as well.
-    // Unknown id: legacy single colour.
-    reply[8] = 0x0B;
     let (d, _) = pk02_driver(&[], reply);
     assert_eq!(led_count(d.as_ref()), 1);
-    // No reply at all: legacy single colour.
-    let (d, _) = pk02_driver(&[], vec![]);
-    assert_eq!(led_count(d.as_ref()), 1);
-    // `none` forces the legacy profile.
-    let (d, fake) = pk02_driver(&[("layout", SettingValue::Text("none".into()))], vec![]);
-    assert_eq!(led_count(d.as_ref()), 1);
-    assert_eq!(fake.0.lock().ident_requests, 0);
+}
+
+#[test]
+fn pk02_profile_uses_ones_complement_for_hardware_modes() {
+    let (mut d, fake) = pk02_driver(&forced(), vec![]);
+    assert!(apply(
+        &mut d,
+        LightingMode::Static {
+            color: Rgb { r: 10, g: 5, b: 0 }
+        }
+    ));
+    let p = fake.0.lock().features[0].clone();
+    assert_eq!(&p[1..9], &[0x07, 0x01, 0, 4, 0x07, 10, 5, 0]);
+    assert_eq!(p[9], ones(&p[1..9]));
+    assert_ne!(p[9], checksum(&p[1..9]), "npot would differ for this small sum");
 }
 
 #[test]
@@ -423,7 +426,7 @@ fn pk02_direct_picture_layout_and_write_policy() {
             assert_eq!(&p[1..5], &[0x0C, 0x00, 0x80, 0x01], "cmd, layer, 384 LE");
             assert_eq!(p[5] as usize, n, "frame number");
             assert_eq!(&p[6..8], &[0, 0]);
-            assert_eq!(p[8], checksum(&p[1..8]), "BIT7 checksum (npot default)");
+            assert_eq!(p[8], ones(&p[1..8]), "BIT7 checksum (ones complement)");
         }
         // Slot 0 = bytes 0..3 of the picture = frame 0, offset 0; slot 1 = bytes 3..6.
         assert_eq!(&f[0][9..15], &[1, 2, 3, 4, 5, 6]);
@@ -431,7 +434,7 @@ fn pk02_direct_picture_layout_and_write_policy() {
         // LEDPARAM: mode 13, speed 4, brightness 4, option 0 (picture 1), rgb 0,200,200.
         let l = &f[7];
         assert_eq!(&l[1..9], &[0x07, 13, 4, 4, 0, 0, 200, 200]);
-        assert_eq!(l[9], checksum(&l[1..9]));
+        assert_eq!(l[9], ones(&l[1..9]));
     }
     // Identical frame: nothing more is written.
     d.render(&frame_of(colors.clone())).unwrap();
@@ -494,7 +497,7 @@ fn pk02_realtime_direct_is_opt_in() {
     // Average of 100 LEDs: (200 / 100) = 2 red.
     for p in &f[1..] {
         assert_eq!(&p[1..5], &[0x0E, 2, 0, 0]);
-        assert_eq!(p[8], checksum(&p[1..8]));
+        assert_eq!(p[8], ones(&p[1..8]));
     }
     // Default (off): max_fps 1.
     let (d, _) = pk02_driver(&forced(), vec![]);

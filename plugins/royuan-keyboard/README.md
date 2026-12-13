@@ -2,7 +2,7 @@
 
 Hardware effects and one whole-keyboard colour for Royuan (樂源) keyboards that speak the
 "legacy" profile, plus per-key lighting for models with a layout file (PK02). **Not verified on
-hardware yet.**
+hardware yet** (the PK02 protocol pieces were checked with `royuan-probe`).
 
 | | |
 |---|---|
@@ -59,17 +59,17 @@ stream zig-zag / return, caispring out / in, flowers right / left, peak turn ant
 clockwise = `0x00 / 0x10`. Each option is its own effect (`hw:drift_left`, ...).
 
 The **legacy profile** sends nothing else. The **per-key profile** (a model with a layout file, the
-PK02 first) adds, all unverified on hardware:
+PK02 first) adds (the picture write, slot map and ones checksum are verified on a PK02 with
+`royuan-probe`; the plugin path itself and realtime are not):
 
-* `GET_REV` (`0x80`, read-only) once at probe time to find the model id; the device setting
-  `layout` (`auto` / `none` / `pk02`) overrides it. An unknown id logs the raw reply and keeps
-  the legacy single-colour behaviour.
+* The layout is chosen by hand: setting `layout` = `pk02` (default `none`). Auto-detection is off
+  (the vendor device id is not in `GET_REV`; its source is unknown). The plugin sends no reads.
 * Per-key static colours: `SET_USERPIC` (`0x0C`, 7 frames) + SET_LED_PARAMS mode 13, only on change
   and at least 2 s apart (assumed flash).
 * Setting `realtime_direct` (default off): mode 21 + `SET_DIRECT` (`0x0E`) stream with the average
   colour of software effects.
 * The checksum algorithm is one constant per profile (`CHECKSUM_PROFILES` in `royuan.luau`);
-  NextPowerOfTwo until `royuan-probe checksum-test` says otherwise.
+  `pk02` = ones complement (verified on hardware), legacy = NextPowerOfTwo.
 
 Details, the vendor protocol table, how to add a model and the verified / unverified table:
 [docs/hardware/royuan-keyboard.md](../../docs/hardware/royuan-keyboard.md). Layout files are
