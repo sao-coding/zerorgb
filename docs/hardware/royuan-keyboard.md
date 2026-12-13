@@ -189,21 +189,81 @@ found it is chosen by hand with the `model` setting.
 5. Verify with `royuan-probe pic --walk` that every slot lights the key the CSV names, then add
    the model to the `model` choice (automatic from `layouts.luau`).
 
+## 2.4 GHz receiver (`3151:4011`)
+
+Observed on hardware: a keyboard on the receiver shows up as PID `0x4011`, HID interface 2, usage
+`ffff:0002`, product "2.4G Wireless Keyboard". Direct GET_LEDPARAM (BIT7, BIT8, none) returns
+only zeros: **the receiver does not pass packets through without the relay handshake below**. The
+vendor helper (`iot_driver`) marks this device `dongle_common`; its JS never builds relay packets
+itself (the helper takes "device type behind the receiver": 1 keyboard, 2 mouse).
+
+Protocol facts (from the sharkfin `PROTOCOL.md`, licence unknown: used as a reference for facts
+only, no code copied; marked hardware-verified there on a yc500 board). Same 64-byte feature
+reports, report id 0. Receiver opcodes carry the BIT7 ones-complement checksum; their replies do
+not echo the opcode.
+
+| opcode | meaning |
+|---|---|
+| `0xF7` status | reply byte 0 = 1 when a relayed reply waits; 1 = battery %; 3 = keyboard flag (doc: 0 = online, **unverified**); 5 = 1 when the receiver accepts a command to relay; 6 = 1 keyboard / 2 mouse / 3 both |
+| `0xF6 0x0A` | select the keyboard as relay target for the next packet |
+| `0xFC` (bare) | release a relayed reply for reading |
+| `0xFB` link | `00 64 00 01 00` offline, `00 64 01 01 00` online |
+| `0xF0` / `0xF1` | unsupported on `0x4011` (replay the previous reply) |
+| `0xF8` / reset | RF bootloader: **never sent** |
+| `0xFE n` | next packet length, only before audio frames: not used |
+
+Relayed exchange (what the plugin and the probe do for every packet):
+
+1. poll `0xF7` until byte 5 = 1 (5 polls, 100 ms apart);
+2. send `[0xF6, 10]`;
+3. send the keyboard packet with its usual checksum (BIT7 for GETs, the model's SET checksum);
+4. GET: poll `0xF7` until byte 0 = 1 (5 x 100 ms), send `0xFC`, then `get_feature` returns the
+   keyboard's reply with the opcode echoed (bulk reads such as USERPIC are raw pages as wired);
+   SET: nothing to read, the receiver accepts the next packet about 70 ms later.
+
+Without step 2 the packet is dropped. Timing defaults in the plugin (relay path): 70 ms after every
+relayed packet, +800 ms after a mode change and 400 ms after entering realtime colour, 5 ms between
+picture frames (vendor app over 2.4 GHz, from its JS), the usual 2 s between pictures. One relayed
+SET costs at least ~150 ms, so realtime colour is capped at 5 fps (`RF_REALTIME_FPS`) and a colour
+is only sent when it changed.
+
+Plugin behaviour (`pid == 0x4011`):
+
+* every send / get goes through `royuan.relay_set` / `relay_get` (shared helper, unit-tested with a
+  receiver simulator in `crates/zerorgb-plugin-host/tests/royuan_dongle.rs`);
+* offline / asleep keyboard: the receiver never reports "accepts a command" within 5 polls, the
+  write is skipped without an error, logged once, and retried by the next flush after 2 s (the
+  requested state is kept, the latest one wins). The status flag (byte 3) is **not** used until
+  verified (`RF_TRUST_ONLINE_FLAG`); `royuan-probe rf-status` prints it so it can be checked;
+* `call_budget_ms = 4000`: a picture upload over the receiver needs ~3 s (8 handshakes + settle).
+
+| Item (receiver) | Status |
+|---|---|
+| Direct GET_LEDPARAM on `0x4011` returns zeros (no relay) | **verified** (hardware) |
+| Relay handshake, SET_LEDPARAM / SET_USERPIC / reads over the relay | from the sharkfin doc (hardware-verified there); **not yet run by us** |
+| Status byte 3 as "keyboard online" | unverified; not used |
+| `0x0E` realtime over the relay, and the 5 fps cap | **unmeasured** |
+| Offline detection through "receiver does not accept a command" | unverified (behaviour of the receiver with a sleeping keyboard unknown) |
+| Picture upload over RF (the vendor app does it, 5 ms frame delay, +800 ms after a mode change) | follows the vendor timing; **not run on hardware** |
+
 ## Hardware probe (`royuan-probe`)
 
 `tools/royuan-probe`, a static exe (`RUSTFLAGS="-C target-feature=+crt-static" cargo build
 --release -p royuan-probe`, output `target/release/royuan-probe.exe`). It only opens VID `3151`,
 PID `4010` / `4011`, interface 2; never sends `0x7F`, `0x30`, `0x31`; writes are at least 100 ms
 apart (the `direct` stream uses 40 ms, as the vendor does). Global options: `--pid`,
-`--checksum ones|npot` (default `ones`).
+`--checksum ones|npot` (default `ones`), `--relay auto|on|off` (default `auto`: on for the
+receiver, PID `0x4011` and every dongle rule of `plugin.toml`; then every command below goes
+through the relay exchange; `0xF8` is refused).
 
 | command | what it does |
 |---|---|
 | `list` | enumerate matching devices and interfaces, no traffic |
+| `rf-status` | receiver only, read-only: `0xF7` and `0xFB` printed raw and decoded (check the keyboard-online flag with the keyboard on / asleep) |
 | `ident` | `GET_REV` (BIT7), print the reply, search it for the device id (LE / BE) |
 | `read-ledparam` | `0x87` with BIT7, BIT8 and no checksum; prints the replies and which is valid (only BIT7 is on a PK02) |
 | `checksum-test` | two static SET_LEDPARAMs with byte sum < 128 (ones vs npot), reads each back, prints which was accepted, restores the original |
-| `direct --rgb RRGGBB --secs N [--cycle]` | mode 21, `0x0E` every 40 ms, restores LEDPARAM |
+| `direct --rgb RRGGBB --secs N [--cycle]` | mode 21, `0x0E` every 40 ms (through the relay on the receiver, slower), prints the achieved packets/s, restores LEDPARAM |
 | `pic --slot S --rgb RRGGBB` / `--all` / `--walk [--from --to]` | writes picture 1 (backup of the old one to `--backup` first), selects mode 13. `--walk` is one flash write per key |
 | `pic --restore FILE` | writes the backup (picture and LEDPARAM) back |
 
@@ -232,7 +292,7 @@ Hardware results are from a PK02 (`3151:4010`, wired, GET_REV firmware `0x0501`)
 | Plugin realtime path (mode 21 once, `0x0E` per frame, restore on exit) | unit-tested; **not run on hardware** |
 | Speed direction (`4 - speed`) and range 0..4 vs the legacy table | vendor code; **unverified** |
 | Legacy profile (OpenRGB TH80 Pro class) incl. npot checksum | ported, unit-tested; **not run on hardware** |
-| Wired versus dongle: same protocol | assumed |
+| Wired versus dongle: same protocol | **no**: the receiver needs the relay handshake (see "2.4 GHz receiver") |
 | Per-LED positions in the host UI | not supported by the plugin API yet; layout positions are data only |
 
 ## Per-key research procedure
@@ -282,3 +342,9 @@ unknown" and is kept unless `--known-only`). Interrupt OUT writes are not decode
 * USB usage page / usage of MI_02: the vendor lists `0xFFFF` / 2 for the PK02, the plugin matches
   by interface number only.
 * Per-LED positions need plugin API support (zones are `linear`/`single`/`matrix` only).
+
+## References
+
+* sharkfin `PROTOCOL.md` (receiver opcodes `0xF6` / `0xF7` / `0xFB` / `0xFC` and the relay sequence).
+  Licence unknown: only the protocol facts are used, no code.
+* The vendor app's JS and its helper's device table (the helper hides the handshake; timings above).

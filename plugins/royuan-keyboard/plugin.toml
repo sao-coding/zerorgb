@@ -7,8 +7,8 @@ license = "AGPL-3.0-or-later"
 protocol_provenance = "gpl:OpenRGB@8e12f5b645977b1445a01595d0fe9942b04d8e0e"
 entry = "main.luau"
 modules = ["royuan", "layouts"]
-# A per-key picture write takes ~1.5 s (7 frames + the vendor settle delay).
-call_budget_ms = 2000
+# A per-key picture write takes ~1.5 s wired and ~3 s over the 2.4 GHz receiver (relay handshake per frame, longer settle).
+call_budget_ms = 4000
 permissions = ["hid"]
 
 # Lighting lives on HID interface 2 (MI_02, vendor defined). MI_00 / MI_01 (keyboard, consumer,

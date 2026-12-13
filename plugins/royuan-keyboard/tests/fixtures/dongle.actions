@@ -1,0 +1,4 @@
+static:keyboard:#ff8000
+static:keyboard:#ff8000
+effect:keyboard:hw:breathing:100
+render:keyboard:#102030

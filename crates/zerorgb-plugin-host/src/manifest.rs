@@ -9,7 +9,7 @@ use zerorgb_core::transport::TransportInfo;
 pub const KNOWN_PERMISSIONS: &[&str] = &["hid", "usb", "i2c"];
 
 /// Allowed range of the manifest key `call_budget_ms`.
-pub const CALL_BUDGET_RANGE_MS: std::ops::RangeInclusive<u32> = 100..=2000;
+pub const CALL_BUDGET_RANGE_MS: std::ops::RangeInclusive<u32> = 100..=5000;
 
 /// Most entries the manifest key `modules` may list.
 pub const MAX_MODULES: usize = 16;
@@ -76,7 +76,7 @@ pub struct Manifest {
     #[serde(default)]
     pub permissions: Vec<String>,
     /// Raises the per-call time budget of `render` / `set_fan` / `read_*` for slow (for example
-    /// radio) devices. Range 100..=2000 ms; the effective budget is never below the
+    /// radio) devices. Range 100..=5000 ms; the effective budget is never below the
     /// `max_fps`-derived default.
     #[serde(default)]
     pub call_budget_ms: Option<u32>,

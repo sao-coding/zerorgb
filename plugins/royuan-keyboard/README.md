@@ -7,7 +7,7 @@ hardware yet** (the PK02 protocol pieces were checked with `royuan-probe`).
 | | |
 |---|---|
 | Wired | `3151:4010` |
-| 2.4 GHz dongle | `3151:4011` |
+| 2.4 GHz dongle | `3151:4011` (every packet is relayed through the receiver handshake, see docs/hardware/royuan-keyboard.md) |
 | Lighting interface | HID interface 2 (MI_02, vendor defined) |
 | Never opened | interfaces 0 and 1 (keyboard / consumer / mouse) |
 

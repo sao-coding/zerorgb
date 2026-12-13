@@ -353,4 +353,113 @@ function R.average(frame, n)
 	return math.floor(r / n + 0.5), math.floor(g / n + 0.5), math.floor(b / n + 0.5)
 end
 
+-- ---------------------------------------------------------------------------------------------
+-- 2.4 GHz receiver (3151:4011) relay. Protocol facts from the sharkfin PROTOCOL.md (hardware-
+-- verified there, not yet by us), see docs/hardware/royuan-keyboard.md. The receiver only passes
+-- a packet to the keyboard after a "select relay target" packet; without it the packet is dropped.
+-- ---------------------------------------------------------------------------------------------
+
+R.DONGLE_PIDS = { [0x4011] = true }
+R.CMD_RF_TARGET = 0xF6 -- [0xF6, 10]: relay the next packet to the keyboard
+R.CMD_RF_STATUS = 0xF7
+R.CMD_RF_LINK = 0xFB
+R.CMD_RF_RELEASE = 0xFC -- bare: release a relayed reply for reading
+-- Never sent: 0xF8 (RF bootloader), reset. 0xF0 / 0xF1 are unsupported on 0x4011.
+R.RF_TARGET_KEYBOARD = 10
+R.RF_POLLS = 5 -- status polls per wait
+R.RF_POLL_MS = 100 -- between two polls
+R.RF_GAP_MS = 70 -- the receiver accepts the next packet this long after a relayed SET
+-- The status byte 3 ("keyboard online") is documented as 0 = online but not verified by us, so
+-- by default only "the receiver accepts a command to relay" (byte 5) decides offline.
+R.RF_TRUST_ONLINE_FLAG = false
+-- Realtime colour over RF: one relayed SET costs about R.RF_GAP_MS * 2 + polls, so cap the rate.
+R.RF_REALTIME_FPS = 5
+
+-- Receiver opcode packet: opcode (+ one argument), BIT7 ones-complement checksum.
+function R.rf_packet(cmd, arg)
+	local p = table.create(R.PACKET_LEN, 0)
+	p[2] = cmd
+	if arg ~= nil then
+		p[3] = arg
+	end
+	return seal7(p, "ones")
+end
+
+-- 0xF7 reply buffer -> { waiting, battery, online, ready, targets } or nil.
+-- Reply bytes (without the report id): 0 = relayed reply waiting, 1 = battery %, 3 = keyboard
+-- online flag, 5 = receiver accepts a command to relay, 6 = 1 keyboard / 2 mouse / 3 both.
+function R.parse_rf_status(reply)
+	if reply == nil or buffer.len(reply) < 8 then
+		return nil
+	end
+	local st = {
+		waiting = buffer.readu8(reply, 1) == 1,
+		battery = buffer.readu8(reply, 2),
+		flag = buffer.readu8(reply, 4),
+		ready = buffer.readu8(reply, 6) == 1,
+		targets = buffer.readu8(reply, 7),
+	}
+	st.online = st.flag == 0
+	return st
+end
+
+-- Poll 0xF7 until `field` ("ready" / "waiting") is true: up to R.RF_POLLS polls, R.RF_POLL_MS apart.
+local function rf_wait(dev, sleep, field)
+	for i = 1, R.RF_POLLS do
+		dev:send_feature(R.rf_packet(R.CMD_RF_STATUS))
+		local st = R.parse_rf_status(dev:get_feature(0, R.PACKET_LEN))
+		if st ~= nil then
+			if R.RF_TRUST_ONLINE_FLAG and not st.online then
+				return nil, "offline"
+			end
+			if st[field] then
+				return st
+			end
+		end
+		if i < R.RF_POLLS then
+			sleep(R.RF_POLL_MS)
+		end
+	end
+	return nil, "offline"
+end
+
+-- Steps 1 and 2 of an exchange: wait until the receiver accepts a command, select the keyboard.
+local function rf_begin(dev, sleep)
+	local st, why = rf_wait(dev, sleep, "ready")
+	if st == nil then
+		return nil, why
+	end
+	dev:send_feature(R.rf_packet(R.CMD_RF_TARGET, R.RF_TARGET_KEYBOARD))
+	sleep(R.RF_GAP_MS)
+	return st
+end
+
+-- Relayed SET. Returns true when the packet was sent, false (+ reason) when the keyboard is
+-- unreachable (nothing was written).
+function R.relay_set(dev, sleep, packet)
+	local st, why = rf_begin(dev, sleep)
+	if st == nil then
+		return false, why
+	end
+	dev:send_feature(packet)
+	sleep(R.RF_GAP_MS)
+	return true
+end
+
+-- Relayed GET. Returns the keyboard's reply buffer, or nil + "offline" (receiver not ready) /
+-- "no_reply" (the keyboard did not answer in time).
+function R.relay_get(dev, sleep, packet)
+	local st, why = rf_begin(dev, sleep)
+	if st == nil then
+		return nil, why
+	end
+	dev:send_feature(packet)
+	sleep(R.RF_GAP_MS)
+	if rf_wait(dev, sleep, "waiting") == nil then
+		return nil, "no_reply"
+	end
+	dev:send_feature(R.rf_packet(R.CMD_RF_RELEASE))
+	return dev:get_feature(0, R.PACKET_LEN)
+end
+
 return R

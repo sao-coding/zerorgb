@@ -45,7 +45,7 @@ protocol_provenance = "own"         # how you learned the protocol, see below
 entry = "main.luau"                 # optional, default "main.luau"; relative path inside the dir
 # modules = ["effects"]             # optional, see "Modules"
 permissions = ["hid", "usb"]        # required: "hid" and/or "usb" (at least one); this example uses both
-# call_budget_ms = 400              # optional, 100..=2000, see "Sandbox and limits"
+# call_budget_ms = 400              # optional, 100..=5000, see "Sandbox and limits"
 
 [[match]]                           # at least one rule
 vid = 0x1209

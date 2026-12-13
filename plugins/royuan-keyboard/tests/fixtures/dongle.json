@@ -1,0 +1,19 @@
+{
+  "description": "Synthetic Royuan 2.4 GHz receiver 3151:4011, HID interface 2 (usage ffff:0002). The receiver always answers a 0xF7 status poll with 'accepts a command' (byte 5 = 1), so every write goes F7, F6 0A, payload. Reads are not modelled here (see crates/zerorgb-plugin-host/tests/royuan_dongle.rs).",
+  "endpoints": [
+    {
+      "transport": "hid",
+      "name": "rx",
+      "vid": "0x3151",
+      "pid": "0x4011",
+      "usage_page": "0xFFFF",
+      "usage": 2,
+      "interface": 2,
+      "serial": "ROYUAN-RX",
+      "product": "2.4G Wireless Keyboard",
+      "feature_responses": {
+        "0x00": "00 00 50 00 00 00 01 01 00 00 00 00 00 00 00 00"
+      }
+    }
+  ]
+}

@@ -1270,7 +1270,7 @@ fn call_budget_scales_with_fps_and_manifest() {
         "p",
         &MANIFEST.replace(
             "permissions = [\"hid\"]",
-            "permissions = [\"hid\"]\ncall_budget_ms = 5000",
+            "permissions = [\"hid\"]\ncall_budget_ms = 20000",
         ),
         Some("return {}"),
     );

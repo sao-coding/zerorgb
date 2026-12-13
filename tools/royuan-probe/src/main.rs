@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 const MIN_GAP: Duration = Duration::from_millis(100);
 const DIRECT_GAP: Duration = Duration::from_millis(40);
 const PIC_CSV: &str = include_str!("../../../plugins/royuan-keyboard/layouts/pk02.csv");
+const PLUGIN_TOML: &str = include_str!("../../../plugins/royuan-keyboard/plugin.toml");
 
 #[derive(Parser)]
 #[command(
@@ -26,8 +27,19 @@ struct Args {
     /// Checksum algorithm for every packet except the explicit tests.
     #[arg(long, global = true, value_enum, default_value = "ones")]
     checksum: AlgoArg,
+    /// Relay every keyboard packet through the 2.4 GHz receiver handshake (0xF7 / 0xF6 / 0xFC).
+    /// auto = on for the receiver pids (0x4011 and the dongle rules of plugin.toml).
+    #[arg(long, global = true, value_enum, default_value = "auto")]
+    relay: RelayArg,
     #[command(subcommand)]
     cmd: Cmd,
+}
+
+#[derive(Clone, Copy, clap::ValueEnum)]
+enum RelayArg {
+    Auto,
+    On,
+    Off,
 }
 
 #[derive(Clone, Copy, clap::ValueEnum)]
@@ -51,6 +63,8 @@ impl AlgoArg {
 enum Cmd {
     /// Enumerate matching devices (no traffic).
     List,
+    /// Receiver only, read-only: send 0xF7 (status) and 0xFB (link state) and print them decoded.
+    RfStatus,
     /// Read-only: send GET_REV (0x80), print the raw reply and search it for the device id.
     Ident {
         /// Value to search for in the reply (PK02 wired = 1034 = 0x040A).
@@ -110,10 +124,17 @@ fn parse_rgb(s: &str) -> Result<[u8; 3], String> {
 struct Kbd {
     dev: HidDevice,
     last: Instant,
+    /// Packets go through the receiver relay exchange.
+    relay: bool,
+    pid: u16,
+}
+
+fn is_dongle(pid: u16) -> bool {
+    DONGLE_PIDS.contains(&pid) || dongle_pids_from_manifest(PLUGIN_TOML).contains(&pid)
 }
 
 impl Kbd {
-    fn open(api: &HidApi, pid: Option<u16>) -> Result<Kbd> {
+    fn open(api: &HidApi, pid: Option<u16>, relay: RelayArg) -> Result<Kbd> {
         let info = api
             .device_list()
             .find(|d| {
@@ -132,25 +153,86 @@ impl Kbd {
             info.usage(),
             info.product_string().unwrap_or("?")
         );
+        let pid = info.product_id();
+        let relay = match relay {
+            RelayArg::Auto => is_dongle(pid),
+            RelayArg::On => true,
+            RelayArg::Off => false,
+        };
+        eprintln!(
+            "relay {}",
+            if relay {
+                "on (receiver handshake before every packet)"
+            } else {
+                "off"
+            }
+        );
         Ok(Kbd {
             dev: info.open_device(api)?,
             last: Instant::now() - Duration::from_secs(1),
+            relay,
+            pid,
         })
     }
 
-    fn send_gap(&mut self, p: &Packet, gap: Duration) -> Result<()> {
+    /// One feature SET, no relay handling.
+    fn raw_send(&mut self, p: &Packet) -> Result<()> {
         if FORBIDDEN.contains(&p[0]) {
             bail!("refusing to send forbidden command {:#04x}", p[0]);
-        }
-        let el = self.last.elapsed();
-        if el < gap {
-            sleep(gap - el);
         }
         let mut buf = [0u8; 65];
         buf[1..].copy_from_slice(p);
         let r = self.dev.send_feature_report(&buf);
         self.last = Instant::now();
         r.with_context(|| format!("send_feature_report cmd {:#04x}", p[0]))
+    }
+
+    /// 0xF7 status poll.
+    fn rf_status(&mut self) -> Result<RfStatus> {
+        self.raw_send(&rf_packet(CMD_RF_STATUS, None))?;
+        Ok(parse_rf_status(&self.get()?))
+    }
+
+    /// Poll 0xF7 until `want` holds (RF_POLLS x RF_POLL_MS).
+    fn rf_wait(&mut self, want: fn(&RfStatus) -> bool) -> Result<Option<RfStatus>> {
+        for i in 0..RF_POLLS {
+            let st = self.rf_status()?;
+            if want(&st) {
+                return Ok(Some(st));
+            }
+            if i + 1 < RF_POLLS {
+                sleep(Duration::from_millis(RF_POLL_MS));
+            }
+        }
+        Ok(None)
+    }
+
+    /// Steps 1 and 2 of a relayed exchange: wait until the receiver accepts a command, then
+    /// select the keyboard.
+    fn rf_begin(&mut self) -> Result<()> {
+        if self.rf_wait(|s| s.ready)?.is_none() {
+            bail!("receiver does not accept a command to relay (keyboard off or asleep?)");
+        }
+        self.raw_send(&rf_packet(CMD_RF_TARGET, Some(RF_TARGET_KEYBOARD)))?;
+        sleep(Duration::from_millis(RF_GAP_MS));
+        Ok(())
+    }
+
+    fn send_gap(&mut self, p: &Packet, gap: Duration) -> Result<()> {
+        if FORBIDDEN.contains(&p[0]) {
+            bail!("refusing to send forbidden command {:#04x}", p[0]);
+        }
+        if self.relay {
+            self.rf_begin()?;
+            self.raw_send(p)?;
+            sleep(Duration::from_millis(RF_GAP_MS));
+            return Ok(());
+        }
+        let el = self.last.elapsed();
+        if el < gap {
+            sleep(gap - el);
+        }
+        self.raw_send(p)
     }
 
     fn send(&mut self, p: &Packet) -> Result<()> {
@@ -171,6 +253,15 @@ impl Kbd {
     }
 
     fn request(&mut self, p: &Packet) -> Result<Packet> {
+        if self.relay {
+            // send, poll 0xF7 until a reply waits, release it with 0xFC, read it.
+            self.send(p)?;
+            if self.rf_wait(|s| s.waiting)?.is_none() {
+                bail!("the keyboard did not answer through the receiver");
+            }
+            self.raw_send(&rf_packet(CMD_RF_RELEASE, None))?;
+            return self.get();
+        }
         self.send(p)?;
         // OpenRGB's Royuan readback: poll up to 5 times, 80 ms apart.
         let mut last = [0u8; 64];
@@ -253,9 +344,37 @@ fn main() -> Result<()> {
         }
         return Ok(());
     }
-    let mut k = Kbd::open(&api, args.pid)?;
+    let mut k = Kbd::open(&api, args.pid, args.relay)?;
     match args.cmd {
         Cmd::List => unreachable!(),
+        Cmd::RfStatus => {
+            if !is_dongle(k.pid) {
+                println!(
+                    "note: {:04x}:{:04x} is not a known receiver; the replies below may be meaningless",
+                    VID, k.pid
+                );
+            }
+            let req = rf_packet(CMD_RF_STATUS, None);
+            k.raw_send(&req)?;
+            let rep = k.get()?;
+            let s = parse_rf_status(&rep);
+            println!("0xF7 request {}", hex(&req[..10]));
+            println!("0xF7 reply   {}", hex(&rep[..16]));
+            println!(
+                "  relayed reply waiting (byte 0): {}\n  battery % (byte 1): {}\n  keyboard flag (byte 3): {} (doc: 0 = online, unverified)\n  accepts a command to relay (byte 5): {}\n  targets (byte 6): {} (1 keyboard / 2 mouse / 3 both)",
+                s.waiting, s.battery, s.flag, s.ready, s.targets
+            );
+            let req = rf_packet(CMD_RF_LINK, None);
+            k.raw_send(&req)?;
+            let rep = k.get()?;
+            println!("0xFB request {}", hex(&req[..10]));
+            println!("0xFB reply   {}", hex(&rep[..16]));
+            match parse_rf_link(&rep) {
+                Some(true) => println!("  link: online"),
+                Some(false) => println!("  link: offline"),
+                None => println!("  link: unrecognised pattern (expected 00 64 0x 01 00)"),
+            }
+        }
         Cmd::Ident { id } => {
             let req = get_request(CMD_GET_REV, &[], Pos::Bit7, algo);
             let rep = k.request(&req)?;
@@ -364,7 +483,12 @@ fn main() -> Result<()> {
                     k.send_gap(&set_direct(c, algo), DIRECT_GAP)?; // 40 ms: the one write faster than 100 ms
                     n += 1;
                 }
-                println!("sent {n} x 0x0E in {secs} s");
+                let el = start.elapsed().as_secs_f64();
+                println!(
+                    "sent {n} x 0x0E in {el:.2} s = {:.1} packets/s{}",
+                    f64::from(n) / el,
+                    if k.relay { " (through the receiver relay)" } else { "" }
+                );
                 Ok(())
             })();
             sleep(Duration::from_millis(200));

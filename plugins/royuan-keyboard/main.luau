@@ -21,6 +21,12 @@ local MIN_PICTURE_INTERVAL_MS = 2000 -- picture to picture (flash)
 local FRAME_GAP_MS = 50 -- between the 7 SET_USERPIC frames (vendor delay unknown)
 local SETTLE_MS = 1000 -- after the last frame, before selecting mode 13 (vendor BIGCMDDELAY)
 local REALTIME_FPS = 25
+local RF_OFFLINE_RETRY_MS = 2000 -- after the receiver reported the keyboard unreachable, try again this late
+-- Over 2.4 GHz the vendor app waits longer (vendor app facts): +800 ms after a mode change, 400 ms
+-- after switching to realtime colour, 5 ms between picture frames.
+local RF_MODE_EXTRA_MS = 800
+local RF_REALTIME_SETTLE_MS = 400
+local RF_FRAME_GAP_MS = 5
 
 local EFFECTS = royuan.effects()
 local EFFECTS_BY_ID = {}
@@ -47,6 +53,11 @@ local last_pic = nil
 local last_pic_at = nil
 local pending_pic = nil
 local warned = false
+-- 2.4 GHz receiver (pid 0x4011): every packet goes through the relay exchange (royuan.relay_*).
+local relay = false
+local rf_offline = false -- the last exchange found the keyboard unreachable (off / asleep)
+local rf_retry_at = 0 -- zrgb.clock() before which no new attempt is made while offline
+local last_direct = nil -- last 0x0E colour sent over the receiver (sent only on change there)
 
 local function warn_once(msg)
 	if not warned then
@@ -56,6 +67,7 @@ local function warn_once(msg)
 end
 
 function M.probe(dev, companions, settings)
+	relay = royuan.DONGLE_PIDS[dev.pid] == true
 	random_colors = settings ~= nil and settings.random_colors == true
 	-- Setting "model" (generic | a layout name). "layout" is the deprecated name of the same setting.
 	local choice = settings ~= nil and (settings.model or (settings.layout ~= "none" and settings.layout)) or nil
@@ -108,7 +120,7 @@ function M.probe(dev, companions, settings)
 		name = layout ~= nil and layout.display_name or "Royuan Keyboard",
 		vendor = "Royuan",
 		device_type = "keyboard",
-		max_fps = (layout ~= nil and realtime) and REALTIME_FPS or 1,
+		max_fps = (layout ~= nil and realtime) and (relay and royuan.RF_REALTIME_FPS or REALTIME_FPS) or 1,
 		zones = { zone },
 		settings = {
 			{
@@ -128,6 +140,10 @@ function M.probe(dev, companions, settings)
 end
 
 function M.init(dev, companions, settings)
+	relay = royuan.DONGLE_PIDS[dev.pid] == true
+	rf_offline = false
+	rf_retry_at = 0
+	last_direct = nil
 	pending = nil
 	last_sent = nil
 	last_write_at = nil
@@ -141,16 +157,81 @@ function M.init(dev, companions, settings)
 	warned = false
 end
 
--- Writes one SET_LEDPARAM packet, at least MIN_WRITE_INTERVAL_MS after the previous one.
-local function send_ledparam(dev, packet)
-	if last_write_at ~= nil then
-		local wait = MIN_WRITE_INTERVAL_MS - (zrgb.clock() - last_write_at)
-		if wait > 0 then
-			zrgb.sleep(math.ceil(wait))
+-- zrgb.sleep takes at most 1000 ms per call.
+local function sleep_ms(ms)
+	while ms > 0 do
+		local step = math.min(ms, 1000)
+		zrgb.sleep(math.ceil(step))
+		ms = ms - step
+	end
+end
+
+-- Receiver bookkeeping: log once when the keyboard becomes unreachable and once when it is back.
+local function rf_mark(ok)
+	if ok then
+		if rf_offline then
+			rf_offline = false
+			zrgb.log("royuan-keyboard: keyboard reachable again through the receiver")
+		end
+	else
+		rf_retry_at = zrgb.clock() + RF_OFFLINE_RETRY_MS
+		if not rf_offline then
+			rf_offline = true
+			zrgb.log("royuan-keyboard: keyboard unreachable through the receiver (off or asleep); writes are skipped and retried")
 		end
 	end
-	dev:send_feature(packet)
+end
+
+local function rf_blocked()
+	return relay and rf_offline and zrgb.clock() < rf_retry_at
+end
+
+-- Sends one packet (through the relay exchange on the receiver). false = the keyboard cannot be
+-- reached, nothing was sent; the caller keeps its request and retries later.
+local function tx(dev, packet)
+	if not relay then
+		dev:send_feature(packet)
+		return true
+	end
+	if rf_blocked() then
+		return false
+	end
+	local ok = royuan.relay_set(dev, zrgb.sleep, packet)
+	rf_mark(ok)
+	return ok
+end
+
+-- GET exchange on the receiver: the keyboard's reply buffer or nil.
+local function rx(dev, packet)
+	if rf_blocked() then
+		return nil
+	end
+	local reply, why = royuan.relay_get(dev, zrgb.sleep, packet)
+	if reply ~= nil then
+		rf_mark(true)
+	elseif why == "offline" then
+		rf_mark(false)
+	end
+	return reply
+end
+
+-- Writes one SET_LEDPARAM packet, at least MIN_WRITE_INTERVAL_MS after the previous one. false =
+-- keyboard unreachable (receiver only), nothing written.
+local function send_ledparam(dev, packet)
+	if rf_blocked() then
+		return false
+	end
+	if last_write_at ~= nil then
+		local wait = MIN_WRITE_INTERVAL_MS + (relay and RF_MODE_EXTRA_MS or 0) - (zrgb.clock() - last_write_at)
+		if wait > 0 then
+			sleep_ms(wait)
+		end
+	end
+	if not tx(dev, packet) then
+		return false
+	end
 	last_write_at = zrgb.clock()
+	return true
 end
 
 -- Records the requested state only. The write happens in flush(), once per host pass, and only if
@@ -176,6 +257,10 @@ end
 -- Read GET_LEDPARAM (BIT7, verified on a PK02). Returns raw fields or nil.
 local function read_ledparam(dev)
 	local ok, state = pcall(function()
+		if relay then
+			local reply = rx(dev, royuan.get_ledparam_packet(algo))
+			return reply ~= nil and royuan.parse_ledparam(reply) or nil
+		end
 		dev:send_feature(royuan.get_ledparam_packet(algo))
 		for _ = 1, 5 do
 			zrgb.sleep(80)
@@ -189,8 +274,12 @@ local function read_ledparam(dev)
 	return ok and state or nil
 end
 
--- Remember what to put back when realtime colour ends, then select mode 21 once.
+-- Remember what to put back when realtime colour ends, then select mode 21 once. false =
+-- keyboard unreachable (still in the previous mode).
 local function enter_realtime(dev)
+	if rf_blocked() then
+		return false
+	end
 	if device_mode == "hw" and last_sent ~= nil then
 		restore = royuan.build_packet(last_sent, algo)
 	elseif device_mode == "pic" then
@@ -199,16 +288,22 @@ local function enter_realtime(dev)
 		local st = read_ledparam(dev)
 		restore = st ~= nil and royuan.ledparam_packet(st, algo) or nil
 	end
-	send_ledparam(dev, royuan.screen_select_packet(algo))
+	if not send_ledparam(dev, royuan.screen_select_packet(algo)) then
+		return false
+	end
 	device_mode = "screen"
 	last_sent = nil
+	last_direct = nil
+	if relay then
+		zrgb.sleep(RF_REALTIME_SETTLE_MS)
+	end
+	return true
 end
 
 local function write_picture(dev, pic)
 	if royuan.same_picture(pic, last_pic) then
 		pending_pic = nil
-		if device_mode ~= "pic" then
-			send_ledparam(dev, royuan.userpic_select_packet(algo))
+		if device_mode ~= "pic" and send_ledparam(dev, royuan.userpic_select_packet(algo)) then
 			device_mode = "pic"
 			last_sent = nil
 		end
@@ -218,17 +313,25 @@ local function write_picture(dev, pic)
 		pending_pic = pic -- written by the next render / flush that is allowed to
 		return
 	end
+	if rf_blocked() then
+		pending_pic = pic
+		return
+	end
 	pending_pic = nil
 	last_pic_at = zrgb.clock()
 	for _, f in ipairs(royuan.userpic_frames(pic, algo)) do
-		dev:send_feature(f)
-		zrgb.sleep(FRAME_GAP_MS)
+		if not tx(dev, f) then
+			pending_pic = pic -- keyboard unreachable: retried by the next flush / render
+			return
+		end
+		zrgb.sleep(relay and RF_FRAME_GAP_MS or FRAME_GAP_MS)
 	end
 	last_pic = pic
-	zrgb.sleep(SETTLE_MS)
-	send_ledparam(dev, royuan.userpic_select_packet(algo))
-	device_mode = "pic"
-	last_sent = nil
+	sleep_ms(SETTLE_MS + (relay and RF_MODE_EXTRA_MS or 0))
+	if send_ledparam(dev, royuan.userpic_select_packet(algo)) then
+		device_mode = "pic"
+		last_sent = nil
+	end
 end
 
 function M.flush(dev)
@@ -241,9 +344,12 @@ function M.flush(dev)
 	local state = pending
 	pending = nil
 	if state ~= nil and not royuan.same_state(state, last_sent) then
-		send_ledparam(dev, royuan.build_packet(state, algo))
-		last_sent = state
-		device_mode = "hw"
+		if send_ledparam(dev, royuan.build_packet(state, algo)) then
+			last_sent = state
+			device_mode = "hw"
+		elseif pending == nil then
+			pending = state -- keyboard unreachable: retried by the next flush
+		end
 	end
 	if pending_pic ~= nil and sw_mode == "direct" then
 		write_picture(dev, pending_pic)
@@ -258,14 +364,22 @@ function M.render(dev, frame)
 	if sw_mode == "direct" then
 		write_picture(dev, royuan.picture_from_frame(leds, buf))
 	elseif sw_mode == "realtime" then
-		if device_mode ~= "screen" then
-			enter_realtime(dev)
+		if device_mode ~= "screen" and not enter_realtime(dev) then
+			return
 		end
 		-- One colour for the whole keyboard (mode 21 + 0x0E): the central key's colour, so a wave
 		-- cycles through its colours instead of averaging to grey.
 		local o = (rep_led - 1) * 3
 		local r, g, b = buffer.readu8(buf, o), buffer.readu8(buf, o + 1), buffer.readu8(buf, o + 2)
-		dev:send_feature(royuan.direct_packet(r, g, b, algo))
+		if relay then
+			-- A relayed SET is slow: only send when the colour changed.
+			local c = r * 65536 + g * 256 + b
+			if c ~= last_direct and tx(dev, royuan.direct_packet(r, g, b, algo)) then
+				last_direct = c
+			end
+		else
+			dev:send_feature(royuan.direct_packet(r, g, b, algo))
+		end
 	end
 end
 
@@ -274,8 +388,9 @@ end
 -- written on shutdown.
 function M.shutdown(dev)
 	if device_mode == "screen" and restore ~= nil then
-		send_ledparam(dev, restore)
-		device_mode = "hw"
+		if send_ledparam(dev, restore) then
+			device_mode = "hw"
+		end
 	end
 end
 

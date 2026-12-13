@@ -16,8 +16,98 @@ pub const CMD_GET_REV: u8 = 0x80;
 pub const CMD_GET_LEDPARAM: u8 = 0x87;
 pub const CMD_GET_USERPIC: u8 = 0x8C;
 
-/// Commands this tool must never send (bootloader / OLED boot).
-pub const FORBIDDEN: [u8; 3] = [0x7F, 0x30, 0x31];
+/// Commands this tool must never send (bootloader / OLED boot, receiver RF bootloader).
+pub const FORBIDDEN: [u8; 4] = [0x7F, 0x30, 0x31, 0xF8];
+
+// ---- 2.4 GHz receiver (3151:4011) relay -----------------------------------------------------
+// Facts from the sharkfin PROTOCOL.md (hardware-verified there, not by us) and the vendor app:
+// receiver opcodes use the BIT7 ones-complement checksum; a keyboard packet is only passed on
+// after `[0xF6, 10]`; GET replies are released with a bare 0xFC. 0xF0 / 0xF1 are unsupported on
+// 0x4011 and 0xF8 is the RF bootloader: never sent.
+pub const CMD_RF_TARGET: u8 = 0xF6;
+pub const CMD_RF_STATUS: u8 = 0xF7;
+pub const CMD_RF_LINK: u8 = 0xFB;
+pub const CMD_RF_RELEASE: u8 = 0xFC;
+pub const RF_TARGET_KEYBOARD: u8 = 10;
+/// Status polls per wait and the gap between two polls.
+pub const RF_POLLS: usize = 5;
+pub const RF_POLL_MS: u64 = 100;
+/// The receiver accepts the next packet this long after a relayed SET.
+pub const RF_GAP_MS: u64 = 70;
+
+/// Receiver product ids built in (the plugin manifest's dongle rules are added on top).
+pub const DONGLE_PIDS: [u16; 1] = [0x4011];
+
+/// Receiver opcode packet (BIT7 ones-complement checksum).
+pub fn rf_packet(cmd: u8, arg: Option<u8>) -> Packet {
+    let mut b = [0u8; 64];
+    b[0] = cmd;
+    if let Some(a) = arg {
+        b[1] = a;
+    }
+    seal(&mut b, Pos::Bit7, Algo::OnesComplement);
+    b
+}
+
+/// Decoded 0xF7 reply.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RfStatus {
+    /// byte 0: a relayed reply is waiting
+    pub waiting: bool,
+    /// byte 1
+    pub battery: u8,
+    /// byte 3, raw (the doc says 0 = keyboard online; unverified)
+    pub flag: u8,
+    /// byte 5: the receiver accepts a command to relay
+    pub ready: bool,
+    /// byte 6: 1 keyboard / 2 mouse / 3 both
+    pub targets: u8,
+}
+
+pub fn parse_rf_status(r: &Packet) -> RfStatus {
+    RfStatus {
+        waiting: r[0] == 1,
+        battery: r[1],
+        flag: r[3],
+        ready: r[5] == 1,
+        targets: r[6],
+    }
+}
+
+/// Decoded 0xFB reply: `00 64 00 01 00` offline, `00 64 01 01 00` online (None = other pattern).
+pub fn parse_rf_link(r: &Packet) -> Option<bool> {
+    match r[..5] {
+        [0, 100, 0, 1, 0] => Some(false),
+        [0, 100, 1, 1, 0] => Some(true),
+        _ => None,
+    }
+}
+
+/// Product ids of the `[[match]]` rules marked as a dongle in plugin.toml (a rule line
+/// containing "dongle" in its comment, e.g. `[[match]] # 2.4 GHz dongle`).
+pub fn dongle_pids_from_manifest(toml: &str) -> Vec<u16> {
+    let mut out = vec![];
+    let mut in_dongle = false;
+    for line in toml.lines() {
+        let t = line.trim();
+        if t.starts_with("[[") {
+            in_dongle = t.starts_with("[[match]]") && t.to_ascii_lowercase().contains("dongle");
+        } else if in_dongle && t.starts_with("pid") {
+            if let Some(v) = t.split('=').nth(1) {
+                let v = v.split('#').next().unwrap_or("").trim();
+                let parsed = match v.strip_prefix("0x") {
+                    Some(h) => u16::from_str_radix(h, 16),
+                    None => v.parse(),
+                };
+                if let Ok(p) = parsed {
+                    out.push(p);
+                }
+            }
+            in_dongle = false;
+        }
+    }
+    out
+}
 
 pub const MODE_USERPIC: u8 = 13;
 pub const MODE_SCREEN_COLOR: u8 = 21;
@@ -370,6 +460,42 @@ mod tests {
         assert_eq!((p[0], p[7], p[8]), (0x87, 0x78, 0));
         let p = get_request(CMD_GET_REV, &[], Pos::Bit7, Algo::OnesComplement);
         assert_eq!((p[0], p[7]), (0x80, 0x7f));
+    }
+
+    #[test]
+    fn receiver_packets() {
+        let p = rf_packet(CMD_RF_STATUS, None);
+        assert_eq!((p[0], p[7]), (0xF7, 0x08));
+        let p = rf_packet(CMD_RF_TARGET, Some(RF_TARGET_KEYBOARD));
+        assert_eq!(&p[..2], &[0xF6, 10]);
+        assert_eq!(p[7], 0xFF - ((0xF6 + 10) & 0xFF) as u8);
+        let p = rf_packet(CMD_RF_RELEASE, None);
+        assert_eq!((p[0], p[7]), (0xFC, 0x03));
+        assert!(FORBIDDEN.contains(&0xF8));
+    }
+
+    #[test]
+    fn receiver_status_and_link_decode() {
+        let mut r = [0u8; 64];
+        r[..7].copy_from_slice(&[1, 87, 0, 0, 0, 1, 1]);
+        let s = parse_rf_status(&r);
+        assert!(s.waiting && s.ready);
+        assert_eq!((s.battery, s.flag, s.targets), (87, 0, 1));
+        assert!(!parse_rf_status(&[0u8; 64]).ready);
+        let mut l = [0u8; 64];
+        l[..5].copy_from_slice(&[0, 100, 1, 1, 0]);
+        assert_eq!(parse_rf_link(&l), Some(true));
+        l[2] = 0;
+        assert_eq!(parse_rf_link(&l), Some(false));
+        l[4] = 9;
+        assert_eq!(parse_rf_link(&l), None);
+    }
+
+    #[test]
+    fn dongle_pids_come_from_the_manifest() {
+        let toml = include_str!("../../../plugins/royuan-keyboard/plugin.toml");
+        assert_eq!(dongle_pids_from_manifest(toml), vec![0x4011]);
+        assert!(DONGLE_PIDS.contains(&0x4011));
     }
 
     #[test]
