@@ -458,6 +458,7 @@ api = "1"
 permissions = ["hid"]
 [[match]]
 vid = 0x3434
+pid = "*"
 usage_page = 0xFF60
 usage = 0x61
 [[match]]
@@ -1296,12 +1297,17 @@ fn usb_and_companion_manifest_validation() {
         ("comp_no_perm", format!("{head}permissions=[\"usb\"]\n[[match]]\ntransport=\"usb\"\nvid=1\npid=2\n[[companion]]\nrole=\"rx\"\nvid=1\npid=3\n"), "permission \"hid\""),
         ("required_mismatch", format!("{head}permissions=[\"usb\"]\n[[match]]\ntransport=\"usb\"\nvid=1\npid=2\n[[companion]]\nrole=\"rx\"\ntransport=\"usb\"\nvid=1\npid=3\n[[companion]]\nrole=\"rx\"\ntransport=\"usb\"\nvid=1\npid=4\nrequired=false\n"), "required"),
         ("bad_transport", format!("{head}permissions=[\"usb\"]\n[[match]]\ntransport=\"smbus\"\nvid=1\npid=2\n"), "plugin.toml"),
-        ("hid_no_pid_no_up", format!("{head}permissions=[\"hid\"]\n[[match]]\nvid=1\n"), "usage_page"),
-        ("usb_no_pid", format!("{head}permissions=[\"usb\"]\n[[match]]\ntransport=\"usb\"\nvid=1\n"), "pid"),
-        ("i2c_no_pid", format!("{head}permissions=[\"i2c\"]\n[[match]]\ntransport=\"i2c\"\nvid=1\nsubsys_vid=2\nsubsys_pid=3\naddress=0x67\n"), "pid"),
+        ("hid_missing_pid", format!("{head}permissions=[\"hid\"]\n[[match]]\nvid=1\nusage_page=0xFF60\n"), "plugin.toml"),
+        ("hid_bad_pid_str", format!("{head}permissions=[\"hid\"]\n[[match]]\nvid=1\npid=\"abc\"\nusage_page=0xFF60\n"), "0x1234"),
+        ("hid_pid_overflow", format!("{head}permissions=[\"hid\"]\n[[match]]\nvid=1\npid=70000\nusage_page=0xFF60\n"), "plugin.toml"),
+        ("hid_wildcard_no_up", format!("{head}permissions=[\"hid\"]\n[[match]]\nvid=1\npid=\"*\"\n"), "usage_page"),
+        ("usb_wildcard_pid", format!("{head}permissions=[\"usb\"]\n[[match]]\ntransport=\"usb\"\nvid=1\npid=\"*\"\n"), "exact"),
+        ("i2c_wildcard_pid", format!("{head}permissions=[\"i2c\"]\n[[match]]\ntransport=\"i2c\"\nvid=1\npid=\"*\"\nsubsys_vid=2\nsubsys_pid=3\naddress=0x67\n"), "exact"),
         ("usb_hid_usage", format!("{head}permissions=[\"usb\"]\n[[match]]\ntransport=\"usb\"\nvid=1\npid=2\nusage=1\n"), "usage"),
         ("i2c_hid_usage", format!("{head}permissions=[\"i2c\"]\n[[match]]\ntransport=\"i2c\"\nvid=1\npid=2\nsubsys_vid=2\nsubsys_pid=3\naddress=0x67\nusage=1\n"), "usage"),
-        ("comp_hid_no_pid_no_up", format!("{head}permissions=[\"hid\"]\n[[match]]\nvid=1\npid=2\n[[companion]]\nrole=\"aux\"\nvid=1\n"), "usage_page"),
+        ("comp_wildcard_pid", format!("{head}permissions=[\"hid\"]\n[[match]]\nvid=1\npid=2\n[[companion]]\nrole=\"aux\"\nvid=1\npid=\"*\"\nusage_page=0xFF60\n"), "plugin.toml"),
+        ("match_unknown_key", format!("{head}permissions=[\"hid\"]\n[[match]]\nvid=1\npid=2\npids=3\n"), "unknown field"),
+        ("comp_unknown_key", format!("{head}permissions=[\"hid\"]\n[[match]]\nvid=1\npid=2\n[[companion]]\nrole=\"aux\"\nvid=1\npid=3\npids=4\n"), "unknown field"),
         ("both_ok", format!("{head}permissions=[\"hid\",\"usb\"]\n[[match]]\nvid=1\npid=2\n[[companion]]\nrole=\"rx_2\"\ntransport=\"usb\"\nvid=1\npid=3\ninterface=1\n"), ""),
     ];
     for (dir, manifest, _) in &cases {

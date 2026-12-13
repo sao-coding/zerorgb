@@ -10,10 +10,11 @@ entry = "main.luau"
 permissions = ["hid"]
 call_budget_ms = 400
 
-# All Keychron QMK/ZMK keyboards and 2.4GHz wireless dongles exposing the VIA Raw HID
-# interface (0xFF60:0x61). Devices without the Keychron RGB extension (0xA8) are declined
-# read-only in probe().
+# All Keychron QMK/ZMK keyboards exposing the VIA Raw HID interface (0xFF60:0x61).
+# Devices without the Keychron RGB extension (0xA8) are declined without mutating writes in probe().
+# 2.4GHz wireless dongles share this selector but are untested on hardware.
 [[match]]
 vid = 0x3434
+pid = "*"
 usage_page = 0xFF60
 usage = 0x61

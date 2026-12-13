@@ -1,7 +1,7 @@
 # zerorgb-keychron-qmk
 
-zerorgb plugin (host API 1, AGPL-3.0-or-later) for Keychron QMK/ZMK keyboards and 2.4GHz wireless
-dongles supporting the Keychron VIA RGB extension (`KC_KEYCHRON_RGB`, command `0xA8`).
+zerorgb plugin (host API 1, AGPL-3.0-or-later) for Keychron QMK/ZMK keyboards supporting the Keychron
+VIA RGB extension (`KC_KEYCHRON_RGB`, command `0xA8`).
 
 ## Provenance
 
@@ -14,14 +14,15 @@ licensed under `GPL-2.0-or-later` (compatible with `AGPL-3.0-or-later`). See [`N
 
 ### Scope
 
-Matches any Keychron (`VID 0x3434`) HID interface with `usage_page = 0xFF60` and `usage = 0x61`
-(VIA/QMK Raw HID). This follows OpenRGB's `QMKKeychronControllerDetect.cpp` selector and covers
-Keychron Q / K Pro / K Max / K HE / K QMK / V / V Max / C Pro / J / P / Z / Ultra series keyboards
-(as well as `0x3434` 2.4GHz wireless dongles) running stock Keychron RGB (`0xA8`) firmware.
+Matches any Keychron (`VID 0x3434`, `pid = "*"`) HID interface with `usage_page = 0xFF60` and
+`usage = 0x61` (VIA/QMK Raw HID). This follows OpenRGB's `QMKKeychronControllerDetect.cpp` selector
+and covers Keychron Q / K Pro / K Max / K HE / K QMK / V / V Max / C Pro / J / P / Z / Ultra
+series keyboards running stock Keychron RGB (`0xA8`) firmware.
 
-* Non-RGB Keychron peripherals (such as mice) do not use `0xFF60:0x61` and are not matched.
+* Non-RGB Keychron peripherals (such as mice) are not expected to match; if a VIA-capable
+  peripheral does expose `0xFF60:0x61`, `probe()` declines it without mutating writes.
 * Older Keychron QMK keyboards without the `0xA8` extension are declined read-only in `probe()`
-  without sending any write commands.
+  without mutating writes.
 * Legacy non-QMK Keychron keyboards (e.g., K3 V2 Optical RGB `05AC:024F`) and boards running custom
   OpenRGB or VialRGB firmware use different protocols and are not supported by this plugin.
 
@@ -76,20 +77,24 @@ preventing flash wear and leaving the keyboard's saved onboard preset intact acr
 
 ## Usage notes
 
-* **USB cable or 2.4GHz wireless dongle**: Wired USB is hardware-verified; `0x3434` 2.4GHz
-  wireless dongles share the same Raw HID selector (`0xFF60:0x61`) and are matched by protocol
-  (untested on hardware). Bluetooth does not expose the QMK Raw HID interface.
+* **USB cable verified; 2.4GHz wireless dongles untested**: Wired USB is hardware-verified.
+  `0x3434` 2.4GHz wireless dongles share the `0xFF60:0x61` selector, but remain untested on
+  hardware and each frame currently waits synchronously for per-chunk echo replies (~10-12 round
+  trips per frame for 84-108 LEDs), so wireless latency may not sustain 20 fps. Bluetooth does
+  not expose the QMK Raw HID interface.
 * **Single host controller**: Raw HID (`0xFF60:0x61`) is a shared single-queue request/reply channel.
   Do not run OpenRGB, VIA, or Keychron Launcher against the same keyboard at the same time as zerorgb,
   or replies will collide.
 * **Linear zone layout**: The keyboard's LEDs (queried dynamically via `0xA8 0x05`) are exposed as
   one `linear` zone (`keyboard`), because zerorgb's `matrix` zone kind currently requires a dense
   `width * height == leds` grid.
-* **Firmware per-key brightness behavior (observed on `v1.1.0`)**: Keychron's `per_key_rgb_solid` firmware
-  replaces each LED's `V` with the global `rgb_matrix_config.hsv.v`. Uniform software effects
-  (`breathing`, `color_cycle`) dim cleanly via global brightness on `Solid Color`, whereas
-  mixed bright/dark per-key frames (such as `comet` with dark background LEDs) cannot dim
-  individual keys below the frame's peak brightness in `PER_KEY_RGB` mode on stock `v1.1.0`.
+* **Firmware per-key brightness behavior (observed on `v1.1.0`)**: Keychron's `per_key_rgb_solid`
+  firmware (`per_key_rgb.c`) replaces each LED's `V` with global `rgb_matrix_config.hsv.v`. Uniform
+  software effects (`breathing`, `color_cycle`) dim cleanly via global brightness on `Solid Color`,
+  and globally dimmed non-uniform effects still track `max_v` in global brightness. However, in
+  mixed bright/dark per-key frames (such as `comet`, where non-comet LEDs are sent as black
+  `0, 0, 0`), black keys light up white when `max_v > 0` on stock `v1.1.0` firmware (same wire
+  behavior as OpenRGB).
 
 ## Tests
 

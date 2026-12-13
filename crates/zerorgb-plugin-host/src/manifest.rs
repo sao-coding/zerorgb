@@ -90,33 +90,81 @@ fn default_entry() -> String {
     "main.luau".into()
 }
 
+/// Product id constraint in a `[[match]]` rule: an exact 16-bit product id, or `"*"` to match
+/// any product of `vid` (HID only, requires `usage_page`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PidMatch {
+    Exact(u16),
+    Any,
+}
+
+impl PidMatch {
+    fn matches(self, product_id: u16) -> bool {
+        match self {
+            PidMatch::Exact(p) => p == product_id,
+            PidMatch::Any => true,
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for PidMatch {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        struct Visitor;
+
+        impl serde::de::Visitor<'_> for Visitor {
+            type Value = PidMatch;
+
+            fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str("a 16-bit integer like 0x1234 or \"*\"")
+            }
+
+            fn visit_i64<E: serde::de::Error>(self, v: i64) -> Result<Self::Value, E> {
+                u16::try_from(v)
+                    .map(PidMatch::Exact)
+                    .map_err(|_| E::invalid_value(serde::de::Unexpected::Signed(v), &self))
+            }
+
+            fn visit_u64<E: serde::de::Error>(self, v: u64) -> Result<Self::Value, E> {
+                u16::try_from(v)
+                    .map(PidMatch::Exact)
+                    .map_err(|_| E::invalid_value(serde::de::Unexpected::Unsigned(v), &self))
+            }
+
+            fn visit_str<E: serde::de::Error>(self, v: &str) -> Result<Self::Value, E> {
+                if v == "*" {
+                    Ok(PidMatch::Any)
+                } else {
+                    Err(E::invalid_value(serde::de::Unexpected::Str(v), &self))
+                }
+            }
+        }
+
+        deserializer.deserialize_any(Visitor)
+    }
+}
+
 /// Constraints shared by match and companion rules.
 #[derive(Debug, Clone, Copy)]
 struct Selector {
     transport: TransportKind,
     vid: u16,
-    pid: Option<u16>,
+    pid: PidMatch,
     usage_page: Option<u16>,
     usage: Option<u16>,
     interface: Option<i32>,
     i2c: I2cSelector,
 }
 
-/// I2C-only constraints of a rule.
-#[derive(Debug, Clone, Copy, Default, Deserialize)]
-pub struct I2cSelector {
-    /// PCI subsystem vendor / device id of the bus owner. Required for I2C rules: a GPU's I2C
-    /// bus also carries voltage regulators, so a plugin must name the exact board.
-    #[serde(default)]
-    pub subsys_vid: Option<u16>,
-    #[serde(default)]
-    pub subsys_pid: Option<u16>,
-    /// Bus port; when given it must equal the enumerated bus's port.
-    #[serde(default)]
-    pub port: Option<u8>,
-    /// The one 7-bit slave address the driver may talk to. Required for I2C rules.
-    #[serde(default)]
-    pub address: Option<u8>,
+/// I2C-only constraints of a selector.
+#[derive(Debug, Clone, Copy, Default)]
+struct I2cSelector {
+    subsys_vid: Option<u16>,
+    subsys_pid: Option<u16>,
+    port: Option<u8>,
+    address: Option<u8>,
 }
 
 impl I2cSelector {
@@ -130,12 +178,12 @@ impl I2cSelector {
 
 impl Selector {
     /// HID: `vid` equal, and `pid` / `usage_page` / `usage` / `interface` (HID interface number)
-    /// constrain when present. USB: `vid`/`pid` equal; `interface` is the interface to claim, so
-    /// it only has to exist when the device reports its interfaces.
+    /// constrain when set. USB: `vid`/`pid` equal; `interface` is the interface to claim, so it
+    /// only has to exist when the device reports its interfaces.
     fn matches(&self, info: &TransportInfo) -> bool {
         if TransportKind::of(info) != self.transport
             || info.vendor_id() != self.vid
-            || !self.pid.is_none_or(|p| p == info.product_id())
+            || !self.pid.matches(info.product_id())
         {
             return false;
         }
@@ -166,14 +214,17 @@ impl Selector {
     }
 
     fn validate(&self, what: &str) -> Result<(), String> {
-        if self.transport == TransportKind::Hid && self.pid.is_none() && self.usage_page.is_none() {
+        if self.transport == TransportKind::Hid
+            && self.pid == PidMatch::Any
+            && self.usage_page.is_none()
+        {
             return Err(format!(
-                "{what}: HID rule without `pid` requires `usage_page`"
+                "{what}: HID rule with `pid = \"*\"` requires `usage_page`"
             ));
         }
         if self.transport == TransportKind::I2c {
-            if self.pid.is_none() {
-                return Err(format!("{what}: transport \"i2c\" requires `pid`"));
+            if self.pid == PidMatch::Any {
+                return Err(format!("{what}: transport \"i2c\" requires an exact `pid`"));
             }
             if self.usage_page.is_some() || self.usage.is_some() || self.interface.is_some() {
                 return Err(format!(
@@ -200,8 +251,8 @@ impl Selector {
             ));
         }
         if self.transport == TransportKind::Usb {
-            if self.pid.is_none() {
-                return Err(format!("{what}: transport \"usb\" requires `pid`"));
+            if self.pid == PidMatch::Any {
+                return Err(format!("{what}: transport \"usb\" requires an exact `pid`"));
             }
             if self.usage_page.is_some() {
                 return Err(format!(
@@ -224,13 +275,14 @@ impl Selector {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct MatchRule {
     /// Model name used when neither probe nor transport supplies a name.
+    #[serde(default)]
     pub display_name: Option<String>,
     pub vid: u16,
-    /// Required for `"usb"` and `"i2c"`. May be omitted on `"hid"` rules when `usage_page` is set.
-    #[serde(default)]
-    pub pid: Option<u16>,
+    /// Exact product id, or `"*"` (HID only, requires `usage_page`).
+    pub pid: PidMatch,
     #[serde(default)]
     pub transport: TransportKind,
     /// HID only.
@@ -242,9 +294,18 @@ pub struct MatchRule {
     /// HID: interface number constraint. USB: the interface to claim (default 0).
     #[serde(default)]
     pub interface: Option<i32>,
-    /// I2C only (see [`I2cSelector`]).
-    #[serde(flatten)]
-    pub i2c: I2cSelector,
+    /// I2C only: PCI subsystem vendor / device id of the bus owner. Required for I2C rules: a
+    /// GPU's I2C bus also carries voltage regulators, so a plugin must name the exact board.
+    #[serde(default)]
+    pub subsys_vid: Option<u16>,
+    #[serde(default)]
+    pub subsys_pid: Option<u16>,
+    /// I2C only: bus port; when given it must equal the enumerated bus's port.
+    #[serde(default)]
+    pub port: Option<u8>,
+    /// I2C only: the one 7-bit slave address the driver may talk to. Required for I2C rules.
+    #[serde(default)]
+    pub address: Option<u8>,
 }
 
 impl MatchRule {
@@ -256,13 +317,18 @@ impl MatchRule {
             usage_page: self.usage_page,
             usage: self.usage,
             interface: self.interface,
-            i2c: self.i2c,
+            i2c: I2cSelector {
+                subsys_vid: self.subsys_vid,
+                subsys_pid: self.subsys_pid,
+                port: self.port,
+                address: self.address,
+            },
         }
     }
 
     /// Slave address to bind when this rule matched an I2C bus (0 otherwise).
     pub fn i2c_address(&self) -> u8 {
-        self.i2c.address.unwrap_or(0)
+        self.address.unwrap_or(0)
     }
 
     /// Does this rule accept `info`?
@@ -279,11 +345,11 @@ impl MatchRule {
 /// An additional endpoint the plugin needs besides the primary one (for example the RX dongle
 /// of a TX/RX pair). Several entries with the same `role` are alternatives.
 #[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct CompanionRule {
     pub role: String,
     pub vid: u16,
-    #[serde(default)]
-    pub pid: Option<u16>,
+    pub pid: u16,
     #[serde(default)]
     pub transport: TransportKind,
     #[serde(default)]
@@ -313,7 +379,7 @@ impl CompanionRule {
         Selector {
             transport: self.transport,
             vid: self.vid,
-            pid: self.pid,
+            pid: PidMatch::Exact(self.pid),
             usage_page: self.usage_page,
             usage: self.usage,
             interface: self.interface,

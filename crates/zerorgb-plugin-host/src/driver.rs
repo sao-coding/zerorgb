@@ -609,7 +609,10 @@ impl PluginDriver {
             .lua
             .from_value(desc)
             .map_err(|e| bad(plugin, format!("probe: invalid descriptor: {e}")))?;
-        let fallback = primary_info.product().unwrap_or(plugin_name);
+        let fallback = primary_info
+            .product()
+            .filter(|s| !s.is_empty())
+            .unwrap_or(plugin_name);
         let info = build_info(plugin, &primary_info, descriptor, fallback)?;
         let fast = fast_budget(info.max_fps, call_budget_ms);
         let display_budget = fast.max(DISPLAY_BUDGET);

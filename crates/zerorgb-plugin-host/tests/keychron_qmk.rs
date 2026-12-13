@@ -51,7 +51,7 @@ fn rig_device(
     info: HidDeviceInfo,
     feature_reply: &[u8],
     rgb_ver: u16,
-    led_count: u8,
+    led_count: u16,
     initial_effect: u8,
 ) -> Rig {
     let backend = VirtualBackend::new();
@@ -72,7 +72,16 @@ fn rig_device(
             (rgb_ver >> 8) as u8,
         ]),
     );
-    handle.respond_to_write(&[0x00, 0xA8, 0x05], pad32(&[0xA8, 0x05, 0x00, led_count]));
+    handle.respond_to_write(
+        &[0x00, 0xA8, 0x05],
+        pad32(&[
+            0xA8,
+            0x05,
+            0x00,
+            (led_count & 0xFF) as u8,
+            (led_count >> 8) as u8,
+        ]),
+    );
     handle.respond_to_write(&[0x00, 0x08, 0x03, 0x01], pad32(&[0x08, 0x03, 0x01, 0xFF]));
     handle.respond_to_write(
         &[0x00, 0x08, 0x03, 0x02],
@@ -89,7 +98,7 @@ fn rig_device(
     Rig { backend, handle }
 }
 
-fn rig_with(pid: u16, features: u16, rgb_ver: u16, led_count: u8, initial_effect: u8) -> Rig {
+fn rig_with(pid: u16, features: u16, rgb_ver: u16, led_count: u16, initial_effect: u8) -> Rig {
     rig_device(
         keychron_hid_info(pid, 0xFF60, 0x61, 1, Some("Keychron K3 Pro")),
         &[0xA2, 0x00, (features & 0xFF) as u8, (features >> 8) as u8],
@@ -275,6 +284,11 @@ fn probe_declines_unsupported_or_invalid_devices_without_writes() {
 
     // Zero LED count -> declined.
     let r = rig_with(0x0230, 0x00E3, 1, 0, 5);
+    assert!(matches!(create(&r), Err(Error::Unsupported(_))));
+    assert_read_only_probe(&r.handle.writes());
+
+    // 16-bit LED count > MAX_LEDS (256) -> declined without mutating writes.
+    let r = rig_with(0x0230, 0x00E3, 1, 256, 5);
     assert!(matches!(create(&r), Err(Error::Unsupported(_))));
     assert_read_only_probe(&r.handle.writes());
 
@@ -519,6 +533,45 @@ fn render_enters_direct_once_chunks_hsv_and_skips_unchanged() {
 
     assert_no_eeprom_save(&r.handle.writes());
     assert_no_eeprom_save(&r2.handle.writes());
+}
+
+#[test]
+fn render_non_uniform_frame_with_black_keys() {
+    let r = rig_reference();
+    let mut drv = create(&r).unwrap();
+    let before = r.handle.writes().len();
+
+    let mut colors = vec![Rgb::BLACK; 84];
+    colors[0] = Rgb::new(255, 0, 0);
+    colors[1] = Rgb::BLACK;
+    colors[2] = Rgb::new(0, 128, 0);
+
+    let mut frame = LightingFrame::default();
+    frame.zones.insert("keyboard".into(), colors);
+    drv.render(&frame).unwrap();
+
+    let w = &r.handle.writes()[before..];
+    assert_eq!(w.len(), 13);
+    assert_eq!(&w[0][..5], &[0x00, 0x07, 0x03, 0x02, 23]);
+    assert_eq!(&w[1][..5], &[0x00, 0x07, 0x03, 0x01, 255]);
+    assert_eq!(&w[2][..4], &[0x00, 0xA8, 0x08, 0x00]);
+    assert_eq!(&w[3][..5], &[0x00, 0xA8, 0x0A, 0, 9]);
+    assert_eq!(
+        &w[3][5..23],
+        &[
+            0, 255, 255, // LED 0: red
+            0, 0, 0, // LED 1: black
+            85, 255, 128, // LED 2: dim green
+            0, 0, 0, // LED 3: black
+            0, 0, 0, // LED 4: black
+            0, 0, 0, // LED 5: black
+        ]
+    );
+    assert_eq!(
+        &w[12][..14],
+        &[0x00, 0xA8, 0x0A, 81, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    );
+    assert_no_eeprom_save(&r.handle.writes());
 }
 
 #[test]

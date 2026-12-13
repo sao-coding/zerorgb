@@ -258,113 +258,123 @@ end
 ------------------------------------------------------------------------------------------
 
 function M.probe(dev, _companions, _settings)
-	-- Initial probe check wrapped in pcall in case an unsupported interface rejects writes.
-	local ok, via_reply = pcall(send_cmd, dev, CMD_VIA_GET_PROTOCOL_VERSION, nil, nil, PROBE_TIMEOUT_MS)
-	if not ok or via_reply == nil or buffer.len(via_reply) < 3 then
-		return nil
-	end
-	local via_ver = buffer.readu8(via_reply, 1) * 256 + buffer.readu8(via_reply, 2)
-
-	local kc_ver = 0
-	local kc_reply = send_cmd(dev, CMD_KC_GET_PROTOCOL_VERSION, nil, nil, PROBE_TIMEOUT_MS)
-	if kc_reply ~= nil and buffer.len(kc_reply) >= 2 then
-		kc_ver = buffer.readu8(kc_reply, 1)
-	end
-
-	local fw = ""
-	local fw_reply = send_cmd(dev, CMD_KC_GET_FIRMWARE_VERSION, nil, nil, PROBE_TIMEOUT_MS)
-	if fw_reply ~= nil then
-		fw = cstring(fw_reply, 1, PACKET_LEN - 1)
-	end
-
-	local features = 0
-	local feat_reply = send_cmd(dev, CMD_KC_GET_SUPPORT_FEATURE, nil, nil, PROBE_TIMEOUT_MS)
-	if feat_reply ~= nil and buffer.len(feat_reply) >= 4 then
-		local b0 = buffer.readu8(feat_reply, 1)
-		local b1 = buffer.readu8(feat_reply, 2)
-		local b2 = buffer.readu8(feat_reply, 3)
-		if b0 == 0 then
-			features = b2 * 256 + b1
-		else
-			features = b1 * 256 + b0
+	-- Wrap all probe queries in pcall so an unsupported HID collection rejecting output writes
+	-- declines cleanly instead of failing device creation.
+	local ok, desc = pcall(function()
+		local via_reply = send_cmd(dev, CMD_VIA_GET_PROTOCOL_VERSION, nil, nil, PROBE_TIMEOUT_MS)
+		if via_reply == nil or buffer.len(via_reply) < 3 then
+			return nil
 		end
-	end
+		local via_ver = buffer.readu8(via_reply, 1) * 256 + buffer.readu8(via_reply, 2)
 
-	local rgb_ver = 0
-	local rgb_ver_ok = false
-	local rgb_ver_reply = send_cmd(dev, CMD_KC_KEYCHRON_RGB, KC_RGB_PROTOCOL_VER, nil, PROBE_TIMEOUT_MS)
-	if rgb_ver_reply ~= nil and buffer.len(rgb_ver_reply) >= 5 and buffer.readu8(rgb_ver_reply, 2) == 0 then
-		rgb_ver = buffer.readu8(rgb_ver_reply, 3) + buffer.readu8(rgb_ver_reply, 4) * 256
-		rgb_ver_ok = true
-	end
+		local kc_ver = 0
+		local kc_reply = send_cmd(dev, CMD_KC_GET_PROTOCOL_VERSION, nil, nil, PROBE_TIMEOUT_MS)
+		if kc_reply ~= nil and buffer.len(kc_reply) >= 2 then
+			kc_ver = buffer.readu8(kc_reply, 1)
+		end
 
-	if not bit32.btest(features, KC_FEATURE_KEYCHRON_RGB) and not (rgb_ver_ok and rgb_ver > 0) then
-		return nil
-	end
+		local fw = ""
+		local fw_reply = send_cmd(dev, CMD_KC_GET_FIRMWARE_VERSION, nil, nil, PROBE_TIMEOUT_MS)
+		if fw_reply ~= nil then
+			fw = cstring(fw_reply, 1, PACKET_LEN - 1)
+		end
 
-	local count_reply = send_cmd(dev, CMD_KC_KEYCHRON_RGB, KC_RGB_LED_COUNT, nil, PROBE_TIMEOUT_MS)
-	if count_reply == nil or buffer.len(count_reply) < 4 or buffer.readu8(count_reply, 2) ~= 0 then
-		return nil
-	end
-	local count = buffer.readu8(count_reply, 3)
-	if count < 1 or count > MAX_LEDS then
-		return nil
-	end
+		-- Feature bitmap layout (mirrors OpenRGB QMKKeychronController::CmdGetSupportFeature):
+		--   QMK firmware (keychron_rgb.c): [0xA2, 0x00 (status), features_lo, features_hi] -> b0 == 0
+		--   ZMK firmware:                  [0xA2, features_lo, features_hi, ...]          -> b0 ~= 0
+		-- Limitation: a ZMK response with low feature byte == 0x00 is ambiguous here; kc_ver does not
+		-- distinguish QMK vs ZMK cleanly, so rgb_ver > 0 below acts as a fallback gate.
+		local features = 0
+		local feat_reply = send_cmd(dev, CMD_KC_GET_SUPPORT_FEATURE, nil, nil, PROBE_TIMEOUT_MS)
+		if feat_reply ~= nil and buffer.len(feat_reply) >= 4 then
+			local b0 = buffer.readu8(feat_reply, 1)
+			local b1 = buffer.readu8(feat_reply, 2)
+			local b2 = buffer.readu8(feat_reply, 3)
+			if b0 == 0 then
+				features = b2 * 256 + b1
+			else
+				features = b1 * 256 + b0
+			end
+		end
 
-	-- Read initial VIA RGB Matrix state for clean restoration on shutdown.
-	local bri_r = via_get_rgb_matrix(dev, VIA_RGB_MATRIX_BRIGHTNESS)
-	local eff_r = via_get_rgb_matrix(dev, VIA_RGB_MATRIX_EFFECT)
-	local spd_r = via_get_rgb_matrix(dev, VIA_RGB_MATRIX_EFFECT_SPEED)
-	local col_r = via_get_rgb_matrix(dev, VIA_RGB_MATRIX_COLOR)
-	if eff_r ~= nil and buffer.len(eff_r) >= 4 then
-		initial_hw = {
-			effect = buffer.readu8(eff_r, 3),
-			brightness = (bri_r ~= nil and buffer.len(bri_r) >= 4) and buffer.readu8(bri_r, 3) or 255,
-			speed = (spd_r ~= nil and buffer.len(spd_r) >= 4) and buffer.readu8(spd_r, 3) or 127,
-			h = (col_r ~= nil and buffer.len(col_r) >= 5) and buffer.readu8(col_r, 3) or 0,
-			s = (col_r ~= nil and buffer.len(col_r) >= 5) and buffer.readu8(col_r, 4) or 255,
-		}
-	else
-		initial_hw = nil
-	end
+		local rgb_ver = 0
+		local rgb_ver_ok = false
+		local rgb_ver_reply = send_cmd(dev, CMD_KC_KEYCHRON_RGB, KC_RGB_PROTOCOL_VER, nil, PROBE_TIMEOUT_MS)
+		if rgb_ver_reply ~= nil and buffer.len(rgb_ver_reply) >= 5 and buffer.readu8(rgb_ver_reply, 2) == 0 then
+			rgb_ver = buffer.readu8(rgb_ver_reply, 3) + buffer.readu8(rgb_ver_reply, 4) * 256
+			rgb_ver_ok = true
+		end
 
-	led_count = count
-	reset_stream_state()
-	last_hw = nil
-	cur_hsv = buffer.create(led_count * 3)
+		if not bit32.btest(features, KC_FEATURE_KEYCHRON_RGB) and not (rgb_ver_ok and rgb_ver > 0) then
+			return nil
+		end
 
-	local effects_decl = {}
-	for _, e in ipairs(HW_EFFECTS) do
-		effects_decl[#effects_decl + 1] = {
-			id = e.id,
-			name = e.name,
-			colors = e.colors,
-			speed = e.speed,
-		}
-	end
+		local count_reply = send_cmd(dev, CMD_KC_KEYCHRON_RGB, KC_RGB_LED_COUNT, nil, PROBE_TIMEOUT_MS)
+		if count_reply == nil or buffer.len(count_reply) < 5 or buffer.readu8(count_reply, 2) ~= 0 then
+			return nil
+		end
+		-- 0xA8 0x05 returns a little-endian u16 count, while 0xA8 0x0A start_index is a single u8.
+		local count = buffer.readu8(count_reply, 3) + buffer.readu8(count_reply, 4) * 256
+		if count < 1 or count > MAX_LEDS then
+			return nil
+		end
 
-	zrgb.log(string.format(
-		"via=%d kc=%d rgb=%d features=0x%04x leds=%d fw=%q",
-		via_ver, kc_ver, rgb_ver, features, led_count, fw
-	))
+		-- Read initial VIA RGB Matrix state for clean restoration on shutdown.
+		local bri_r = via_get_rgb_matrix(dev, VIA_RGB_MATRIX_BRIGHTNESS)
+		local eff_r = via_get_rgb_matrix(dev, VIA_RGB_MATRIX_EFFECT)
+		local spd_r = via_get_rgb_matrix(dev, VIA_RGB_MATRIX_EFFECT_SPEED)
+		local col_r = via_get_rgb_matrix(dev, VIA_RGB_MATRIX_COLOR)
+		if eff_r ~= nil and buffer.len(eff_r) >= 4 then
+			initial_hw = {
+				effect = buffer.readu8(eff_r, 3),
+				brightness = (bri_r ~= nil and buffer.len(bri_r) >= 4) and buffer.readu8(bri_r, 3) or 255,
+				speed = (spd_r ~= nil and buffer.len(spd_r) >= 4) and buffer.readu8(spd_r, 3) or 127,
+				h = (col_r ~= nil and buffer.len(col_r) >= 5) and buffer.readu8(col_r, 3) or 0,
+				s = (col_r ~= nil and buffer.len(col_r) >= 5) and buffer.readu8(col_r, 4) or 255,
+			}
+		else
+			initial_hw = nil
+		end
 
-	local dev_name = (type(dev.product) == "string" and #dev.product > 0) and dev.product
-		or "Keychron QMK/ZMK Keyboard"
+		led_count = count
+		reset_stream_state()
+		last_hw = nil
+		cur_hsv = buffer.create(led_count * 3)
 
-	return {
-		name = dev_name,
-		vendor = "Keychron",
-		max_fps = 20,
-		zones = {
-			{
-				id = ZONE_ID,
-				name = "Keyboard",
-				leds = led_count,
-				kind = "linear",
-				hardware_effects = effects_decl,
+		local effects_decl = {}
+		for _, e in ipairs(HW_EFFECTS) do
+			effects_decl[#effects_decl + 1] = {
+				id = e.id,
+				name = e.name,
+				colors = e.colors,
+				speed = e.speed,
+			}
+		end
+
+		zrgb.log(string.format(
+			"via=%d kc=%d rgb=%d features=0x%04x leds=%d fw=%q",
+			via_ver, kc_ver, rgb_ver, features, led_count, fw
+		))
+
+		return {
+			vendor = "Keychron",
+			max_fps = 20,
+			zones = {
+				{
+					id = ZONE_ID,
+					name = "Keyboard",
+					leds = led_count,
+					kind = "linear",
+					hardware_effects = effects_decl,
+				},
 			},
-		},
-	}
+		}
+	end)
+
+	if not ok then
+		return nil
+	end
+	return desc
 end
 
 function M.apply_mode(dev, zone_id, mode)
@@ -433,8 +443,9 @@ function M.render(dev, frame)
 	end
 
 	-- Uniform frames (e.g. breathing, color_cycle) use VIA Solid Color because Keychron's
-	-- per_key_rgb_solid overwrites per-LED V with the global brightness and would flash white
-	-- at v=0 (where S=0). Sending EFFECT before BRIGHTNESS lets brightness dim smoothly 0..255.
+	-- per_key_rgb_solid ignores per-LED V (overwriting hsv.v with rgb_matrix_config.hsv.v),
+	-- which prevents dimming and turns v=0 (where S=0) white. Sending EFFECT before BRIGHTNESS
+	-- avoids rgb_matrix_enable_noeeprom()'s turn-off threshold clamp (48) and dims smoothly 0..255.
 	if uniform then
 		local h, s, v = rgb_to_hsv(r0, g0, b0)
 		if render_mode ~= "solid" then
@@ -484,6 +495,12 @@ function M.render(dev, frame)
 		buffer.writeu8(cur_hsv, base + 2, v)
 	end
 
+	-- Keychron's stock per_key_rgb_solid (per_key_rgb.c) replaces each LED's V with global
+	-- rgb_matrix_config.hsv.v, so on stock firmware keys with v=0 in mixed frames still inherit
+	-- global brightness (black keys light up white when max_v > 0, matching OpenRGB's output).
+	-- Tracking max_v in global brightness still dims globally dimmed non-uniform effects, and
+	-- scaling non-zero per-LED V against max_v avoids resending unchanged 0xA8 0x0A chunks when
+	-- global brightness scales proportionally (and avoids double-dimming if firmware scales V).
 	if max_v > 0 and max_v < 255 then
 		for i = 0, led_count - 1 do
 			local v_pos = i * 3 + 2

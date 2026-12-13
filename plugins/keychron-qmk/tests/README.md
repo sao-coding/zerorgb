@@ -47,4 +47,10 @@ All HID writes are 33 bytes (Report ID `0x00` + 32-byte QMK Raw HID payload). Re
     chunk of 3 LEDs (`start = 81`, `count = 3`).
   * `shutdown`: leaves Direct mode by restoring the initial state captured during `probe`
     (`effect = 24` = `0x18`, `H=0, S=255`, `brightness = 255`, `speed = 127`).
+* `direct_black_keys`:
+  * `effect:keyboard:comet`: enters `"direct"` mode with peak `BRIGHTNESS = 255` (`0xff`) and
+    uploads chunks where active comet head/tail LEDs carry cyan hues and non-comet background LEDs
+    carry `(0, 0, 0)` (black). Documents the exact wire packets (on stock Keychron `v1.1.0`
+    `per_key_rgb_solid`, `(0, 0, 0)` entries still inherit global brightness and render white).
+  * `shutdown`: restores the initial state captured during `probe` (`effect = 24` = `0x18`).
 * No `0009` (`QMK_VIA_CMD_CUSTOM_SAVE`) or `00a802` (`KEYCHRON_RGB_SAVE`) packet appears anywhere.

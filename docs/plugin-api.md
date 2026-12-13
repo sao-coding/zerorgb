@@ -49,8 +49,8 @@ permissions = ["hid", "usb"]        # required: "hid" and/or "usb" (at least one
 
 [[match]]                           # at least one rule
 vid = 0x1209
-pid = 0x0001                        # optional on HID rules when usage_page is set; required for USB and I2C
-usage_page = 0xFF00                 # optional extra constraint (HID only)
+pid = 0x0001                        # or "*" on HID rules when usage_page is set; exact id required for USB/I2C
+usage_page = 0xFF00                 # optional extra constraint (required when pid = "*", HID only)
 # usage = 0x0001                    # optional extra constraint (HID only)
 interface = 0                       # optional extra constraint (HID interface number)
 
@@ -69,14 +69,15 @@ required = true                     # default true
 ```
 
 A rule matches an endpoint of the rule's `transport` (`"hid"` is the default) when `vid` is
-equal, `pid` is equal (required for `"usb"` and `"i2c"`, and optional on `"hid"` rules when
-`usage_page` is given to match any product of `vid` exposing that usage page), and, for HID,
-`usage_page`, `usage`, and `interface` (the HID interface number) are equal as well when given. For
-`transport = "usb"`, `interface` is the USB interface the host will **claim** (default 0) and
-`usage_page` / `usage` are invalid; the rule only matches devices that have that interface (when
-the enumeration lists interfaces at all). A plugin matches when **any** `[[match]]` rule matches.
-`matches` only looks at enumeration data; it never opens the device. Every rule's transport must be
-covered by a permission (`"hid"` or `"usb"`).
+equal, `pid` matches (an exact 16-bit product id, or `"*"` on `"hid"` rules when `usage_page` is
+given to match any product of `vid` exposing that usage page; `"usb"`, `"i2c"`, and `[[companion]]`
+rules require an exact `pid`), and, for HID, `usage_page`, `usage`, and `interface` (the HID
+interface number) are equal as well when given. For `transport = "usb"`, `interface` is the USB
+interface the host will **claim** (default 0) and `usage_page` / `usage` are invalid; the rule only
+matches devices that have that interface (when the enumeration lists interfaces at all). A plugin
+matches when **any** `[[match]]` rule matches. `matches` only looks at enumeration data; it never
+opens the device. Unknown keys in `[[match]]` and `[[companion]]` tables are rejected. Every rule's
+transport must be covered by a permission (`"hid"`, `"usb"` or `"i2c"`).
 
 Each `[[match]]` rule can specify an optional `display_name` string for the model.
 The host uses the first available device name in this order:
@@ -135,7 +136,7 @@ V1 and V2 hardware ids). A `[[companion]]` table lists an additional endpoint a 
 
 * `role`: name used as key in the `companions` table passed to `probe` / `init`. `"main"` is
   reserved for the primary endpoint (the one a `[[match]]` rule matched).
-* `transport`, `vid`, optional `pid`, optional `usage_page` / `usage` / `interface`: same meaning as in `[[match]]`.
+* `transport`, `vid`, exact `pid`, optional `usage_page` / `usage` / `interface`: same meaning as in `[[match]]`.
 * `required` (default `true`): a missing required role means the driver is not created (the host
   retries on the next scan); a missing optional role is simply absent from the table (`nil`).
 * Several entries with the **same role** are alternatives; the first available one wins.
