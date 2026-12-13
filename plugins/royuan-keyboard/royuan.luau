@@ -292,6 +292,29 @@ function R.layout_leds(layout)
 	return list
 end
 
+-- 1-based index of the LED whose rectangle centre is closest to the centre of all rectangles'
+-- bounding box.
+function R.central_led(leds)
+	if #leds == 0 then
+		return 1
+	end
+	local x0, y0, x1, y1 = math.huge, math.huge, -math.huge, -math.huge
+	for _, l in ipairs(leds) do
+		x0, y0 = math.min(x0, l.x), math.min(y0, l.y)
+		x1, y1 = math.max(x1, l.x + l.w), math.max(y1, l.y + l.h)
+	end
+	local cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+	local best, best_d = 1, math.huge
+	for i, l in ipairs(leds) do
+		local dx, dy = l.x + l.w / 2 - cx, l.y + l.h / 2 - cy
+		local d = dx * dx + dy * dy
+		if d < best_d then
+			best, best_d = i, d
+		end
+	end
+	return best
+end
+
 -- Zone frame (RGB bytes, 3 per LED, a buffer) -> picture data (1-based array of R.PIC_BYTES).
 function R.picture_from_frame(leds, frame)
 	local pic = table.create(R.PIC_BYTES, 0)

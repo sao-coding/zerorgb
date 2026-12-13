@@ -1580,6 +1580,7 @@ function M.probe(dev, companions, settings)
 		settings = setting_list,
 		name = group_label(groups),
 		vendor = "Lian Li",
+		device_type = "fan",
 		max_fps = 1, -- the RF link cannot stream frames; see README (render is a throttled fallback)
 		zones = zones,
 		fans = fans,

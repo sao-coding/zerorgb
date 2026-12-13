@@ -358,6 +358,7 @@ function M.probe(dev, _companions, _settings)
 
 		return {
 			vendor = "Keychron",
+			device_type = "keyboard",
 			max_fps = 20,
 			zones = {
 				{

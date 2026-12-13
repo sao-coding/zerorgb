@@ -188,6 +188,7 @@ function M.probe(dev, companions, settings)
 	return {
 		name = "TUF GAMING LC III 360 ARGB LCD",
 		vendor = "ASUS",
+		device_type = "cooler",
 		max_fps = 10,
 		displays = { display },
 		settings = {

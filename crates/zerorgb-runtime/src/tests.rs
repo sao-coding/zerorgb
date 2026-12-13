@@ -204,6 +204,7 @@ impl DriverFactory for FakeFactory {
                 name: "Fake".into(),
                 vendor: "Test".into(),
                 plugin_id: "test.fake".into(),
+                device_type: None,
                 zones: vec![ZoneInfo {
                     id: "z1".into(),
                     name: "Zone 1".into(),
@@ -216,6 +217,8 @@ impl DriverFactory for FakeFactory {
                         uses_speed: true,
                     }],
                     animation_upload: None,
+                    realtime_whole: false,
+                    led_info: Vec::new(),
                 }],
                 fans: vec![FanChannelInfo {
                     id: "fan1".into(),
@@ -343,6 +346,7 @@ impl DriverFactory for PairFactory {
             name: "Pair".into(),
             vendor: "Test".into(),
             plugin_id: "test.pair".into(),
+            device_type: None,
             zones: vec![ZoneInfo {
                 id: "z1".into(),
                 name: "Zone 1".into(),
@@ -350,6 +354,8 @@ impl DriverFactory for PairFactory {
                 kind: ZoneKind::Linear,
                 hardware_effects: vec![],
                 animation_upload: None,
+                realtime_whole: false,
+                led_info: Vec::new(),
             }],
             fans: vec![],
             sensors: vec![],
@@ -1856,6 +1862,7 @@ impl DriverFactory for ScreensFactory {
             name: "Screens".into(),
             vendor: "Test".into(),
             plugin_id: "test.screens".into(),
+            device_type: None,
             zones: vec![],
             fans: vec![],
             sensors: vec![],
@@ -2963,6 +2970,7 @@ fn external_driver_lifecycle_and_reload_preservation() {
         name: "Desk Lamp".into(),
         vendor: "MQTT".into(),
         plugin_id: "mqtt_light".into(),
+        device_type: None,
         zones: vec![ZoneInfo {
             id: "main".into(),
             name: "Desk Lamp".into(),
@@ -2970,6 +2978,8 @@ fn external_driver_lifecycle_and_reload_preservation() {
             kind: ZoneKind::Single,
             hardware_effects: vec![],
             animation_upload: None,
+            realtime_whole: false,
+            led_info: Vec::new(),
         }],
         fans: vec![],
         sensors: vec![],

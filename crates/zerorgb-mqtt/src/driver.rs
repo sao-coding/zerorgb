@@ -40,6 +40,7 @@ impl MqttLightDriver {
             name: cfg.name.clone(),
             vendor: "MQTT".into(),
             plugin_id: MQTT_LIGHT_PLUGIN_ID.into(),
+            device_type: Some(zerorgb_core::DeviceType::LedStrip),
             zones: vec![ZoneInfo {
                 id: "main".into(),
                 name: cfg.name.clone(),
@@ -56,6 +57,8 @@ impl MqttLightDriver {
                     })
                     .collect(),
                 animation_upload: None,
+                realtime_whole: false,
+                led_info: Vec::new(),
             }],
             fans: Vec::new(),
             sensors: Vec::new(),

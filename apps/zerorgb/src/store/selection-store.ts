@@ -5,7 +5,12 @@ import { useAppStore } from "@/store/app-store";
 export type WorkspaceKey = "lighting" | "fans" | "displays";
 export type SelectionValue = "all" | (string & {});
 
+export type DetailTab = "lighting" | "device";
+
 interface SelectionState {
+  /** Last detail tab of the lighting workspace (kept for the session). */
+  lightingTab: DetailTab;
+  setLightingTab: (tab: DetailTab) => void;
   lighting: string;
   fans: string;
   displays: string;
@@ -14,6 +19,8 @@ interface SelectionState {
 }
 
 export const useSelectionStore = create<SelectionState>((set) => ({
+  lightingTab: "lighting",
+  setLightingTab: (lightingTab) => set({ lightingTab }),
   lighting: "all",
   fans: "all",
   displays: "all",

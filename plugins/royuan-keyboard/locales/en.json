@@ -15,7 +15,7 @@
     },
     "realtime_direct": {
       "label": "Realtime colour (experimental)",
-      "description": "Software effects drive the whole keyboard with their average colour (mode 21 + 0x0E). Off until it is proven not to wear the keyboard flash."
+      "description": "Software effects drive the whole keyboard with the colour of its central key (mode 21 + 0x0E). Off until it is proven not to wear the keyboard flash."
     },
     "model": {
       "label": "Model",

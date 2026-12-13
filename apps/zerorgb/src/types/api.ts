@@ -142,6 +142,18 @@ export type ZoneKind =
   | { type: "single" }
   | { type: "matrix"; width: number; height: number };
 
+export type DeviceType =
+  | "keyboard"
+  | "mouse"
+  | "fan"
+  | "cooler"
+  | "motherboard"
+  | "gpu"
+  | "ram"
+  | "led_strip"
+  | "display"
+  | "other";
+
 export interface ZoneInfo {
   id: string;
   name: string;
@@ -149,6 +161,17 @@ export interface ZoneInfo {
   kind?: ZoneKind;
   /** Effects the device runs by itself; ids start with "hw:". Selected via an `effect` mode. */
   hardware_effects?: EffectDescriptor[];
+  /** Realtime frames end up as ONE colour for the whole zone (software effects are not per-LED). */
+  realtime_whole?: boolean;
+  /** Optional per-LED metadata (length == led_count); enables the per-key editor. */
+  led_info?: LedInfo[];
+}
+export interface LedInfo {
+  name: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
 }
 export interface FanChannelInfo {
   id: string;
@@ -179,6 +202,8 @@ export interface DeviceInfo {
   name: string;
   vendor: string;
   plugin_id: string;
+  /** What kind of device this is; used for its icon. */
+  device_type?: DeviceType;
   zones: ZoneInfo[];
   fans: FanChannelInfo[];
   sensors: SensorInfo[];

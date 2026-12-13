@@ -33,6 +33,7 @@ local realtime = false
 local realtime_default = false -- the model's default (layout.realtime)
 local restore = nil -- LEDPARAM to put back when realtime colour ends (raw fields), see enter_realtime
 local layout = nil -- chosen layout table, nil = legacy single-LED behaviour
+local rep_led = 1 -- LED whose colour stands for the whole keyboard in realtime mode (the most central key)
 local leds = nil -- layout LEDs that have a key (host LED i = leds[i])
 local algo = royuan.CHECKSUM_PROFILES.legacy
 
@@ -76,6 +77,7 @@ function M.probe(dev, companions, settings)
 	if layout ~= nil then
 		leds = royuan.layout_leds(layout)
 		algo = layout.checksum or royuan.CHECKSUM_PROFILES.legacy
+		rep_led = royuan.central_led(leds)
 	else
 		algo = royuan.CHECKSUM_PROFILES.legacy
 	end
@@ -86,9 +88,15 @@ function M.probe(dev, companions, settings)
 	end
 	local zone
 	if leds ~= nil then
-		-- The host API has no per-LED positions yet: LED i of the zone is leds[i] (x, y, w, h and
-		-- the key name are in layouts/<name>.toml).
-		zone = { id = "keyboard", name = "Keyboard", leds = #leds, kind = "linear", hardware_effects = hw }
+		-- LED i of the zone is leds[i]; led_info gives the UI its key name and rectangle.
+		local info = {}
+		for i, l in ipairs(leds) do
+			info[i] = { name = l.key, x = l.x, y = l.y, w = l.w, h = l.h }
+		end
+		zone = {
+			id = "keyboard", name = "Keyboard", leds = #leds, kind = "linear", hardware_effects = hw,
+			realtime_whole = realtime, led_info = info,
+		}
 	else
 		zone = { id = "keyboard", name = "Keyboard", leds = 1, kind = "single", hardware_effects = hw }
 	end
@@ -99,6 +107,7 @@ function M.probe(dev, companions, settings)
 	return {
 		name = layout ~= nil and layout.display_name or "Royuan Keyboard",
 		vendor = "Royuan",
+		device_type = "keyboard",
 		max_fps = (layout ~= nil and realtime) and REALTIME_FPS or 1,
 		zones = { zone },
 		settings = {
@@ -112,7 +121,7 @@ function M.probe(dev, companions, settings)
 			},
 			{
 				key = "realtime_direct", name = "Realtime colour", type = "bool", default = realtime_default,
-				description = "Software effects drive the whole keyboard with their average colour through mode 21 + 0x0E (models with a verified 0x0E only; on by default there). Without it software effects are refused.",
+				description = "Software effects drive the whole keyboard with the colour of its central key through mode 21 + 0x0E (models with a verified 0x0E only; on by default there). Without it software effects are refused.",
 			},
 		},
 	}
@@ -252,7 +261,10 @@ function M.render(dev, frame)
 		if device_mode ~= "screen" then
 			enter_realtime(dev)
 		end
-		local r, g, b = royuan.average(buf, #leds)
+		-- One colour for the whole keyboard (mode 21 + 0x0E): the central key's colour, so a wave
+		-- cycles through its colours instead of averaging to grey.
+		local o = (rep_led - 1) * 3
+		local r, g, b = buffer.readu8(buf, o), buffer.readu8(buf, o + 1), buffer.readu8(buf, o + 2)
 		dev:send_feature(royuan.direct_packet(r, g, b, algo))
 	end
 end

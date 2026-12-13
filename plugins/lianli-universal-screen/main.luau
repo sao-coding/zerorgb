@@ -240,6 +240,7 @@ function M.probe(dev, companions)
 	return {
 		name = "Lian Li Universal Screen 8.8\" " .. ident,
 		vendor = "Lian Li",
+		device_type = "display",
 		-- Upstream has no LED frame cap; every ring frame is 3 bulk packets and the host never
 		-- re-sends identical frames.
 		max_fps = 30,

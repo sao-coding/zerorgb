@@ -341,6 +341,7 @@ fn init_modern(bus: Arc<dyn SmbusBus>, addr: u8) -> Result<Option<Box<dyn Device
         name: format!("{} @ 0x{addr:02X}", device.name),
         vendor: "Corsair".into(),
         plugin_id: CORSAIR_PLUGIN_ID.into(),
+        device_type: Some(zerorgb_core::DeviceType::Ram),
         zones: vec![ZoneInfo {
             id: "dram".into(),
             name: "DRAM".into(),
@@ -348,6 +349,8 @@ fn init_modern(bus: Arc<dyn SmbusBus>, addr: u8) -> Result<Option<Box<dyn Device
             kind: ZoneKind::Linear,
             hardware_effects,
             animation_upload: None,
+            realtime_whole: false,
+            led_info: Vec::new(),
         }],
         fans: Vec::new(),
         sensors: Vec::new(),
@@ -598,6 +601,7 @@ impl CorsairLegacyDriver {
             name: format!("Corsair Vengeance RGB DDR4 @ 0x{addr:02X}"),
             vendor: "Corsair".into(),
             plugin_id: CORSAIR_PLUGIN_ID.into(),
+            device_type: Some(zerorgb_core::DeviceType::Ram),
             zones: vec![ZoneInfo {
                 id: "dram".into(),
                 name: "DRAM".into(),
@@ -605,6 +609,8 @@ impl CorsairLegacyDriver {
                 kind: ZoneKind::Single,
                 hardware_effects: Vec::new(),
                 animation_upload: None,
+                realtime_whole: false,
+                led_info: Vec::new(),
             }],
             fans: Vec::new(),
             sensors: Vec::new(),

@@ -439,6 +439,7 @@ fn init_controller(
         name: format!("ENE Aura DRAM ({version}) @ 0x{addr:02X}"),
         vendor: "ENE".into(),
         plugin_id: ENE_PLUGIN_ID.into(),
+        device_type: Some(zerorgb_core::DeviceType::Ram),
         zones: vec![ZoneInfo {
             id: "dram".into(),
             name: "DRAM".into(),
@@ -446,6 +447,8 @@ fn init_controller(
             kind: ZoneKind::Linear,
             hardware_effects,
             animation_upload: None,
+            realtime_whole: false,
+            led_info: Vec::new(),
         }],
         fans: Vec::new(),
         sensors: Vec::new(),

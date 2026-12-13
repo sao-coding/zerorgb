@@ -209,12 +209,16 @@ local M = {}
 function M.probe(dev, companions, settings)  -- required
   return {
     name = "My Device", vendor = "Acme", max_fps = 30,       -- max_fps: 1..=240, default 30
+    device_type = "keyboard",  -- optional, picks the icon: keyboard|mouse|fan|cooler|motherboard|gpu|ram|led_strip|display|other
     zones = {
       { id = "strip", name = "Strip", leds = 60, kind = "linear",
         -- kind: "linear" (default) | "single" | "matrix" (also needs width, height; width*height == leds)
         hardware_effects = {                                  -- optional, see "Hardware effects"
           { id = "hw:rainbow", name = "Rainbow", colors = 0, speed = true },
-        } },
+        },
+        realtime_whole = false,   -- optional: realtime frames end up as ONE colour for the whole zone
+        led_info = { { name = "Esc", x = 0, y = 0, w = 29, h = 29 } },  -- optional: one entry per LED
+      },
     },
     fans = {
       { id = "fan1", name = "Fan 1", rpm = true, pump = false, min_percent = 20, allow_zero = false },
@@ -324,6 +328,14 @@ displays = {
 * A screen the user never configured is left alone: nothing is sent until they pick something. After
   the driver is recreated (settings change, replug) the persisted screen state is sent again.
 * A plugin that declares displays must define `display`.
+
+### Zone hints: `realtime_whole` and `led_info`
+
+`realtime_whole = true` tells the UI that software effects on this zone can only be shown as one
+colour for the whole zone (the device has no per-LED realtime stream); the effect picker lists the
+`hw:` effects first and shows a hint. `led_info` is optional per-LED metadata (`name`, `x`, `y`,
+`w`, `h`; arbitrary units, finite, `w`/`h` > 0). Its length must equal `leds` (checked at probe).
+When present the UI offers a per-key editor that sends `Direct` colours for the zone.
 
 ### Hardware effects and `apply_mode`
 

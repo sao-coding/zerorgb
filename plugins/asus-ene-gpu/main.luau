@@ -210,6 +210,7 @@ function M.probe(dev, _companions, _settings)
 	end
 	return {
 		vendor = "ASUS",
+		device_type = "gpu",
 		max_fps = 20, -- 2 NvAPI transactions per changed LED (spec 5.3); conservative
 		zones = {
 			{ id = "gpu", name = "GPU", leds = leds, kind = "linear", hardware_effects = effects },

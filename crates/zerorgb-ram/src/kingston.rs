@@ -274,6 +274,8 @@ impl KingstonFuryDriver {
                 kind: ZoneKind::Linear,
                 hardware_effects: hardware_effects.clone(),
                 animation_upload: None,
+                realtime_whole: false,
+                led_info: Vec::new(),
             })
             .collect();
         let reg_cache = vec![HashMap::new(); slots.len()];
@@ -285,6 +287,7 @@ impl KingstonFuryDriver {
             name: name.to_owned(),
             vendor: "Kingston".into(),
             plugin_id: KINGSTON_PLUGIN_ID.into(),
+            device_type: Some(zerorgb_core::DeviceType::Ram),
             zones,
             fans: Vec::new(),
             sensors: Vec::new(),

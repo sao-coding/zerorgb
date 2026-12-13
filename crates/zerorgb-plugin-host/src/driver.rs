@@ -14,8 +14,8 @@ use zerorgb_core::settings::{
 };
 use zerorgb_core::transport::TransportInfo;
 use zerorgb_core::{
-    DeviceDriver, DeviceId, DeviceInfo, Error, FanChannelInfo, LightingFrame, OpenedEndpoint,
-    Result, SensorInfo, ZoneInfo, ZoneKind, PRIMARY_ROLE,
+    DeviceDriver, DeviceId, DeviceInfo, DeviceType, Error, FanChannelInfo, LightingFrame, OpenedEndpoint,
+    LedInfo, Result, SensorInfo, ZoneInfo, ZoneKind, PRIMARY_ROLE,
 };
 
 /// Table returned by `probe(dev, companions, settings)`.
@@ -25,6 +25,9 @@ struct Descriptor {
     #[serde(default)]
     vendor: String,
     max_fps: Option<u32>,
+    /// One of the `DeviceType` snake_case names.
+    #[serde(default)]
+    device_type: Option<String>,
     #[serde(default)]
     zones: Vec<ZoneDesc>,
     #[serde(default)]
@@ -50,6 +53,20 @@ struct ZoneDesc {
     height: Option<u32>,
     #[serde(default)]
     hardware_effects: Vec<HwEffectDesc>,
+    /// Realtime frames can only show one colour for the whole zone.
+    #[serde(default)]
+    realtime_whole: bool,
+    #[serde(default)]
+    led_info: Vec<LedInfoDesc>,
+}
+
+#[derive(Debug, Deserialize)]
+struct LedInfoDesc {
+    name: String,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
 }
 
 #[derive(Debug, Deserialize)]
@@ -417,6 +434,39 @@ fn build_info(
                 uses_speed: fx.speed,
             });
         }
+        if !z.led_info.is_empty() && z.led_info.len() != z.leds as usize {
+            return Err(bad(
+                plugin,
+                format!(
+                    "probe: zone {:?}: led_info has {} entries, leds is {}",
+                    z.id,
+                    z.led_info.len(),
+                    z.leds
+                ),
+            ));
+        }
+        if z.led_info.iter().any(|l| {
+            ![l.x, l.y, l.w, l.h].iter().all(|v| v.is_finite()) || l.w <= 0.0 || l.h <= 0.0
+        }) {
+            return Err(bad(
+                plugin,
+                format!(
+                    "probe: zone {:?}: led_info needs finite x/y and positive w/h",
+                    z.id
+                ),
+            ));
+        }
+        let led_info = z
+            .led_info
+            .into_iter()
+            .map(|l| LedInfo {
+                name: l.name,
+                x: l.x,
+                y: l.y,
+                w: l.w,
+                h: l.h,
+            })
+            .collect();
         zones.push(ZoneInfo {
             name: z.name.unwrap_or_else(|| z.id.clone()),
             id: z.id,
@@ -424,6 +474,8 @@ fn build_info(
             kind,
             hardware_effects,
             animation_upload: None,
+            realtime_whole: z.realtime_whole,
+            led_info,
         });
     }
 
@@ -463,6 +515,18 @@ fn build_info(
         ));
     }
 
+    let device_type = match d.device_type.as_deref() {
+        None => None,
+        Some(name) => Some(DeviceType::from_name(name).ok_or_else(|| {
+            bad(
+                plugin,
+                format!(
+                    "probe: unknown device_type {name:?} (keyboard|mouse|fan|cooler|motherboard|gpu|ram|led_strip|display|other)"
+                ),
+            )
+        })?),
+    };
+
     let key = primary
         .serial_number()
         .filter(|s| !s.is_empty())
@@ -472,6 +536,7 @@ fn build_info(
         name: d.name.unwrap_or_else(|| fallback_name.to_string()),
         vendor: d.vendor,
         plugin_id: plugin.to_string(),
+        device_type,
         zones,
         fans,
         sensors,

@@ -1,13 +1,14 @@
 import { useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { HexColorInput } from "react-colorful";
-import { Check, Cpu, LayoutGrid, Palette, Power, Sparkles } from "lucide-react";
+import { Check, Cpu, Grid3x3, LayoutGrid, Palette, Power, Sparkles } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useTp } from "@/lib/i18n";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Segmented, type SegmentedOption } from "@/components/ui/segmented";
 import { Slider } from "@/components/ui/slider";
 import { ColorField } from "@/components/color-field";
+import { PerKeyEditor } from "@/components/per-key-editor";
 import { ValueSlider } from "@/components/value-slider";
 import { MasterDetail, type MasterDetailItem } from "@/components/workspace/master-detail";
 import {
@@ -21,8 +22,8 @@ import { useSyncedDraft } from "@/hooks/use-synced-draft";
 import { DEFAULT_CORRECTION } from "@/lib/color-correction";
 import { effectGradient, hexToHsv, hsvToHex, sampleModeLeds } from "@/lib/lighting-utils";
 import { refreshDevices, send, useAppStore } from "@/store/app-store";
-import { useWorkspaceSelection } from "@/store/selection-store";
-import type { DeviceSnapshot, EffectDescriptor, LightingMode, Target } from "@/types/api";
+import { useSelectionStore, useWorkspaceSelection, type DetailTab } from "@/store/selection-store";
+import type { DeviceSnapshot, EffectDescriptor, LightingMode, Target, ZoneInfo } from "@/types/api";
 import { deviceIcon, deviceName } from "@/utils/device";
 import { cn } from "cn";
 
@@ -30,7 +31,7 @@ export const Route = createFileRoute("/")({
   component: LightingWorkspacePage,
 });
 
-type LightingKind = "off" | "static" | "effect" | "hw";
+type LightingKind = "off" | "static" | "effect" | "hw" | "perkey";
 
 interface LightingDraft {
   kind: LightingKind;
@@ -50,6 +51,7 @@ function toLightingDraft(
   mode: LightingMode | undefined,
   effects: EffectDescriptor[],
   hwEffects: EffectDescriptor[],
+  hasPerKey = false,
 ): LightingDraft {
   const d: LightingDraft = {
     kind: "off",
@@ -61,6 +63,7 @@ function toLightingDraft(
     colors: [],
   };
   if (mode?.mode === "static") return { ...d, kind: "static", color: mode.color };
+  if (mode?.mode === "direct" && hasPerKey) return { ...d, kind: "perkey" };
   if (mode?.mode === "effect") {
     const isHw = mode.effect.startsWith("hw:") && hwEffects.some((e) => e.id === mode.effect);
     return {
@@ -79,6 +82,7 @@ function toLightingDraft(
 function toLightingMode(d: LightingDraft, colorCount: number): LightingMode {
   if (d.kind === "off") return { mode: "off" };
   if (d.kind === "static") return { mode: "static", color: d.color };
+  if (d.kind === "perkey") return { mode: "direct", colors: [] }; // never sent: the per-key editor owns it
   const effectId = d.kind === "hw" ? d.hwEffect : d.effect;
   const colors = Array.from({ length: colorCount }, (_, i) => d.colors[i] ?? DEFAULT_PALETTE[i % 4]);
   return {
@@ -168,6 +172,8 @@ function LightingWorkspacePage() {
     ? `${selectedDevice.status.state === "online" ? t("common.online") : t("common.error")} · ${selectedDevice.info.vendor}`
     : t("lighting.applyAllSubtitle", { count: lightingDevices.length });
   const detailIcon = selectedDevice ? deviceIcon(selectedDevice) : LayoutGrid;
+  const tab = useSelectionStore((s) => s.lightingTab);
+  const setTab = useSelectionStore((s) => s.setLightingTab);
 
   return (
     <MasterDetail
@@ -191,6 +197,12 @@ function LightingWorkspacePage() {
           <p className="py-12 text-center text-sm text-muted-foreground">{t("lighting.noDevices")}</p>
         )
       }
+      tabs={[
+        { value: "lighting", label: t("lighting.tabLighting") },
+        { value: "device", label: t("lighting.tabDevice") },
+      ]}
+      tab={tab}
+      onTabChange={(v) => setTab(v as DetailTab)}
       controls={
         <LightingControls
           key={selected}
@@ -243,6 +255,11 @@ function LightingControls({
       ? { type: "zone", device: selectedDevice.info.id, zone: activeZone.id }
       : { type: "device", device: selectedDevice.info.id }
     : { type: "all" };
+
+  // The zone the per-key editor works on: the chosen zone, or the only zone of the device.
+  const ledZone: ZoneInfo | undefined = selectedDevice
+    ? (activeZone ?? (zones.length === 1 ? zones[0] : undefined))
+    : undefined;
 
   const singleHwEffects = selectedDevice
     ? activeZone
@@ -319,6 +336,9 @@ function LightingControls({
         effects={effects}
         singleHwEffects={singleHwEffects}
         singlePluginId={selectedDevice?.info.plugin_id}
+        ledZone={ledZone && (ledZone.led_info?.length ?? 0) > 0 ? ledZone : undefined}
+        realtimeWhole={Boolean(ledZone?.realtime_whole)}
+        deviceId={selectedDevice?.info.id}
         disabled={targetDevices.length === 0}
       />
 
@@ -361,6 +381,9 @@ function LightingModeEditor({
   effects,
   singleHwEffects,
   singlePluginId,
+  ledZone,
+  realtimeWhole,
+  deviceId,
   disabled,
 }: {
   target: Target;
@@ -368,6 +391,11 @@ function LightingModeEditor({
   effects: EffectDescriptor[];
   singleHwEffects: EffectDescriptor[];
   singlePluginId?: string;
+  /** Zone with per-LED metadata: enables the per-key view. */
+  ledZone?: ZoneInfo;
+  /** Software effects on this zone show as one colour for the whole zone. */
+  realtimeWhole: boolean;
+  deviceId?: string;
   disabled: boolean;
 }) {
   const { t } = useTranslation();
@@ -380,7 +408,7 @@ function LightingModeEditor({
       : undefined;
 
   const [draft, setDraft] = useSyncedDraft(
-    toLightingDraft(sharedMode ?? firstMode, effects, singleHwEffects),
+    toLightingDraft(sharedMode ?? firstMode, effects, singleHwEffects, ledZone !== undefined),
     { enabled: sharedMode !== undefined },
   );
 
@@ -389,7 +417,7 @@ function LightingModeEditor({
   const fx = allEffects.find((e) => e.id === activeEffectId);
 
   const commitLighting = useDebouncedCallback((d: LightingDraft) => {
-    if (disabled) return;
+    if (disabled || d.kind === "perkey") return;
     const id = d.kind === "hw" ? d.hwEffect : d.effect;
     const f = allEffects.find((e) => e.id === id);
     const mode = toLightingMode(d, f?.color_count ?? 0);
@@ -406,17 +434,19 @@ function LightingModeEditor({
   const modeOptions: SegmentedOption<LightingKind>[] = [
     { value: "off", label: t("lighting.off"), icon: <Power /> },
     { value: "static", label: t("lighting.static"), icon: <Palette /> },
-    {
-      value: "effect",
-      label: t("lighting.effect"),
-      icon: <Sparkles />,
-      disabled: effects.length === 0,
-      title: effects.length === 0 ? t("lighting.noEffects") : undefined,
-    },
-    ...(singleHwEffects.length > 0
-      ? [{ value: "hw" as const, label: t("lighting.hwBuiltin"), icon: <Cpu /> }]
-      : []),
   ];
+  const hwOption: SegmentedOption<LightingKind>[] =
+    singleHwEffects.length > 0 ? [{ value: "hw", label: t("lighting.hwBuiltin"), icon: <Cpu /> }] : [];
+  const swOption: SegmentedOption<LightingKind> = {
+    value: "effect",
+    label: t("lighting.effect"),
+    icon: <Sparkles />,
+    disabled: effects.length === 0,
+    title: effects.length === 0 ? t("lighting.noEffects") : undefined,
+  };
+  // Zones that can only show one colour for software effects list the built-in effects first.
+  modeOptions.push(...(realtimeWhole ? [...hwOption, swOption] : [swOption, ...hwOption]));
+  if (ledZone) modeOptions.push({ value: "perkey", label: t("lighting.perKey"), icon: <Grid3x3 /> });
 
   const effectName = (e: EffectDescriptor) =>
     e.id.startsWith("hw:")
@@ -440,7 +470,9 @@ function LightingModeEditor({
             value={draft.kind}
             disabled={disabled}
             onChange={(kind) => {
-              if (kind === "hw" && !draft.hwEffect && singleHwEffects[0]) {
+              if (kind === "perkey") {
+                setDraft({ ...draft, kind });
+              } else if (kind === "hw" && !draft.hwEffect && singleHwEffects[0]) {
                 updateDraft({ kind, hwEffect: singleHwEffects[0].id });
               } else {
                 updateDraft({ kind });
@@ -450,6 +482,17 @@ function LightingModeEditor({
           />
         </div>
       </div>
+
+      {draft.kind === "perkey" && ledZone && deviceId && (
+        <PerKeyEditor
+          key={ledZone.id}
+          zone={ledZone}
+          target={target}
+          deviceId={deviceId}
+          seedMode={sharedMode?.mode === "direct" || sharedMode?.mode === "static" ? sharedMode : undefined}
+          disabled={disabled}
+        />
+      )}
 
       {draft.kind === "off" && (
         <p className="text-xs text-muted-foreground">{t("lighting.offHint")}</p>
@@ -540,6 +583,10 @@ function LightingModeEditor({
               );
             })}
           </div>
+
+          {draft.kind === "effect" && realtimeWhole && (
+            <p className="text-xs text-muted-foreground">{t("lighting.realtimeWholeHint")}</p>
+          )}
 
           <div className="grid gap-4 sm:grid-cols-2">
             <ValueSlider

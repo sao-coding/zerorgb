@@ -67,7 +67,7 @@ PK02 first) adds (the picture write, slot map and ones checksum are verified on 
   (the vendor device id is not in `GET_REV`; its source is unknown). The plugin sends no reads except the `0x87` state read when entering realtime from an unknown state.
 * Per-key static colours: `SET_USERPIC` (`0x0C`, 7 frames) + SET_LED_PARAMS mode 13, only on change
   and at least 2 s apart (assumed flash).
-* Realtime colour: mode 21 selected once + `SET_DIRECT` (`0x0E`) stream with the average colour
+* Realtime colour: mode 21 selected once + `SET_DIRECT` (`0x0E`) stream with the colour of the central key
   of software effects. On by default for the PK02 (verified: smooth stream, stored picture
   untouched), off for the generic model; setting `realtime_direct` overrides. On entry the plugin
   keeps the state to restore (last hardware state, picture mode, or a BIT7 `0x87` read) and

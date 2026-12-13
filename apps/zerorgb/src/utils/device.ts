@@ -1,6 +1,17 @@
-import { Fan, Lightbulb, Monitor, type LucideIcon } from "lucide-react";
+import {
+  CircuitBoard,
+  Droplets,
+  Fan,
+  Gpu,
+  Keyboard,
+  Lightbulb,
+  MemoryStick,
+  Monitor,
+  Mouse,
+  type LucideIcon,
+} from "lucide-react";
 import { t } from "@/lib/i18n";
-import type { DeviceInfo, DeviceSnapshot } from "@/types/api";
+import type { DeviceInfo, DeviceSnapshot, DeviceType } from "@/types/api";
 
 type Tp = (pluginId: string | undefined, key: string, fallback: string) => string;
 
@@ -16,8 +27,22 @@ export function deviceCategory(d: DeviceSnapshot): DeviceCategory {
   return "lighting";
 }
 
-/** Icon that best describes what a device is. */
+const TYPE_ICONS: Partial<Record<DeviceType, LucideIcon>> = {
+  keyboard: Keyboard,
+  mouse: Mouse,
+  fan: Fan,
+  cooler: Droplets,
+  motherboard: CircuitBoard,
+  gpu: Gpu,
+  ram: MemoryStick,
+  led_strip: Lightbulb,
+  display: Monitor,
+};
+
+/** Icon that best describes what a device is: its declared type, else its capabilities. */
 export function deviceIcon(d: DeviceSnapshot): LucideIcon {
+  const byType = d.info.device_type ? TYPE_ICONS[d.info.device_type] : undefined;
+  if (byType) return byType;
   switch (deviceCategory(d)) {
     case "display":
       return Monitor;

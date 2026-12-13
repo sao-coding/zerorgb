@@ -295,6 +295,7 @@ function M.probe(dev, _companions, settings)
 	return {
 		name = "ASUS Aura Mainboard" .. (fw ~= "" and (" (" .. fw .. ")") or ""),
 		vendor = "ASUS",
+		device_type = "motherboard",
 		max_fps = 30,
 		zones = descr_zones,
 		settings = settings_decl,

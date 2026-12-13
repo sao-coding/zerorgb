@@ -494,17 +494,16 @@ fn pk02_realtime_direct_is_default_on_and_restores_on_exit() {
     let hw_packet = fake.0.lock().features[0].clone();
     assert!(!apply(&mut d, effect("rainbow_wave", 50, 100, None)));
     let mut colors = vec![Rgb { r: 0, g: 0, b: 0 }; PK02_LEDS];
-    colors[0] = Rgb { r: 100, g: 0, b: 0 };
-    colors[1] = Rgb { r: 100, g: 0, b: 0 };
+    colors.fill(Rgb { r: 100, g: 7, b: 0 });
     d.render(&frame_of(colors.clone())).unwrap();
     d.render(&frame_of(colors)).unwrap();
     {
         let f = fake.0.lock().features.clone();
         assert_eq!(f.len(), 4, "static, mode 21 once, then one 0x0E per frame");
         assert_eq!(&f[1][1..9], &[0x07, 21, 4, 4, 7, 0, 0, 0]);
-        // Average of 100 LEDs: (200 / 100) = 2 red.
+        // The colour of one representative LED, not an average.
         for p in &f[2..] {
-            assert_eq!(&p[1..5], &[0x0E, 2, 0, 0]);
+            assert_eq!(&p[1..5], &[0x0E, 100, 7, 0]);
             assert_eq!(p[8], ones(&p[1..8]));
         }
         assert_eq!(fake.0.lock().ident_requests, 0, "state known: no readback");
@@ -536,6 +535,50 @@ fn pk02_realtime_direct_is_default_on_and_restores_on_exit() {
     assert_eq!(d.info().max_fps, 1);
     let (d, _) = pk02_driver(&[], vec![]);
     assert_eq!(d.info().max_fps, 1);
+}
+
+fn hue(t: f32) -> Rgb {
+    let f = |n: f32| {
+        let k = (n + t * 6.0) % 6.0;
+        (255.0 * (1.0 - k.min(4.0 - k).clamp(0.0, 1.0))) as u8
+    };
+    Rgb {
+        r: f(5.0),
+        g: f(3.0),
+        b: f(1.0),
+    }
+}
+
+#[test]
+fn pk02_realtime_wave_is_one_saturated_colour_not_grey() {
+    let (mut d, fake) = pk02_driver(&forced(), vec![]);
+    let z = &d.info().zones[0];
+    assert!(z.realtime_whole);
+    assert_eq!(z.led_info.len(), PK02_LEDS);
+    assert_eq!(z.led_info[0].name, "Esc");
+    // A rainbow wave across the keys: the average is grey, the central key is not.
+    assert!(!apply(&mut d, effect("rainbow_wave", 50, 100, None)));
+    let colors: Vec<Rgb> = (0..PK02_LEDS).map(|i| hue(i as f32 / PK02_LEDS as f32)).collect();
+    d.render(&frame_of(colors.clone())).unwrap();
+    let f = fake.0.lock().features.clone();
+    let p = f.last().unwrap();
+    assert_eq!(p[1], 0x0E);
+    let (r, g, b) = (p[2], p[3], p[4]);
+    let spread = r.max(g).max(b) - r.min(g).min(b);
+    assert!(spread >= 200, "saturated colour, got {r},{g},{b}");
+    assert!(
+        colors.iter().any(|c| (c.r, c.g, c.b) == (r, g, b)),
+        "one LED's colour, not a mix"
+    );
+}
+
+#[test]
+fn led_info_length_is_validated() {
+    // The generic profile declares none.
+    let (d, _) = pk02_driver(&[], vec![]);
+    assert!(d.info().zones[0].led_info.is_empty());
+    assert!(!d.info().zones[0].realtime_whole);
+    assert_eq!(d.info().device_type, Some(zerorgb_core::DeviceType::Keyboard));
 }
 
 #[test]
