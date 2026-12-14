@@ -21,7 +21,7 @@ impl HidApiBackend {
 }
 
 impl HidBackend for HidApiBackend {
-    fn name(&self) -> &str {
+    fn name(&self) -> &'static str {
         "hidapi"
     }
 
@@ -97,16 +97,30 @@ impl HidDevice for HidApiDevice {
 /// messages (e.g. non-English Windows) still report `Error::Disconnected`, then falls back to
 /// best-effort keyword matching.
 fn map_hid_error(err: &hidapi::HidError) -> Error {
+    let mapped = classify_hid_error(err);
+    if matches!(mapped, Error::Disconnected) {
+        tracing::info!("hid error treated as disconnect: {err:?}");
+    }
+    mapped
+}
+
+fn classify_hid_error(err: &hidapi::HidError) -> Error {
     if let hidapi::HidError::IoError { error } = err {
         if error.kind() == std::io::ErrorKind::NotFound {
             return Error::Disconnected;
+        }
+        // ERROR_GEN_FAILURE ("a device attached to the system is not functioning"): the device
+        // refused or stalled one request (e.g. a keyboard busy writing its flash). It is still
+        // attached, so this is a failed transfer, not a disconnect.
+        #[cfg(windows)]
+        if error.raw_os_error() == Some(31) {
+            return Error::Transport(err.to_string());
         }
         #[cfg(windows)]
         if matches!(
             error.raw_os_error(),
             Some(
                 2      // ERROR_FILE_NOT_FOUND
-                | 31   // ERROR_GEN_FAILURE
                 | 433  // ERROR_NO_SUCH_DEVICE
                 | 1167 // ERROR_DEVICE_NOT_CONNECTED
             )
@@ -127,11 +141,10 @@ fn map_hid_error(err: &hidapi::HidError) -> Error {
     }
     let msg = err.to_string();
     let lower = msg.to_ascii_lowercase();
-    const GONE_HINTS: [&str; 5] = [
+    const GONE_HINTS: [&str; 4] = [
         "disconnect",
         "not connected",
         "no such device",
-        "not functioning",
         "device not found",
     ];
     if GONE_HINTS.iter().any(|h| lower.contains(h)) {
@@ -148,7 +161,7 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn windows_raw_os_disconnect_codes_map_regardless_of_locale() {
-        for code in [1167, 31, 433, 2] {
+        for code in [1167, 433, 2] {
             let err = hidapi::HidError::IoError {
                 error: std::io::Error::from_raw_os_error(code),
             };
@@ -157,6 +170,11 @@ mod tests {
                 "os error {code} ({err}) should map to Error::Disconnected"
             );
         }
+        // ERROR_GEN_FAILURE (31): the device refused a request but is still attached.
+        let busy = hidapi::HidError::IoError {
+            error: std::io::Error::from_raw_os_error(31),
+        };
+        assert!(matches!(map_hid_error(&busy), Error::Transport(_)));
         // Non-disconnect OS error (ERROR_ACCESS_DENIED = 5) remains Transport.
         let denied = hidapi::HidError::IoError {
             error: std::io::Error::from_raw_os_error(5),

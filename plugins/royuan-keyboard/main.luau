@@ -19,6 +19,9 @@ local M = {}
 local MIN_WRITE_INTERVAL_MS = 500
 local MIN_PICTURE_INTERVAL_MS = 2000 -- picture to picture (flash)
 local FRAME_GAP_MS = 50 -- between the 7 SET_USERPIC frames (vendor delay unknown)
+-- Wired: the keyboard is busy writing its flash right after picture data; a readback sent at once
+-- fails with ERROR_GEN_FAILURE (seen on hardware). Wait this long before reading back.
+local WIRED_SETTLE_MS = 200
 local REALTIME_FPS = 25
 local RF_OFFLINE_RETRY_MS = 2000 -- after the receiver reported the keyboard unreachable, try again this late
 -- Over 2.4 GHz the vendor app waits longer (vendor app facts): +800 ms after a mode change, 400 ms
@@ -26,6 +29,9 @@ local RF_OFFLINE_RETRY_MS = 2000 -- after the receiver reported the keyboard unr
 local RF_MODE_EXTRA_MS = 800
 local RF_REALTIME_SETTLE_MS = 400
 local RF_FRAME_GAP_MS = 5
+-- Wired: a 0x0E sent right after selecting mode 21 is dropped (seen on hardware: a static software
+-- effect, which renders one frame only, left the keyboard dark).
+local WIRED_REALTIME_SETTLE_MS = 150
 
 local EFFECTS = royuan.effects()
 local EFFECTS_BY_ID = {}
@@ -57,6 +63,7 @@ local relay = false
 local rf_offline = false -- the last exchange found the keyboard unreachable (off / asleep)
 local rf_retry_at = 0 -- zrgb.clock() before which no new attempt is made while offline
 local last_direct = nil -- last 0x0E colour sent over the receiver (sent only on change there)
+local realtime_rgb = nil -- last realtime colour rendered (r * 65536 + g * 256 + b), re-sent by tick
 -- What the user asked for last, so it can be written again when the keyboard wakes up and put
 -- back when realtime colour (RAM only) ends. A picture lives in keyboard flash and stays on exit.
 local want_kind = nil -- "hw" | "pic" | "realtime" | nil (nothing requested yet)
@@ -349,9 +356,7 @@ local function enter_realtime(dev)
 	device_mode = "screen"
 	last_sent = nil
 	last_direct = nil
-	if relay then
-		zrgb.sleep(RF_REALTIME_SETTLE_MS)
-	end
+	zrgb.sleep(relay and RF_REALTIME_SETTLE_MS or WIRED_REALTIME_SETTLE_MS)
 	return true
 end
 
@@ -676,7 +681,8 @@ local function write_picture(dev, pic)
 				pending_pic = pic -- the readback is the next pass
 				return
 			end
-			write_picture(dev, pic) -- wired: confirm at once
+			zrgb.sleep(WIRED_SETTLE_MS)
+			write_picture(dev, pic) -- wired: confirm now
 			return
 		end
 	end
@@ -714,9 +720,9 @@ local function write_picture(dev, pic)
 		pending_pic = pic -- the readback is the next pass
 		return
 	end
-	while not verify_upload(dev, pic) do
-		-- wired: repair rounds follow at once
-	end
+	repeat
+		zrgb.sleep(WIRED_SETTLE_MS) -- wired: each readback / repair round after the flash settles
+	until verify_upload(dev, pic)
 end
 
 -- The keyboard became reachable again: nothing is known about what it shows, so the current
@@ -790,6 +796,21 @@ function M.tick(dev)
 			tick_misses = 0
 		end
 	end
+	-- Static software effects render one frame only: keep the realtime colour applied (wired: re-send
+	-- it, a dropped 0x0E would leave the keys dark; receiver: only when the last send failed).
+	if sw_mode == "realtime" and device_mode == "screen" and realtime_rgb ~= nil and not rf_blocked() then
+		local c = realtime_rgb
+		local packet = royuan.direct_packet(c // 65536, (c // 256) % 256, c % 256, algo)
+		if relay then
+			if c ~= last_direct and tx(dev, packet) then
+				last_direct = c
+			end
+		else
+			pcall(function()
+				dev:send_feature(packet)
+			end)
+		end
+	end
 	apply_wake()
 	-- Read the keyboard's picture once after start / wake and keep it as the cache the writes are
 	-- compared with (so an edit does not have to read first).
@@ -846,6 +867,7 @@ function M.render(dev, frame)
 		-- cycles through its colours instead of averaging to grey.
 		local o = (rep_led - 1) * 3
 		local r, g, b = buffer.readu8(buf, o), buffer.readu8(buf, o + 1), buffer.readu8(buf, o + 2)
+		realtime_rgb = r * 65536 + g * 256 + b
 		if relay then
 			-- A relayed SET is slow: only send when the colour changed.
 			local c = r * 65536 + g * 256 + b
