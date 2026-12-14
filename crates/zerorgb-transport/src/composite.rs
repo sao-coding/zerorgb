@@ -23,7 +23,7 @@ impl CompositeUsbBackend {
 }
 
 impl UsbBackend for CompositeUsbBackend {
-    fn name(&self) -> &str {
+    fn name(&self) -> &'static str {
         "composite-usb"
     }
 
@@ -94,7 +94,7 @@ impl CompositeBackend {
 }
 
 impl HidBackend for CompositeBackend {
-    fn name(&self) -> &str {
+    fn name(&self) -> &'static str {
         "composite"
     }
 
@@ -169,7 +169,7 @@ mod tests {
     struct FailingBackend;
 
     impl HidBackend for FailingBackend {
-        fn name(&self) -> &str {
+        fn name(&self) -> &'static str {
             "failing"
         }
         fn enumerate(&self) -> Result<Vec<HidDeviceInfo>> {

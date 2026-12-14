@@ -580,7 +580,7 @@ async fn device_list_updated_is_pushed_and_profiles_work() {
     c.send(0, packet_id::PROFILEMANAGER_LOAD_PROFILE, b"Nope\0")
         .await;
     assert_eq!(c.count().await, 1);
-    assert_eq!(*f.profiles.0.lock().unwrap(), vec!["id-1".to_string()]);
+    assert_eq!(*f.profiles.0.lock().unwrap(), vec!["id-1".to_owned()]);
     f.handle.stop().await;
 }
 

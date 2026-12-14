@@ -45,10 +45,10 @@ function SettingField({
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <Label htmlFor={id} className="min-w-0 break-words">{label}</Label>
-        {d.kind.type === "bool" && (
-          <Switch id={id} checked={value === true} onCheckedChange={(c) => onChange(c)} />
-        )}
+        <Label htmlFor={id} className="min-w-0 break-words">
+          {label}
+        </Label>
+        {d.kind.type === "bool" && <Switch id={id} checked={value === true} onCheckedChange={(c) => onChange(c)} />}
         {d.kind.type === "int" && (
           <div className="flex items-center gap-2">
             <Input
@@ -71,7 +71,9 @@ function SettingField({
         {d.kind.type === "choice" && (
           <Select
             items={Object.fromEntries(d.kind.options.map((o) => [o.value, optionName(o)]))}
-            value={typeof value === "string" ? value : undefined} onValueChange={(v) => v !== null && onChange(v)}>
+            value={typeof value === "string" ? value : undefined}
+            onValueChange={(v) => v !== null && onChange(v)}
+          >
             <SelectTrigger id={id} className="w-44 max-w-full" aria-invalid={invalid}>
               <SelectValue />
             </SelectTrigger>
@@ -89,9 +91,7 @@ function SettingField({
         <p className="text-xs text-muted-foreground">{tp(pluginId, `setting.${d.key}.description`, d.description)}</p>
       )}
       {invalid && d.kind.type === "int" && (
-        <p className="text-xs text-destructive">
-          {t("deviceSettings.intRange", { min: d.kind.min, max: d.kind.max })}
-        </p>
+        <p className="text-xs text-destructive">{t("deviceSettings.intRange", { min: d.kind.min, max: d.kind.max })}</p>
       )}
     </div>
   );
@@ -110,10 +110,12 @@ function SettingsForm({ device, embedded = false }: { device: DeviceSnapshot; em
 
   // Resync from the snapshot unless the user has unsaved edits.
   const signature = JSON.stringify([descriptors, persisted]);
+  // `signature` is the content key of descriptors + persisted values.
+  /* oxlint-disable react/exhaustive-effect-dependencies, react-hooks/exhaustive-deps */
   useEffect(() => {
     if (!touched.current) setDraft(Object.fromEntries(descriptors.map((d) => [d.key, effective(d)])));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [signature]);
+  /* oxlint-enable react/exhaustive-effect-dependencies, react-hooks/exhaustive-deps */
 
   const dirty = descriptors.some((d) => draft[d.key] !== effective(d));
   const valid = descriptors.every((d) => isValid(d, draft[d.key]));
@@ -143,12 +145,7 @@ function SettingsForm({ device, embedded = false }: { device: DeviceSnapshot; em
   };
 
   return (
-    <div
-      className={cn(
-        "flex flex-col gap-3",
-        !embedded && "rounded-lg border border-border bg-card p-3.5",
-      )}
-    >
+    <div className={cn("flex flex-col gap-3", !embedded && "rounded-lg border border-border bg-card p-3.5")}>
       <div className="flex gap-2 rounded-md border border-border-subtle bg-background/60 p-2.5 text-xs text-muted-foreground">
         <TriangleAlert className="mt-0.5 size-3.5 shrink-0" />
         <p>{t("deviceSettings.warning")}</p>

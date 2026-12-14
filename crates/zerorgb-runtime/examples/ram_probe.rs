@@ -86,7 +86,7 @@ fn utc_now_iso() -> String {
     let mp = (5 * doy + 2) / 153;
     let d = doy - (153 * mp + 2) / 5 + 1;
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = y + if m <= 2 { 1 } else { 0 };
+    let year = y + i64::from(m <= 2);
     format!("{year:04}-{m:02}-{d:02}T{hour:02}:{min:02}:{sec:02}.{millis:03}Z")
 }
 
@@ -394,7 +394,7 @@ fn run_runtime_demo(args: &Args) {
             },
             Origin::Cli,
         ) {
-            Ok(_) => log_line(&format!("  SetLighting {label}: OK")),
+            Ok(()) => log_line(&format!("  SetLighting {label}: OK")),
             Err(e) => log_line(&format!("  SetLighting {label}: ERROR: {e}")),
         }
         // Runtime SetLighting is asynchronous across per-DIMM worker threads (~1.85s for 2 DIMMs).

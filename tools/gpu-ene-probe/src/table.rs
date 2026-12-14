@@ -51,6 +51,6 @@ pub fn plugin_known_versions() -> Vec<String> {
         + 1;
     let body = &SRC[start..start + SRC[start..].find("\n}").expect("end of table")];
     body.lines()
-        .filter_map(|l| l.split('"').nth(1).map(str::to_string))
+        .filter_map(|l| l.split('"').nth(1).map(str::to_owned))
         .collect()
 }

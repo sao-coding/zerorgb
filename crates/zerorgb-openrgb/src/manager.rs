@@ -62,14 +62,14 @@ impl OpenRgbServerHandle {
     pub fn status(&self) -> OpenRgbStatus {
         self.status
             .lock()
-            .unwrap_or_else(|e| e.into_inner())
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone()
     }
 
     pub fn clients(&self) -> Vec<ClientInfo> {
         self.clients
             .lock()
-            .unwrap_or_else(|e| e.into_inner())
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone()
     }
 
@@ -90,7 +90,9 @@ async fn run_manager(
     on_clients: Option<ClientsCallback>,
 ) {
     let set_status = |st: OpenRgbStatus| {
-        *status.lock().unwrap_or_else(|e| e.into_inner()) = st.clone();
+        *status
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = st.clone();
         if let Some(cb) = &on_status {
             cb(st);
         }
@@ -98,7 +100,9 @@ async fn run_manager(
     let clients_cb: ClientsCallback = {
         let clients = clients.clone();
         Arc::new(move |list: Vec<ClientInfo>| {
-            *clients.lock().unwrap_or_else(|e| e.into_inner()) = list.clone();
+            *clients
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner) = list.clone();
             if let Some(cb) = &on_clients {
                 cb(list);
             }
@@ -122,9 +126,7 @@ async fn run_manager(
                     h.stop().await;
                     clients_cb(Vec::new());
                 }
-                if !cfg.enabled {
-                    set_status(OpenRgbStatus::Disabled);
-                } else {
+                if cfg.enabled {
                     let addr = SocketAddr::new(cfg.bind_ip(), cfg.port);
                     match tokio::net::TcpListener::bind(addr).await {
                         Ok(listener) => {
@@ -151,6 +153,8 @@ async fn run_manager(
                             set_status(OpenRgbStatus::Error { message });
                         }
                     }
+                } else {
+                    set_status(OpenRgbStatus::Disabled);
                 }
             }
         }

@@ -15,21 +15,23 @@ export function useLivePreview(
   mode: DisplayMode | undefined,
   rotation: number,
 ): string | undefined {
-  const [url, setUrl] = useState<string>();
+  // The frame is tagged with the request it belongs to, so a stale one is never shown.
+  const [frame, setFrame] = useState<{ key: string; url: string | undefined }>();
   const live = mode?.mode === "gauge" || mode?.mode === "panel";
   const modeKey = live ? JSON.stringify(mode) : "";
   const device = target?.device;
   const display = target?.display;
+  const requestKey = live && device && display ? `${device}\0${display}\0${rotation}\0${modeKey}` : "";
 
   useEffect(() => {
-    if (!live || !device || !display || !mode) {
-      setUrl(undefined);
-      return;
-    }
+    if (!modeKey || !device || !display) return;
+    const liveMode = JSON.parse(modeKey) as DisplayMode;
+    const key = `${device}\0${display}\0${rotation}\0${modeKey}`;
+    const setUrl = (url: string | undefined) => setFrame({ key, url });
     let dead = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const run = () => {
-      displayPreview(device, display, "", "cover", rotation, mode)
+      displayPreview(device, display, "", "cover", rotation, liveMode)
         .then((u) => {
           if (!dead) setUrl(u);
         })
@@ -45,9 +47,7 @@ export function useLivePreview(
       dead = true;
       clearTimeout(timer);
     };
-    // `mode` is covered by `modeKey`.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [live, device, display, rotation, modeKey]);
+  }, [device, display, rotation, modeKey]);
 
-  return live ? url : undefined;
+  return requestKey && frame?.key === requestKey ? frame.url : undefined;
 }

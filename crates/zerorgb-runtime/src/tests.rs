@@ -64,7 +64,7 @@ impl HidDevice for FakeHid {
 }
 
 impl HidBackend for FakeBackend {
-    fn name(&self) -> &str {
+    fn name(&self) -> &'static str {
         "fake"
     }
     fn enumerate(&self) -> zerorgb_core::Result<Vec<HidDeviceInfo>> {
@@ -177,7 +177,7 @@ struct FakeFactory {
 }
 
 impl DriverFactory for FakeFactory {
-    fn id(&self) -> &str {
+    fn id(&self) -> &'static str {
         "test.fake"
     }
     fn matches(&self, primary: &TransportInfo) -> bool {
@@ -318,7 +318,7 @@ impl DeviceDriver for PairDriver {
 }
 
 impl DriverFactory for PairFactory {
-    fn id(&self) -> &str {
+    fn id(&self) -> &'static str {
         "test.pair"
     }
     fn matches(&self, primary: &TransportInfo) -> bool {
@@ -557,7 +557,7 @@ fn wait_event(
             Ok(ev) if pred(&ev) => return ev,
             Ok(_) => {}
             Err(broadcast::error::TryRecvError::Empty) => {
-                std::thread::sleep(Duration::from_millis(10))
+                std::thread::sleep(Duration::from_millis(10));
             }
             Err(e) => panic!("event channel: {e}"),
         }
@@ -1227,7 +1227,7 @@ fn usb_pair_is_claimed_and_released_together() {
         Duration::from_secs(5),
         |e| matches!(e, Event::DeviceRemoved { id: i } if *i == id),
     );
-    assert!(devices(&h.rt).is_empty());
+    assert_eq!(devices(&h.rt), [] as [zerorgb_api::DeviceSnapshot; 0]);
     let tx_info = h.backend.enumerate().unwrap().remove(0);
     assert!(
         h.backend.open(&tx_info, 0).is_ok(),
@@ -1240,7 +1240,7 @@ fn usb_pair_is_claimed_and_released_together() {
 fn missing_required_companion_creates_nothing() {
     let h = start_usb("pair-missing", false);
     std::thread::sleep(Duration::from_millis(500));
-    assert!(devices(&h.rt).is_empty());
+    assert_eq!(devices(&h.rt), [] as [zerorgb_api::DeviceSnapshot; 0]);
     // Not claimed either: the primary stays free for other programs.
     let tx_info = h.backend.enumerate().unwrap().remove(0);
     assert!(h.backend.open(&tx_info, 0).is_ok());
@@ -1265,7 +1265,7 @@ fn permission_denied_alerts_once_and_retries() {
         matches!(&first, Event::Alert { level: AlertLevel::Warning, message } if message.contains("another program")),
         "{first:?}"
     );
-    assert!(devices(&h.rt).is_empty());
+    assert_eq!(devices(&h.rt), [] as [zerorgb_api::DeviceSnapshot; 0]);
 
     // The retry after the backoff fails again silently: still exactly one alert.
     let end = Instant::now() + Duration::from_millis(3600);
@@ -1767,7 +1767,10 @@ fn display_media_gif_persists_and_restores_across_restart() {
             Duration::from_secs(3),
             |e| matches!(e, Event::Alert { message, .. } if message.contains("display lcd")),
         );
-        assert!(h.log.lock().display_frames.is_empty());
+        assert_eq!(
+            h.log.lock().display_frames,
+            [] as [zerorgb_core::display::EncodedImage; 0]
+        );
         assert_eq!(h.log.lock().brightness, vec![65]);
         h.rt.shutdown();
     }
@@ -1955,7 +1958,7 @@ impl DeviceDriver for ScreensDriver {
 }
 
 impl DriverFactory for ScreensFactory {
-    fn id(&self) -> &str {
+    fn id(&self) -> &'static str {
         "test.screens"
     }
     fn matches(&self, primary: &TransportInfo) -> bool {
@@ -2627,7 +2630,7 @@ fn smbus_ram_driver_lifecycle_and_suspend_resume() {
     });
 
     rt.suspend();
-    assert!(devices(&rt).is_empty());
+    assert_eq!(devices(&rt), [] as [zerorgb_api::DeviceSnapshot; 0]);
     rt.shutdown();
 }
 
@@ -2711,7 +2714,7 @@ fn color_correction_maps_driver_output_and_persists_without_altering_snapshot() 
 struct FakeSensor(Arc<Mutex<Option<f32>>>);
 
 impl zerorgb_core::sensor::SensorSource for FakeSensor {
-    fn id(&self) -> &str {
+    fn id(&self) -> &'static str {
         "fake"
     }
     fn poll(&mut self, out: &mut zerorgb_core::sensor::SensorSnapshot) {
@@ -2938,22 +2941,22 @@ fn gauge_validation_rejects_bad_settings() {
     let cases = [
         mk(|m| {
             if let DisplayMode::Gauge { sensor, .. } = m {
-                *sensor = "  ".into()
+                *sensor = "  ".into();
             }
         }),
         mk(|m| {
             if let DisplayMode::Gauge { min, max, .. } = m {
-                (*min, *max) = (10.0, 10.0)
+                (*min, *max) = (10.0, 10.0);
             }
         }),
         mk(|m| {
             if let DisplayMode::Gauge { max, .. } = m {
-                *max = f32::NAN
+                *max = f32::NAN;
             }
         }),
         mk(|m| {
             if let DisplayMode::Gauge { style, .. } = m {
-                *style = "bogus".into()
+                *style = "bogus".into();
             }
         }),
     ];
@@ -2975,7 +2978,7 @@ fn gauge_validation_rejects_bad_settings() {
 struct FakeSensors(Arc<Mutex<(f32, f32)>>);
 
 impl zerorgb_core::sensor::SensorSource for FakeSensors {
-    fn id(&self) -> &str {
+    fn id(&self) -> &'static str {
         "fake-multi"
     }
     fn poll(&mut self, out: &mut zerorgb_core::sensor::SensorSnapshot) {

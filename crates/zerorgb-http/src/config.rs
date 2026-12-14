@@ -107,14 +107,23 @@ impl SharedToken {
         Self(Arc::new(RwLock::new(token.into())))
     }
     pub fn set(&self, token: impl Into<String>) {
-        *self.0.write().unwrap_or_else(|e| e.into_inner()) = token.into();
+        *self
+            .0
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = token.into();
     }
     pub fn get(&self) -> String {
-        self.0.read().unwrap_or_else(|e| e.into_inner()).clone()
+        self.0
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
     }
     /// Constant-time comparison; an empty configured token never matches.
     pub fn verify(&self, candidate: &str) -> bool {
-        let t = self.0.read().unwrap_or_else(|e| e.into_inner());
+        let t = self
+            .0
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         !t.is_empty() && t.as_bytes().ct_eq(candidate.as_bytes()).into()
     }
 }

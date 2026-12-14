@@ -4,6 +4,8 @@ description = "Named-pipe adapter (server + client) for the zerorgb control plan
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
 
 [dependencies]
 zerorgb-api.workspace = true
@@ -14,3 +16,6 @@ tracing.workspace = true
 [dev-dependencies]
 zerorgb-core.workspace = true
 parking_lot.workspace = true
+
+[lints]
+workspace = true

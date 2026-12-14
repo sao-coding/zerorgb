@@ -4,6 +4,8 @@ description = "zerorgb control plane: commands, queries, events and the wire for
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
 
 [dependencies]
 zerorgb-core.workspace = true
@@ -11,3 +13,6 @@ serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["sync"] }
+
+[lints]
+workspace = true

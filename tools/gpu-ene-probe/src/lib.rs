@@ -260,7 +260,10 @@ impl<B: I2cBus> I2cBus for Trace<B> {
         self.push(Txn::Write {
             reg,
             data: data.to_vec(),
-            result: r.as_ref().map(|_| ()).map_err(|e| e.to_string()),
+            result: r
+                .as_ref()
+                .copied()
+                .map_err(std::string::ToString::to_string),
         });
         r
     }
@@ -631,7 +634,7 @@ pub fn hex(b: &[u8]) -> String {
 }
 
 fn fmt_reg(reg: Option<u8>) -> String {
-    reg.map_or_else(|| "--".to_string(), |r| format!("0x{r:02X}"))
+    reg.map_or_else(|| "--".to_owned(), |r| format!("0x{r:02X}"))
 }
 
 fn hexdump(out: &mut String, base: u16, data: &[u8]) {

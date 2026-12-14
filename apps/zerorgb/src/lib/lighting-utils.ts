@@ -8,7 +8,7 @@ export function effectGradient(e: Pick<EffectDescriptor, "id">): string {
     return "linear-gradient(90deg,#ff3b3b,#ffb02e,#e8ff3b,#3bff6a,#3bd1ff,#7a5cff,#ff3bd0)";
   }
   let h = 0;
-  for (const ch of e.id) h = (h * 31 + ch.charCodeAt(0)) % 360;
+  for (const ch of e.id) h = (h * 31 + (ch.codePointAt(0) ?? 0)) % 360;
   return `linear-gradient(90deg,hsl(${h} 80% 50%),hsl(${(h + 70) % 360} 85% 58%),hsl(${(h + 140) % 360} 80% 45%))`;
 }
 
@@ -20,13 +20,13 @@ export function sampleModeLeds(
 ): { cells: string[]; gradient?: string } {
   const n = Math.max(1, Math.min(ledCount || 1, maxBlocks));
   if (!mode || mode.mode === "off") {
-    return { cells: Array(n).fill(OFF_LED_COLOR) };
+    return { cells: Array.from({ length: n }, () => OFF_LED_COLOR) };
   }
   if (mode.mode === "static") {
-    return { cells: Array(n).fill(mode.color) };
+    return { cells: Array.from({ length: n }, () => mode.color) };
   }
   if (mode.mode === "direct") {
-    if (mode.colors.length === 0) return { cells: Array(n).fill(OFF_LED_COLOR) };
+    if (mode.colors.length === 0) return { cells: Array.from({ length: n }, () => OFF_LED_COLOR) };
     return {
       cells: Array.from({ length: n }, (_, i) => mode.colors[Math.floor((i * mode.colors.length) / n)]),
     };
@@ -45,7 +45,7 @@ export function sampleModeLeds(
     };
   }
   let h = 0;
-  for (const ch of mode.effect) h = (h * 31 + ch.charCodeAt(0)) % 360;
+  for (const ch of mode.effect) h = (h * 31 + (ch.codePointAt(0) ?? 0)) % 360;
   return {
     cells: Array.from({ length: n }, (_, i) => {
       const t = n === 1 ? 0 : i / (n - 1);
@@ -93,6 +93,9 @@ export function hsvToHex(h: number, s: number, v: number): string {
   else if (hh < 240) [r, g, b] = [0, x, c];
   else if (hh < 300) [r, g, b] = [x, 0, c];
   else [r, g, b] = [c, 0, x];
-  const toHex = (n: number) => Math.round((n + m) * 255).toString(16).padStart(2, "0");
+  const toHex = (n: number) =>
+    Math.round((n + m) * 255)
+      .toString(16)
+      .padStart(2, "0");
   return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
 }

@@ -1,6 +1,9 @@
 //! zerorgb device <-> OpenRGB `RGBController` mapping.
 
-use crate::protocol::*;
+use crate::protocol::{
+    color_mode, device_type, mode_flag, rgb_to_u32, u32_to_rgb, zone_type, Controller, Led,
+    MatrixMap, Mode, Zone, DIRECTION_LEFT, DIRECTION_RIGHT,
+};
 use std::collections::HashMap;
 use zerorgb_api::ZoneState;
 use zerorgb_core::device::{DeviceInfo, ZoneInfo, ZoneKind};
@@ -351,6 +354,7 @@ pub fn zone_ranges(info: &DeviceInfo) -> Vec<(String, usize, usize)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::protocol::{parse_controller, serialize_controller};
     use serde_json::json;
 
     pub fn info() -> DeviceInfo {
@@ -384,7 +388,7 @@ mod tests {
     fn controller_layout() {
         let kinds = mode_kinds(&effects());
         assert_eq!(
-            kinds.iter().map(|k| k.name()).collect::<Vec<_>>(),
+            kinds.iter().map(super::ModeKind::name).collect::<Vec<_>>(),
             ["Direct", "Off", "Static", "Breathing", "Rainbow Wave"]
         );
         let c = build_controller(&info(), &HashMap::new(), &kinds, &[]);
@@ -420,7 +424,7 @@ mod tests {
             uncorrectable: false,
         };
         l.insert(
-            "a".to_string(),
+            "a".to_owned(),
             zs(LightingMode::Effect {
                 effect: "breathing".into(),
                 params: EffectParams {
@@ -439,14 +443,14 @@ mod tests {
             (70, 40, vec![0x0003_0201])
         );
         l.insert(
-            "a".to_string(),
+            "a".to_owned(),
             zs(LightingMode::Static {
                 color: Rgb::new(9, 0, 0),
             }),
         );
         assert_eq!(build_controller(&info(), &l, &kinds, &[]).active_mode, 2);
         l.insert(
-            "a".to_string(),
+            "a".to_owned(),
             zs(LightingMode::Effect {
                 effect: "hw:wild".into(),
                 params: Default::default(),

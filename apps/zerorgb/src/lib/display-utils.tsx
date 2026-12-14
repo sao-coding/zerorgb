@@ -46,7 +46,7 @@ export function effectiveSize(
   info: Pick<DisplayInfo, "width" | "height" | "rotation_offset">,
   rotation?: number,
 ): { width: number; height: number } {
-  const eff = (((rotation ?? 0) + (info.rotation_offset ?? 0)) % 360 + 360) % 360;
+  const eff = ((((rotation ?? 0) + (info.rotation_offset ?? 0)) % 360) + 360) % 360;
   return eff % 180 === 90 ? { width: info.height, height: info.width } : { width: info.width, height: info.height };
 }
 
@@ -76,7 +76,7 @@ export function syncDraftToDisplays(deviceId: string, displayIds: string[], d: D
 
 export const DISPLAY_EXTENSIONS = ["png", "jpg", "jpeg", "gif"];
 
-export function toDisplayDraft(state: DisplayState | undefined): DisplayDraft {
+export function toDisplayDraft(state?: DisplayState): DisplayDraft {
   const d: DisplayDraft = {
     ...liveDraftFromMode(state?.mode),
     kind: "off",
@@ -161,7 +161,11 @@ export function DisplayStagePreview({
   const bg = mode?.mode === "color" ? mode.color : live ? (live.background_color ?? DEFAULT_SCREEN_BG) : "#000000";
   const size = effectiveSize(info, rotation);
   const wide = size.width / size.height > 1.6;
-  const frame = useLivePreview(deviceId && displayId ? { device: deviceId, display: displayId } : undefined, mode, rotation ?? 0);
+  const frame = useLivePreview(
+    deviceId && displayId ? { device: deviceId, display: displayId } : undefined,
+    mode,
+    rotation ?? 0,
+  );
 
   return (
     <div className={cn("flex w-full items-center justify-center rounded-lg bg-[#0F0F11] p-4", className)}>
@@ -188,12 +192,8 @@ export function DisplayStagePreview({
           ) : preview.error ? (
             <div className="flex max-w-full flex-col items-center gap-1.5 px-4 text-center">
               <TriangleAlert className="size-4 shrink-0 text-destructive" />
-              <span className="max-w-full break-all font-medium text-foreground">
-                {mediaFileName(mode.path)}
-              </span>
-              <span className="max-w-full break-words text-[11px] text-destructive">
-                {mediaErrorText(t, preview)}
-              </span>
+              <span className="max-w-full break-all font-medium text-foreground">{mediaFileName(mode.path)}</span>
+              <span className="max-w-full break-words text-[11px] text-destructive">{mediaErrorText(t, preview)}</span>
             </div>
           ) : (
             <span className="max-w-full break-all px-4 text-center text-[11px] text-text-secondary">
@@ -238,7 +238,9 @@ function LivePreviewOverlay({ mode }: { mode: Extract<DisplayMode, { mode: "gaug
       <Icon className="size-4 shrink-0" style={{ color: accent }} />
       <span className="text-[11px] font-medium text-white">{title}</span>
       {keys.length > 0 && (
-        <span className="max-w-full break-all font-mono text-[10px] leading-tight text-white/70">{keys.join("  ")}</span>
+        <span className="max-w-full break-all font-mono text-[10px] leading-tight text-white/70">
+          {keys.join("  ")}
+        </span>
       )}
     </div>
   );
@@ -354,7 +356,9 @@ export function MediaPicker({
   const box = useRef<HTMLDivElement>(null);
   const [hover, setHover] = useState(false);
   const pickRef = useRef(onPick);
-  pickRef.current = onPick;
+  useEffect(() => {
+    pickRef.current = onPick;
+  });
   const preview = useMediaPreview(path || undefined);
   const missing = Boolean(path) && preview.errorCode === "missing";
 
@@ -435,9 +439,7 @@ export function MediaPicker({
               {mediaFileName(path)}
             </p>
             <p className="break-all font-mono text-[11px] text-muted-foreground">{path}</p>
-            {missing && (
-              <p className="break-words text-[11px] text-destructive">{t("displays.fileMissing")}</p>
-            )}
+            {missing && <p className="break-words text-[11px] text-destructive">{t("displays.fileMissing")}</p>}
           </div>
         ) : (
           <p className="text-xs text-muted-foreground">{t("displays.noMedia")}</p>

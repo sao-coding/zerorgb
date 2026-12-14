@@ -229,7 +229,7 @@ impl HwinfoSource {
 }
 
 impl SensorSource for HwinfoSource {
-    fn id(&self) -> &str {
+    fn id(&self) -> &'static str {
         "hwinfo"
     }
 
@@ -289,7 +289,7 @@ fn read_shared_memory() -> Option<Vec<u8>> {
         let mut result = None;
         if !view.is_null() {
             let mut mi: MemInfo = std::mem::zeroed();
-            let region = if VirtualQuery(view, &mut mi, std::mem::size_of::<MemInfo>()) != 0 {
+            let region = if VirtualQuery(view, &raw mut mi, std::mem::size_of::<MemInfo>()) != 0 {
                 mi.region_size
             } else {
                 0

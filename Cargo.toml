@@ -27,7 +27,7 @@ exclude = ["tools/tauri-mem-probe"]
 [workspace.package]
 version = "0.1.0"
 edition = "2021"
-rust-version = "1.85"
+rust-version = "1.88"
 license = "AGPL-3.0-or-later"
 repository = "https://github.com/sao-coding/zerorgb"
 
@@ -55,13 +55,11 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 tracing-appender = "0.2"
 toml = "1"
-fastrand = "2"
 palette = { version = "0.7", default-features = false, features = ["std"] }
 crc = "3"
 hex = "0.4"
 des = "0.9"
 cbc = "0.2"
-schemars = "1"
 parking_lot = "0.12"
 crossbeam-channel = "0.5"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "sync", "time"] }
@@ -74,6 +72,7 @@ tauri = { version = "2.13", features = ["tray-icon"] }
 tauri-build = { version = "2", features = [] }
 tauri-plugin-single-instance = "2"
 tauri-plugin-dialog = "2"
+tauri-plugin-fs = "2"
 tauri-plugin-updater = "2"
 base64 = "0.23"
 libloading = "0.9"
@@ -84,3 +83,45 @@ opt-level = "s"
 lto = true
 codegen-units = 1
 strip = true
+
+[workspace.lints.rust]
+rust_2018_idioms = { level = "warn", priority = -1 }
+unsafe_op_in_unsafe_fn = "warn"
+unused_lifetimes = "warn"
+trivial_numeric_casts = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+# pedantic noise: docs sections, attribute suggestions, naming
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+must_use_candidate = "allow"
+doc_markdown = "allow"
+module_name_repetitions = "allow"
+similar_names = "allow"
+many_single_char_names = "allow"
+too_many_lines = "allow"
+needless_pass_by_value = "allow"   # tauri commands / axum handlers take owned args
+default_trait_access = "allow"
+items_after_statements = "allow"
+match_same_arms = "allow"
+naive_bytecount = "allow"          # suggests an extra crate
+assigning_clones = "allow"
+struct_excessive_bools = "allow"
+# hardware protocol code casts between integer widths on purpose
+cast_possible_truncation = "allow"
+cast_sign_loss = "allow"
+cast_possible_wrap = "allow"
+cast_precision_loss = "allow"
+cast_lossless = "allow"
+unreadable_literal = "allow"
+# selected restriction lints
+dbg_macro = "warn"
+todo = "warn"
+unimplemented = "warn"
+mem_forget = "warn"
+debug_assert_with_mut_call = "warn"
+rc_mutex = "warn"
+verbose_file_reads = "warn"
+lossy_float_literal = "warn"

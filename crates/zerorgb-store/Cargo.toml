@@ -4,6 +4,8 @@ description = "zerorgb plugin store: signed plugin index, install / uninstall / 
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
 
 [dependencies]
 zerorgb-core.workspace = true
@@ -24,3 +26,6 @@ zip = { version = "9", default-features = false, features = ["deflate-flate2-zli
 [dev-dependencies]
 minisign = "0.11"
 tempfile = "3"
+
+[lints]
+workspace = true

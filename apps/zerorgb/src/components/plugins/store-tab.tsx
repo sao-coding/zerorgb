@@ -21,7 +21,12 @@ export function StoreTab({ store }: { store: PluginStore }) {
     const all = view?.entries ?? [];
     if (!q) return all;
     return all.filter((e) =>
-      [e.id, entryName(e, i18n.language), entryDescription(e, i18n.language), ...e.match.map((m) => m.display_name ?? "")]
+      [
+        e.id,
+        entryName(e, i18n.language),
+        entryDescription(e, i18n.language),
+        ...e.match.map((m) => m.display_name ?? ""),
+      ]
         .join("\n")
         .toLowerCase()
         .includes(q),
@@ -47,7 +52,11 @@ export function StoreTab({ store }: { store: PluginStore }) {
           <TriangleAlert className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
           <div className="min-w-0">
             <p className="font-medium">
-              {t(store.indexError.kind === "not_configured" ? "plugins.store.notConfigured" : "plugins.store.unavailable")}
+              {t(
+                store.indexError.kind === "not_configured"
+                  ? "plugins.store.notConfigured"
+                  : "plugins.store.unavailable",
+              )}
             </p>
             <p className="text-xs break-words text-muted-foreground">{store.indexError.text}</p>
           </div>

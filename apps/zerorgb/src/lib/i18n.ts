@@ -56,7 +56,7 @@ export function tp(
   vars?: Record<string, unknown>,
 ): string {
   if (!pluginId) return fallback;
-  return i18n.t(key, { ...vars, ns: pluginNs(pluginId), defaultValue: fallback }) as string;
+  return i18n.t(key, { ...vars, ns: pluginNs(pluginId), defaultValue: fallback });
 }
 
 /** `tp` bound to the current language: re-renders the caller when the language or catalog changes. */
@@ -65,16 +65,18 @@ export function useTp() {
   return useCallback(
     (pluginId: string | undefined, key: string, fallback: string, vars?: Record<string, unknown>) =>
       tp(pluginId, key, fallback, vars),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // `tp` reads the global i18n instance; the language is the cache key.
+    // oxlint-disable-next-line react/memo-dependencies, react-hooks/exhaustive-deps
     [inst.language],
   );
 }
 
 const baseOf = (tag: string) => tag.split(/[-_]/)[0].toLowerCase();
 
+const lower = (s: string) => s.toLowerCase().replace("_", "-");
+
 /** Best available tag for the browser's preferred languages. */
 export function matchLanguage(preferred: readonly string[], available: readonly string[]): string {
-  const lower = (s: string) => s.toLowerCase().replace("_", "-");
   for (const p of preferred) {
     const hit = available.find((a) => lower(a) === lower(p));
     if (hit) return hit;
@@ -93,7 +95,7 @@ function setLanguages(catalog: Language[]) {
     // A file without `_meta.name` is reported with its tag as the name: keep the better name.
     map.set(l.tag, { tag: l.tag, name: l.name !== l.tag || !prev ? l.name : prev.name });
   }
-  const languages = [...map.values()].sort((a, b) => a.tag.localeCompare(b.tag));
+  const languages = [...map.values()].toSorted((a, b) => a.tag.localeCompare(b.tag));
   useAppStore.setState({ languages });
   return languages;
 }

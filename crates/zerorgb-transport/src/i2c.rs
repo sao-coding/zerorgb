@@ -52,7 +52,7 @@ impl Default for NvapiI2cBackend {
 }
 
 impl I2cBackend for NvapiI2cBackend {
-    fn name(&self) -> &str {
+    fn name(&self) -> &'static str {
         "nvapi-i2c"
     }
 
@@ -216,7 +216,7 @@ impl VirtualI2cBackend {
 }
 
 impl I2cBackend for VirtualI2cBackend {
-    fn name(&self) -> &str {
+    fn name(&self) -> &'static str {
         "virtual-i2c"
     }
     fn enumerate(&self) -> Result<Vec<I2cBusInfo>> {

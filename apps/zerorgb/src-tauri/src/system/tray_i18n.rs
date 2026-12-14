@@ -88,7 +88,7 @@ mod tests {
         assert_eq!(builtin("zh-TW", false).as_deref(), Some("結束"));
         assert_eq!(chain("pt-BR"), vec!["pt-BR", "pt", "en"]);
         let l = labels(Some("xx-YY"));
-        assert!(!l.open.is_empty());
+        assert_ne!(l.open, "");
     }
 
     #[test]

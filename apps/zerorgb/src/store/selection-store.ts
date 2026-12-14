@@ -3,6 +3,7 @@ import { create } from "zustand";
 import { useAppStore } from "@/store/app-store";
 
 export type WorkspaceKey = "lighting" | "fans" | "displays";
+// oxlint-disable-next-line typescript/ban-types -- `string & {}` keeps "all" in editor completion
 export type SelectionValue = "all" | (string & {});
 
 export type DetailTab = "lighting" | "device";
@@ -49,8 +50,8 @@ export function useWorkspaceSelection(ws: WorkspaceKey, validIds: string[]) {
 
   const key = validIds.join("\0");
   useEffect(() => {
-    reconcile(ws, validIds, loaded);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // Rebuilt from `key` so the effect reruns only when the id list really changes.
+    reconcile(ws, key ? key.split("\0") : [], loaded);
   }, [ws, key, loaded, reconcile]);
 
   const selected = loaded && stored !== "all" && !validIds.includes(stored) ? "all" : stored;

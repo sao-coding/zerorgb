@@ -20,8 +20,7 @@ fn info(state: &AppState) -> HttpApiInfo {
         status: state
             .http
             .as_ref()
-            .map(|h| h.status())
-            .unwrap_or(HttpStatus::Disabled),
+            .map_or(HttpStatus::Disabled, zerorgb_http::HttpServerHandle::status),
         token: state.profiles.http_token(),
     }
 }
@@ -67,6 +66,5 @@ pub fn get_http_api_status(state: State<'_, AppState>) -> HttpStatus {
     state
         .http
         .as_ref()
-        .map(|h| h.status())
-        .unwrap_or(HttpStatus::Disabled)
+        .map_or(HttpStatus::Disabled, zerorgb_http::HttpServerHandle::status)
 }

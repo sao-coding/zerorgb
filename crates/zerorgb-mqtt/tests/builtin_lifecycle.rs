@@ -110,7 +110,10 @@ async fn lifecycle() {
     // Stop frees the port at once.
     broker::stop();
     assert!(!broker::status("own").listening);
-    assert!(broker::status("own").clients.is_empty());
+    assert_eq!(
+        broker::status("own").clients,
+        [] as [zerorgb_mqtt::BrokerClient; 0]
+    );
     TcpListener::bind(("127.0.0.1", port_a)).expect("port must be free right after stop");
 
     // Restart on a different port without restarting this process.
@@ -129,7 +132,7 @@ async fn lifecycle() {
     broker::start(&cfg(port_c)).unwrap();
     assert_ne!(broker::child_pid(), Some(pid));
     TcpListener::bind(("127.0.0.1", port_b)).expect("old port freed after port change");
-    assert!(ids().is_empty());
+    assert_eq!(ids(), [] as [std::string::String; 0]);
     drop(c);
 
     // Crash recovery: kill the child; it comes back on the same port.

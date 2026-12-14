@@ -47,7 +47,7 @@ pub fn create_renderer(mode: &LightingMode) -> Result<Box<dyn Effect>, String> {
                 "rainbow_wave" => Kind::RainbowWave,
                 "gradient_wave" => Kind::GradientWave,
                 "comet" => Kind::Comet,
-                other => return Err(other.to_string()),
+                other => return Err(other.to_owned()),
             };
             Ok(Box::new(Animated::new(kind, params)))
         }

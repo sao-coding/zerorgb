@@ -1,6 +1,13 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useTranslation } from "react-i18next";
 
@@ -37,7 +44,13 @@ export function NameDialog({
             <DialogTitle>{title}</DialogTitle>
             <DialogDescription>{description ?? t("nameDialog.description")}</DialogDescription>
           </DialogHeader>
-          <Input autoFocus placeholder={t("nameDialog.placeholder")} value={name} onChange={(e) => setName(e.target.value)} />
+          <Input
+            // oxlint-disable-next-line jsx-a11y/no-autofocus -- the dialog exists only to type a name
+            autoFocus
+            placeholder={t("nameDialog.placeholder")}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
           <DialogFooter>
             <Button type="button" variant="ghost" size="sm" onClick={onClose}>
               {t("common.cancel")}

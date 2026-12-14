@@ -103,6 +103,10 @@ pub fn build_tray(app: &tauri::App, locale: Option<&str>) -> tauri::Result<()> {
     }
     let tray = tray.build(app)?;
     // The tray lives for the whole process; dropping it would remove the icon.
+    #[allow(
+        clippy::mem_forget,
+        reason = "tray icon must live for the whole process"
+    )]
     std::mem::forget(tray);
     Ok(())
 }

@@ -121,7 +121,7 @@ fn map_transfer_type(t: TransferType) -> UsbTransferKind {
 }
 
 impl UsbBackend for NusbBackend {
-    fn name(&self) -> &str {
+    fn name(&self) -> &'static str {
         "nusb"
     }
 

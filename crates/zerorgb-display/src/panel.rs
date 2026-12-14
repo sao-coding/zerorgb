@@ -156,6 +156,7 @@ impl PanelParams {
                 .filter(|s| !s.is_empty())
                 .map(str::to_owned);
             // The serde default scale (0..100) means "natural scale of the unit".
+            #[allow(clippy::float_cmp, reason = "exact match against the serde default")]
             let scale =
                 (slot.is_some() && !(w.min == 0.0 && w.max == 100.0)).then_some((w.min, w.max));
             widgets.push(Widget {
@@ -194,6 +195,7 @@ impl PanelKey {
     }
 
     /// Also show the date (`yyyymmdd`) on clock widgets.
+    #[must_use]
     pub fn with_date(mut self, date: u32) -> Self {
         self.date = date;
         self
@@ -797,7 +799,7 @@ mod tests {
 
     /// Writes sample frames for eyeballing: `ZERORGB_PANEL_DUMP=<dir> cargo test -p zerorgb-display dump_panels -- --ignored`.
     #[test]
-    #[ignore]
+    #[ignore = "writes sample frames; set ZERORGB_PANEL_DUMP"]
     fn dump_panels() {
         let Some(dir) = std::env::var_os("ZERORGB_PANEL_DUMP") else {
             return;

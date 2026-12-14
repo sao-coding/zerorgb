@@ -66,11 +66,13 @@ function toMode(d: Draft, count: number): LightingMode {
  * `hardwareEffects` are the selected zone's device-provided effects ("hw:" ids), listed in their
  * own group of the effect grid.
  */
+const NO_EFFECTS: EffectDescriptor[] = [];
+
 export function LightingEditor({
   mode,
   seed,
   effects,
-  hardwareEffects = [],
+  hardwareEffects = NO_EFFECTS,
   pluginId,
   onCommit,
 }: {
@@ -118,7 +120,13 @@ export function LightingEditor({
         options={[
           { value: "off", label: t("lighting.off"), icon: <Power /> },
           { value: "static", label: t("lighting.static"), icon: <Palette /> },
-          { value: "effect", label: t("lighting.effect"), icon: <Sparkles />, disabled: allEffects.length === 0, title: allEffects.length === 0 ? t("lighting.noEffects") : undefined },
+          {
+            value: "effect",
+            label: t("lighting.effect"),
+            icon: <Sparkles />,
+            disabled: allEffects.length === 0,
+            title: allEffects.length === 0 ? t("lighting.noEffects") : undefined,
+          },
         ]}
       />
 
@@ -127,22 +135,52 @@ export function LightingEditor({
       {draft.kind === "static" && (
         <div className="flex flex-col gap-2">
           <span className="text-sm font-medium">{t("lighting.color")}</span>
-          <ColorField size="lg" label={t("lighting.staticColor")} value={draft.color} onChange={(c) => update({ color: c })} className="w-fit" />
+          <ColorField
+            size="lg"
+            label={t("lighting.staticColor")}
+            value={draft.color}
+            onChange={(c) => update({ color: c })}
+            className="w-fit"
+          />
         </div>
       )}
 
       {draft.kind === "effect" && (
         <>
-          <EffectGrid title={hardwareEffects.length > 0 ? t("lighting.softwareEffects") : t("lighting.effects")} items={effects} nameOf={effectName} selected={draft.effect} onSelect={(id) => update({ effect: id })} />
+          <EffectGrid
+            title={hardwareEffects.length > 0 ? t("lighting.softwareEffects") : t("lighting.effects")}
+            items={effects}
+            nameOf={effectName}
+            selected={draft.effect}
+            onSelect={(id) => update({ effect: id })}
+          />
           {hardwareEffects.length > 0 && (
-            <EffectGrid title={t("lighting.builtin")} items={hardwareEffects} nameOf={effectName} selected={draft.effect} onSelect={(id) => update({ effect: id })} />
+            <EffectGrid
+              title={t("lighting.builtin")}
+              items={hardwareEffects}
+              nameOf={effectName}
+              selected={draft.effect}
+              onSelect={(id) => update({ effect: id })}
+            />
           )}
 
           <div className="flex flex-col gap-4 rounded-lg bg-muted/40 p-4">
-            <div className="text-sm font-medium">{fx ? t("lighting.params", { name: effectName(fx) }) : t("lighting.paramsFallback")}</div>
+            <div className="text-sm font-medium">
+              {fx ? t("lighting.params", { name: effectName(fx) }) : t("lighting.paramsFallback")}
+            </div>
             <div className={cn("grid gap-x-6 gap-y-4", (fx?.uses_speed ?? true) && "sm:grid-cols-2")}>
-              <ValueSlider label={paramLabel(fx, "brightness", t("lighting.brightness"))} value={draft.brightness} onChange={(v) => update({ brightness: v })} />
-              {(fx?.uses_speed ?? true) && <ValueSlider label={paramLabel(fx, "speed", t("lighting.speed"))} value={draft.speed} onChange={(v) => update({ speed: v })} />}
+              <ValueSlider
+                label={paramLabel(fx, "brightness", t("lighting.brightness"))}
+                value={draft.brightness}
+                onChange={(v) => update({ brightness: v })}
+              />
+              {(fx?.uses_speed ?? true) && (
+                <ValueSlider
+                  label={paramLabel(fx, "speed", t("lighting.speed"))}
+                  value={draft.speed}
+                  onChange={(v) => update({ speed: v })}
+                />
+              )}
             </div>
             {paletteCount > 0 && (
               <div className="flex flex-col gap-2">
@@ -154,7 +192,7 @@ export function LightingEditor({
                       label={t("lighting.colorN", { n: i + 1 })}
                       value={paletteColor(i)}
                       onChange={(c) => {
-                        const colors = Array.from({ length: paletteCount }, (_, j) => paletteColor(j));
+                        const colors = Array.from({ length: paletteCount }, (_c, j) => paletteColor(j));
                         colors[i] = c;
                         update({ colors });
                       }}
@@ -198,17 +236,22 @@ function EffectGrid({
               onClick={() => onSelect(e.id)}
               className={cn(
                 "group flex flex-col gap-2 rounded-lg border bg-background p-2 text-left outline-none transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/20",
-                on && "border-primary ring-1 ring-primary"
+                on && "border-primary ring-1 ring-primary",
               )}
             >
-              <span className="relative block h-10 w-full overflow-hidden rounded-md" style={{ background: effectGradient(e) }}>
+              <span
+                className="relative block h-10 w-full overflow-hidden rounded-md"
+                style={{ background: effectGradient(e) }}
+              >
                 {on && (
                   <span className="absolute top-1 right-1 flex size-4 items-center justify-center rounded-full bg-background text-foreground">
                     <Check className="size-3" />
                   </span>
                 )}
               </span>
-              <span className="line-clamp-2 break-words text-xs font-medium" title={nameOf(e)}>{nameOf(e)}</span>
+              <span className="line-clamp-2 break-words text-xs font-medium" title={nameOf(e)}>
+                {nameOf(e)}
+              </span>
             </button>
           );
         })}

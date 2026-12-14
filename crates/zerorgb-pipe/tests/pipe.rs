@@ -82,7 +82,7 @@ async fn round_trip_and_events() {
     });
 
     let mut client = connect(&name, zerorgb_pipe::CLI_CLIENT_NAME).await;
-    assert!(!client.server_version().is_empty());
+    assert_ne!(client.server_version(), "");
 
     // A second server on the same name must fail (single instance).
     let dup = serve(cp.clone(), &name).await;

@@ -9,13 +9,7 @@ import { DEFAULT_CORRECTION, whiteCorrectionHex } from "@/lib/color-correction";
 import { send, useAppStore } from "@/store/app-store";
 import type { ColorCorrection, DeviceSnapshot } from "@/types/api";
 
-export function ColorCorrectionSection({
-  device,
-  uncorrectable,
-}: {
-  device: DeviceSnapshot;
-  uncorrectable: boolean;
-}) {
+export function ColorCorrectionSection({ device, uncorrectable }: { device: DeviceSnapshot; uncorrectable: boolean }) {
   const { t } = useTranslation();
   const correction = device.color_correction ?? DEFAULT_CORRECTION;
   const [draft, setDraft] = useSyncedDraft(correction);

@@ -15,7 +15,8 @@ export function localized(map: Record<string, string> | undefined, lang: string,
 }
 
 export const entryName = (e: Pick<StoreEntry, "name" | "names">, lang: string) => localized(e.names, lang, e.name);
-export const entryDescription = (e: Pick<StoreEntry, "description">, lang: string) => localized(e.description, lang, "");
+export const entryDescription = (e: Pick<StoreEntry, "description">, lang: string) =>
+  localized(e.description, lang, "");
 
 export function formatBytes(n: number): string {
   if (n < 1024) return `${n} B`;

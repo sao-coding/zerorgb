@@ -125,7 +125,10 @@ impl MqttManagerHandle {
 
     pub fn update_config(&self, config: MqttConfig) {
         let config = prepare_config(config);
-        *self.own_client_id.lock().unwrap_or_else(|e| e.into_inner()) = config.clean_client_id();
+        *self
+            .own_client_id
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = config.clean_client_id();
         let _ = self.cmd_tx.send(ManagerCmd::UpdateConfig(Box::new(config)));
     }
 
@@ -134,7 +137,7 @@ impl MqttManagerHandle {
         let own = self
             .own_client_id
             .lock()
-            .unwrap_or_else(|e| e.into_inner())
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone();
         broker::status(&own)
     }
@@ -155,7 +158,7 @@ impl MqttManagerHandle {
     pub fn subscribed_topics(&self) -> Vec<String> {
         self.topics
             .lock()
-            .unwrap_or_else(|e| e.into_inner())
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone()
     }
 
@@ -166,14 +169,14 @@ impl MqttManagerHandle {
     pub fn status(&self) -> MqttStatus {
         self.status
             .lock()
-            .unwrap_or_else(|e| e.into_inner())
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone()
     }
 
     pub fn discovered_lights(&self) -> Vec<DiscoveredMqttLight> {
         self.discovered
             .lock()
-            .unwrap_or_else(|e| e.into_inner())
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone()
     }
 
@@ -235,9 +238,11 @@ pub async fn test_connection(config: MqttConfig) -> Result<(), String> {
     }
 }
 
-fn set_status(slot: &Arc<Mutex<MqttStatus>>, cb: &Option<StatusCallback>, next: MqttStatus) {
+fn set_status(slot: &Arc<Mutex<MqttStatus>>, cb: Option<&StatusCallback>, next: MqttStatus) {
     {
-        let mut guard = slot.lock().unwrap_or_else(|e| e.into_inner());
+        let mut guard = slot
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         if *guard == next {
             return;
         }
@@ -254,12 +259,14 @@ fn set_status(slot: &Arc<Mutex<MqttStatus>>, cb: &Option<StatusCallback>, next: 
 
 fn publish_discovered(
     slot: &Arc<Mutex<Vec<DiscoveredMqttLight>>>,
-    cb: &Option<DiscoveredCallback>,
+    cb: Option<&DiscoveredCallback>,
     map: &BTreeMap<String, DiscoveredMqttLight>,
 ) {
     let list: Vec<DiscoveredMqttLight> = map.values().cloned().collect();
     {
-        let mut guard = slot.lock().unwrap_or_else(|e| e.into_inner());
+        let mut guard = slot
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         *guard = list.clone();
     }
     if let Some(cb) = cb {
@@ -378,7 +385,7 @@ async fn run_manager(
 
     loop {
         if !active_cfg.enabled || active_cfg.host.is_empty() {
-            set_status(&status_slot, &on_status, MqttStatus::Disconnected);
+            set_status(&status_slot, on_status.as_ref(), MqttStatus::Disconnected);
             loop {
                 tokio::select! {
                     Some(cmd) = cmd_rx.recv() => match cmd {
@@ -402,7 +409,7 @@ async fn run_manager(
                         for item in found {
                             discovered_map.insert(item.command_topic.clone(), item);
                         }
-                        publish_discovered(&disc_slot, &on_discovered, &discovered_map);
+                        publish_discovered(&disc_slot, on_discovered.as_ref(), &discovered_map);
                     }
                     Some(_) = out_rx.recv() => {}
                     else => return,
@@ -418,7 +425,7 @@ async fn run_manager(
         'session: loop {
             set_status(
                 &status_slot,
-                &on_status,
+                on_status.as_ref(),
                 MqttStatus::Connecting {
                     attempt,
                     last_error: last_error.clone(),
@@ -428,7 +435,11 @@ async fn run_manager(
             let opts = match build_mqtt_options(&active_cfg, "") {
                 Ok(o) => o,
                 Err(e) => {
-                    set_status(&status_slot, &on_status, MqttStatus::Error { message: e });
+                    set_status(
+                        &status_slot,
+                        on_status.as_ref(),
+                        MqttStatus::Error { message: e },
+                    );
                     // Wait for config change or shutdown.
                     loop {
                         match cmd_rx.recv().await {
@@ -481,7 +492,7 @@ async fn run_manager(
                 let flush_sleep = async {
                     match next_flush {
                         Some(at) => {
-                            tokio::time::sleep_until(tokio::time::Instant::from_std(at)).await
+                            tokio::time::sleep_until(tokio::time::Instant::from_std(at)).await;
                         }
                         None => std::future::pending::<()>().await,
                     }
@@ -494,14 +505,14 @@ async fn run_manager(
                                 if ack.code != rumqttc::ConnectReturnCode::Success {
                                     let msg = format!("Broker rejected connection: {:?}", ack.code);
                                     last_error = Some(msg.clone());
-                                    set_status(&status_slot, &on_status, MqttStatus::Error { message: msg });
+                                    set_status(&status_slot, on_status.as_ref(), MqttStatus::Error { message: msg });
                                     break;
                                 }
                                 connected = true;
                                 backoff = BACKOFF_INITIAL;
                                 attempt = 1;
                                 last_error = None;
-                                set_status(&status_slot, &on_status, MqttStatus::Connected);
+                                set_status(&status_slot, on_status.as_ref(), MqttStatus::Connected);
 
                                 ensure_missing_drivers_registered(
                                     &active_cfg,
@@ -519,7 +530,7 @@ async fn run_manager(
                                     active_cfg.port,
                                     topic_list.join(", ")
                                 );
-                                *topics_slot.lock().unwrap_or_else(|e| e.into_inner()) = topic_list;
+                                *topics_slot.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = topic_list;
                                 if !subs.is_empty() {
                                     if let Err(e) = client.subscribe_many(subs).await {
                                         tracing::warn!("MQTT subscribe failed: {e}");
@@ -535,7 +546,7 @@ async fn run_manager(
                                     &mut light_states,
                                     &mut discovered_map,
                                     &disc_slot,
-                                    &on_discovered,
+                                    on_discovered.as_ref(),
                                 );
                             }
                             Ok(_) => {}
@@ -543,7 +554,7 @@ async fn run_manager(
                                 let msg = e.to_string();
                                 tracing::warn!("MQTT connection error ({}:{}): {msg}", active_cfg.host, active_cfg.port);
                                 last_error = Some(msg.clone());
-                                set_status(&status_slot, &on_status, MqttStatus::Error { message: msg });
+                                set_status(&status_slot, on_status.as_ref(), MqttStatus::Error { message: msg });
                                 break;
                             }
                         }
@@ -576,7 +587,7 @@ async fn run_manager(
                             }
                         }
                     }
-                    _ = flush_sleep => {
+                    () = flush_sleep => {
                         let now = Instant::now();
                         for st in light_states.values_mut() {
                             if let Some(out) = st.limiter.flush(now) {
@@ -590,7 +601,7 @@ async fn run_manager(
                         for item in found {
                             discovered_map.insert(item.command_topic.clone(), item);
                         }
-                        publish_discovered(&disc_slot, &on_discovered, &discovered_map);
+                        publish_discovered(&disc_slot, on_discovered.as_ref(), &discovered_map);
                     }
                     Some(cmd) = cmd_rx.recv() => match cmd {
                         ManagerCmd::Shutdown => {
@@ -608,7 +619,7 @@ async fn run_manager(
                                 let _ = client.disconnect().await;
                                 break 'session;
                             }
-                            *topics_slot.lock().unwrap_or_else(|e| e.into_inner()) = topics_of(&build_subscriptions(&active_cfg));
+                            *topics_slot.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = topics_of(&build_subscriptions(&active_cfg));
                             let new_subs: Vec<SubscribeFilter> = build_subscriptions(&active_cfg)
                                 .into_iter()
                                 .filter(|f| !old_subs.contains(&f.path))
@@ -645,7 +656,7 @@ async fn run_manager(
 
             loop {
                 tokio::select! {
-                    _ = &mut sleep => break,
+                    () = &mut sleep => break,
                     Some(cmd) = cmd_rx.recv() => match cmd {
                         ManagerCmd::Shutdown => {
                             sync_drivers(&active_cfg.lights, &[], false, driver_host.as_ref(), &out_tx, &mut light_states);
@@ -665,7 +676,7 @@ async fn run_manager(
                         for item in found {
                             discovered_map.insert(item.command_topic.clone(), item);
                         }
-                        publish_discovered(&disc_slot, &on_discovered, &discovered_map);
+                        publish_discovered(&disc_slot, on_discovered.as_ref(), &discovered_map);
                     }
                     Some(_) = out_rx.recv() => {}
                 }
@@ -734,7 +745,7 @@ fn handle_incoming_publish(
     light_states: &mut HashMap<String, LightRuntimeState>,
     discovered_map: &mut BTreeMap<String, DiscoveredMqttLight>,
     disc_slot: &Arc<Mutex<Vec<DiscoveredMqttLight>>>,
-    on_discovered: &Option<DiscoveredCallback>,
+    on_discovered: Option<&DiscoveredCallback>,
 ) {
     // 1. State read-back for configured lights.
     for st in light_states.values_mut() {

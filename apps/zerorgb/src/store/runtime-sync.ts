@@ -13,6 +13,10 @@ async function refreshProfiles() {
   }
 }
 
+function resync() {
+  if (document.visibilityState === "visible") void refreshDevices();
+}
+
 /** Fetch initial data and subscribe to runtime events. Call once at startup. */
 export function initRuntimeSync(): void {
   if (started) return;
@@ -53,9 +57,6 @@ export function initRuntimeSync(): void {
 
   onProfiles((p) => useAppStore.getState().setProfiles(p.active, p.profiles)).catch(() => {});
 
-  const resync = () => {
-    if (document.visibilityState === "visible") void refreshDevices();
-  };
   window.addEventListener("focus", resync);
   document.addEventListener("visibilitychange", resync);
 }

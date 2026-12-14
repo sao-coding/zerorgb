@@ -4,6 +4,8 @@ description = "zerorgb runtime: device registry, render/fan loops, state layers;
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
 
 [dependencies]
 zerorgb-core.workspace = true
@@ -28,3 +30,6 @@ chrono = { version = "0.4", default-features = false, features = ["clock"] }
 clap.workspace = true
 tracing-subscriber.workspace = true
 image = { version = "0.25", default-features = false, features = ["png", "gif"] }
+
+[lints]
+workspace = true

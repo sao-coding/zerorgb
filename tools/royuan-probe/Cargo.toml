@@ -4,6 +4,8 @@ description = "Hardware probe for Royuan keyboards (VID 3151, HID interface 2): 
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
 publish = false
 
 [dependencies]
@@ -14,3 +16,6 @@ anyhow.workspace = true
 [[bin]]
 name = "royuan-probe"
 path = "src/main.rs"
+
+[lints]
+workspace = true

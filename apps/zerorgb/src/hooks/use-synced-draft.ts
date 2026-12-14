@@ -17,22 +17,28 @@ export function useSyncedDraft<T>(source: T, opts: { holdMs?: number; enabled?: 
   const busyUntil = useRef(0);
   const unsettled = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  sourceRef.current = source;
   const sig = JSON.stringify(source);
 
-  const reconcile = useCallback(() => {
+  // Declared before the reconcile effect, so reconcile always reads the latest source.
+  useEffect(() => {
+    sourceRef.current = source;
+  });
+
+  const reconcile = useCallback(function reconcileNow() {
     if (unsettled.current) return;
     const wait = busyUntil.current - Date.now();
     clearTimeout(timer.current);
     if (wait > 0) {
-      timer.current = setTimeout(reconcile, wait);
+      timer.current = setTimeout(reconcileNow, wait);
       return;
     }
     setDraft(sourceRef.current);
   }, []);
 
+  // `sig` is the content key of `source`: callers rebuild `source` on every render.
   useEffect(() => {
     if (enabled) reconcile();
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies
   }, [sig, enabled, reconcile]);
   useEffect(() => () => clearTimeout(timer.current), []);
 

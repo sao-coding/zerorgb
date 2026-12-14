@@ -195,10 +195,10 @@ pub fn detect(
     let has_ddr4 = smbios.iter().any(|d| d.memory_type == 0x1A)
         || spd_slots.iter().any(|s| s.memory_type == Some(12));
 
-    let slot_indices: Vec<u8> = if !spd_slots.is_empty() {
-        spd_slots.iter().map(|s| s.slot_index).collect()
-    } else {
+    let slot_indices: Vec<u8> = if spd_slots.is_empty() {
         (0..8).collect()
+    } else {
+        spd_slots.iter().map(|s| s.slot_index).collect()
     };
 
     for (is_ddr5, base_addr, label) in [

@@ -37,6 +37,10 @@ pub(crate) struct DeviceUserState {
     pub updated: u64,
 }
 
+#[allow(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde skip_serializing_if signature"
+)]
 fn is_zero(v: &u64) -> bool {
     *v == 0
 }

@@ -4,6 +4,8 @@ description = "Loads zerorgb plugins (plugin.toml + sandboxed Luau) and exposes 
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
 
 [dependencies]
 zerorgb-core.workspace = true
@@ -26,3 +28,6 @@ clap.workspace = true
 hex.workspace = true
 serde_json.workspace = true
 tracing-subscriber.workspace = true
+
+[lints]
+workspace = true

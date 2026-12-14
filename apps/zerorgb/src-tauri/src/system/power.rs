@@ -128,7 +128,8 @@ mod win {
                 _ => {}
             }
         }
-        DefWindowProcW(hwnd, msg, wparam, lparam)
+        // SAFETY: forwarding the unmodified message to the default window procedure.
+        unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
     }
 
     pub(super) fn spawn(rt: Arc<Runtime>) {
@@ -163,7 +164,7 @@ mod win {
             lpsz_class_name: class_name.as_ptr(),
             h_icon_sm: null_mut(),
         };
-        if unsafe { RegisterClassExW(&wc) } == 0 {
+        if unsafe { RegisterClassExW(&raw const wc) } == 0 {
             let err = unsafe { GetLastError() };
             tracing::error!("RegisterClassExW for power listener failed: os error {err}");
             return;
@@ -193,13 +194,13 @@ mod win {
         }
         let mut msg: MSG = unsafe { std::mem::zeroed() };
         loop {
-            let ret = unsafe { GetMessageW(&mut msg, null_mut(), 0, 0) };
+            let ret = unsafe { GetMessageW(&raw mut msg, null_mut(), 0, 0) };
             if ret <= 0 {
                 break;
             }
             unsafe {
-                TranslateMessage(&msg);
-                DispatchMessageW(&msg);
+                TranslateMessage(&raw const msg);
+                DispatchMessageW(&raw const msg);
             }
         }
     }

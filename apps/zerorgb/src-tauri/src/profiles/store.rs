@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use super::types::*;
+use super::types::{ConfigFile, DeviceProfile, Profile, ProfileMeta, PROFILE_FORMAT, VERSION};
 use crate::error::{internal, invalid, not_found, Result};
 
 /// Payload of the `zerorgb://profiles` event.
@@ -22,8 +22,7 @@ pub struct ProfileStore {
 pub fn now_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis() as u64)
-        .unwrap_or(0)
+        .map_or(0, |d| d.as_millis() as u64)
 }
 
 fn new_id(taken: &dyn Fn(&str) -> bool) -> String {
@@ -57,7 +56,7 @@ fn read_cfg(p: &Path) -> Option<ConfigFile> {
     let bytes = std::fs::read(p).ok()?;
     match serde_json::from_slice::<ConfigFile>(&bytes)
         .map_err(|e| e.to_string())
-        .and_then(|c| c.validate().map(|_| c))
+        .and_then(|c| c.validate().map(|()| c))
     {
         Ok(c) => Some(c),
         Err(e) => {
@@ -80,7 +79,9 @@ impl ProfileStore {
     }
 
     fn lock(&self) -> MutexGuard<'_, ConfigFile> {
-        self.cfg.lock().unwrap_or_else(|e| e.into_inner())
+        self.cfg
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     fn persist(&self, cfg: &ConfigFile) -> Result<()> {
@@ -200,32 +201,29 @@ impl ProfileStore {
             return Err(invalid("profile name is empty"));
         }
         let mut c = self.lock();
-        let meta = match id {
-            Some(id) => {
-                let p = c
-                    .profiles
-                    .iter_mut()
-                    .find(|p| p.id == id)
-                    .ok_or_else(|| not_found(format!("no such profile: {id}")))?;
-                p.name = name;
-                p.devices = devices;
-                p.updated_at = now_ms();
-                p.meta()
-            }
-            None => {
-                let id = new_id(&|i| c.profiles.iter().any(|p| p.id == i));
-                let p = Profile {
-                    format: PROFILE_FORMAT.into(),
-                    version: VERSION,
-                    id,
-                    name,
-                    updated_at: now_ms(),
-                    devices,
-                };
-                let m = p.meta();
-                c.profiles.push(p);
-                m
-            }
+        let meta = if let Some(id) = id {
+            let p = c
+                .profiles
+                .iter_mut()
+                .find(|p| p.id == id)
+                .ok_or_else(|| not_found(format!("no such profile: {id}")))?;
+            p.name = name;
+            p.devices = devices;
+            p.updated_at = now_ms();
+            p.meta()
+        } else {
+            let id = new_id(&|i| c.profiles.iter().any(|p| p.id == i));
+            let p = Profile {
+                format: PROFILE_FORMAT.into(),
+                version: VERSION,
+                id,
+                name,
+                updated_at: now_ms(),
+                devices,
+            };
+            let m = p.meta();
+            c.profiles.push(p);
+            m
         };
         self.persist(&c)?;
         Ok(meta)

@@ -251,7 +251,10 @@ fn version_compare_and_bump_rule() {
     // Bumped: fine. Went backwards: error. New plugin: fine.
     write_plugin(root.path(), "p", &MANIFEST.replace("1.2.0", "1.3.0"));
     let bumped = built(root.path()).index;
-    assert!(check_version_bumps(&prev, &bumped).is_empty());
+    assert_eq!(
+        check_version_bumps(&prev, &bumped),
+        [] as [std::string::String; 0]
+    );
     write_plugin(root.path(), "p", &MANIFEST.replace("1.2.0", "1.1.0"));
     let back = built(root.path()).index;
     assert_eq!(check_version_bumps(&prev, &back).len(), 1);
@@ -260,7 +263,10 @@ fn version_compare_and_bump_rule() {
         generated_at: String::new(),
         plugins: vec![],
     };
-    assert!(check_version_bumps(&empty, &cur).is_empty());
+    assert_eq!(
+        check_version_bumps(&empty, &cur),
+        [] as [std::string::String; 0]
+    );
 }
 
 // ---- install: checksum + traversal ------------------------------------------------------------
@@ -470,7 +476,10 @@ fn recommendation_matching() {
     assert_eq!(hints.len(), 2);
     assert_eq!(hints[0].name, "Some Keyboard");
     assert_eq!((hints[0].vid, hints[0].pid), (0x3151, 0x4010));
-    assert!(matching_devices(&entry, &[hid(0x9999, 1, 0, 1, "Z")]).is_empty());
+    assert_eq!(
+        matching_devices(&entry, &[hid(0x9999, 1, 0, 1, "Z")]),
+        [] as [recommend::DeviceHint; 0]
+    );
 
     // Recommendations: matched + not installed (or broken) + compatible. Never installed ones.
     let index = Index {
@@ -488,7 +497,10 @@ fn recommendation_matching() {
         path: "p".into(),
         ok,
     };
-    assert!(recommendations(&views(&[loaded(true, "1.2.0")], "0.1.0", "1")).is_empty());
+    assert_eq!(
+        recommendations(&views(&[loaded(true, "1.2.0")], "0.1.0", "1")),
+        [] as [store::Recommendation; 0]
+    );
     assert_eq!(
         recommendations(&views(&[loaded(false, "1.2.0")], "0.1.0", "1")).len(),
         1,
@@ -501,13 +513,16 @@ fn recommendation_matching() {
     assert!(recommendations(&views(&[], "0.1.0", "2")).is_empty(), "api");
     // No device present -> nothing to recommend.
     let none = entry_views(&index, &[], &[], "0.1.0", "1");
-    assert!(recommendations(&none).is_empty());
+    assert_eq!(recommendations(&none), [] as [store::Recommendation; 0]);
     // Updates: older installed version only.
     assert_eq!(
         updates(&views(&[loaded(true, "1.0.0")], "0.1.0", "1")).len(),
         1
     );
-    assert!(updates(&views(&[loaded(true, "1.2.0")], "0.1.0", "1")).is_empty());
+    assert_eq!(
+        updates(&views(&[loaded(true, "1.2.0")], "0.1.0", "1")),
+        [] as [store::UpdateInfo; 0]
+    );
 }
 
 // ---- store: refresh / cache / install over a mock network -----------------------------------
@@ -595,7 +610,7 @@ fn store_refresh_install_uninstall_and_offline_cache() {
         .is_file());
     let recorded = store.records();
     assert_eq!(recorded.len(), 1);
-    assert!(!recorded[0].installed_at.is_empty());
+    assert_ne!(recorded[0].installed_at, "");
     assert!(matches!(
         store.install("nope"),
         Err(StoreError::NotFound(_))
@@ -653,7 +668,7 @@ fn store_refresh_install_uninstall_and_offline_cache() {
     // Uninstall removes the folder and the record, nothing else.
     store.uninstall("community.test-kbd").unwrap();
     assert!(!dir.path().join("plugins/community.test-kbd").exists());
-    assert!(store.records().is_empty());
+    assert_eq!(store.records(), [] as [install::InstalledRecord; 0]);
     assert!(matches!(
         store.uninstall("community.test-kbd"),
         Err(StoreError::NotFound(_))
@@ -738,7 +753,7 @@ fn install_refuses_incompatible_entries_and_tampered_downloads() {
         store.install("community.test-kbd"),
         Err(StoreError::Checksum(_))
     ));
-    assert!(store.records().is_empty());
+    assert_eq!(store.records(), [] as [install::InstalledRecord; 0]);
 }
 
 #[test]

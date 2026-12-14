@@ -92,17 +92,14 @@ fn probe_bus_readonly(bus: &dyn SmbusBus) {
         let mut sig_ok = true;
         let mut sig = [0u8; 16];
         for i in 0u8..16 {
-            match bus.read_byte_data(addr, 0xA0 + i) {
-                Ok(v) => {
-                    sig[i as usize] = v;
-                    if v != i {
-                        sig_ok = false;
-                    }
-                }
-                Err(_) => {
+            if let Ok(v) = bus.read_byte_data(addr, 0xA0 + i) {
+                sig[i as usize] = v;
+                if v != i {
                     sig_ok = false;
-                    break;
                 }
+            } else {
+                sig_ok = false;
+                break;
             }
         }
         if sig_ok {

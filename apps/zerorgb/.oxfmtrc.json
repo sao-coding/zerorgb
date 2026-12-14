@@ -1,0 +1,5 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "printWidth": 120,
+  "ignorePatterns": ["dist", "src-tauri", "src/routeTree.gen.ts", "package-lock.json"]
+}

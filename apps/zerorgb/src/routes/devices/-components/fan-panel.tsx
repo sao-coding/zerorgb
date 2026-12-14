@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { CopyCheck, Fan, Gauge, TriangleAlert } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useTp } from "@/lib/i18n";
@@ -12,7 +12,15 @@ import { ValueSlider } from "@/components/value-slider";
 import { useDebouncedCallback } from "@/hooks/use-debounced-callback";
 import { useSyncedDraft } from "@/hooks/use-synced-draft";
 import { send as sendCmd } from "@/store/app-store";
-import type { CurvePoint, DeviceSnapshot, FanChannelInfo, FanCurve, FanPolicy, FanState, SensorInfo } from "@/types/api";
+import type {
+  CurvePoint,
+  DeviceSnapshot,
+  FanChannelInfo,
+  FanCurve,
+  FanPolicy,
+  FanState,
+  SensorInfo,
+} from "@/types/api";
 import { FanCurveEditor } from "./fan-curve-editor";
 
 type Mode = "hardware" | "fixed" | "curve";
@@ -59,12 +67,23 @@ function Sparkline({ data }: { data: number[] }) {
   const max = Math.max(...data, 1);
   const min = Math.min(...data);
   const span = Math.max(max - min, max * 0.1, 1);
-  const pts = data
-    .map((v, i) => `${(i / (HISTORY - 1)) * 100},${36 - ((v - min) / span) * 32 - 2}`)
-    .join(" ");
+  const pts = data.map((v, i) => `${(i / (HISTORY - 1)) * 100},${36 - ((v - min) / span) * 32 - 2}`).join(" ");
   return (
-    <svg viewBox="0 0 100 36" preserveAspectRatio="none" className="h-10 w-full rounded-md bg-muted/40" role="img" aria-label={t("fans.history")}>
-      <polyline points={pts} fill="none" className="stroke-primary" strokeWidth={1.5} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+    <svg
+      viewBox="0 0 100 36"
+      preserveAspectRatio="none"
+      className="h-10 w-full rounded-md bg-muted/40"
+      role="img"
+      aria-label={t("fans.history")}
+    >
+      <polyline
+        points={pts}
+        fill="none"
+        className="stroke-primary"
+        strokeWidth={1.5}
+        vectorEffect="non-scaling-stroke"
+        strokeLinejoin="round"
+      />
     </svg>
   );
 }
@@ -100,14 +119,17 @@ function FanChannel({
 
   // In-memory RPM history (survives tab switches within the session).
   const key = `${device}/${ch.id}`;
-  const [, tick] = useState(0);
-  const hist = useRef<number[]>(histories.get(key) ?? []);
-  useEffect(() => {
-    if (state?.rpm == null) return;
-    hist.current = [...hist.current, state.rpm].slice(-HISTORY);
-    histories.set(key, hist.current);
-    tick((n) => n + 1);
-  }, [state, key]);
+  const [hist, setHist] = useState<number[]>(() => histories.get(key) ?? []);
+  // Append a sample whenever a new channel state arrives (adjusting state during render).
+  const [seen, setSeen] = useState(state);
+  if (seen !== state) {
+    setSeen(state);
+    if (state?.rpm != null) {
+      const next = [...hist, state.rpm].slice(-HISTORY);
+      histories.set(key, next);
+      setHist(next);
+    }
+  }
 
   const sensorName = (s: SensorInfo) => tp(pluginId, `sensor.${s.id}`, s.name);
   const tempSensors = sensors.filter((s) => s.unit === "celsius");
@@ -150,7 +172,12 @@ function FanChannel({
           <Tooltip>
             <TooltipTrigger
               render={
-                <Button variant="ghost" size="icon-sm" aria-label={t("fans.applyAllLabel")} onClick={() => onApplyAll(toPolicy(draft, min))} />
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={t("fans.applyAllLabel")}
+                  onClick={() => onApplyAll(toPolicy(draft, min))}
+                />
               }
             >
               <CopyCheck />
@@ -163,17 +190,23 @@ function FanChannel({
       <div className="grid grid-cols-[auto_minmax(0,1fr)] items-end gap-4">
         <div className="flex items-baseline gap-4">
           <div>
-            <div className="text-3xl leading-none font-semibold tabular-nums">{hasRpm && state?.rpm != null ? state.rpm : "—"}</div>
+            <div className="text-3xl leading-none font-semibold tabular-nums">
+              {hasRpm && state?.rpm != null ? state.rpm : "—"}
+            </div>
             <div className="mt-1 text-xs text-muted-foreground">RPM</div>
           </div>
           <div>
-            <div className="text-xl leading-none font-medium tabular-nums">{state?.percent != null ? `${state.percent}%` : "—"}</div>
+            <div className="text-xl leading-none font-medium tabular-nums">
+              {state?.percent != null ? `${state.percent}%` : "—"}
+            </div>
             <div className="mt-1 text-xs text-muted-foreground">{t("fans.output")}</div>
           </div>
         </div>
-        {hasRpm ? <Sparkline data={hist.current} /> : <span className="text-xs text-muted-foreground">{t("fans.noRpm")}</span>}
+        {hasRpm ? <Sparkline data={hist} /> : <span className="text-xs text-muted-foreground">{t("fans.noRpm")}</span>}
       </div>
-      {state?.reason && <p className="-mt-2 text-xs text-muted-foreground">{t("fans.reason", { reason: state.reason })}</p>}
+      {state?.reason && (
+        <p className="-mt-2 text-xs text-muted-foreground">{t("fans.reason", { reason: state.reason })}</p>
+      )}
 
       {ch.is_pump && (
         <p className="flex items-start gap-1.5 rounded-md bg-destructive/10 p-2 text-xs text-destructive">
@@ -182,7 +215,12 @@ function FanChannel({
         </p>
       )}
 
-      <Segmented<Mode> ariaLabel={t("fans.modeLabel", { name: chName })} value={mode} options={options} onChange={changeMode} />
+      <Segmented<Mode>
+        ariaLabel={t("fans.modeLabel", { name: chName })}
+        value={mode}
+        options={options}
+        onChange={changeMode}
+      />
 
       {mode === "hardware" && <p className="text-sm text-muted-foreground">{t("fans.hardwareHint")}</p>}
 
@@ -223,7 +261,11 @@ function FanChannel({
               </Select>
             </div>
           )}
-          <FanCurveEditor points={curve.points} minPercent={min} onChange={(points) => editCurve({ ...curve, points })} />
+          <FanCurveEditor
+            points={curve.points}
+            minPercent={min}
+            onChange={(points) => editCurve({ ...curve, points })}
+          />
         </div>
       )}
     </SectionCard>
@@ -238,7 +280,8 @@ export function FanPanel({ device, live }: { device: DeviceSnapshot; live?: Reco
   const applyAll = (policy: FanPolicy, fromId: string) => {
     for (const ch of fans) {
       if (ch.id === fromId || ch.is_pump) continue;
-      const p: FanPolicy = policy.mode === "fixed" ? { mode: "fixed", percent: Math.max(policy.percent, ch.min_percent ?? 0) } : policy;
+      const p: FanPolicy =
+        policy.mode === "fixed" ? { mode: "fixed", percent: Math.max(policy.percent, ch.min_percent ?? 0) } : policy;
       void sendCmd({ cmd: "set_fan_policy", device: device.info.id, channel: ch.id, policy: p }, device.info.id);
     }
   };

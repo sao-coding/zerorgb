@@ -18,8 +18,11 @@ declare module "@tanstack/react-router" {
 initRuntimeSync();
 
 // Language first (a local IPC round trip) so the first paint is already translated.
+const root = document.querySelector("#root");
+if (!root) throw new Error("missing #root element");
+
 void initI18n().finally(() => {
-  createRoot(document.getElementById("root")!).render(
+  createRoot(root).render(
     <StrictMode>
       <RouterProvider router={router} />
     </StrictMode>,

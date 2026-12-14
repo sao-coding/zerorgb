@@ -98,8 +98,7 @@ enum ChildEvent {
 fn unix_now() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0)
+        .map_or(0, |d| d.as_secs())
 }
 
 fn bind_ip(lan: bool) -> IpAddr {
@@ -156,7 +155,7 @@ pub fn run_child() -> i32 {
     std::thread::spawn(|| {
         let mut sink = String::new();
         let mut stdin = std::io::stdin().lock();
-        while stdin.read_line(&mut sink).map(|n| n > 0).unwrap_or(false) {
+        while stdin.read_line(&mut sink).is_ok_and(|n| n > 0) {
             sink.clear();
         }
         std::process::exit(0);
@@ -434,7 +433,9 @@ fn launcher_slot() -> &'static Mutex<Option<Launcher>> {
 /// Override how the child process is started (the default is this executable with
 /// [`CHILD_ARG`]). Used by tests, which run the `zerorgb-mqtt-broker` helper binary.
 pub fn set_launcher(launcher: Launcher) {
-    *launcher_slot().lock().unwrap_or_else(|e| e.into_inner()) = Some(launcher);
+    *launcher_slot()
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(launcher);
 }
 
 #[cfg(windows)]
@@ -527,13 +528,15 @@ fn change_slot() -> &'static Mutex<Option<ChangeCallback>> {
 /// list changes. Do not call broker functions that take the global lock re-entrantly from
 /// inside it other than [`status`].
 pub fn set_on_change(cb: Option<ChangeCallback>) {
-    *change_slot().lock().unwrap_or_else(|e| e.into_inner()) = cb;
+    *change_slot()
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = cb;
 }
 
 fn notify_change() {
     let cb = change_slot()
         .lock()
-        .unwrap_or_else(|e| e.into_inner())
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
         .clone();
     if let Some(cb) = cb {
         cb();
@@ -548,7 +551,7 @@ enum Handshake {
 fn launch_locked(g: &mut Global, cfg: ChildConfig) -> Result<(), String> {
     let launcher = launcher_slot()
         .lock()
-        .unwrap_or_else(|e| e.into_inner())
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
         .clone()
         .or_else(Launcher::default_self)
         .ok_or("cannot locate the zerorgb executable")?;
@@ -644,7 +647,7 @@ fn read_child_events(
                 shared
                     .clients
                     .lock()
-                    .unwrap_or_else(|e| e.into_inner())
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
                     .insert(
                         conn,
                         BrokerClient {
@@ -659,7 +662,7 @@ fn read_child_events(
                 let removed = shared
                     .clients
                     .lock()
-                    .unwrap_or_else(|e| e.into_inner())
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
                     .remove(&conn);
                 if let Some(c) = removed {
                     tracing::info!("built-in MQTT broker: \"{}\" disconnected", c.client_id);
@@ -673,10 +676,12 @@ fn read_child_events(
     shared
         .clients
         .lock()
-        .unwrap_or_else(|e| e.into_inner())
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
         .clear();
     let crashed_cfg = {
-        let mut g = global().lock().unwrap_or_else(|e| e.into_inner());
+        let mut g = global()
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         if g.running.as_ref().is_some_and(|r| r.gen == gen) {
             let mut r = g.running.take().expect("checked above");
             let _ = r.child.wait();
@@ -698,7 +703,9 @@ fn restart_loop(cfg: ChildConfig, epoch: u64) {
     loop {
         std::thread::sleep(delay);
         {
-            let mut g = global().lock().unwrap_or_else(|e| e.into_inner());
+            let mut g = global()
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             if g.epoch != epoch {
                 return; // superseded by start()/stop()
             }
@@ -741,7 +748,9 @@ pub fn start(cfg: &BuiltinBrokerConfig) -> Result<(), String> {
         password,
     };
     let result = {
-        let mut g = global().lock().unwrap_or_else(|e| e.into_inner());
+        let mut g = global()
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         g.epoch += 1;
         if g.running.as_ref().is_some_and(|r| r.cfg == child_cfg) {
             g.last_error = None;
@@ -776,7 +785,9 @@ pub fn start(cfg: &BuiltinBrokerConfig) -> Result<(), String> {
 /// Stop the broker and release its port immediately.
 pub fn stop() {
     {
-        let mut g = global().lock().unwrap_or_else(|e| e.into_inner());
+        let mut g = global()
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         g.epoch += 1;
         g.last_error = None;
         stop_locked(&mut g);
@@ -788,7 +799,7 @@ pub fn stop() {
 pub fn child_pid() -> Option<u32> {
     global()
         .lock()
-        .unwrap_or_else(|e| e.into_inner())
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
         .running
         .as_ref()
         .map(|r| r.child.id())
@@ -796,7 +807,9 @@ pub fn child_pid() -> Option<u32> {
 
 /// Current broker state. `own_client_id` (zerorgb's own client) is excluded from the list.
 pub fn status(own_client_id: &str) -> BrokerStatus {
-    let g = global().lock().unwrap_or_else(|e| e.into_inner());
+    let g = global()
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let mut st = BrokerStatus {
         error: g.last_error.clone(),
         ..Default::default()
@@ -811,7 +824,7 @@ pub fn status(own_client_id: &str) -> BrokerStatus {
         .shared
         .clients
         .lock()
-        .unwrap_or_else(|e| e.into_inner())
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
         .values()
         .filter(|c| c.client_id != own_client_id)
         .cloned()

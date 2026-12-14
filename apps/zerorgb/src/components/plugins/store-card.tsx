@@ -32,7 +32,8 @@ export function StoreCard({
   if (busy) {
     action = (
       <Button size="sm" disabled>
-        <Loader2 className="animate-spin" /> {t(busy === "update" ? "plugins.store.updating" : "plugins.store.installing")}
+        <Loader2 className="animate-spin" />{" "}
+        {t(busy === "update" ? "plugins.store.updating" : "plugins.store.installing")}
       </Button>
     );
   } else if (entry.update_available && !incompatible) {
@@ -55,7 +56,11 @@ export function StoreCard({
     <div className="flex flex-col gap-2 rounded-xl bg-card p-4 text-card-foreground ring-1 ring-foreground/10">
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-0.5">
-          <button type="button" onClick={onOpen} className="w-fit max-w-full text-left text-sm font-medium break-words hover:underline">
+          <button
+            type="button"
+            onClick={onOpen}
+            className="w-fit max-w-full text-left text-sm font-medium break-words hover:underline"
+          >
             {name}
           </button>
           <p className="text-xs text-muted-foreground">
@@ -72,7 +77,10 @@ export function StoreCard({
       <div className="flex flex-wrap items-center gap-2">
         <PermissionBadges permissions={entry.permissions} />
         {matched > 0 && (
-          <Badge variant="secondary" title={entry.matched_devices.map((d) => `${d.name} ${hex4(d.vid)}:${hex4(d.pid)}`).join("\n")}>
+          <Badge
+            variant="secondary"
+            title={entry.matched_devices.map((d) => `${d.name} ${hex4(d.vid)}:${hex4(d.pid)}`).join("\n")}
+          >
             {t("plugins.store.matched", { count: matched })}
           </Badge>
         )}

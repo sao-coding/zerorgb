@@ -1,3 +1,4 @@
+use std::fmt::Write as _;
 use std::time::{Duration, Instant};
 use zerorgb_core::device::FanChannelInfo;
 use zerorgb_core::fan::{FanCurve, FanPolicy};
@@ -150,7 +151,7 @@ fn finish(percent: u8, mut reason: String, ch: &FanChannelInfo) -> FanDecision {
         (percent.max(floor), format!("min {floor}%"))
     };
     if limited != percent {
-        reason.push_str(&format!("; clamped to {note}"));
+        let _ = write!(reason, "; clamped to {note}");
     }
     FanDecision {
         percent: Some(limited),

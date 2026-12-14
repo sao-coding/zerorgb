@@ -6,13 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Segmented } from "@/components/ui/segmented";
 import { ColorField } from "@/components/color-field";
 import { MediaPicker, type DisplayDraft } from "@/lib/display-utils";
-import {
-  GAUGE_STYLES,
-  PANEL_MAX_WIDGETS,
-  WIDGET_KINDS,
-  newWidgetDraft,
-  type WidgetDraft,
-} from "@/lib/display-live";
+import { GAUGE_STYLES, PANEL_MAX_WIDGETS, WIDGET_KINDS, newWidgetDraft, type WidgetDraft } from "@/lib/display-live";
 import { useSensors } from "@/hooks/use-sensors";
 import type { PanelWidgetKind, SystemSensorInfo } from "@/types/api";
 
@@ -90,7 +84,11 @@ function AppearanceControls({ draft, update, disabled }: { draft: DisplayDraft; 
       <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
         <div className="flex items-center gap-3">
           <span className="text-sm font-medium">{t("displays.accentColor")}</span>
-          <ColorField label={t("displays.accentColor")} value={draft.accent} onChange={(c) => update({ accent: c }, true)} />
+          <ColorField
+            label={t("displays.accentColor")}
+            value={draft.accent}
+            onChange={(c) => update({ accent: c }, true)}
+          />
         </div>
         <div className="flex items-center gap-3">
           <span className="text-sm font-medium">{t("displays.accentEnd")}</span>
@@ -108,7 +106,11 @@ function AppearanceControls({ draft, update, disabled }: { draft: DisplayDraft; 
         {draft.kind === "gauge" && (
           <div className="flex items-center gap-3">
             <span className="text-sm font-medium">{t("displays.textColor")}</span>
-            <ColorField label={t("displays.textColor")} value={draft.textColor} onChange={(c) => update({ textColor: c }, true)} />
+            <ColorField
+              label={t("displays.textColor")}
+              value={draft.textColor}
+              onChange={(c) => update({ textColor: c }, true)}
+            />
           </div>
         )}
         <div className="flex items-center gap-3">
@@ -123,7 +125,13 @@ function AppearanceControls({ draft, update, disabled }: { draft: DisplayDraft; 
       <Row label={t("displays.backgroundMedia")}>
         <MediaPicker path={draft.background} disabled={disabled} onPick={(p) => update({ background: p })} />
         {draft.background && (
-          <Button variant="ghost" size="sm" className="w-fit" disabled={disabled} onClick={() => update({ background: "" })}>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="w-fit"
+            disabled={disabled}
+            onClick={() => update({ background: "" })}
+          >
             <X /> {t("displays.removeBackground")}
           </Button>
         )}
@@ -229,13 +237,31 @@ function WidgetEditor({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-xs font-medium text-text-secondary">{t("displays.widgetN", { n: index + 1 })}</span>
         <div className="flex items-center gap-1">
-          <Button variant="ghost" size="icon-sm" aria-label={t("displays.moveUp")} disabled={disabled || index === 0} onClick={() => onMove(-1)}>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={t("displays.moveUp")}
+            disabled={disabled || index === 0}
+            onClick={() => onMove(-1)}
+          >
             <ArrowUp />
           </Button>
-          <Button variant="ghost" size="icon-sm" aria-label={t("displays.moveDown")} disabled={disabled || index === total - 1} onClick={() => onMove(1)}>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={t("displays.moveDown")}
+            disabled={disabled || index === total - 1}
+            onClick={() => onMove(1)}
+          >
             <ArrowDown />
           </Button>
-          <Button variant="ghost" size="icon-sm" aria-label={t("displays.removeWidget")} disabled={disabled} onClick={onRemove}>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={t("displays.removeWidget")}
+            disabled={disabled}
+            onClick={onRemove}
+          >
             <Trash2 />
           </Button>
         </div>
@@ -284,7 +310,11 @@ function WidgetEditor({
         )}
         <Row label={t("displays.widgetAccent")}>
           <div className="flex items-center gap-2">
-            <ColorField label={t("displays.widgetAccent")} value={w.accent || "#00e5ff"} onChange={(c) => onChange({ accent: c }, true)} />
+            <ColorField
+              label={t("displays.widgetAccent")}
+              value={w.accent || "#00e5ff"}
+              onChange={(c) => onChange({ accent: c }, true)}
+            />
             {w.accent && (
               <Button variant="ghost" size="sm" disabled={disabled} onClick={() => onChange({ accent: "" })}>
                 {t("displays.panelAccent")}
@@ -311,7 +341,7 @@ export function PanelControls({ draft, update, disabled, onSyncAll, syncCount = 
     const next = [...list];
     const j = i + dir;
     if (j < 0 || j >= next.length) return;
-    [next[i], next[j]] = [next[j]!, next[i]!];
+    [next[i], next[j]] = [next[j], next[i]];
     set(next);
   };
   return (

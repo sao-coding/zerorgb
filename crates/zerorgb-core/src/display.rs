@@ -308,7 +308,7 @@ mod tests {
         else {
             panic!("panel")
         };
-        assert!(widgets.is_empty());
+        assert_eq!(widgets, []);
         assert_eq!(sensors, ["a"]);
     }
 

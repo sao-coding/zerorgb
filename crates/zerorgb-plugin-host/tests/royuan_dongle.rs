@@ -363,7 +363,7 @@ fn offline_keyboard_skips_writes_and_retries_later() {
     {
         let rx = fake.0.lock();
         assert_eq!(rx.status_polls, 5, "5 polls, then give up");
-        assert!(rx.delivered.is_empty());
+        assert_eq!(rx.delivered, [] as [std::vec::Vec<u8>; 0]);
         assert!(
             !cmds(&rx).contains(&0xF6),
             "no target without a ready receiver"
@@ -564,7 +564,7 @@ fn per_key_picture_is_written_after_the_keyboard_wakes() {
     }
     // Still asleep: ticks poll the receiver only.
     d.tick().unwrap();
-    assert!(fake.0.lock().delivered.is_empty());
+    assert_eq!(fake.0.lock().delivered, [] as [std::vec::Vec<u8>; 0]);
     // Wakes: the pending picture is compared, written and the picture mode selected.
     fake.0.lock().ready_enabled = true;
     for _ in 0..3 {
@@ -693,7 +693,7 @@ fn read_direct_returns_the_keyboards_picture() {
     per_key(&mut d, Rgb { r: 9, g: 8, b: 7 });
     let _ = fake;
     let colours = d.read_direct("keyboard").unwrap().expect("per-key model");
-    assert!(!colours.is_empty());
+    assert_ne!(colours, [] as [zerorgb_core::Rgb; 0]);
     assert!(colours.iter().all(|c| *c == Rgb { r: 9, g: 8, b: 7 }));
     // The generic profile has no picture to read.
     let (mut g, _) = driver(0x4011, false);
@@ -939,7 +939,7 @@ fn many_changed_keys_use_the_full_acked_upload() {
         d.tick().unwrap();
     }
     let rx = fake.0.lock();
-    assert!(simple_log(&rx).is_empty());
+    assert_eq!(simple_log(&rx), [] as [std::vec::Vec<u8>; 0]);
     assert_eq!(frame_log(&rx).len(), 14);
     assert_eq!(
         rx.kb_pic.chunks(3).filter(|c| *c == [250, 1, 2]).count(),

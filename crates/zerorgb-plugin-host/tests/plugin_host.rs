@@ -202,7 +202,7 @@ fn demo_plugin_end_to_end() {
         .find(|s| s.id == "example.virtual-strip")
         .expect("demo plugin found");
     assert_eq!(s.error, None);
-    assert_eq!(s.permissions, vec!["hid".to_string()]);
+    assert_eq!(s.permissions, vec!["hid".to_owned()]);
     let factory = loaded
         .factories
         .iter()
@@ -683,7 +683,7 @@ return M
 "#;
     let (_t, mut drv, fake) = ok_driver(script);
     assert_eq!(drv.info().name, "x");
-    assert!(drv.info().zones.is_empty());
+    assert_eq!(drv.info().zones, [] as [zerorgb_core::ZoneInfo; 0]);
     drv.render(&LightingFrame::default()).unwrap();
     drv.shutdown();
     drv.shutdown(); // idempotent
@@ -1113,7 +1113,10 @@ fn hardware_effects_and_apply_mode() {
         (fx.name.as_str(), fx.color_count, fx.uses_speed),
         ("pulse", 2, false)
     );
-    assert!(zones[1].hardware_effects.is_empty());
+    assert_eq!(
+        zones[1].hardware_effects,
+        [] as [zerorgb_core::lighting::EffectDescriptor; 0]
+    );
 
     assert!(drv.apply_hardware_mode("z", &LightingMode::Off).unwrap());
     let w = fake.0.lock().writes.last().unwrap().clone();
@@ -1322,7 +1325,7 @@ fn usb_and_companion_manifest_validation() {
             .unwrap_or_else(|| panic!("{dir}"));
         if needle.is_empty() {
             assert_eq!(s.error, None, "{dir}");
-            assert_eq!(s.permissions, vec!["hid".to_string(), "usb".to_string()]);
+            assert_eq!(s.permissions, vec!["hid".to_owned(), "usb".to_owned()]);
         } else {
             let e = s
                 .error
@@ -1974,7 +1977,7 @@ fn state_key_replaces_serial_and_path_in_the_device_id() {
             )
             .unwrap();
         assert_eq!(f.device_id(&plan).as_str(), "t.statekey/main-kb");
-        assert_eq!(f.legacy_id_patterns(&plan), vec!["PID_5678".to_string()]);
+        assert_eq!(f.legacy_id_patterns(&plan), vec!["PID_5678".to_owned()]);
     }
     // A rule without state_key keeps the serial / path id and has no legacy patterns.
     let mut c = a;
@@ -1983,7 +1986,7 @@ fn state_key_replaces_serial_and_path_in_the_device_id() {
         .plan(&TransportInfo::Hid(c.clone()), &[TransportInfo::Hid(c)])
         .unwrap();
     assert_eq!(f.device_id(&plan).as_str(), "t.statekey/SN1");
-    assert!(f.legacy_id_patterns(&plan).is_empty());
+    assert_eq!(f.legacy_id_patterns(&plan), [] as [std::string::String; 0]);
 }
 
 #[test]

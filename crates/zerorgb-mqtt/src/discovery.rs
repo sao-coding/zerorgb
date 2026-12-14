@@ -164,13 +164,13 @@ pub fn parse_tasmota_discovery(topic: &str, payload: &[u8]) -> Option<Discovered
     .find(|s| !s.is_empty())
     .unwrap_or("Tasmota Light")
     .to_owned();
-    let id_seed = if !d.mac.trim().is_empty() {
+    let id_seed = if d.mac.trim().is_empty() {
+        name.clone()
+    } else {
         format!(
             "{name}_{}",
             &d.mac.trim()[d.mac.trim().len().saturating_sub(4)..]
         )
-    } else {
-        name.clone()
     };
     let origin = if d.ip.trim().is_empty() {
         topic.to_owned()

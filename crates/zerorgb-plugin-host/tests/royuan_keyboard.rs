@@ -352,7 +352,7 @@ fn unknown_effect_is_rejected() {
     let (mut d, fake) = driver(false);
     let r = d.apply_hardware_mode("keyboard", &effect("hw:nope", 50, 50, None));
     assert!(matches!(r, Err(Error::InvalidArgument(_))));
-    assert!(fake.0.lock().features.is_empty());
+    assert_eq!(fake.0.lock().features, [] as [std::vec::Vec<u8>; 0]);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -623,7 +623,7 @@ fn pk02_realtime_wave_is_one_saturated_colour_not_grey() {
 fn led_info_length_is_validated() {
     // The generic profile declares none.
     let (d, _) = pk02_driver(&[], vec![]);
-    assert!(d.info().zones[0].led_info.is_empty());
+    assert_eq!(d.info().zones[0].led_info, [] as [zerorgb_core::LedInfo; 0]);
     assert!(!d.info().zones[0].realtime_whole);
     assert_eq!(
         d.info().device_type,

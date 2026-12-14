@@ -4,6 +4,8 @@ description = "Transport backends for zerorgb: HID (hidapi), USB bulk (nusb) and
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
 
 [dependencies]
 zerorgb-core.workspace = true
@@ -17,3 +19,6 @@ tracing.workspace = true
 [target.'cfg(windows)'.dependencies]
 libloading.workspace = true
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_SystemInformation", "Win32_System_Threading"] }
+
+[lints]
+workspace = true

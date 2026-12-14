@@ -113,36 +113,36 @@ pub async fn read_media_preview(path: String) -> Result<tauri::ipc::Response, St
     let ext = p
         .extension()
         .and_then(|e| e.to_str())
-        .map(|e| e.to_ascii_lowercase())
+        .map(str::to_ascii_lowercase)
         .unwrap_or_default();
     if !matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "gif") {
-        return Err("unsupported".to_string());
+        return Err("unsupported".to_owned());
     }
     let meta = tokio::fs::metadata(&p).await.map_err(|e| {
         if e.kind() == std::io::ErrorKind::NotFound {
-            "missing".to_string()
+            "missing".to_owned()
         } else {
             format!("io:{e}")
         }
     })?;
     if !meta.is_file() {
-        return Err("not_file".to_string());
+        return Err("not_file".to_owned());
     }
     if meta.len() > MAX_MEDIA_PREVIEW_BYTES {
-        return Err("too_large".to_string());
+        return Err("too_large".to_owned());
     }
     let bytes = tauri::async_runtime::spawn_blocking(move || std::fs::read(&p))
         .await
         .map_err(|e| format!("io:{e}"))?
         .map_err(|e| {
             if e.kind() == std::io::ErrorKind::NotFound {
-                "missing".to_string()
+                "missing".to_owned()
             } else {
                 format!("io:{e}")
             }
         })?;
     if bytes.len() as u64 > MAX_MEDIA_PREVIEW_BYTES {
-        return Err("too_large".to_string());
+        return Err("too_large".to_owned());
     }
     Ok(tauri::ipc::Response::new(bytes))
 }

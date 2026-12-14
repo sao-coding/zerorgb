@@ -33,15 +33,16 @@ export function LightingZonesSection({ device }: { device: DeviceSnapshot }) {
           const zs = device.lighting[z.id];
           const leds = sampleModeLeds(zs?.mode, z.led_count, 12);
           return (
-            <div
-              key={z.id}
-              className="flex flex-col gap-2 rounded-lg border border-border bg-card/70 p-3"
-            >
+            <div key={z.id} className="flex flex-col gap-2 rounded-lg border border-border bg-card/70 p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="min-w-0 break-words text-sm font-medium">
                   {tp(device.info.plugin_id, `zone.${z.id}`, z.name)}
                 </span>
-                {zs?.overridden && <Badge variant="outline" className="shrink-0">{t("common.overridden")}</Badge>}
+                {zs?.overridden && (
+                  <Badge variant="outline" className="shrink-0">
+                    {t("common.overridden")}
+                  </Badge>
+                )}
               </div>
               <p className="break-words text-xs text-muted-foreground">
                 {t("lighting.ledCount", { count: z.led_count })} ·{" "}
@@ -49,11 +50,7 @@ export function LightingZonesSection({ device }: { device: DeviceSnapshot }) {
               </p>
               <div className="flex gap-[3px]" aria-hidden>
                 {leds.cells.map((c, idx) => (
-                  <span
-                    key={idx}
-                    className="h-[6px] min-w-px flex-1 rounded-[2px]"
-                    style={{ background: c }}
-                  />
+                  <span key={idx} className="h-[6px] min-w-px flex-1 rounded-[2px]" style={{ background: c }} />
                 ))}
               </div>
             </div>

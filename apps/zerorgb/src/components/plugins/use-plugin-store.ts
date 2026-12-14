@@ -99,11 +99,29 @@ export function usePluginStore() {
   );
 
   const install = (id: string, name: string, update = false) =>
-    run(id, update ? "update" : "install", () => storeInstall(id), t(update ? "plugins.store.updated" : "plugins.store.installed", { name }));
+    run(
+      id,
+      update ? "update" : "install",
+      () => storeInstall(id),
+      t(update ? "plugins.store.updated" : "plugins.store.installed", { name }),
+    );
   const uninstall = (id: string, name: string) =>
     run(id, "uninstall", () => storeUninstall(id), t("plugins.store.uninstalled", { name }));
 
-  return { plugins, sources, view, loading, indexError, busy, failed, install, uninstall, loadIndex, loadLocal, afterChange };
+  return {
+    plugins,
+    sources,
+    view,
+    loading,
+    indexError,
+    busy,
+    failed,
+    install,
+    uninstall,
+    loadIndex,
+    loadLocal,
+    afterChange,
+  };
 }
 
 export type PluginStore = ReturnType<typeof usePluginStore>;

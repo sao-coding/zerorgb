@@ -42,7 +42,9 @@ export function FanCurveEditor({
   };
 
   const fromEvent = (e: React.PointerEvent | React.MouseEvent) => {
-    const r = svg.current!.getBoundingClientRect();
+    const el = svg.current;
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
     const x = ((e.clientX - r.left) / r.width) * W;
     const y = ((e.clientY - r.top) / r.height) * H;
     return {
@@ -59,10 +61,11 @@ export function FanCurveEditor({
 
   const path = points.map((p) => `${xOf(p.temp_c)},${yOf(p.percent)}`).join(" ");
   const first = points[0];
-  const last = points[points.length - 1];
+  const last = points.at(-1);
 
   return (
     <div className="flex flex-col gap-1.5">
+      {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- pointer-driven chart editor */}
       <svg
         ref={svg}
         viewBox={`0 0 ${W} ${H}`}
@@ -70,11 +73,12 @@ export function FanCurveEditor({
         role="group"
         aria-label={t("fans.curveEditor.aria")}
         onDoubleClick={(e) => {
-          if (disabled) return;
-          const { temp, pct } = fromEvent(e);
+          const pos = fromEvent(e);
+          if (disabled || !pos) return;
+          const { temp, pct } = pos;
           const tempRounded = Math.round(clamp(temp, T_MIN, T_MAX));
           if (points.some((p) => Math.abs(p.temp_c - tempRounded) < GAP + 1)) return;
-          const next = [...points, { temp_c: tempRounded, percent: Math.round(clamp(pct, minPercent, 100)) }].sort(
+          const next = [...points, { temp_c: tempRounded, percent: Math.round(clamp(pct, minPercent, 100)) }].toSorted(
             (a, b) => a.temp_c - b.temp_c,
           );
           onChange(next);
@@ -137,8 +141,8 @@ export function FanCurveEditor({
             }}
             onPointerMove={(e) => {
               if (disabled || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
-              const { temp, pct } = fromEvent(e);
-              move(i, temp, pct);
+              const pos = fromEvent(e);
+              if (pos) move(i, pos.temp, pos.pct);
             }}
             onPointerUp={() => setActive(null)}
             onDoubleClick={(e) => {

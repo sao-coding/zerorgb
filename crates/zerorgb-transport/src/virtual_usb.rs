@@ -58,16 +58,19 @@ impl VirtualUsbSpec {
         }
     }
 
+    #[must_use]
     pub fn with_serial(mut self, serial: &str) -> Self {
         self.serial_number = Some(serial.to_owned());
         self
     }
 
+    #[must_use]
     pub fn with_port_chain(mut self, chain: &[u8]) -> Self {
         self.port_chain = chain.to_vec();
         self
     }
 
+    #[must_use]
     pub fn with_interfaces(mut self, interfaces: Vec<UsbInterfaceInfo>) -> Self {
         self.interfaces = interfaces;
         self
@@ -208,7 +211,7 @@ impl VirtualUsbBackend {
 }
 
 impl UsbBackend for VirtualUsbBackend {
-    fn name(&self) -> &str {
+    fn name(&self) -> &'static str {
         "virtual-usb"
     }
 
@@ -426,7 +429,10 @@ mod tests {
         let info = b.enumerate().unwrap().remove(0);
         let mut dev = b.open(&info, 0).unwrap();
         h.unplug();
-        assert!(b.enumerate().unwrap().is_empty());
+        assert_eq!(
+            b.enumerate().unwrap(),
+            [] as [zerorgb_core::transport::UsbDeviceInfo; 0]
+        );
         assert!(matches!(
             dev.write_endpoint(0x01, &[0], 10),
             Err(Error::Disconnected)

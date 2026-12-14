@@ -44,10 +44,7 @@ export interface FanCurve {
   hysteresis_c?: number;
 }
 /** `Curve` is a newtype variant, so its fields are flattened next to the tag. */
-export type FanPolicy =
-  | { mode: "fixed"; percent: number }
-  | ({ mode: "curve" } & FanCurve)
-  | { mode: "hardware" };
+export type FanPolicy = { mode: "fixed"; percent: number } | ({ mode: "curve" } & FanCurve) | { mode: "hardware" };
 
 // ---- core: settings ----
 /** Serialized untagged: `true`, `60`, `"left"`. */
@@ -88,6 +85,7 @@ export type DisplayMode =
   | { mode: "media"; path: string; fit?: FitMode }
   | {
       mode: "gauge";
+      // oxlint-disable-next-line typescript/no-redundant-type-constituents -- keeps editor completion for known styles
       style?: GaugeStyle | string;
       /** Sensor key from the sensor hub, e.g. "gpu0:temp". */
       sensor: string;
@@ -105,6 +103,7 @@ export type DisplayMode =
     }
   | {
       mode: "panel";
+      // oxlint-disable-next-line typescript/no-redundant-type-constituents -- keeps editor completion for known layouts
       layout?: PanelLayout | string;
       /** Ordered sensor keys for the layout slots (empty = defaults). */
       sensors?: string[];
@@ -137,10 +136,7 @@ export interface DisplayInfo {
 }
 
 // ---- core: device ----
-export type ZoneKind =
-  | { type: "linear" }
-  | { type: "single" }
-  | { type: "matrix"; width: number; height: number };
+export type ZoneKind = { type: "linear" } | { type: "single" } | { type: "matrix"; width: number; height: number };
 
 export type DeviceType =
   | "keyboard"
@@ -316,12 +312,7 @@ export type ZerorgbEvent =
   | { event: "fan_telemetry"; data: { device: DeviceId; channels: Record<string, FanState> } }
   | { event: "alert"; data: { level: AlertLevel; message: string } };
 
-export type ErrorCode =
-  | "not_found"
-  | "invalid_argument"
-  | "unsupported"
-  | "permission_denied"
-  | "internal";
+export type ErrorCode = "not_found" | "invalid_argument" | "unsupported" | "permission_denied" | "internal";
 export interface ApiError {
   code: ErrorCode;
   message: string;
@@ -373,12 +364,7 @@ export interface MqttLightConfig {
   brightness_scale?: number | null;
 }
 
-export type DiscoverySource =
-  | "zigbee2mqtt"
-  | "tasmota"
-  | "wled_mqtt"
-  | "wled_mdns"
-  | "mqtt_discovery";
+export type DiscoverySource = "zigbee2mqtt" | "tasmota" | "wled_mqtt" | "wled_mdns" | "mqtt_discovery";
 
 export interface DiscoveredMqttLight {
   id: string;

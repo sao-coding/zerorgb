@@ -301,7 +301,7 @@ pub struct BuiltIndex {
 pub fn build_index(plugins_dir: &Path, opts: &BuildOptions) -> Result<BuiltIndex, StoreError> {
     parse_version(&opts.default_min_app_version)?;
     let mut dirs: Vec<_> = std::fs::read_dir(plugins_dir)?
-        .filter_map(|e| e.ok())
+        .filter_map(std::result::Result::ok)
         .filter(|e| e.path().join("plugin.toml").is_file())
         .map(|e| e.path())
         .collect();

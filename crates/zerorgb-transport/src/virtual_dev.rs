@@ -154,7 +154,7 @@ impl Default for VirtualBackend {
 }
 
 impl HidBackend for VirtualBackend {
-    fn name(&self) -> &str {
+    fn name(&self) -> &'static str {
         "virtual"
     }
 
@@ -354,7 +354,10 @@ mod tests {
         let mut dev = backend.open(&info).unwrap();
 
         handle.unplug();
-        assert!(backend.enumerate().unwrap().is_empty());
+        assert_eq!(
+            backend.enumerate().unwrap(),
+            [] as [zerorgb_core::transport::HidDeviceInfo; 0]
+        );
         assert!(matches!(dev.write(&[0]), Err(Error::Disconnected)));
         assert!(matches!(
             dev.send_feature_report(&[0]),

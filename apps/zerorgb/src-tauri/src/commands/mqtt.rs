@@ -25,11 +25,10 @@ pub fn set_mqtt_config(
 
 #[tauri::command]
 pub fn get_mqtt_status(state: State<'_, AppState>) -> MqttStatus {
-    state
-        .mqtt
-        .as_ref()
-        .map(|m| m.status())
-        .unwrap_or(MqttStatus::Disconnected)
+    state.mqtt.as_ref().map_or(
+        MqttStatus::Disconnected,
+        zerorgb_mqtt::MqttManagerHandle::status,
+    )
 }
 
 #[tauri::command]
@@ -42,7 +41,7 @@ pub fn get_discovered_mqtt_lights(state: State<'_, AppState>) -> Vec<DiscoveredM
     state
         .mqtt
         .as_ref()
-        .map(|m| m.discovered_lights())
+        .map(zerorgb_mqtt::MqttManagerHandle::discovered_lights)
         .unwrap_or_default()
 }
 
@@ -80,7 +79,7 @@ pub fn get_mqtt_subscriptions(state: State<'_, AppState>) -> Vec<String> {
     state
         .mqtt
         .as_ref()
-        .map(|m| m.subscribed_topics())
+        .map(zerorgb_mqtt::MqttManagerHandle::subscribed_topics)
         .unwrap_or_default()
 }
 
@@ -90,6 +89,6 @@ pub fn get_mqtt_broker_status(state: State<'_, AppState>) -> BrokerStatus {
     state
         .mqtt
         .as_ref()
-        .map(|m| m.broker_status())
+        .map(zerorgb_mqtt::MqttManagerHandle::broker_status)
         .unwrap_or_default()
 }

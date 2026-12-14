@@ -4,6 +4,8 @@ description = "zerorgb native HTTP + WebSocket API (v1) on top of the control pl
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
 
 [dependencies]
 zerorgb-api.workspace = true
@@ -27,3 +29,6 @@ tokio-tungstenite = "0.24"
 futures-util = "0.3"
 tower = { version = "0.5", features = ["util"] }
 http-body-util = "0.1"
+
+[lints]
+workspace = true

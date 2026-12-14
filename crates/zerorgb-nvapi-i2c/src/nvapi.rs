@@ -158,7 +158,9 @@ impl NvApi {
     }
 
     fn guard(&self) -> std::sync::MutexGuard<'_, ()> {
-        self.lock.lock().unwrap_or_else(|p| p.into_inner())
+        self.lock
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     /// Enumerate physical GPUs and query each one's PCI ids. Issues no I2C traffic.
@@ -167,7 +169,7 @@ impl NvApi {
         let mut handles = [std::ptr::null_mut::<c_void>(); NVAPI_MAX_PHYSICAL_GPUS];
         let mut count = 0u32;
         // SAFETY: the buffer holds NVAPI_MAX_PHYSICAL_GPUS handles as the API requires.
-        let rc = unsafe { (self.enum_gpus)(handles.as_mut_ptr(), &mut count) };
+        let rc = unsafe { (self.enum_gpus)(handles.as_mut_ptr(), &raw mut count) };
         if rc != 0 {
             return Err(Error::Nv {
                 call: "NvAPI_EnumPhysicalGPUs",
@@ -181,7 +183,9 @@ impl NvApi {
             .map(|(index, &h)| {
                 let (mut dev, mut sub, mut rev, mut ext) = (0u32, 0u32, 0u32, 0u32);
                 // SAFETY: `h` came from EnumPhysicalGPUs; all out-pointers are valid.
-                let rc = unsafe { (self.pci_ids)(h, &mut dev, &mut sub, &mut rev, &mut ext) };
+                let rc = unsafe {
+                    (self.pci_ids)(h, &raw mut dev, &raw mut sub, &raw mut rev, &raw mut ext)
+                };
                 let pci = if rc == 0 {
                     Ok(PciIds::from_raw(dev, sub, rev))
                 } else {
@@ -281,7 +285,7 @@ impl NvApi {
             is_ddc_port: 0,
             i2c_dev_address: address << 1,
             reg_address: if reg.is_some() {
-                &mut reg_byte
+                &raw mut reg_byte
             } else {
                 std::ptr::null_mut()
             },
@@ -301,7 +305,7 @@ impl NvApi {
         };
         let _g = self.guard();
         // SAFETY: `info` and the buffers it points to outlive the call; handle from enumeration.
-        let rc = unsafe { f(gpu as *mut c_void, &mut info, &mut unknown) };
+        let rc = unsafe { f(gpu as *mut c_void, &raw mut info, &raw mut unknown) };
         if rc == 0 {
             Ok(())
         } else {

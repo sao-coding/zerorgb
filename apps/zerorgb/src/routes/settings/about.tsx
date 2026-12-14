@@ -11,8 +11,12 @@ function AboutPage() {
   const [version, setVersion] = useState("—");
   const [tauri, setTauri] = useState("—");
   useEffect(() => {
-    getVersion().then(setVersion).catch(() => {});
-    getTauriVersion().then(setTauri).catch(() => {});
+    getVersion()
+      .then(setVersion)
+      .catch(() => {});
+    getTauriVersion()
+      .then(setTauri)
+      .catch(() => {});
   }, []);
 
   const rows: [string, string][] = [
@@ -39,9 +43,7 @@ function AboutPage() {
             </div>
           ))}
         </dl>
-        <p className="text-xs text-muted-foreground">
-          {t("about.notice")}
-        </p>
+        <p className="text-xs text-muted-foreground">{t("about.notice")}</p>
       </CardContent>
     </Card>
   );

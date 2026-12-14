@@ -90,7 +90,7 @@ pub fn extract_zip(zip_bytes: &[u8], dest: &Path) -> Result<(), StoreError> {
             .map_err(|e| StoreError::Package(e.to_string()))?;
         let name = f
             .name()
-            .map(|n| n.into_owned())
+            .map(std::borrow::Cow::into_owned)
             .map_err(|_| StoreError::Package("entry name is not valid text".into()))?;
         let rel = safe_relative(&name)
             .ok_or_else(|| StoreError::Package(format!("unsafe path in package: {name:?}")))?;

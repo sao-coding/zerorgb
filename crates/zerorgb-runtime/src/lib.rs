@@ -94,9 +94,10 @@ impl RuntimeConfig {
     /// Plugin dirs: `<exe dir>/plugins`, `%APPDATA%\zerorgb\plugins`, then each entry of the
     /// `;`-separated env var `ZERORGB_PLUGIN_DIRS` (development).
     pub fn from_env() -> Self {
-        let data_dir = directories::BaseDirs::new()
-            .map(|b| b.config_dir().join("zerorgb"))
-            .unwrap_or_else(|| PathBuf::from("zerorgb-data"));
+        let data_dir = directories::BaseDirs::new().map_or_else(
+            || PathBuf::from("zerorgb-data"),
+            |b| b.config_dir().join("zerorgb"),
+        );
         let mut plugin_dirs = Vec::new();
         if let Some(exe_dir) = std::env::current_exe()
             .ok()
@@ -579,15 +580,14 @@ impl Runtime {
         } else {
             Duration::from_secs(15)
         };
-        match reply_rx.recv_timeout(wait) {
-            Ok(r) => r,
-            Err(_) => {
-                cancelled.store(true, Ordering::Release);
-                if busy {
-                    Ok(None)
-                } else {
-                    Err(Error::Other("timed out reading the device".into()))
-                }
+        if let Ok(r) = reply_rx.recv_timeout(wait) {
+            r
+        } else {
+            cancelled.store(true, Ordering::Release);
+            if busy {
+                Ok(None)
+            } else {
+                Err(Error::Other("timed out reading the device".into()))
             }
         }
     }
@@ -1899,9 +1899,8 @@ impl Manager {
         external: bool,
     ) -> bool {
         let inner = &self.inner;
-        let info = match catch_unwind(AssertUnwindSafe(|| driver.info().clone())) {
-            Ok(i) => i,
-            Err(_) => return false,
+        let Ok(info) = catch_unwind(AssertUnwindSafe(|| driver.info().clone())) else {
+            return false;
         };
         let id = info.id.clone();
         let mut devices = inner.devices.write();
@@ -2094,7 +2093,7 @@ impl Manager {
                         (false, _) => tracing::info!("{id}: reinitialized with new settings"),
                         (true, 0) => tracing::info!("{id}: reinitialized with {count} endpoint(s)"),
                         (true, _) => {
-                            tracing::info!("{id}: reinitialized with its previous endpoints")
+                            tracing::info!("{id}: reinitialized with its previous endpoints");
                         }
                     }
                     inner.emit(Event::StateChanged(snap));

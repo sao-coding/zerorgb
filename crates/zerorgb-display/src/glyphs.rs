@@ -91,7 +91,7 @@ fn build(path: &str, ox: f32, oy: f32, s: f32) -> Option<tiny_skia::Path> {
     }
     let mut t = spaced.split_whitespace();
     // Next coordinate pair, mapped to pixels.
-    fn xy(t: &mut std::str::SplitWhitespace, ox: f32, oy: f32, s: f32) -> (f32, f32) {
+    fn xy(t: &mut std::str::SplitWhitespace<'_>, ox: f32, oy: f32, s: f32) -> (f32, f32) {
         let mut n = || t.next().and_then(|v| v.parse::<f32>().ok()).unwrap_or(0.0);
         let (x, y) = (n(), n());
         (ox + x * s, oy + y * s)

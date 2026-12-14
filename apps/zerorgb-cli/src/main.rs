@@ -4,6 +4,7 @@
 
 use clap::{ArgGroup, Args, Parser, Subcommand, ValueEnum};
 use comfy_table::{presets, Table};
+use std::fmt::Write as _;
 use std::path::PathBuf;
 use std::process::ExitCode;
 use zerorgb_api::wire::PIPE_NAME;
@@ -858,15 +859,14 @@ fn parse_assignments(
                         .iter()
                         .find(|o| o.value == raw)
                         .or_else(|| options.iter().find(|o| o.name.eq_ignore_ascii_case(raw)));
-                    match hit {
-                        Some(o) => SettingValue::Text(o.value.clone()),
-                        None => {
-                            let all: Vec<&str> = options.iter().map(|o| o.value.as_str()).collect();
-                            return Err(invalid(format!(
-                                "{key}: expected one of {}, got {raw:?}",
-                                all.join(", ")
-                            )));
-                        }
+                    if let Some(o) = hit {
+                        SettingValue::Text(o.value.clone())
+                    } else {
+                        let all: Vec<&str> = options.iter().map(|o| o.value.as_str()).collect();
+                        return Err(invalid(format!(
+                            "{key}: expected one of {}, got {raw:?}",
+                            all.join(", ")
+                        )));
                     }
                 }
             };
@@ -1027,7 +1027,7 @@ fn describe_mode(m: &LightingMode) -> String {
             let mut s = format!("{effect} speed={} bri={}", params.speed, params.brightness);
             if !params.colors.is_empty() {
                 let c: Vec<String> = params.colors.iter().map(|c| c.to_hex()).collect();
-                s.push_str(&format!(" colors={}", c.join(",")));
+                let _ = write!(s, " colors={}", c.join(","));
             }
             if params.reverse {
                 s.push_str(" reverse");

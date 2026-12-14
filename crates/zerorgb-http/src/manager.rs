@@ -72,7 +72,7 @@ impl HttpServerHandle {
     pub fn status(&self) -> HttpStatus {
         self.status
             .lock()
-            .unwrap_or_else(|e| e.into_inner())
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone()
     }
 
@@ -104,7 +104,9 @@ async fn run_manager(
     on_status: Option<StatusCallback>,
 ) {
     let set_status = |st: HttpStatus| {
-        *status.lock().unwrap_or_else(|e| e.into_inner()) = st.clone();
+        *status
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = st.clone();
         if let Some(cb) = &on_status {
             cb(st);
         }
@@ -119,9 +121,7 @@ async fn run_manager(
                 if let Some(r) = running.take() {
                     stop(r).await;
                 }
-                if !cfg.enabled {
-                    set_status(HttpStatus::Disabled);
-                } else {
+                if cfg.enabled {
                     let addr = SocketAddr::new(cfg.bind_ip(), cfg.port);
                     match tokio::net::TcpListener::bind(addr).await {
                         Ok(listener) => {
@@ -150,14 +150,14 @@ async fn run_manager(
                             set_status(HttpStatus::Listening {
                                 addr: local.to_string(),
                             });
-                            let _mdns = if cfg.allow_lan {
+                            let mdns = if cfg.allow_lan {
                                 crate::mdns::Advertiser::start(&info, local.port())
                             } else {
                                 None
                             };
                             running = Some(Running {
                                 cfg,
-                                _mdns,
+                                _mdns: mdns,
                                 stop: stop_tx,
                                 join,
                             });
@@ -172,6 +172,8 @@ async fn run_manager(
                             set_status(HttpStatus::Error { message });
                         }
                     }
+                } else {
+                    set_status(HttpStatus::Disabled);
                 }
             }
         }

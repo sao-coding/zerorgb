@@ -133,10 +133,7 @@ async fn call(
         b = b.header(header::AUTHORIZATION, format!("Bearer {TOKEN}"));
     }
     let req = b
-        .body(
-            body.map(|v| Body::from(v.to_string()))
-                .unwrap_or_else(Body::empty),
-        )
+        .body(body.map_or_else(Body::empty, |v| Body::from(v.to_string())))
         .unwrap();
     let resp = app.clone().oneshot(req).await.unwrap();
     let status = resp.status();
@@ -581,7 +578,7 @@ async fn openapi_is_in_sync_with_the_router() {
             let (s, _) = call(&app, &method.to_uppercase(), &uri, true, Some(json!({}))).await;
             assert!(
                 s != StatusCode::METHOD_NOT_ALLOWED
-                    && !(s == StatusCode::NOT_FOUND && !path.contains("{id}")),
+                    && (s != StatusCode::NOT_FOUND || path.contains("{id}")),
                 "{method} {path} -> {s}"
             );
             // security matches the real behaviour
@@ -616,7 +613,10 @@ async fn openapi_is_in_sync_with_the_router() {
         "PUT /v1/devices/{id}/lighting",
         "PUT /v1/lighting",
     ];
-    let mut expected: Vec<String> = expected.iter().map(|s| s.to_string()).collect();
+    let mut expected: Vec<String> = expected
+        .iter()
+        .map(std::string::ToString::to_string)
+        .collect();
     expected.sort();
     assert_eq!(documented, expected);
 }
@@ -778,7 +778,7 @@ async fn websocket_closes_on_server_shutdown() {
     let end = tokio::time::timeout(std::time::Duration::from_secs(5), async {
         loop {
             match ws.next().await {
-                None | Some(Err(_)) | Some(Ok(Message::Close(_))) => break,
+                None | Some(Err(_) | Ok(Message::Close(_))) => break,
                 _ => {}
             }
         }

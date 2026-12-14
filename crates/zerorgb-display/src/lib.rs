@@ -496,7 +496,7 @@ mod tests {
         })
     }
 
-    fn near(p: &ImgRgb<u8>, want: [u8; 3]) -> bool {
+    fn near(p: ImgRgb<u8>, want: [u8; 3]) -> bool {
         p.0.iter().zip(want).all(|(a, b)| a.abs_diff(b) < 8)
     }
 
@@ -513,8 +513,8 @@ mod tests {
         );
         assert_eq!(cover.dimensions(), (100, 100));
         assert!(
-            near(cover.get_pixel(10, 50), [255, 0, 0])
-                && near(cover.get_pixel(90, 50), [0, 0, 255])
+            near(*cover.get_pixel(10, 50), [255, 0, 0])
+                && near(*cover.get_pixel(90, 50), [0, 0, 255])
         );
 
         let contain = fit_image(
@@ -527,16 +527,16 @@ mod tests {
         );
         assert_eq!(contain.dimensions(), (100, 100));
         assert!(
-            near(contain.get_pixel(50, 5), [0, 0, 0]),
+            near(*contain.get_pixel(50, 5), [0, 0, 0]),
             "top letterbox is black"
         );
-        assert!(near(contain.get_pixel(10, 50), [255, 0, 0]));
+        assert!(near(*contain.get_pixel(10, 50), [255, 0, 0]));
 
         let stretch = fit_image(src, 50, 100, FitMode::Stretch, 0, FilterType::Triangle);
         assert_eq!(stretch.dimensions(), (50, 100));
         assert!(
-            near(stretch.get_pixel(5, 50), [255, 0, 0])
-                && near(stretch.get_pixel(45, 50), [0, 0, 255])
+            near(*stretch.get_pixel(5, 50), [255, 0, 0])
+                && near(*stretch.get_pixel(45, 50), [0, 0, 255])
         );
     }
 
@@ -552,8 +552,8 @@ mod tests {
             FilterType::Triangle,
         );
         assert_eq!(out.dimensions(), (50, 100));
-        assert!(near(out.get_pixel(25, 10), [255, 0, 0]));
-        assert!(near(out.get_pixel(25, 90), [0, 0, 255]));
+        assert!(near(*out.get_pixel(25, 10), [255, 0, 0]));
+        assert!(near(*out.get_pixel(25, 90), [0, 0, 255]));
         let out = fit_image(
             halves(100, 50),
             100,
@@ -562,7 +562,7 @@ mod tests {
             180,
             FilterType::Triangle,
         );
-        assert!(near(out.get_pixel(10, 25), [0, 0, 255]));
+        assert!(near(*out.get_pixel(10, 25), [0, 0, 255]));
     }
 
     #[test]
@@ -722,7 +722,7 @@ mod tests {
 
     /// Run with `cargo test -p zerorgb-display --release -- --ignored --nocapture timing`.
     #[test]
-    #[ignore]
+    #[ignore = "timing report; run with --release"]
     fn timing_report() {
         let dir = temp_dir("timing");
         let photo = RgbImage::from_fn(4000, 3000, |x, y| {

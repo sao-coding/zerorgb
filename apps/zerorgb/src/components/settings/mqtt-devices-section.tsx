@@ -46,7 +46,8 @@ type ErrorKind = "auth" | "refused" | "timeout" | "unreachable" | "other";
 /** Classify a raw rumqttc / OS error string so the UI can explain it. */
 function classifyError(message: string): ErrorKind {
   const m = message.toLowerCase();
-  if (/badusernameorpassword|bad user|notauthorized|not authorized|badclientid|refusenotauthorized/.test(m)) return "auth";
+  if (/badusernameorpassword|bad user|notauthorized|not authorized|badclientid|refusenotauthorized/.test(m))
+    return "auth";
   if (/refused|10061|os error 111/.test(m)) return "refused";
   if (/timed out|timeout|10060|os error 110/.test(m)) return "timeout";
   if (/lookup|resolve|unreachable|10051|10065|no route|os error 113|name or service/.test(m)) return "unreachable";
@@ -360,8 +361,7 @@ export function MqttDevicesSection() {
         ? status.last_error
         : null;
   const errorKind = errorDetail ? classifyError(errorDetail) : null;
-  const target =
-    draft.mode === "built_in" ? `127.0.0.1:${draft.builtin.port}` : `${draft.host || "?"}:${draft.port}`;
+  const target = draft.mode === "built_in" ? `127.0.0.1:${draft.builtin.port}` : `${draft.host || "?"}:${draft.port}`;
   const isConnected = status.state === "connected";
 
   return (
@@ -397,11 +397,10 @@ export function MqttDevicesSection() {
             {!broker.error && broker.listening && <span className="size-2 rounded-full bg-emerald-500" />}
             {!broker.error && !broker.listening && <span className="size-2 rounded-full bg-muted-foreground/50" />}
             <span>
-              {broker.error
-                ? broker.error
-                : broker.listening
+              {broker.error ??
+                (broker.listening
                   ? t("settings.mqtt.brokerListeningOn", { addr: brokerAddr })
-                  : t("settings.mqtt.brokerStoppedHint")}
+                  : t("settings.mqtt.brokerStoppedHint"))}
             </span>
           </div>
         </div>
@@ -443,9 +442,7 @@ export function MqttDevicesSection() {
               <Input
                 id="mqtt-builtin-user"
                 value={draft.builtin.username}
-                onChange={(e) =>
-                  setDraft((d) => ({ ...d, builtin: { ...d.builtin, username: e.target.value } }))
-                }
+                onChange={(e) => setDraft((d) => ({ ...d, builtin: { ...d.builtin, username: e.target.value } }))}
               />
               <Button
                 type="button"
@@ -495,9 +492,7 @@ export function MqttDevicesSection() {
         </div>
 
         <div className="flex flex-col gap-1.5">
-          <h4 className="text-sm font-medium">
-            {t("settings.mqtt.builtinClients", { count: broker.clients.length })}
-          </h4>
+          <h4 className="text-sm font-medium">{t("settings.mqtt.builtinClients", { count: broker.clients.length })}</h4>
           {broker.clients.length === 0 ? (
             <p className="text-xs text-muted-foreground">{t("settings.mqtt.builtinNoClients")}</p>
           ) : (
@@ -686,9 +681,7 @@ export function MqttDevicesSection() {
                   <Switch
                     id="mqtt-self-signed"
                     checked={draft.tls_allow_self_signed}
-                    onCheckedChange={(checked) =>
-                      setDraft((d) => ({ ...d, tls_allow_self_signed: checked }))
-                    }
+                    onCheckedChange={(checked) => setDraft((d) => ({ ...d, tls_allow_self_signed: checked }))}
                   />
                 </div>
               )}
@@ -736,12 +729,7 @@ export function MqttDevicesSection() {
               {t("settings.mqtt.testConnection")}
             </Button>
           )}
-          <Button
-            type="button"
-            size="sm"
-            disabled={!loaded || saving}
-            onClick={() => void saveConfig(draft)}
-          >
+          <Button type="button" size="sm" disabled={!loaded || saving} onClick={() => void saveConfig(draft)}>
             {saving && <Loader2 className="animate-spin" />}
             {t("settings.mqtt.saveConnection")}
           </Button>
@@ -817,9 +805,7 @@ export function MqttDevicesSection() {
             <div className="flex flex-col gap-2">
               {discovered.map((item) => {
                 const effectiveTopic = topicOverrides[item.origin] ?? item.command_topic;
-                const alreadyAdded = draft.lights.some(
-                  (l) => l.command_topic.trim() === effectiveTopic.trim(),
-                );
+                const alreadyAdded = draft.lights.some((l) => l.command_topic.trim() === effectiveTopic.trim());
                 return (
                   <div
                     key={`${item.source}-${item.origin}-${item.command_topic}`}
@@ -837,9 +823,7 @@ export function MqttDevicesSection() {
                         className="h-7 w-52 text-xs"
                         aria-label={t("settings.mqtt.commandTopic")}
                         value={effectiveTopic}
-                        onChange={(e) =>
-                          setTopicOverrides((m) => ({ ...m, [item.origin]: e.target.value }))
-                        }
+                        onChange={(e) => setTopicOverrides((m) => ({ ...m, [item.origin]: e.target.value }))}
                       />
                       <Button
                         type="button"
@@ -909,7 +893,7 @@ export function MqttDevicesSection() {
                         disabled={!isConnected}
                         items={presetLabels}
                         value={light.preset}
-                        onValueChange={(v) => v && updateLight(idx, { preset: v as MqttLightPreset })}
+                        onValueChange={(v) => v && updateLight(idx, { preset: v })}
                       >
                         <SelectTrigger id={`light-preset-${idx}`} className="w-full">
                           <SelectValue />
@@ -1006,12 +990,7 @@ export function MqttDevicesSection() {
           )}
 
           <div className="flex justify-end">
-            <Button
-              type="button"
-              size="sm"
-              disabled={!loaded || saving}
-              onClick={() => void saveConfig(draft)}
-            >
+            <Button type="button" size="sm" disabled={!loaded || saving} onClick={() => void saveConfig(draft)}>
               {saving && <Loader2 className="animate-spin" />}
               {t("settings.mqtt.saveLights")}
             </Button>

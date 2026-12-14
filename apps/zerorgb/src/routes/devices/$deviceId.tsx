@@ -28,8 +28,8 @@ function DeviceRedirect() {
     } else if (device.info.fans.length > 0) {
       setSelection("fans", `${device.info.id}::${device.info.fans[0].id}`);
       void navigate({ to: "/fans", replace: true });
-    } else if ((device.info.displays ?? []).length > 0) {
-      setSelection("displays", `${device.info.id}::${device.info.displays![0].id}`);
+    } else if (device.info.displays?.[0]) {
+      setSelection("displays", `${device.info.id}::${device.info.displays[0].id}`);
       void navigate({ to: "/displays", replace: true });
     } else {
       setSelection("lighting", "all");

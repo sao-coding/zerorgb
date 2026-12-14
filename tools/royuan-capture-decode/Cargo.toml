@@ -4,6 +4,8 @@ description = "Decode Royuan keyboard feature reports (interface 2) from a USBPc
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
 publish = false
 
 [dependencies]
@@ -14,3 +16,6 @@ anyhow.workspace = true
 [[bin]]
 name = "royuan-capture-decode"
 path = "src/main.rs"
+
+[lints]
+workspace = true

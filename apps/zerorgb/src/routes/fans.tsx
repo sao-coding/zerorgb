@@ -15,7 +15,15 @@ import { useDebouncedCallback } from "@/hooks/use-debounced-callback";
 import { useSyncedDraft } from "@/hooks/use-synced-draft";
 import { refreshDevices, send, useAppStore } from "@/store/app-store";
 import { useWorkspaceSelection } from "@/store/selection-store";
-import type { CurvePoint, DeviceSnapshot, FanChannelInfo, FanCurve, FanPolicy, FanState, SensorInfo } from "@/types/api";
+import type {
+  CurvePoint,
+  DeviceSnapshot,
+  FanChannelInfo,
+  FanCurve,
+  FanPolicy,
+  FanState,
+  SensorInfo,
+} from "@/types/api";
 import { deviceName } from "@/utils/device";
 
 export const Route = createFileRoute("/fans")({
@@ -302,15 +310,12 @@ function FanControls({ targetItems }: { targetItems: FanItem[] }) {
   const policies = targetItems.map((x) => x.policyState?.policy).filter((p): p is FanPolicy => Boolean(p));
   const firstPolicy = policies[0];
   const sharedPolicy =
-    firstPolicy && policies.every((p) => JSON.stringify(p) === JSON.stringify(firstPolicy))
-      ? firstPolicy
-      : undefined;
+    firstPolicy && policies.every((p) => JSON.stringify(p) === JSON.stringify(firstPolicy)) ? firstPolicy : undefined;
 
   const fallbackSensor = commonSensors[0]?.sensor.id ?? "";
-  const [draft, setDraft] = useSyncedDraft(
-    toFanDraft(targetItems[0]?.policyState, fallbackSensor, minPercent),
-    { enabled: sharedPolicy !== undefined },
-  );
+  const [draft, setDraft] = useSyncedDraft(toFanDraft(targetItems[0]?.policyState, fallbackSensor, minPercent), {
+    enabled: sharedPolicy !== undefined,
+  });
 
   const commitPolicy = (d: FanDraft) => {
     for (const item of targetItems) {
@@ -392,9 +397,7 @@ function FanControls({ targetItems }: { targetItems: FanItem[] }) {
         </div>
       </div>
 
-      {count > 0 && !curveAllowed && (
-        <p className="text-xs text-muted-foreground">{t("fans.noCommonSensors")}</p>
-      )}
+      {count > 0 && !curveAllowed && <p className="text-xs text-muted-foreground">{t("fans.noCommonSensors")}</p>}
 
       {draft.mode === "fixed" && (
         <ValueSlider
@@ -493,9 +496,7 @@ function FanControls({ targetItems }: { targetItems: FanItem[] }) {
         </div>
       )}
 
-      {draft.mode === "hardware" && (
-        <p className="text-xs text-muted-foreground">{t("fans.hardwareDockHint")}</p>
-      )}
+      {draft.mode === "hardware" && <p className="text-xs text-muted-foreground">{t("fans.hardwareDockHint")}</p>}
     </div>
   );
 }

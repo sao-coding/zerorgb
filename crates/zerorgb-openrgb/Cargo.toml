@@ -4,6 +4,8 @@ description = "OpenRGB SDK compatible server (protocol versions 0..=4) on top of
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
 
 [dependencies]
 zerorgb-api.workspace = true
@@ -15,3 +17,6 @@ tokio = { workspace = true, features = ["rt", "macros", "sync", "time", "net", "
 [dev-dependencies]
 tokio = { workspace = true, features = ["rt-multi-thread", "macros", "sync", "time", "net", "io-util"] }
 serde_json.workspace = true
+
+[lints]
+workspace = true

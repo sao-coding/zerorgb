@@ -40,7 +40,7 @@ fn unsupported() -> io::Error {
 
 #[cfg(windows)]
 mod windows {
-    use super::*;
+    use super::{handle_connection, io, Arc, ControlPlane};
     use tokio::net::windows::named_pipe::{ClientOptions, NamedPipeServer, ServerOptions};
 
     const ERROR_PIPE_BUSY: i32 = 231;
@@ -256,7 +256,7 @@ impl PipeClient {
                 Some(ServerMessage::Error { error, .. }) => {
                     return Err(io::Error::new(io::ErrorKind::Unsupported, error.message));
                 }
-                Some(_) => continue,
+                Some(_) => {}
                 None => return Err(io::ErrorKind::UnexpectedEof.into()),
             }
         }
@@ -297,7 +297,7 @@ impl PipeClient {
         loop {
             match self.read_msg().await? {
                 Some(ServerMessage::Event(ev)) => return Ok(Some(ev)),
-                Some(_) => continue,
+                Some(_) => {}
                 None => return Ok(None),
             }
         }

@@ -453,7 +453,7 @@ impl VirtualSmbusBackend {
 }
 
 impl SmbusBackend for VirtualSmbusBackend {
-    fn name(&self) -> &str {
+    fn name(&self) -> &'static str {
         "virtual-smbus"
     }
 

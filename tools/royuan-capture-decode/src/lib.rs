@@ -120,7 +120,7 @@ pub fn read_capture(path: &Path) -> Result<Capture> {
                     PcapBlockOwned::Legacy(l) => {
                         packet = Some((legacy_linktype.unwrap_or(0), l.data));
                     }
-                    _ => {}
+                    PcapBlockOwned::NG(_) => {}
                 }
                 if let Some((lt, data)) = packet {
                     packet_no += 1;
@@ -195,10 +195,8 @@ fn feed(
                     setup,
                     data: Vec::new(),
                 });
-            } else {
-                if pending.insert(key, (packet_no, setup)).is_some() {
-                    cap.incomplete += 1;
-                }
+            } else if pending.insert(key, (packet_no, setup)).is_some() {
+                cap.incomplete += 1;
             }
         }
         Some(STAGE_DATA) => {
@@ -440,7 +438,7 @@ pub fn render_decode(frames: &[Frame]) -> String {
         group_at.insert(g.frames[0], g);
     }
     for (n, f) in frames.iter().enumerate() {
-        let ids = f.vid_pid.map_or("vid:pid unknown".to_string(), |(v, p)| {
+        let ids = f.vid_pid.map_or("vid:pid unknown".to_owned(), |(v, p)| {
             format!("{v:04x}:{p:04x}")
         });
         let kind = match f.report_type {

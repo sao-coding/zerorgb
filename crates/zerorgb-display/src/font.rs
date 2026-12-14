@@ -146,8 +146,8 @@ pub fn draw_text_centered(
         return;
     };
     let l = layout(if bold { &f.bold } else { &f.regular }, text, px);
-    let dx = cx - (l.bounds.0 + l.bounds.2) / 2.0;
-    let dy = cy - (l.bounds.1 + l.bounds.3) / 2.0;
+    let dx = cx - f32::midpoint(l.bounds.0, l.bounds.2);
+    let dy = cy - f32::midpoint(l.bounds.1, l.bounds.3);
     let (w, h) = (pm.width() as i32, pm.height() as i32);
     let c = color.to_color_u8();
     let ca = f32::from(c.alpha()) / 255.0;

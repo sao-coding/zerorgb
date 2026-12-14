@@ -1,6 +1,7 @@
-import { useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import { Slider } from "@/components/ui/slider";
 import { cn } from "cn";
+import { sliderValue } from "@/lib/utils";
 
 /** Slider with a label, an editable numeric value and a unit. Numeric input commits on blur / Enter. */
 export function ValueSlider({
@@ -29,11 +30,9 @@ export function ValueSlider({
   className?: string;
 }) {
   const id = useId();
-  const [text, setText] = useState(String(value));
-  const [focused, setFocused] = useState(false);
-  useEffect(() => {
-    if (!focused) setText(String(value));
-  }, [value, focused]);
+  // While focused the field shows what the user typed; otherwise it mirrors `value`.
+  const [draft, setDraft] = useState<string | null>(null);
+  const text = draft ?? String(value);
 
   const clamp = (n: number) => Math.min(max, Math.max(min, Math.round(n / step) * step));
   const commit = () => {
@@ -41,8 +40,8 @@ export function ValueSlider({
     if (text.trim() !== "" && Number.isFinite(n)) {
       const c = clamp(n);
       if (c !== value) onChange(c);
-      setText(String(c));
-    } else setText(String(value));
+    }
+    setDraft(null);
   };
 
   return (
@@ -57,12 +56,11 @@ export function ValueSlider({
             inputMode="numeric"
             disabled={disabled}
             value={text}
-            onFocus={() => setFocused(true)}
+            onFocus={() => setDraft(String(value))}
             onBlur={() => {
-              setFocused(false);
               commit();
             }}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter") e.currentTarget.blur();
             }}
@@ -78,7 +76,7 @@ export function ValueSlider({
         step={step}
         disabled={disabled}
         value={[Math.min(max, Math.max(min, value))]}
-        onValueChange={(v) => onChange(Array.isArray(v) ? v[0] : v)}
+        onValueChange={(v) => onChange(sliderValue(v))}
       />
       {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
     </div>

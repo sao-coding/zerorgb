@@ -63,7 +63,7 @@ mod ffi {
 }
 
 impl SensorSource for SystemSource {
-    fn id(&self) -> &str {
+    fn id(&self) -> &'static str {
         "system"
     }
 
@@ -86,7 +86,7 @@ impl SensorSource for SystemSource {
         };
         let (mut idle, mut kernel, mut user) = Default::default();
         // SAFETY: valid out pointers to plain structs.
-        if unsafe { ffi::GetSystemTimes(&mut idle, &mut kernel, &mut user) } != 0 {
+        if unsafe { ffi::GetSystemTimes(&raw mut idle, &raw mut kernel, &raw mut user) } != 0 {
             let cur = (idle.as_u64(), kernel.as_u64() + user.as_u64());
             if let Some(load) = self.prev.and_then(|p| cpu_load(p, cur)) {
                 put(keys::CPU_LOAD, load, SensorUnit::Percent);
@@ -96,7 +96,7 @@ impl SensorSource for SystemSource {
         let mut m: ffi::MemoryStatusEx = unsafe { std::mem::zeroed() };
         m.length = std::mem::size_of::<ffi::MemoryStatusEx>() as u32;
         // SAFETY: `length` is set as required.
-        if unsafe { ffi::GlobalMemoryStatusEx(&mut m) } != 0 {
+        if unsafe { ffi::GlobalMemoryStatusEx(&raw mut m) } != 0 {
             put(keys::RAM_LOAD, m.memory_load as f32, SensorUnit::Percent);
             put(
                 keys::RAM_USED_MB,

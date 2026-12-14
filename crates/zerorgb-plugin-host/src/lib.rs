@@ -323,7 +323,7 @@ pub fn load_plugins(dirs: &[PathBuf]) -> LoadedPlugins {
             continue;
         };
         let mut subdirs: Vec<PathBuf> = rd
-            .filter_map(|e| e.ok())
+            .filter_map(std::result::Result::ok)
             .map(|e| e.path())
             .filter(|p| p.is_dir() && p.join("plugin.toml").is_file())
             .collect();

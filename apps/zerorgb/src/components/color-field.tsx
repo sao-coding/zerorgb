@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { HexColorInput, HexColorPicker } from "react-colorful";
 import { useTranslation } from "react-i18next";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -9,7 +9,7 @@ const RECENT_MAX = 8;
 
 function loadRecent(): string[] {
   try {
-    const raw = JSON.parse(localStorage.getItem(RECENT_KEY) ?? "[]");
+    const raw: unknown = JSON.parse(localStorage.getItem(RECENT_KEY) ?? "[]");
     return Array.isArray(raw) ? raw.filter((c) => typeof c === "string").slice(0, RECENT_MAX) : [];
   } catch {
     return [];
@@ -44,14 +44,12 @@ export function ColorField({
 }) {
   const { t } = useTranslation();
   const [recent, setRecent] = useState<string[]>([]);
-  const latest = useRef(value);
-  latest.current = value;
 
   return (
     <Popover
       onOpenChange={(open) => {
         if (open) setRecent(loadRecent());
-        else setRecent(pushRecent(latest.current));
+        else setRecent(pushRecent(value));
       }}
     >
       <PopoverTrigger
@@ -59,7 +57,7 @@ export function ColorField({
         className={cn(
           "group inline-flex items-center gap-2 rounded-lg border bg-background p-1 pr-2.5 text-xs outline-none transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 aria-expanded:bg-muted dark:bg-input/30",
           !showHex && "pr-1",
-          className
+          className,
         )}
       >
         <span

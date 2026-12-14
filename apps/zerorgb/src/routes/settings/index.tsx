@@ -29,8 +29,14 @@ function GeneralSettings() {
         </CardHeader>
         <CardContent>
           <Select
-            items={{ light: t("settings.themeLight"), dark: t("settings.themeDark"), system: t("settings.themeSystem") }}
-            value={theme ?? "dark"} onValueChange={(v) => v && setTheme(v)}>
+            items={{
+              light: t("settings.themeLight"),
+              dark: t("settings.themeDark"),
+              system: t("settings.themeSystem"),
+            }}
+            value={theme ?? "dark"}
+            onValueChange={(v) => v && setTheme(v)}
+          >
             <SelectTrigger className="w-48" aria-label={t("settings.theme")}>
               <SelectValue />
             </SelectTrigger>

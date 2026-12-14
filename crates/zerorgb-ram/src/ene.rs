@@ -604,7 +604,7 @@ impl DeviceDriver for EneDramDriver {
                 } else {
                     0
                 };
-                let dir = if def.dir && params.reverse { 1 } else { 0 };
+                let dir = u8::from(def.dir && params.reverse);
                 self.apply_hw(def.mode, speed, dir, cols)?;
                 Ok(true)
             }

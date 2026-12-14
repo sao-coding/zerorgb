@@ -1,7 +1,14 @@
 import { Download, Loader2, RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import type { StoreEntry } from "@/types/api";
 import type { Busy } from "./use-plugin-store";
 import { compatText, entryDescription, entryName, formatBytes, hex4 } from "./store-utils";
@@ -39,7 +46,9 @@ export function PluginDetail({
       <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{entryName(entry, i18n.language)}</DialogTitle>
-          <DialogDescription>{entryDescription(entry, i18n.language) || t("plugins.store.noDescription")}</DialogDescription>
+          <DialogDescription>
+            {entryDescription(entry, i18n.language) || t("plugins.store.noDescription")}
+          </DialogDescription>
         </DialogHeader>
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs">
           {rows.map(([k, v]) => (
@@ -57,7 +66,8 @@ export function PluginDetail({
             <ul className="flex flex-col gap-1 text-xs text-muted-foreground">
               {entry.permissions.map((p) => (
                 <li key={p}>
-                  <span className="font-mono text-foreground">{p}</span> — {t(`plugins.permission.${p}`, { defaultValue: p })}
+                  <span className="font-mono text-foreground">{p}</span> —{" "}
+                  {t(`plugins.permission.${p}`, { defaultValue: p })}
                 </li>
               ))}
             </ul>

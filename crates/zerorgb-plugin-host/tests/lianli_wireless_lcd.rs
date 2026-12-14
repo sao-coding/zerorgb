@@ -216,7 +216,10 @@ fn no_screens_means_no_displays_and_unplugged_screen_is_not_a_device_loss() {
         &["lcd1", "lcd2", "lcd3", "lcd4", "lcd5"],
     );
     let d = create(&backend);
-    assert!(d.info().displays.is_empty());
+    assert_eq!(
+        d.info().displays,
+        [] as [zerorgb_core::display::DisplayInfo; 0]
+    );
     assert_eq!(d.info().fans.len(), 2);
 
     // A screen that vanished under a running driver fails as a plain plugin error, so the host

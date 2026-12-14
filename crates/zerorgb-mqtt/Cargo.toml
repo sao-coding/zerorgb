@@ -4,6 +4,8 @@ description = "External MQTT RGB light driver and broker/mDNS discovery for zero
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
 
 [dependencies]
 zerorgb-api.workspace = true
@@ -26,3 +28,6 @@ tokio = { workspace = true, features = ["rt-multi-thread", "macros", "sync", "ti
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects"] }
+
+[lints]
+workspace = true

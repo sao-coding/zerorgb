@@ -292,7 +292,7 @@ fn software_effect_streams_direct_colours_and_shutdown_leaves_direct() {
     // An unchanged frame costs no bus traffic; one changed LED costs one block.
     r.log.clear();
     drv.render(&frame).unwrap();
-    assert!(r.log.transfers().is_empty());
+    assert_eq!(r.log.transfers(), [] as [zerorgb_transport::I2cTransfer; 0]);
     frame
         .zones
         .insert("gpu".into(), vec![Rgb::new(1, 2, 3), Rgb::new(9, 9, 9)]);
@@ -338,7 +338,7 @@ fn known_versions() -> Vec<String> {
     let start = src.find("local KNOWN_VERSIONS = {").expect("table") + 1;
     let body = &src[start..src[start..].find("\n}").unwrap() + start];
     body.lines()
-        .filter_map(|l| l.split('"').nth(1).map(str::to_string))
+        .filter_map(|l| l.split('"').nth(1).map(str::to_owned))
         .collect()
 }
 

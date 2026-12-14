@@ -99,7 +99,9 @@ export function MasterDetail({
   const optionRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const [listWidth, setListWidth] = useState<number>(readStoredListWidth);
   const listWidthRef = useRef(listWidth);
-  listWidthRef.current = listWidth;
+  useEffect(() => {
+    listWidthRef.current = listWidth;
+  });
   const [dragging, setDragging] = useState(false);
 
   const isAll = selectedKey === "all";
@@ -211,9 +213,7 @@ export function MasterDetail({
         className="flex shrink-0 flex-col border-b border-border bg-sidebar min-[900px]:h-full min-[900px]:w-[var(--master-width)] min-[900px]:border-b-0"
       >
         <div className="flex shrink-0 items-center justify-between gap-2 px-4 pt-4 pb-3">
-          <h1 className="min-w-0 break-words text-base font-semibold tracking-tight text-foreground">
-            {title}
-          </h1>
+          <h1 className="min-w-0 break-words text-base font-semibold tracking-tight text-foreground">{title}</h1>
           <Button
             variant="outline"
             size="icon-sm"

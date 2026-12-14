@@ -611,6 +611,10 @@ struct FixtureUsb {
     responses: Vec<UsbRule>,
 }
 
+#[allow(
+    clippy::unnecessary_wraps,
+    reason = "serde default fn for an Option field"
+)]
 fn default_driver() -> Option<String> {
     Some("WINUSB".to_owned())
 }
@@ -1069,8 +1073,7 @@ fn run() -> Result<()> {
         }
         let roles: Vec<&str> = manifest.companion_roles();
         bail!(
-            "{:?} match but required companion roles {roles:?} are not all available",
-            skipped_missing
+            "{skipped_missing:?} match but required companion roles {roles:?} are not all available"
         );
     };
     let plan_text: Vec<String> = plan

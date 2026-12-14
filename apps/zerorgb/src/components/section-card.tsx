@@ -23,12 +23,17 @@ export function SectionCard({
   bodyClassName?: string;
 }) {
   return (
-    <section className={cn("flex flex-col rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10", className)}>
+    <section
+      className={cn("flex flex-col rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10", className)}
+    >
       <header className="flex items-center justify-between gap-3 border-b border-border/60 px-4 py-3">
         <div className="flex min-w-0 items-center gap-2">
           {icon && <span className="text-muted-foreground [&_svg]:size-4">{icon}</span>}
           <div className="min-w-0">
-            <h3 className="flex flex-wrap items-center gap-2 text-sm leading-snug font-medium">{title}{meta}</h3>
+            <h3 className="flex flex-wrap items-center gap-2 text-sm leading-snug font-medium">
+              {title}
+              {meta}
+            </h3>
             {description && <p className="text-xs text-muted-foreground">{description}</p>}
           </div>
         </div>

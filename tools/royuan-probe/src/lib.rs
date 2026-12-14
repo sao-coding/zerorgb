@@ -210,7 +210,7 @@ pub fn parse_ledparam(reply: &[u8]) -> Option<LedParam> {
 pub fn get_request(cmd: u8, args: &[u8], pos: Pos, algo: Algo) -> Packet {
     let mut b = [0u8; 64];
     b[0] = cmd;
-    b[1..1 + args.len()].copy_from_slice(args);
+    b[1..=args.len()].copy_from_slice(args);
     seal(&mut b, pos, algo);
     b
 }

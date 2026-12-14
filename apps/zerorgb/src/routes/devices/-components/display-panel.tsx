@@ -131,8 +131,12 @@ function DisplayCard({
           </div>
         )}
 
-        {kind === "gauge" && <GaugeControls draft={draft} update={update} onSyncAll={syncAll} syncCount={siblings.length} />}
-        {kind === "panel" && <PanelControls draft={draft} update={update} onSyncAll={syncAll} syncCount={siblings.length} />}
+        {kind === "gauge" && (
+          <GaugeControls draft={draft} update={update} onSyncAll={syncAll} syncCount={siblings.length} />
+        )}
+        {kind === "panel" && (
+          <PanelControls draft={draft} update={update} onSyncAll={syncAll} syncCount={siblings.length} />
+        )}
 
         {kind === "media" && (
           <>

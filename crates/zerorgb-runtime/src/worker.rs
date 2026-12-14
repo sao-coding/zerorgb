@@ -690,8 +690,7 @@ fn fan_tick(ctx: &mut WorkerCtx, fans: &mut HashMap<String, FanChan>, now: Insta
                     .sensors
                     .iter()
                     .find(|s| s.id == sid)
-                    .map(|s| s.unit)
-                    .unwrap_or(SensorUnit::Celsius);
+                    .map_or(SensorUnit::Celsius, |s| s.unit);
                 let key = format!("device:{}:{sid}", ctx.info.id);
                 snapshot.readings.insert(
                     key,
@@ -728,14 +727,11 @@ fn fan_tick(ctx: &mut WorkerCtx, fans: &mut HashMap<String, FanChan>, now: Insta
             st.policy_key = Some(key);
             st.last_sent_at = None;
         }
-        let decision = match catch_unwind(AssertUnwindSafe(|| {
+        let Ok(decision) = catch_unwind(AssertUnwindSafe(|| {
             st.evaluator.evaluate(&policy, ch, &snapshot, now)
-        })) {
-            Ok(d) => d,
-            Err(_) => {
-                tracing::error!("{}: fan evaluator panicked on {}", ctx.info.id, ch.id);
-                continue;
-            }
+        })) else {
+            tracing::error!("{}: fan evaluator panicked on {}", ctx.info.id, ch.id);
+            continue;
         };
 
         let fallback = decision.reason.starts_with("fallback:");
@@ -756,39 +752,36 @@ fn fan_tick(ctx: &mut WorkerCtx, fans: &mut HashMap<String, FanChan>, now: Insta
         st.in_fallback = fallback;
         st.reason = Some(decision.reason.clone());
 
-        match decision.percent {
-            Some(p) => {
-                let stale = st
-                    .last_sent_at
-                    .is_none_or(|t| now.saturating_duration_since(t) >= FAN_RESEND);
-                if st.last_sent != Some(p) || stale {
-                    match guarded(|| ctx.driver.set_fan_percent(&ch.id, p)) {
-                        Ok(()) => {
-                            st.last_sent = Some(p);
-                            st.last_sent_at = Some(now);
-                            st.failing = false;
+        if let Some(p) = decision.percent {
+            let stale = st
+                .last_sent_at
+                .is_none_or(|t| now.saturating_duration_since(t) >= FAN_RESEND);
+            if st.last_sent != Some(p) || stale {
+                match guarded(|| ctx.driver.set_fan_percent(&ch.id, p)) {
+                    Ok(()) => {
+                        st.last_sent = Some(p);
+                        st.last_sent_at = Some(now);
+                        st.failing = false;
+                    }
+                    Err(Error::Disconnected) => return Err(Error::Disconnected),
+                    Err(e) => {
+                        // Log only the first failure of a streak.
+                        if !st.failing {
+                            tracing::warn!(
+                                "{}: set_fan_percent({}, {p}) failed: {e}",
+                                ctx.info.id,
+                                ch.id
+                            );
+                            st.failing = true;
                         }
-                        Err(Error::Disconnected) => return Err(Error::Disconnected),
-                        Err(e) => {
-                            // Log only the first failure of a streak.
-                            if !st.failing {
-                                tracing::warn!(
-                                    "{}: set_fan_percent({}, {p}) failed: {e}",
-                                    ctx.info.id,
-                                    ch.id
-                                );
-                                st.failing = true;
-                            }
-                            st.last_sent = None;
-                            st.last_sent_at = Some(now);
-                        }
+                        st.last_sent = None;
+                        st.last_sent_at = Some(now);
                     }
                 }
             }
-            None => {
-                st.last_sent = None;
-                st.last_sent_at = None;
-            }
+        } else {
+            st.last_sent = None;
+            st.last_sent_at = None;
         }
         report.insert(ch.id.clone(), (policy, overridden));
     }

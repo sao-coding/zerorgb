@@ -16,7 +16,10 @@ export function HardwareInfoSection({ device }: { device: DeviceSnapshot }) {
   }, [copied]);
 
   const copyDeviceId = () => {
-    void navigator.clipboard.writeText(device.info.id).then(() => setCopied(true)).catch(() => {});
+    void navigator.clipboard
+      .writeText(device.info.id)
+      .then(() => setCopied(true))
+      .catch(() => {});
   };
 
   const hasVendor = Boolean(device.info.vendor);

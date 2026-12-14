@@ -113,7 +113,7 @@ async fn run(ctx: &Ctx, mut sock: WebSocket, telemetry: bool) {
     }
     loop {
         tokio::select! {
-            _ = async { let _ = shutdown.wait_for(|v| *v).await; } => break,
+            () = async { let _ = shutdown.wait_for(|v| *v).await; } => break,
             ev = rx.recv() => match ev {
                 Ok(ev) => {
                     if !telemetry && matches!(ev, Event::FanTelemetry { .. }) {
@@ -141,7 +141,7 @@ async fn run(ctx: &Ctx, mut sock: WebSocket, telemetry: bool) {
                         break;
                     }
                 }
-                Some(Ok(Message::Close(_))) | None | Some(Err(_)) => break,
+                Some(Ok(Message::Close(_)) | Err(_)) | None => break,
                 Some(Ok(_)) => {}
             },
         }

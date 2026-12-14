@@ -7349,6 +7349,7 @@ dependencies = [
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
+ "tauri-plugin-fs",
  "tauri-plugin-single-instance",
  "tauri-plugin-updater",
  "tokio",
@@ -7407,7 +7408,6 @@ dependencies = [
 name = "zerorgb-engine"
 version = "0.1.0"
 dependencies = [
- "fastrand",
  "zerorgb-core",
 ]
 

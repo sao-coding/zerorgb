@@ -72,9 +72,10 @@ pub struct StoreConfig {
 impl StoreConfig {
     /// Same data dir as the runtime (`RuntimeConfig::from_env`).
     pub fn from_env(app_version: &str, supported_api: &str) -> Self {
-        let data_dir = directories::BaseDirs::new()
-            .map(|b| b.config_dir().join("zerorgb"))
-            .unwrap_or_else(|| PathBuf::from("zerorgb-data"));
+        let data_dir = directories::BaseDirs::new().map_or_else(
+            || PathBuf::from("zerorgb-data"),
+            |b| b.config_dir().join("zerorgb"),
+        );
         let exe_plugins_dir = std::env::current_exe()
             .ok()
             .and_then(|p| p.parent().map(|d| d.join("plugins")));
@@ -312,7 +313,7 @@ impl Store {
         match self.fetch_verified() {
             Ok((index, bytes, sig)) => {
                 if let Err(e) = install::write_atomic(&self.cfg.cache_index(), &bytes)
-                    .and_then(|_| install::write_atomic(&self.cfg.cache_sig(), sig.as_bytes()))
+                    .and_then(|()| install::write_atomic(&self.cfg.cache_sig(), sig.as_bytes()))
                 {
                     tracing::warn!("cannot cache the plugin index: {e}");
                 }

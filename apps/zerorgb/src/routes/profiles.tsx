@@ -75,65 +75,73 @@ function ProfilesPage() {
       />
       <div className="flex-1 overflow-y-auto">
         <div className={cn("mx-auto w-full p-6", PAGE_MAX_W)}>
-        {profiles.length === 0 ? (
-          <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed py-16 text-center">
-            <Layers className="size-8 text-muted-foreground" />
-            <p className="text-sm text-muted-foreground">{t("profiles.empty")}</p>
-            <Button size="sm" onClick={() => setDlg({ kind: "new" })}>
-              <Plus /> {t("profiles.saveCurrent")}
-            </Button>
-          </div>
-        ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{t("profiles.name")}</TableHead>
-                <TableHead>{t("profiles.updated")}</TableHead>
-                <TableHead className="w-0 text-right">{t("profiles.actions")}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {profiles.map((p) => (
-                <TableRow key={p.id}>
-                  <TableCell className="font-medium">
-                    <span className="flex items-center gap-2">
-                      {p.name}
-                      {p.id === activeId && <Badge variant="secondary">{t("profiles.active")}</Badge>}
-                    </span>
-                  </TableCell>
-                  <TableCell className="text-muted-foreground">{formatTime(p.updated_at)}</TableCell>
-                  <TableCell>
-                    <div className="flex items-center justify-end gap-1">
-                      <Button size="sm" variant="outline" onClick={() => void profileActions.apply(p)}>
-                        <Play /> {t("profiles.apply")}
-                      </Button>
-                      <DropdownMenu>
-                        <DropdownMenuTrigger render={<Button size="icon-sm" variant="ghost" aria-label={t("profiles.more", { name: p.name })} />}>
-                          <MoreHorizontal />
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          <DropdownMenuItem onClick={() => setDlg({ kind: "rename", p })}>
-                            <Pencil /> {t("profiles.rename")}
-                          </DropdownMenuItem>
-                          <DropdownMenuItem onClick={() => setDlg({ kind: "overwrite", p })}>
-                            <RefreshCw /> {t("profiles.overwrite")}
-                          </DropdownMenuItem>
-                          <DropdownMenuItem onClick={() => void profileActions.export(p)}>
-                            <Upload /> {t("profiles.export")}
-                          </DropdownMenuItem>
-                          <DropdownMenuSeparator />
-                          <DropdownMenuItem variant="destructive" onClick={() => setDlg({ kind: "delete", p })}>
-                            <Trash2 /> {t("profiles.delete")}
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </div>
-                  </TableCell>
+          {profiles.length === 0 ? (
+            <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed py-16 text-center">
+              <Layers className="size-8 text-muted-foreground" />
+              <p className="text-sm text-muted-foreground">{t("profiles.empty")}</p>
+              <Button size="sm" onClick={() => setDlg({ kind: "new" })}>
+                <Plus /> {t("profiles.saveCurrent")}
+              </Button>
+            </div>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{t("profiles.name")}</TableHead>
+                  <TableHead>{t("profiles.updated")}</TableHead>
+                  <TableHead className="w-0 text-right">{t("profiles.actions")}</TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        )}
+              </TableHeader>
+              <TableBody>
+                {profiles.map((p) => (
+                  <TableRow key={p.id}>
+                    <TableCell className="font-medium">
+                      <span className="flex items-center gap-2">
+                        {p.name}
+                        {p.id === activeId && <Badge variant="secondary">{t("profiles.active")}</Badge>}
+                      </span>
+                    </TableCell>
+                    <TableCell className="text-muted-foreground">{formatTime(p.updated_at)}</TableCell>
+                    <TableCell>
+                      <div className="flex items-center justify-end gap-1">
+                        <Button size="sm" variant="outline" onClick={() => void profileActions.apply(p)}>
+                          <Play /> {t("profiles.apply")}
+                        </Button>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger
+                            render={
+                              <Button
+                                size="icon-sm"
+                                variant="ghost"
+                                aria-label={t("profiles.more", { name: p.name })}
+                              />
+                            }
+                          >
+                            <MoreHorizontal />
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuItem onClick={() => setDlg({ kind: "rename", p })}>
+                              <Pencil /> {t("profiles.rename")}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => setDlg({ kind: "overwrite", p })}>
+                              <RefreshCw /> {t("profiles.overwrite")}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => void profileActions.export(p)}>
+                              <Upload /> {t("profiles.export")}
+                            </DropdownMenuItem>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem variant="destructive" onClick={() => setDlg({ kind: "delete", p })}>
+                              <Trash2 /> {t("profiles.delete")}
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
         </div>
       </div>
 
@@ -153,7 +161,9 @@ function ProfilesPage() {
       <AlertDialog open={dlg?.kind === "delete" || dlg?.kind === "overwrite"} onOpenChange={(o) => !o && close()}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>{dlg?.kind === "delete" ? t("profiles.deleteTitle") : t("profiles.overwriteTitle")}</AlertDialogTitle>
+            <AlertDialogTitle>
+              {dlg?.kind === "delete" ? t("profiles.deleteTitle") : t("profiles.overwriteTitle")}
+            </AlertDialogTitle>
             <AlertDialogDescription>
               {dlg?.kind === "delete"
                 ? t("profiles.deleteConfirm", { name: dlg.p.name })

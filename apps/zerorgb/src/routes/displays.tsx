@@ -1,6 +1,16 @@
 import { useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { CircleDot, Gauge, ImageIcon, LayoutDashboard, LayoutGrid, Monitor, Palette, Power, RotateCw } from "lucide-react";
+import {
+  CircleDot,
+  Gauge,
+  ImageIcon,
+  LayoutDashboard,
+  LayoutGrid,
+  Monitor,
+  Palette,
+  Power,
+  RotateCw,
+} from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useTp } from "@/lib/i18n";
 import { Segmented } from "@/components/ui/segmented";
@@ -99,11 +109,7 @@ function DisplaysWorkspacePage() {
   const detailSubtitle = selectedItem
     ? `${selectedItem.device.status.state === "online" ? t("common.online") : t("common.error")} · ${selectedItem.device.info.vendor}`
     : t("displays.applyAllSubtitle", { count: items.length });
-  const detailIcon = selectedItem
-    ? selectedItem.info.shape === "circle"
-      ? CircleDot
-      : Monitor
-    : LayoutGrid;
+  const detailIcon = selectedItem ? (selectedItem.info.shape === "circle" ? CircleDot : Monitor) : LayoutGrid;
 
   return (
     <MasterDetail
@@ -121,7 +127,9 @@ function DisplaysWorkspacePage() {
       detailIcon={detailIcon}
       detailError={selectedItem?.device.status.state === "error" ? selectedItem.device.status.message : undefined}
       emptyState={<p className="py-12 text-center text-sm text-muted-foreground">{t("displays.empty")}</p>}
-      controls={<DisplayControls key={`${selected}::${targetItems.map((x) => x.key).join(",")}`} targetItems={targetItems} />}
+      controls={
+        <DisplayControls key={`${selected}::${targetItems.map((x) => x.key).join(",")}`} targetItems={targetItems} />
+      }
       infoSections={
         selectedItem ? (
           <>
@@ -141,11 +149,9 @@ function DisplayControls({ targetItems }: { targetItems: DisplayItem[] }) {
 
   const allHaveBrightness = count > 0 && targetItems.every((x) => Boolean(x.info.has_brightness));
   const drafts = targetItems.map((x) => toDisplayDraft(x.status?.state));
-  const firstDraft = drafts[0] ?? toDisplayDraft(undefined);
+  const firstDraft = drafts[0] ?? toDisplayDraft();
   const sharedDraft =
-    count > 0 && drafts.every((d) => JSON.stringify(d) === JSON.stringify(firstDraft))
-      ? firstDraft
-      : undefined;
+    count > 0 && drafts.every((d) => JSON.stringify(d) === JSON.stringify(firstDraft)) ? firstDraft : undefined;
   const seedDraft = sharedDraft ?? drafts.find((d) => d.kind !== "off") ?? firstDraft;
 
   const [draft, setDraft] = useSyncedDraft(seedDraft, {
@@ -157,9 +163,8 @@ function DisplayControls({ targetItems }: { targetItems: DisplayItem[] }) {
     if (!baseState || count === 0) return;
     const latestDevices = useAppStore.getState().devices;
     for (const item of targetItems) {
-      const latestState = latestDevices
-        .find((dev) => dev.info.id === item.device.info.id)
-        ?.displays?.[item.info.id]?.state;
+      const latestState = latestDevices.find((dev) => dev.info.id === item.device.info.id)?.displays?.[item.info.id]
+        ?.state;
       const currentRotation = latestState?.rotation ?? item.status?.state.rotation ?? 0;
       const currentBrightness = latestState?.brightness ?? item.status?.state.brightness ?? 80;
       void send(
@@ -194,8 +199,7 @@ function DisplayControls({ targetItems }: { targetItems: DisplayItem[] }) {
   const previewInfo = first?.info ?? { width: 320, height: 320, shape: "rect" as const };
   const previewRotation = first?.status?.state.rotation ?? 0;
   // "Sync to all": every screen of the selected screen's device (needs one selected screen and a sibling).
-  const siblingIds =
-    count === 1 && first ? (first.device.info.displays ?? []).map((x) => x.id) : [];
+  const siblingIds = count === 1 && first ? (first.device.info.displays ?? []).map((x) => x.id) : [];
   const syncAll = () => first && syncDraftToDisplays(first.device.info.id, siblingIds, draft);
   const previewMode: DisplayMode =
     draft.kind === "media"
@@ -235,9 +239,7 @@ function DisplayControls({ targetItems }: { targetItems: DisplayItem[] }) {
         </div>
       </div>
 
-      {draft.kind === "off" && (
-        <p className="text-xs text-muted-foreground">{t("displays.offHint")}</p>
-      )}
+      {draft.kind === "off" && <p className="text-xs text-muted-foreground">{t("displays.offHint")}</p>}
 
       {draft.kind === "color" && (
         <div className="flex items-center gap-3">
@@ -251,19 +253,27 @@ function DisplayControls({ targetItems }: { targetItems: DisplayItem[] }) {
       )}
 
       {draft.kind === "gauge" && (
-        <GaugeControls draft={draft} update={update} disabled={count === 0} onSyncAll={syncAll} syncCount={siblingIds.length} />
+        <GaugeControls
+          draft={draft}
+          update={update}
+          disabled={count === 0}
+          onSyncAll={syncAll}
+          syncCount={siblingIds.length}
+        />
       )}
       {draft.kind === "panel" && (
-        <PanelControls draft={draft} update={update} disabled={count === 0} onSyncAll={syncAll} syncCount={siblingIds.length} />
+        <PanelControls
+          draft={draft}
+          update={update}
+          disabled={count === 0}
+          onSyncAll={syncAll}
+          syncCount={siblingIds.length}
+        />
       )}
 
       {draft.kind === "media" && (
         <div className="flex flex-col gap-3">
-          <MediaPicker
-            path={draft.path}
-            disabled={count === 0}
-            onPick={(p) => update({ kind: "media", path: p })}
-          />
+          <MediaPicker path={draft.path} disabled={count === 0} onPick={(p) => update({ kind: "media", path: p })} />
           <div className="flex flex-wrap items-center gap-3">
             <span className="text-xs font-medium text-text-secondary">{t("displays.fit")}</span>
             <div role="radiogroup" aria-label={t("displays.fit")} className="flex flex-wrap gap-2">
@@ -314,10 +324,9 @@ function OrientationSection({ item }: { item: DisplayItem }) {
   const rotation = item.status?.state.rotation ?? 0;
 
   const setRotation = (nextRotation: number) => {
-    const latestState = useAppStore
-      .getState()
-      .devices.find((d) => d.info.id === item.device.info.id)
-      ?.displays?.[item.info.id]?.state;
+    const latestState = useAppStore.getState().devices.find((d) => d.info.id === item.device.info.id)?.displays?.[
+      item.info.id
+    ]?.state;
     const base = latestState ?? item.status?.state ?? { mode: { mode: "off" as const }, brightness: 80, rotation: 0 };
     void send(
       {

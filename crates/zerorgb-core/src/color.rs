@@ -31,6 +31,7 @@ impl Rgb {
     }
 
     /// Scale by `factor` in 0.0..=1.0.
+    #[must_use]
     pub fn scale(self, factor: f32) -> Self {
         let f = factor.clamp(0.0, 1.0);
         Self::new(
@@ -41,6 +42,7 @@ impl Rgb {
     }
 
     /// Linear interpolation, `t` in 0.0..=1.0.
+    #[must_use]
     pub fn lerp(self, other: Rgb, t: f32) -> Self {
         let t = t.clamp(0.0, 1.0);
         let m = |a: u8, b: u8| (a as f32 + (b as f32 - a as f32) * t).round() as u8;

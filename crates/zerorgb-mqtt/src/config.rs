@@ -304,6 +304,7 @@ impl MqttConfig {
     /// Migrate legacy (v0/v1) `enabled`/`mode` config to the separated 3-card structure:
     /// if a legacy config had `enabled = true` and `mode = built_in`, keep the built-in
     /// broker running (`builtin.enabled = true`).
+    #[must_use]
     pub fn migrated(mut self) -> Self {
         if self.version < CURRENT_MQTT_CONFIG_VERSION {
             if self.enabled && self.is_builtin() {
@@ -320,6 +321,7 @@ impl MqttConfig {
 
     /// The configuration the MQTT *client* actually connects with: in built-in mode, the local
     /// broker over loopback with its generated credentials.
+    #[must_use]
     pub fn effective(&self) -> MqttConfig {
         let mut c = self.clone();
         if self.is_builtin() {
@@ -447,7 +449,7 @@ mod tests {
             port: 1883,
             lights: vec![
                 MqttLightConfig {
-                    id: "".into(),
+                    id: String::new(),
                     name: "Desk Strip".into(),
                     enabled: true,
                     preset: MqttLightPreset::Wled,
@@ -459,7 +461,7 @@ mod tests {
                     brightness_scale: None,
                 },
                 MqttLightConfig {
-                    id: "".into(),
+                    id: String::new(),
                     name: "Desk Strip".into(),
                     enabled: true,
                     preset: MqttLightPreset::HaJson,

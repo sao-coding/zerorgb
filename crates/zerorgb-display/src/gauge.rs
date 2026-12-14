@@ -82,6 +82,7 @@ impl GaugeParams {
     }
 
     /// Gradient end color, text color and sub label (`None` / blank keep the derived defaults).
+    #[must_use]
     pub fn with_look(
         mut self,
         accent_end: Option<Rgb>,
@@ -346,7 +347,7 @@ impl Backdrop {
                 let end = keep.get(next + 1).map_or(total, |&n| starts[n]);
                 frames.push((
                     dimmed(img, FilterType::Triangle)?,
-                    (end - starts[i]).max(interval),
+                    end.checked_sub(starts[i]).unwrap().max(interval),
                 ));
                 next += 1;
             }
@@ -637,6 +638,7 @@ pub(crate) fn derive_end(c: Rgb) -> Rgb {
     let max = r.max(g).max(b);
     let min = r.min(g).min(b);
     let d = max - min;
+    #[allow(clippy::float_cmp, reason = "max is one of r/g/b exactly")]
     let mut h = if d <= f32::EPSILON {
         0.0
     } else if max == r {
@@ -842,7 +844,7 @@ pub(crate) fn ring_widget(
     cy: f32,
     r: f32,
     frac: Option<f32>,
-    look: RingLook,
+    look: RingLook<'_>,
     key: GaugeKey,
 ) {
     let outer = r * 0.88;
@@ -980,6 +982,10 @@ mod tests {
         .unwrap()
     }
 
+    #[allow(
+        clippy::unnecessary_wraps,
+        reason = "matches render_gauge's reading argument"
+    )]
     fn rd(v: f32) -> Option<(f32, SensorUnit)> {
         Some((v, SensorUnit::Celsius))
     }
@@ -1136,7 +1142,7 @@ mod tests {
 
     /// Writes sample frames for eyeballing: `ZERORGB_GAUGE_DUMP=<dir> cargo test -p zerorgb-display dump -- --ignored`.
     #[test]
-    #[ignore]
+    #[ignore = "writes sample frames; set ZERORGB_GAUGE_DUMP"]
     fn dump_gauges() {
         let Some(dir) = std::env::var_os("ZERORGB_GAUGE_DUMP") else {
             return;

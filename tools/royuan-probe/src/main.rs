@@ -5,7 +5,16 @@
 use anyhow::{bail, Context, Result};
 use clap::{Parser, Subcommand};
 use hidapi::{HidApi, HidDevice};
-use royuan_probe::*;
+use royuan_probe::{
+    dongle_pids_from_manifest, find_u16, from_hex, get_request, get_userpic_request, hex, hue_rgb,
+    parse_csv_keys, parse_ledparam, parse_rf_link, parse_rf_status, pic_buffer, rf_packet,
+    set_direct, set_ledparam, set_userpic_frames, set_userpic_simple, userpic_option, Algo,
+    LedParam, Packet, Pos, RfStatus, CMD_GET_LEDPARAM, CMD_GET_REV, CMD_GET_USERPIC, CMD_RF_LINK,
+    CMD_RF_RELEASE, CMD_RF_STATUS, CMD_RF_TARGET, DONGLE_PIDS, FORBIDDEN, INTERFACE, MAX_SPEED,
+    MODE_SCREEN_COLOR, MODE_USERPIC, NORMAL, PIC_READ_PAGES, PIC_SLOTS, PIDS, RF_GAP_MS, RF_POLLS,
+    RF_POLL_MS, RF_TARGET_KEYBOARD, VID,
+};
+use std::fmt::Write as _;
 use std::path::PathBuf;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
@@ -222,7 +231,7 @@ impl Kbd {
         );
         Ok(Kbd {
             dev: info.open_device(api)?,
-            last: Instant::now() - Duration::from_secs(1),
+            last: Instant::now().checked_sub(Duration::from_secs(1)).unwrap(),
             relay,
             pid,
             gap_ms: a.rf_gap_ms,
@@ -361,7 +370,7 @@ impl Kbd {
         }
         let el = self.last.elapsed();
         if el < gap {
-            sleep(gap - el);
+            sleep(gap.checked_sub(el).unwrap());
         }
         self.raw_send(p)
     }
@@ -379,7 +388,7 @@ impl Kbd {
             .context("get_feature_report")?;
         let mut out = [0u8; 64];
         let avail = n.saturating_sub(1).min(64);
-        out[..avail].copy_from_slice(&buf[1..1 + avail]);
+        out[..avail].copy_from_slice(&buf[1..=avail]);
         Ok(out)
     }
 
@@ -430,7 +439,7 @@ fn read_ledparam(k: &mut Kbd, algo: Algo) -> Result<(LedParam, Packet, &'static 
     bail!("no valid GET_LEDPARAM reply with either checksum position")
 }
 
-fn show(l: &LedParam) -> String {
+fn show(l: LedParam) -> String {
     format!(
         "mode {} speed_raw {} brightness {} option {:#04x} rgb {:02x}{:02x}{:02x}",
         l.mode, l.speed_raw, l.brightness, l.option, l.rgb[0], l.rgb[1], l.rgb[2]
@@ -448,9 +457,9 @@ fn read_pic(k: &mut Kbd) -> Result<Vec<u8>> {
     Ok(out)
 }
 
-fn restore_ledparam(k: &mut Kbd, orig: &LedParam, algo: Algo) -> Result<()> {
+fn restore_ledparam(k: &mut Kbd, orig: LedParam, algo: Algo) -> Result<()> {
     eprintln!("restoring LEDPARAM: {}", show(orig));
-    k.send(&set_ledparam(orig, algo))
+    k.send(&set_ledparam(&orig, algo))
 }
 
 fn main() -> Result<()> {
@@ -525,7 +534,7 @@ fn main() -> Result<()> {
             k.trace = true;
             let (orig, _, _) = read_ledparam(&mut k, algo)
                 .context("cannot read the original state, not changing anything")?;
-            println!("original: {}", show(&orig));
+            println!("original: {}", show(orig));
             let p = LedParam {
                 mode: 1,
                 speed_raw: MAX_SPEED,
@@ -541,7 +550,7 @@ fn main() -> Result<()> {
             match read_ledparam(&mut k, algo) {
                 Ok((now, _, _)) => println!(
                     "readback: {} -> {}",
-                    show(&now),
+                    show(now),
                     if now.mode == p.mode && now.rgb == p.rgb {
                         "APPLIED"
                     } else {
@@ -562,7 +571,7 @@ fn main() -> Result<()> {
                     }
                 }
             }
-            restore_ledparam(&mut k, &orig, algo)?;
+            restore_ledparam(&mut k, orig, algo)?;
             println!("restored; acked {} unacked {}", k.acked, k.unacked);
         }
         Cmd::KeySet {
@@ -579,7 +588,7 @@ fn main() -> Result<()> {
             k.trace = true;
             let (orig, _, _) = read_ledparam(&mut k, algo)
                 .context("cannot read the original state, not changing anything")?;
-            println!("original LEDPARAM: {}", show(&orig));
+            println!("original LEDPARAM: {}", show(orig));
             let before = read_pic(&mut k)?;
             let at = slot as usize * 3;
             println!(
@@ -645,7 +654,7 @@ fn main() -> Result<()> {
                 println!(
                     "left in place. Old colour of slot {slot}: {:02x}{:02x}{:02x}. Power cycle the keyboard now: does the key keep the new colour? Put it back with: key-set --slot {slot} --rgb {:02x}{:02x}{:02x}{}",
                     before[at], before[at + 1], before[at + 2], before[at], before[at + 1], before[at + 2],
-                    if select { format!("   (and restore the LEDPARAM: {})", show(&orig)) } else { String::new() }
+                    if select { format!("   (and restore the LEDPARAM: {})", show(orig)) } else { String::new() }
                 );
             } else {
                 let old = [before[at], before[at + 1], before[at + 2]];
@@ -664,7 +673,7 @@ fn main() -> Result<()> {
                     }
                 );
                 if select {
-                    restore_ledparam(&mut k, &orig, algo)?;
+                    restore_ledparam(&mut k, orig, algo)?;
                 }
             }
         }
@@ -698,14 +707,14 @@ fn main() -> Result<()> {
                 println!("{name}: request {}", hex(&req[..10]));
                 println!("{name}: reply   {}", hex(&rep[..16]));
                 match parse_ledparam(&rep) {
-                    Some(l) if ok => println!("{name}: VALID  {}", show(&l)),
+                    Some(l) if ok => println!("{name}: VALID  {}", show(l)),
                     _ => println!("{name}: not a valid reply"),
                 }
             }
         }
         Cmd::ChecksumTest => {
             let (orig, _, pos) = read_ledparam(&mut k, Algo::OnesComplement)?;
-            println!("original ({pos} read): {}", show(&orig));
+            println!("original ({pos} read): {}", show(orig));
             // Static colour, byte sum < 128 so that the two algorithms differ. Different colours
             // so a stale state cannot look like acceptance.
             let tests = [
@@ -734,7 +743,7 @@ fn main() -> Result<()> {
                 let ok = now.mode == p.mode && now.rgb == p.rgb;
                 println!(
                     "{a:?}: readback {} -> {}",
-                    show(&now),
+                    show(now),
                     if ok { "ACCEPTED" } else { "rejected" }
                 );
                 if ok {
@@ -749,12 +758,12 @@ fn main() -> Result<()> {
             };
             println!("RESULT: {verdict}");
             let back = accepted.first().copied().unwrap_or(Algo::OnesComplement);
-            restore_ledparam(&mut k, &orig, back)?;
+            restore_ledparam(&mut k, orig, back)?;
         }
         Cmd::Direct { rgb, secs, cycle } => {
             let (orig, _, _) = read_ledparam(&mut k, algo)
                 .context("cannot read the original state, not changing anything")?;
-            println!("original: {}", show(&orig));
+            println!("original: {}", show(orig));
             let res = (|| -> Result<()> {
                 let p = LedParam {
                     mode: MODE_SCREEN_COLOR,
@@ -789,7 +798,7 @@ fn main() -> Result<()> {
                 Ok(())
             })();
             sleep(Duration::from_millis(200));
-            restore_ledparam(&mut k, &orig, algo)?;
+            restore_ledparam(&mut k, orig, algo)?;
             res?;
         }
         Cmd::Pic {
@@ -809,10 +818,10 @@ fn main() -> Result<()> {
                 println!(
                     "restoring {} picture bytes and LEDPARAM {}",
                     pic.len(),
-                    show(&orig)
+                    show(orig)
                 );
                 write_pic(&mut k, &pic, algo)?;
-                restore_ledparam(&mut k, &orig, algo)?;
+                restore_ledparam(&mut k, orig, algo)?;
                 return Ok(());
             }
             if slot.is_none() && !all && !walk {
@@ -824,7 +833,7 @@ fn main() -> Result<()> {
                 let mut text = format!("ledparam {}\n", hex(&set_ledparam(&orig, algo)[..8]));
                 for page in 0..PIC_READ_PAGES {
                     let rep = k.request(&get_userpic_request(page as u8))?;
-                    text += &format!("userpic {page} {}\n", hex(&rep));
+                    let _ = writeln!(text, "userpic {page} {}", hex(&rep));
                 }
                 std::fs::write(&backup, text)?;
                 println!("saved current picture + LEDPARAM to {}", backup.display());

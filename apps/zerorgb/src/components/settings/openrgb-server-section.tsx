@@ -7,13 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import {
-  errorMessage,
-  getOpenRgbServer,
-  onOpenRgbClients,
-  onOpenRgbStatus,
-  setOpenRgbServerConfig,
-} from "@/lib/api";
+import { errorMessage, getOpenRgbServer, onOpenRgbClients, onOpenRgbStatus, setOpenRgbServerConfig } from "@/lib/api";
 import { notify } from "@/lib/notify";
 import type { OpenRgbClient, OpenRgbConfig, OpenRgbStatus } from "@/types/api";
 
@@ -73,7 +67,10 @@ export function OpenRgbServerSection() {
     }
   };
 
-  const dirty = draft.port !== saved.port || draft.allow_lan !== saved.allow_lan || draft.keep_last_colors !== saved.keep_last_colors;
+  const dirty =
+    draft.port !== saved.port ||
+    draft.allow_lan !== saved.allow_lan ||
+    draft.keep_last_colors !== saved.keep_last_colors;
 
   const statusBadge =
     status.state === "listening" ? (

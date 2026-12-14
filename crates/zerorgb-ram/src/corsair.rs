@@ -556,7 +556,7 @@ impl DeviceDriver for CorsairDramDriver {
                     34..=66 => 1,
                     _ => 2,
                 };
-                let dir = if def.dir && params.reverse { 0 } else { 1 };
+                let dir = u8::from(!(def.dir && params.reverse));
                 let bri = ((u16::from(params.brightness.min(100)) * 255) / 100) as u8;
                 let random = def.colors > 0 && params.colors.is_empty();
                 let c1 = params.colors.first().copied().unwrap_or(Rgb::BLACK);

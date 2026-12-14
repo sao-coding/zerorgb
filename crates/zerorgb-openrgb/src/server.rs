@@ -22,8 +22,14 @@ use zerorgb_core::lighting::LightingMode;
 use zerorgb_core::DeviceId;
 
 use crate::config::{ClientInfo, ClientsCallback, ProfileProvider};
-use crate::mapping::*;
-use crate::protocol::*;
+use crate::mapping::{
+    build_controller, default_mode, has_lighting, initial_colors, lighting_zones, mode_kinds,
+    mode_to_lighting, zone_ranges, ModeKind,
+};
+use crate::protocol::{
+    encode_packet, id, parse_header, read_mode, serialize_controller, trim_nul, u32_to_rgb, Header,
+    Mode, Reader, Writer, HEADER_LEN, MAX_PROTOCOL_VERSION,
+};
 
 const MAX_CLIENTS: usize = 32;
 
@@ -33,7 +39,7 @@ async fn stopped(rx: &mut watch::Receiver<bool>) {
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
-    m.lock().unwrap_or_else(|e| e.into_inner())
+    m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 /// What makes clients re-read the device list when it changes.
@@ -76,30 +82,27 @@ impl Registry {
             return self.devices.remove(&snap.info.id).is_some();
         }
         let shape = shape_of(&snap.info);
-        match self.devices.get_mut(&snap.info.id) {
-            Some(d) => {
-                let changed = d.shape != shape;
-                if changed {
-                    d.colors = initial_colors(&snap.info, &snap.lighting);
-                }
-                d.info = snap.info;
-                d.lighting = snap.lighting;
-                d.shape = shape;
-                changed
+        if let Some(d) = self.devices.get_mut(&snap.info.id) {
+            let changed = d.shape != shape;
+            if changed {
+                d.colors = initial_colors(&snap.info, &snap.lighting);
             }
-            None => {
-                let colors = initial_colors(&snap.info, &snap.lighting);
-                self.devices.insert(
-                    snap.info.id.clone(),
-                    Dev {
-                        info: snap.info,
-                        lighting: snap.lighting,
-                        colors,
-                        shape,
-                    },
-                );
-                true
-            }
+            d.info = snap.info;
+            d.lighting = snap.lighting;
+            d.shape = shape;
+            changed
+        } else {
+            let colors = initial_colors(&snap.info, &snap.lighting);
+            self.devices.insert(
+                snap.info.id.clone(),
+                Dev {
+                    info: snap.info,
+                    lighting: snap.lighting,
+                    colors,
+                    shape,
+                },
+            );
+            true
         }
     }
 
@@ -180,9 +183,9 @@ async fn registry_task(
 ) {
     loop {
         tokio::select! {
-            _ = stopped(&mut stop) => return,
+            () = stopped(&mut stop) => return,
             ev = rx.recv() => match ev {
-                Ok(Event::DeviceAdded(s)) | Ok(Event::StateChanged(s)) => {
+                Ok(Event::DeviceAdded(s) | Event::StateChanged(s)) => {
                     let changed = lock(&shared.registry).upsert(s);
                     if changed {
                         let _ = shared.list_tx.send(());
@@ -255,7 +258,7 @@ pub fn serve(
         let mut stop = stop_rx.clone();
         loop {
             tokio::select! {
-                _ = stopped(&mut stop) => break,
+                () = stopped(&mut stop) => break,
                 acc = listener.accept() => match acc {
                     Ok((stream, addr)) => {
                         if lock(&shared.clients).len() >= MAX_CLIENTS {
@@ -357,7 +360,7 @@ async fn handle_client(
             Ok::<_, std::io::Error>((h, payload))
         };
         let (h, payload) = tokio::select! {
-            _ = stopped(&mut stop) => break,
+            () = stopped(&mut stop) => break,
             r = read => match r {
                 Ok(v) => v,
                 Err(e) => {
@@ -510,25 +513,22 @@ fn apply_mode(
     if !persist {
         touch(shared, st, &target.id, zones.iter().cloned());
     }
-    match kind {
-        ModeKind::Direct => {
-            for c in direct_commands(&target, ttl) {
-                shared.execute(c);
-            }
+    if kind == &ModeKind::Direct {
+        for c in direct_commands(&target, ttl) {
+            shared.execute(c);
         }
-        _ => {
-            let mode = mode.unwrap_or_else(|| default_mode(kind, mode_idx as u32));
-            if let Some(lm) = mode_to_lighting(kind, &mode, st.version) {
-                for zone in &zones {
-                    shared.execute(Command::SetLighting {
-                        target: Target::Zone {
-                            device: target.id.clone(),
-                            zone: zone.clone(),
-                        },
-                        mode: lm.clone(),
-                        ttl_secs: ttl,
-                    });
-                }
+    } else {
+        let mode = mode.unwrap_or_else(|| default_mode(kind, mode_idx as u32));
+        if let Some(lm) = mode_to_lighting(kind, &mode, st.version) {
+            for zone in &zones {
+                shared.execute(Command::SetLighting {
+                    target: Target::Zone {
+                        device: target.id.clone(),
+                        zone: zone.clone(),
+                    },
+                    mode: lm.clone(),
+                    ttl_secs: ttl,
+                });
             }
         }
     }
@@ -571,16 +571,15 @@ async fn handle_packet(
                 reg.nth(h.dev_idx)
                     .map(|d| build_controller(&d.info, &d.lighting, &kinds, &d.colors))
             };
-            match ctrl {
-                Some(c) => status_reply(
+            if let Some(c) = ctrl {
+                status_reply(
                     h.dev_idx,
                     id::REQUEST_CONTROLLER_DATA,
                     &serialize_controller(&c, version),
-                ),
-                None => {
-                    tracing::debug!("OpenRGB: controller data for unknown index {}", h.dev_idx);
-                    vec![]
-                }
+                )
+            } else {
+                tracing::debug!("OpenRGB: controller data for unknown index {}", h.dev_idx);
+                vec![]
             }
         }
         id::REQUEST_PROTOCOL_VERSION => {
@@ -709,13 +708,12 @@ async fn handle_packet(
             let name = trim_nul(p);
             if let Some(provider) = shared.profiles.clone() {
                 let _ = tokio::task::spawn_blocking(move || {
-                    match provider.list().into_iter().find(|e| e.name == name) {
-                        Some(e) => {
-                            if let Err(err) = provider.apply(&e.id) {
-                                tracing::warn!("OpenRGB: loading profile {name:?} failed: {err}");
-                            }
+                    if let Some(e) = provider.list().into_iter().find(|e| e.name == name) {
+                        if let Err(err) = provider.apply(&e.id) {
+                            tracing::warn!("OpenRGB: loading profile {name:?} failed: {err}");
                         }
-                        None => tracing::debug!("OpenRGB: no such profile {name:?}"),
+                    } else {
+                        tracing::debug!("OpenRGB: no such profile {name:?}");
                     }
                 })
                 .await;

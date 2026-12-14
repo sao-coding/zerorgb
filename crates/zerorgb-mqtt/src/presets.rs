@@ -320,8 +320,7 @@ fn decode_light_state_scaled(
                     .and_then(|s| s.col.as_ref())
                     .and_then(|cols| cols.first())
                     .filter(|c| c.len() >= 3)
-                    .map(|c| Rgb::new(c[0], c[1], c[2]))
-                    .unwrap_or(Rgb::WHITE);
+                    .map_or(Rgb::WHITE, |c| Rgb::new(c[0], c[1], c[2]));
                 if p.on.is_some() || p.bri.is_some() || p.seg.is_some() {
                     return Some(LightOutput::On(apply_brightness(col, p.bri)));
                 }
@@ -385,7 +384,7 @@ fn decode_light_state_scaled(
                     .get("state")
                     .and_then(|v| v.as_str())
                     .and_then(parse_on_off)
-                    .or_else(|| val.get("on").and_then(|v| v.as_bool()))
+                    .or_else(|| val.get("on").and_then(serde_json::Value::as_bool))
                 {
                     if !on {
                         return Some(LightOutput::Off);
@@ -393,19 +392,19 @@ fn decode_light_state_scaled(
                 }
                 let r = val
                     .get("r")
-                    .and_then(|v| v.as_u64())
-                    .or_else(|| val.pointer("/color/r").and_then(|v| v.as_u64()));
+                    .and_then(serde_json::Value::as_u64)
+                    .or_else(|| val.pointer("/color/r").and_then(serde_json::Value::as_u64));
                 let g = val
                     .get("g")
-                    .and_then(|v| v.as_u64())
-                    .or_else(|| val.pointer("/color/g").and_then(|v| v.as_u64()));
+                    .and_then(serde_json::Value::as_u64)
+                    .or_else(|| val.pointer("/color/g").and_then(serde_json::Value::as_u64));
                 let b = val
                     .get("b")
-                    .and_then(|v| v.as_u64())
-                    .or_else(|| val.pointer("/color/b").and_then(|v| v.as_u64()));
+                    .and_then(serde_json::Value::as_u64)
+                    .or_else(|| val.pointer("/color/b").and_then(serde_json::Value::as_u64));
                 let bri = val
                     .get("brightness")
-                    .and_then(|v| v.as_u64())
+                    .and_then(serde_json::Value::as_u64)
                     .map(|v| v.min(255) as u8);
                 if let (Some(r), Some(g), Some(b)) = (r, g, b) {
                     let c = Rgb::new(r.min(255) as u8, g.min(255) as u8, b.min(255) as u8);
@@ -563,6 +562,9 @@ mod tests {
         let v: serde_json::Value = serde_json::from_slice(&fx[0].payload).unwrap();
         assert_eq!(v["effect"], "場景 1");
         assert_eq!(v["state"], "ON");
-        assert!(encode_effect_command(&cfg(MqttLightPreset::Wled, "w"), "x").is_empty());
+        assert_eq!(
+            encode_effect_command(&cfg(MqttLightPreset::Wled, "w"), "x"),
+            []
+        );
     }
 }

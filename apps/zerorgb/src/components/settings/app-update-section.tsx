@@ -36,11 +36,17 @@ export function AppUpdateSection() {
   useEffect(() => {
     let alive = true;
     const unlisten: Array<Promise<() => void>> = [];
-    void appUpdateInfo().then((i) => alive && setInfo(i)).catch(() => {});
-    void storeGetSettings().then((s) => alive && setSettings(s)).catch(() => {});
-    unlisten.push(onAppUpdateProgress((p) => alive && setProgress(p)));
-    // The startup check found something while this card is open.
-    unlisten.push(onAppUpdateAvailable((u) => alive && (setUpdate(u), setChecked(true))));
+    void appUpdateInfo()
+      .then((i) => alive && setInfo(i))
+      .catch(() => {});
+    void storeGetSettings()
+      .then((s) => alive && setSettings(s))
+      .catch(() => {});
+    unlisten.push(
+      onAppUpdateProgress((p) => alive && setProgress(p)),
+      // The startup check found something while this card is open.
+      onAppUpdateAvailable((u) => alive && (setUpdate(u), setChecked(true))),
+    );
     return () => {
       alive = false;
       unlisten.forEach((u) => void u.then((f) => f()));
@@ -141,16 +147,22 @@ export function AppUpdateSection() {
         />
       </div>
 
-      {configured && checked && !update && <p className="text-sm text-muted-foreground">{t("settings.appUpdate.upToDate")}</p>}
+      {configured && checked && !update && (
+        <p className="text-sm text-muted-foreground">{t("settings.appUpdate.upToDate")}</p>
+      )}
 
       {update && (
         <div className="flex flex-col gap-2 rounded-lg border border-border p-3">
           <p className="text-sm font-medium">
             {t("settings.appUpdate.available", { version: update.version })}
-            {update.date ? <span className="ml-2 text-xs font-normal text-muted-foreground">{update.date.slice(0, 10)}</span> : null}
+            {update.date ? (
+              <span className="ml-2 text-xs font-normal text-muted-foreground">{update.date.slice(0, 10)}</span>
+            ) : null}
           </p>
           {update.notes && (
-            <pre className="max-h-40 overflow-auto text-xs whitespace-pre-wrap text-muted-foreground">{update.notes}</pre>
+            <pre className="max-h-40 overflow-auto text-xs whitespace-pre-wrap text-muted-foreground">
+              {update.notes}
+            </pre>
           )}
           {portable ? (
             <>
@@ -168,25 +180,39 @@ export function AppUpdateSection() {
             <div className="flex flex-wrap items-center gap-3">
               <p className="text-xs text-muted-foreground">{t("settings.appUpdate.restartHint")}</p>
               <Button size="sm" disabled={phase === "installing"} onClick={() => void install()}>
-                {phase === "installing" ? <Loader2 className="animate-spin" /> : <RotateCw />} {t("settings.appUpdate.installRestart")}
+                {phase === "installing" ? <Loader2 className="animate-spin" /> : <RotateCw />}{" "}
+                {t("settings.appUpdate.installRestart")}
               </Button>
             </div>
           ) : (
             <div className="flex flex-col gap-2">
               <div>
                 <Button size="sm" disabled={phase !== "idle"} onClick={() => void download()}>
-                  {phase === "downloading" ? <Loader2 className="animate-spin" /> : <Download />} {t("settings.appUpdate.download")}
+                  {phase === "downloading" ? <Loader2 className="animate-spin" /> : <Download />}{" "}
+                  {t("settings.appUpdate.download")}
                 </Button>
               </div>
               {phase === "downloading" && (
-                <div className="flex items-center gap-2" role="progressbar" aria-valuenow={percent ?? undefined} aria-valuemin={0} aria-valuemax={100}>
+                <div
+                  className="flex items-center gap-2"
+                  role="progressbar"
+                  aria-valuenow={percent ?? undefined}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                >
                   <div className="h-1 flex-1 overflow-hidden rounded bg-muted">
                     <div
-                      className={percent === null ? "h-full w-1/3 animate-pulse bg-primary/60" : "h-full bg-primary/70 transition-[width]"}
+                      className={
+                        percent === null
+                          ? "h-full w-1/3 animate-pulse bg-primary/60"
+                          : "h-full bg-primary/70 transition-[width]"
+                      }
                       style={percent === null ? undefined : { width: `${percent}%` }}
                     />
                   </div>
-                  <span className="w-10 text-right text-xs text-muted-foreground">{percent === null ? "" : `${percent}%`}</span>
+                  <span className="w-10 text-right text-xs text-muted-foreground">
+                    {percent === null ? "" : `${percent}%`}
+                  </span>
                 </div>
               )}
             </div>

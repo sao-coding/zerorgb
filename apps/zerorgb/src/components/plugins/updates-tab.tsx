@@ -9,7 +9,12 @@ export function UpdatesTab({ store }: { store: PluginStore }) {
   const { t, i18n } = useTranslation();
   const updates = store.view?.updates ?? [];
   if (updates.length === 0) {
-    return <EmptyState title={t("plugins.store.noUpdates")} hint={store.view ? t("plugins.store.noUpdatesHint") : undefined} />;
+    return (
+      <EmptyState
+        title={t("plugins.store.noUpdates")}
+        hint={store.view ? t("plugins.store.noUpdatesHint") : undefined}
+      />
+    );
   }
   const idle = updates.filter((u) => !store.busy[u.id]);
   return (
@@ -38,10 +43,13 @@ export function UpdatesTab({ store }: { store: PluginStore }) {
                 </p>
               </div>
               <Button size="sm" disabled={!!busy} onClick={() => void store.install(u.id, name, true)}>
-                {busy ? <Loader2 className="animate-spin" /> : <RefreshCw />} {t(busy ? "plugins.store.updating" : "plugins.store.update")}
+                {busy ? <Loader2 className="animate-spin" /> : <RefreshCw />}{" "}
+                {t(busy ? "plugins.store.updating" : "plugins.store.update")}
               </Button>
             </div>
-            {busy && <div className="h-1 w-full animate-pulse rounded bg-primary/50" role="progressbar" aria-busy="true" />}
+            {busy && (
+              <div className="h-1 w-full animate-pulse rounded bg-primary/50" role="progressbar" aria-busy="true" />
+            )}
             {store.failed[u.id] && (
               <p role="alert" className="text-xs break-words text-destructive">
                 {store.failed[u.id]}

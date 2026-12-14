@@ -71,7 +71,8 @@ export const defaultLiveDraft = (): LiveDraft => ({
   background: "",
 });
 
-const asStyle = (s: string | undefined): GaugeStyle => (GAUGE_STYLES.includes(s as GaugeStyle) ? (s as GaugeStyle) : "ring");
+const asStyle = (s: string | undefined): GaugeStyle =>
+  GAUGE_STYLES.includes(s as GaugeStyle) ? (s as GaugeStyle) : "ring";
 
 function widgetFromMode(w: PanelWidget): WidgetDraft {
   return {
@@ -112,10 +113,7 @@ export function liveDraftFromMode(mode: DisplayMode | undefined): LiveDraft {
       // Legacy layout + sensors: clock plus one ring (or bar) per sensor.
       const sensors = mode.sensors && mode.sensors.length > 0 ? mode.sensors : DEFAULT_PANEL_SENSORS;
       const kind: PanelWidgetKind = mode.layout === "minimal_bar" ? "bar" : "ring";
-      panelWidgets = [
-        newWidgetDraft("clock"),
-        ...sensors.map((s) => newWidgetDraft(kind, s)),
-      ];
+      panelWidgets = [newWidgetDraft("clock"), ...sensors.map((s) => newWidgetDraft(kind, s))];
     }
     return {
       ...d,

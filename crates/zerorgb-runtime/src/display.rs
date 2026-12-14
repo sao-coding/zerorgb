@@ -106,7 +106,7 @@ impl DisplayEngine {
                     plays: HashMap::new(),
                     gauges: HashMap::new(),
                 }
-                .run(&rx)
+                .run(&rx);
             })
             .map_err(|e| tracing::error!("cannot spawn display thread: {e}"))
             .ok()?;
@@ -239,9 +239,7 @@ impl Runner {
         let mut pending: HashMap<String, Option<Spec>> = HashMap::new();
         loop {
             let next_due = self.plays.values().filter_map(|p| p.due).min();
-            let first = if !pending.is_empty() {
-                None
-            } else {
+            let first = if pending.is_empty() {
                 match next_due {
                     Some(t) => match rx.recv_timeout(t.saturating_duration_since(Instant::now())) {
                         Ok(c) => Some(c),
@@ -253,6 +251,8 @@ impl Runner {
                         Err(_) => return,
                     },
                 }
+            } else {
+                None
             };
             for cmd in first.into_iter().chain(rx.try_iter()) {
                 match cmd {
@@ -412,7 +412,7 @@ impl Runner {
             } => {
                 let sensors = vec![sensor.clone()];
                 let rotation = spec.rotation;
-                return self.apply_live(display, &info, spec.clone(), sensors, || {
+                self.apply_live(display, &info, spec.clone(), sensors, || {
                     let params = GaugeParams::new(
                         style,
                         sensor,
@@ -426,6 +426,7 @@ impl Runner {
                     .with_look(*accent_end, *text_color, sublabel.as_deref());
                     GaugeRenderer::new(&info, params, rotation).map(Renderer::Gauge)
                 });
+                return Ok(());
             }
             DisplayMode::Panel {
                 layout,
@@ -448,9 +449,10 @@ impl Runner {
                     .as_ref()
                     .map(|p| p.sensors.clone())
                     .unwrap_or_default();
-                return self.apply_live(display, &info, spec.clone(), slots, || {
+                self.apply_live(display, &info, spec.clone(), slots, || {
                     PanelRenderer::new(&info, params?, rotation).map(Renderer::Panel)
                 });
+                return Ok(());
             }
             _ => {}
         }
@@ -514,7 +516,7 @@ impl Runner {
         spec: Spec,
         sensors: Vec<String>,
         build: impl FnOnce() -> Result<Renderer, RenderError>,
-    ) -> Result<(), RenderError> {
+    ) {
         // Screens with the same panel geometry and settings share one renderer + cache.
         let renderer = format!(
             "{}x{} {:?} {:?} off{} {:?} rot{}",
@@ -535,7 +537,7 @@ impl Runner {
                     self.alert(display, e.to_string());
                     self.plays.remove(display);
                     self.drop_unused_gauges();
-                    return Ok(());
+                    return;
                 }
             }
         }
@@ -559,7 +561,6 @@ impl Runner {
             },
         );
         self.drop_unused_gauges();
-        Ok(())
     }
 
     fn drop_unused_gauges(&mut self) {

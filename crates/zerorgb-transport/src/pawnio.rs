@@ -54,19 +54,19 @@ mod win {
         if trimmed.is_empty() {
             return PAWNIO_SLEEPMODE_ALWAYSBUSY;
         }
-        match trimmed.parse::<u64>() {
-            Ok(
-                v @ (PAWNIO_SLEEPMODE_ALWAYSBUSY
-                | PAWNIO_SLEEPMODE_SHORTBUSY
-                | PAWNIO_SLEEPMODE_ALWAYSSLEEP),
-            ) => v,
-            _ => {
-                tracing::warn!(
-                    value = raw,
-                    "invalid ZERORGB_SMBUS_SLEEP_MODE (expected 0, 1, or 2), falling back to 0 (ALWAYSBUSY)"
-                );
-                PAWNIO_SLEEPMODE_ALWAYSBUSY
-            }
+        if let Ok(
+            v @ (PAWNIO_SLEEPMODE_ALWAYSBUSY
+            | PAWNIO_SLEEPMODE_SHORTBUSY
+            | PAWNIO_SLEEPMODE_ALWAYSSLEEP),
+        ) = trimmed.parse::<u64>()
+        {
+            v
+        } else {
+            tracing::warn!(
+                value = raw,
+                "invalid ZERORGB_SMBUS_SLEEP_MODE (expected 0, 1, or 2), falling back to 0 (ALWAYSBUSY)"
+            );
+            PAWNIO_SLEEPMODE_ALWAYSBUSY
         }
     }
 
@@ -169,7 +169,7 @@ mod win {
                     .map_err(|e| Error::Transport(format!("pawnio_close missing: {e}")))?;
 
                 let mut ver: u32 = 0;
-                let hr = version(&mut ver);
+                let hr = version(&raw mut ver);
                 if hr != 0 {
                     return Err(map_hr("pawnio_version", hr));
                 }
@@ -193,7 +193,7 @@ mod win {
 
         fn check_version(&self) -> Result<u32> {
             let mut ver: u32 = 0;
-            let hr = unsafe { (self.version)(&mut ver) };
+            let hr = unsafe { (self.version)(&raw mut ver) };
             if hr != 0 {
                 return Err(map_hr("pawnio_version", hr));
             }
@@ -303,7 +303,7 @@ mod win {
     impl PawnIoExecutor {
         fn open_and_load(api: Arc<PawnIoApi>, blob: &[u8]) -> Result<Self> {
             let mut handle: HANDLE = null_mut();
-            let hr = unsafe { (api.open)(&mut handle) };
+            let hr = unsafe { (api.open)(&raw mut handle) };
             if hr != 0 {
                 return Err(map_hr("pawnio_open", hr));
             }
@@ -340,7 +340,7 @@ mod win {
                     input.len(),
                     out_ptr,
                     output.len(),
-                    &mut ret_size,
+                    &raw mut ret_size,
                 )
             };
             if hr != 0 {
@@ -485,7 +485,7 @@ mod win {
         fn read_block_data(&self, addr: u8, cmd: u8) -> Result<Vec<u8>> {
             let out = self.xfer(addr, I2C_SMBUS_READ, cmd, I2C_SMBUS_BLOCK_DATA, &[])?;
             let len = (out[0] as usize).min(SMBUS_BLOCK_MAX);
-            Ok(out[1..1 + len].to_vec())
+            Ok(out[1..=len].to_vec())
         }
 
         fn write_block_data(&self, addr: u8, cmd: u8, data: &[u8]) -> Result<()> {
@@ -603,38 +603,34 @@ mod win {
             if let Some(reason) = &st.unavailable_reason {
                 return Err(Error::NotFound(reason.clone()));
             }
-            let api = match &st.api {
-                Some(a) => {
-                    a.check_version()?;
-                    Arc::clone(a)
-                }
-                None => {
-                    let dll_t0 = Instant::now();
-                    match PawnIoApi::load_dll() {
-                        Ok(a) => {
-                            tracing::debug!(
-                                elapsed_ms = dll_t0.elapsed().as_secs_f64() * 1000.0,
-                                "PawnIO DLL loaded"
-                            );
-                            st.api = Some(Arc::clone(&a));
-                            a
-                        }
-                        Err(e) => {
-                            tracing::info!("PawnIO unavailable: {e}");
-                            st.unavailable_reason = Some(e.to_string());
-                            return Err(e);
-                        }
+            let api = if let Some(a) = &st.api {
+                a.check_version()?;
+                Arc::clone(a)
+            } else {
+                let dll_t0 = Instant::now();
+                match PawnIoApi::load_dll() {
+                    Ok(a) => {
+                        tracing::debug!(
+                            elapsed_ms = dll_t0.elapsed().as_secs_f64() * 1000.0,
+                            "PawnIO DLL loaded"
+                        );
+                        st.api = Some(Arc::clone(&a));
+                        a
+                    }
+                    Err(e) => {
+                        tracing::info!("PawnIO unavailable: {e}");
+                        st.unavailable_reason = Some(e.to_string());
+                        return Err(e);
                     }
                 }
             };
 
-            let global_mutex = match &st.global_mutex {
-                Some(m) => Arc::clone(m),
-                None => {
-                    let m = Arc::new(GlobalMutex::open_or_create()?);
-                    st.global_mutex = Some(Arc::clone(&m));
-                    m
-                }
+            let global_mutex = if let Some(m) = &st.global_mutex {
+                Arc::clone(m)
+            } else {
+                let m = Arc::new(GlobalMutex::open_or_create()?);
+                st.global_mutex = Some(Arc::clone(&m));
+                m
             };
 
             let mut buses: Vec<Arc<dyn SmbusBus>> = Vec::new();
@@ -785,7 +781,7 @@ impl Default for PawnioSmbusBackend {
 }
 
 impl SmbusBackend for PawnioSmbusBackend {
-    fn name(&self) -> &str {
+    fn name(&self) -> &'static str {
         "pawnio-smbus"
     }
 

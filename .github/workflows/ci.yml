@@ -43,10 +43,10 @@ jobs:
           fi
 
   frontend:
-    name: frontend (tsc · vite)
+    name: frontend (oxfmt · oxlint · tsc · vitest · vite)
     needs: changes
     if: needs.changes.outputs.code == 'true'
-    runs-on: windows-latest
+    runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: apps/zerorgb
@@ -61,12 +61,18 @@ jobs:
           cache-dependency-path: apps/zerorgb/package-lock.json
       - name: install dependencies
         run: npm ci
+      - name: format
+        run: npm run fmt:check
+      - name: lint
+        run: npm run lint
+      - name: unit tests
+        run: npm test
       - name: build frontend
         run: npm run build
 
   lint:
     name: fmt · clippy
-    needs: [changes, frontend]
+    needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: windows-latest
     steps:
@@ -94,7 +100,7 @@ jobs:
 
   test:
     name: test · plugins
-    needs: [changes, frontend]
+    needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: windows-latest
     steps:

@@ -259,7 +259,7 @@ impl Vm {
         Ok(Vm {
             lua,
             budget,
-            plugin: plugin.to_string(),
+            plugin: plugin.to_owned(),
             direct_cache,
         })
     }

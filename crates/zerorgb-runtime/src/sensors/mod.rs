@@ -125,7 +125,7 @@ fn run(
         if !shared.paused.load(Ordering::Relaxed) {
             let mut snapshot = SensorSnapshot::default();
             let mut list = Vec::new();
-            for src in sources.iter_mut() {
+            for src in &mut sources {
                 let mut part = SensorSnapshot::default();
                 if catch_unwind(AssertUnwindSafe(|| src.poll(&mut part))).is_err() {
                     tracing::error!("sensor source {} panicked", src.id());
@@ -163,7 +163,7 @@ mod tests {
 
     struct One(f32);
     impl SensorSource for One {
-        fn id(&self) -> &str {
+        fn id(&self) -> &'static str {
             "fake"
         }
         fn poll(&mut self, out: &mut SensorSnapshot) {

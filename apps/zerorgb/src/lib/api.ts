@@ -44,7 +44,7 @@ export const MQTT_DISCOVERED_EVENT = "zerorgb://mqtt-discovered";
 export const MQTT_BROKER_EVENT = "zerorgb://mqtt-broker";
 
 export function errorMessage(e: unknown): string {
-  if (e && typeof e === "object" && "message" in e) return String((e as ApiError).message);
+  if (e && typeof e === "object" && "message" in e) return (e as ApiError).message;
   return String(e);
 }
 
@@ -161,7 +161,7 @@ export const APP_UPDATE_AVAILABLE_EVENT = "zerorgb://app-update-available";
 
 /** Store / updater errors are `{kind, message}`; ApiError-shaped ones have no `kind`. */
 export function storeErrorKind(e: unknown): string {
-  return e && typeof e === "object" && "kind" in e ? String((e as StoreCmdError).kind) : "unknown";
+  return e && typeof e === "object" && "kind" in e ? (e as StoreCmdError).kind : "unknown";
 }
 
 /** `refresh = false` reads the verified cache (error kind `not_found` when empty). */

@@ -88,10 +88,10 @@ fn load() -> Option<Api> {
             devices: vec![],
         };
         let mut n = 0u32;
-        if count(&mut n) == 0 {
+        if count(&raw mut n) == 0 {
             for i in 0..n.min(16) {
                 let mut d: Device = std::ptr::null_mut();
-                if handle(i, &mut d) == 0 && !d.is_null() {
+                if handle(i, &raw mut d) == 0 && !d.is_null() {
                     api.devices.push(d);
                 }
             }
@@ -122,7 +122,7 @@ impl Default for NvmlSource {
 }
 
 impl SensorSource for NvmlSource {
-    fn id(&self) -> &str {
+    fn id(&self) -> &'static str {
         "nvml"
     }
 
@@ -158,22 +158,22 @@ impl SensorSource for NvmlSource {
         for (i, &d) in api.devices.iter().enumerate() {
             let mut v = 0u32;
             // SAFETY (all calls): valid handle from NVML and valid out pointers.
-            if unsafe { (api.temp)(d, 0, &mut v) } == 0 {
+            if unsafe { (api.temp)(d, 0, &raw mut v) } == 0 {
                 put(i, "temp", v as f32, SensorUnit::Celsius);
             }
             if let Some(f) = api.util {
                 let mut u = Utilization::default();
-                if unsafe { f(d, &mut u) } == 0 {
+                if unsafe { f(d, &raw mut u) } == 0 {
                     put(i, "load", u.gpu as f32, SensorUnit::Percent);
                 }
             }
             if let Some(f) = api.fan {
-                if unsafe { f(d, &mut v) } == 0 {
+                if unsafe { f(d, &raw mut v) } == 0 {
                     put(i, "fan", v as f32, SensorUnit::Percent);
                 }
             }
             if let Some(f) = api.power {
-                if unsafe { f(d, &mut v) } == 0 {
+                if unsafe { f(d, &raw mut v) } == 0 {
                     put(i, "power", v as f32 / 1000.0, SensorUnit::Watts);
                 }
             }

@@ -164,7 +164,7 @@ const MAX_LEDS_PER_ZONE: u32 = 65_536;
 
 fn bad(plugin: &str, msg: impl Into<String>) -> Error {
     Error::Plugin {
-        plugin: plugin.to_string(),
+        plugin: plugin.to_owned(),
         message: msg.into(),
     }
 }
@@ -558,9 +558,9 @@ fn build_info(
     });
     Ok(DeviceInfo {
         id: DeviceId::new(plugin, key),
-        name: d.name.unwrap_or_else(|| fallback_name.to_string()),
+        name: d.name.unwrap_or_else(|| fallback_name.to_owned()),
         vendor: d.vendor,
-        plugin_id: plugin.to_string(),
+        plugin_id: plugin.to_owned(),
         device_type,
         zones,
         fans,

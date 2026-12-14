@@ -16,15 +16,14 @@ pub struct OpenRgbInfo {
 fn info(state: &AppState) -> OpenRgbInfo {
     OpenRgbInfo {
         config: state.profiles.openrgb_config(),
-        status: state
-            .openrgb
-            .as_ref()
-            .map(|h| h.status())
-            .unwrap_or(OpenRgbStatus::Disabled),
+        status: state.openrgb.as_ref().map_or(
+            OpenRgbStatus::Disabled,
+            zerorgb_openrgb::OpenRgbServerHandle::status,
+        ),
         clients: state
             .openrgb
             .as_ref()
-            .map(|h| h.clients())
+            .map(zerorgb_openrgb::OpenRgbServerHandle::clients)
             .unwrap_or_default(),
     }
 }

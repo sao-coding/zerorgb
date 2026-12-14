@@ -358,7 +358,7 @@ mod selection {
     fn known_versions_equal_the_plugins_table() {
         let mut ours: Vec<String> = KNOWN_GPU_VERSIONS
             .iter()
-            .map(|k| k.version.to_string())
+            .map(|k| k.version.to_owned())
             .collect();
         let mut theirs = plugin_known_versions();
         ours.sort();

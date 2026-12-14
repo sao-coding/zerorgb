@@ -59,21 +59,35 @@ export const profileActions = {
     }),
   import: () =>
     run(async () => {
-      const path = await open({ multiple: false, directory: false, title: t("profileActions.importTitle"), filters: JSON_FILTER });
+      const path = await open({
+        multiple: false,
+        directory: false,
+        title: t("profileActions.importTitle"),
+        filters: JSON_FILTER,
+      });
       if (typeof path !== "string") return;
       const meta = await profileImport(path);
       return t("profileActions.imported", { name: meta.name });
     }),
   export: (p: ProfileMeta) =>
     run(async () => {
-      const path = await save({ title: t("profileActions.exportTitle"), defaultPath: `${p.name}.json`, filters: JSON_FILTER });
+      const path = await save({
+        title: t("profileActions.exportTitle"),
+        defaultPath: `${p.name}.json`,
+        filters: JSON_FILTER,
+      });
       if (!path) return;
       await profileExport(p.id, path);
       return t("profileActions.exported", { name: p.name });
     }),
   importConfig: () =>
     run(async () => {
-      const path = await open({ multiple: false, directory: false, title: t("profileActions.importConfigTitle"), filters: JSON_FILTER });
+      const path = await open({
+        multiple: false,
+        directory: false,
+        title: t("profileActions.importConfigTitle"),
+        filters: JSON_FILTER,
+      });
       if (typeof path !== "string") return;
       await configImport(path);
       await refreshDevices();
@@ -81,7 +95,11 @@ export const profileActions = {
     }),
   exportConfig: () =>
     run(async () => {
-      const path = await save({ title: t("profileActions.exportConfigTitle"), defaultPath: "zerorgb-config.json", filters: JSON_FILTER });
+      const path = await save({
+        title: t("profileActions.exportConfigTitle"),
+        defaultPath: "zerorgb-config.json",
+        filters: JSON_FILTER,
+      });
       if (!path) return;
       await configExport(path);
       return t("profileActions.configExported");

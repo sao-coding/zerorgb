@@ -40,9 +40,15 @@ export function InstalledTab({ store }: { store: PluginStore }) {
             <CardHeader>
               <CardTitle className="flex flex-wrap items-center gap-2">
                 {name}
-                <span className="text-xs font-normal text-muted-foreground">v{p.version} · API {p.api}</span>
+                <span className="text-xs font-normal text-muted-foreground">
+                  v{p.version} · API {p.api}
+                </span>
                 {src && <Badge variant="outline">{t(`plugins.source.${src.source}`)}</Badge>}
-                {p.error ? <Badge variant="destructive">{t("common.error")}</Badge> : <Badge variant="secondary">{t("plugins.loaded")}</Badge>}
+                {p.error ? (
+                  <Badge variant="destructive">{t("common.error")}</Badge>
+                ) : (
+                  <Badge variant="secondary">{t("plugins.loaded")}</Badge>
+                )}
                 <span className="ml-auto flex items-center gap-2">
                   {update && (
                     <Button size="sm" disabled={!!busy} onClick={() => void store.install(p.id, name, true)}>
@@ -51,8 +57,14 @@ export function InstalledTab({ store }: { store: PluginStore }) {
                     </Button>
                   )}
                   {src?.can_uninstall && (
-                    <Button size="sm" variant="outline" disabled={!!busy} onClick={() => setConfirm({ id: p.id, name })}>
-                      {busy === "uninstall" ? <Loader2 className="animate-spin" /> : <Trash2 />} {t("plugins.store.uninstall")}
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={!!busy}
+                      onClick={() => setConfirm({ id: p.id, name })}
+                    >
+                      {busy === "uninstall" ? <Loader2 className="animate-spin" /> : <Trash2 />}{" "}
+                      {t("plugins.store.uninstall")}
                     </Button>
                   )}
                 </span>

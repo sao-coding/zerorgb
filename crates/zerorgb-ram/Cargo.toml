@@ -4,9 +4,14 @@ description = "Built-in DDR4/DDR5 RAM RGB drivers (ENE, Corsair, Kingston) over 
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
 
 [dependencies]
 zerorgb-core.workspace = true
 zerorgb-transport.workspace = true
 crc.workspace = true
 tracing.workspace = true
+
+[lints]
+workspace = true
