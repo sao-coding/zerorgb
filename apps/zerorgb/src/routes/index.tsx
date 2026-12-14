@@ -27,6 +27,7 @@ import { useSelectionStore, useWorkspaceSelection, type DetailTab } from "@/stor
 import type { DeviceSnapshot, EffectDescriptor, LightingMode, Target, ZoneInfo } from "@/types/api";
 import { deviceIcon, deviceName } from "@/utils/device";
 import { cn } from "cn";
+import { sliderValue } from "@/lib/utils";
 
 export const Route = createFileRoute("/")({
   component: LightingWorkspacePage,
@@ -157,11 +158,7 @@ function LightingWorkspacePage() {
       trailing: (
         <div className="flex h-[6px] w-[56px] gap-[1.5px]" aria-hidden>
           {leds.cells.map((c, idx) => (
-            <span
-              key={idx}
-              className="h-full min-w-px flex-1 rounded-[1.5px]"
-              style={{ background: c }}
-            />
+            <span key={idx} className="h-full min-w-px flex-1 rounded-[1.5px]" style={{ background: c }} />
           ))}
         </div>
       ),
@@ -250,7 +247,8 @@ function LightingControls({
   const zones = selectedDevice?.info.zones ?? [];
   const pluginId = selectedDevice?.info.plugin_id;
   const groups = zones.reduce<{ id: string; name: string }[]>((acc, z) => {
-    if (z.group && !acc.some((g) => g.id === z.group!.id)) acc.push(z.group);
+    const g = z.group;
+    if (g && !acc.some((x) => x.id === g.id)) acc.push(g);
     return acc;
   }, []);
   const hasGroups = groups.length > 0;
@@ -325,7 +323,10 @@ function LightingControls({
             <span className="text-xs font-medium text-text-secondary">{t("lighting.targetScope")}</span>
             {!hasGroups && zones.length > 3 ? (
               <Select
-                items={Object.fromEntries([["device", t("lighting.wholeDevice")], ...zones.map((z) => [z.id, zoneLabel(z)])])}
+                items={Object.fromEntries([
+                  ["device", t("lighting.wholeDevice")],
+                  ...zones.map((z): [string, string] => [z.id, zoneLabel(z)]),
+                ])}
                 value={effectiveScope}
                 onValueChange={(v) => v && setZoneScope(v)}
               >
@@ -369,7 +370,10 @@ function LightingControls({
               <span className="text-xs font-medium text-text-secondary">{t("lighting.fanScope")}</span>
               {groupZones.length > 6 ? (
                 <Select
-                  items={Object.fromEntries([["all", t("lighting.allFansInGroup")], ...groupZones.map((z) => [z.id, zoneLabel(z)])])}
+                  items={Object.fromEntries([
+                    ["all", t("lighting.allFansInGroup")],
+                    ...groupZones.map((z): [string, string] => [z.id, zoneLabel(z)]),
+                  ])}
                   value={effectiveFan}
                   onValueChange={(v) => v && setFanScope(v)}
                 >
@@ -420,13 +424,9 @@ function LightingControls({
 
       <div className="flex flex-col gap-2 border-t border-border pt-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-xs font-medium text-text-secondary">
-            {t("lighting.whiteBalance.temperature")}
-          </span>
+          <span className="text-xs font-medium text-text-secondary">{t("lighting.whiteBalance.temperature")}</span>
           <div className="flex items-center gap-2">
-            {tempMixed && (
-              <span className="text-xs text-muted-foreground">{t("lighting.whiteBalance.mixed")}</span>
-            )}
+            {tempMixed && <span className="text-xs text-muted-foreground">{t("lighting.whiteBalance.mixed")}</span>}
             <span className="font-mono text-xs text-foreground tabular-nums">{wbTemp} K</span>
           </div>
         </div>
@@ -438,7 +438,7 @@ function LightingControls({
           disabled={targetIds.length === 0}
           value={[wbTemp]}
           onValueChange={(v) => {
-            const k = Array.isArray(v) ? v[0] : v;
+            const k = sliderValue(v);
             setWbTemp(k);
             commitWb(k);
           }}
@@ -482,9 +482,7 @@ function LightingModeEditor({
 
   const firstMode = zoneModes[0];
   const sharedMode =
-    firstMode && zoneModes.every((m) => JSON.stringify(m) === JSON.stringify(firstMode))
-      ? firstMode
-      : undefined;
+    firstMode && zoneModes.every((m) => JSON.stringify(m) === JSON.stringify(firstMode)) ? firstMode : undefined;
 
   const [draft, setDraft] = useSyncedDraft(
     toLightingDraft(sharedMode ?? firstMode, effects, singleHwEffects, ledZone !== undefined),
@@ -552,25 +550,19 @@ function LightingModeEditor({
             onChange={(kind) => {
               if (kind === "perkey") {
                 if (!ledZone || !deviceId) return;
-                // Switch the zone to Direct right away so the server mode (the source of truth the
-                // draft reconciles to) is perkey too; seeded from the current static/direct colours.
+                // Only open the editor: nothing is written until the user presses Apply. The draft is
+                // held (settle: false) so it does not snap back to the server mode meanwhile.
                 const cur: LightingMode | undefined =
                   draft.kind === "static" ? { mode: "static", color: draft.color } : firstMode;
                 const count = ledZone.led_info?.length ?? 0;
-                const zoneId = ledZone.id;
                 const saved = cur?.mode === "direct" && cur.colors.length === count;
-                // Open at once, seeded from what is known locally; the editor reads the keyboard in
-                // the background and swaps the picture in unless the user already edited.
                 const colors = saved
                   ? seedColors(cur, count)
-                  : cur?.mode === "static"
-                    ? seedColors(cur, count)
-                    : (cachedZoneColors(deviceId, zoneId, count) ?? seedColors(cur, count));
+                  : (cachedZoneColors(deviceId, ledZone.id, count) ?? seedColors(cur, count));
                 setPerKeyRead(!saved);
                 setPerKeySeed({ mode: "direct", colors });
-                setDraft({ ...draft, kind });
                 commitLighting.cancel();
-                void send({ cmd: "set_lighting", target, mode: { mode: "direct", colors } }, deviceId);
+                setDraft({ ...draft, kind }, { settle: false });
               } else if (kind === "hw" && !draft.hwEffect && singleHwEffects[0]) {
                 updateDraft({ kind, hwEffect: singleHwEffects[0].id });
               } else {
@@ -589,14 +581,13 @@ function LightingModeEditor({
           target={target}
           deviceId={deviceId}
           seedMode={perKeySeed ?? sharedMode}
+          deviceMode={sharedMode}
           readOnOpen={perKeyRead}
           disabled={disabled}
         />
       )}
 
-      {draft.kind === "off" && (
-        <p className="text-xs text-muted-foreground">{t("lighting.offHint")}</p>
-      )}
+      {draft.kind === "off" && <p className="text-xs text-muted-foreground">{t("lighting.offHint")}</p>}
 
       {draft.kind === "static" && (
         <div className="flex flex-wrap items-center gap-4">
@@ -613,7 +604,7 @@ function LightingModeEditor({
               disabled={disabled}
               value={[hsv.h]}
               onValueChange={(v) => {
-                const h = Array.isArray(v) ? v[0] : v;
+                const h = sliderValue(v);
                 const s = hsv.s < 10 ? 100 : hsv.s;
                 const val = hsv.v < 15 ? 100 : hsv.v;
                 updateDraft({ color: hsvToHex(h, s, val) });
@@ -707,9 +698,7 @@ function LightingModeEditor({
 
           {paletteCount > 0 && (
             <div className="flex flex-col gap-1.5">
-              <span className="text-sm font-medium">
-                {paramLabel(fx, "colors", t("lighting.palette"))}
-              </span>
+              <span className="text-sm font-medium">{paramLabel(fx, "colors", t("lighting.palette"))}</span>
               <div className="flex flex-wrap gap-1.5">
                 {Array.from({ length: paletteCount }, (_, i) => (
                   <ColorField
@@ -718,7 +707,7 @@ function LightingModeEditor({
                     label={t("lighting.colorN", { n: i + 1 })}
                     value={paletteColor(i)}
                     onChange={(c) => {
-                      const colors = Array.from({ length: paletteCount }, (_, j) => paletteColor(j));
+                      const colors = Array.from({ length: paletteCount }, (_c, j) => paletteColor(j));
                       colors[i] = c;
                       updateDraft({ colors });
                     }}

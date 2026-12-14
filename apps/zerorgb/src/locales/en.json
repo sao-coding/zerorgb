@@ -451,7 +451,7 @@
     "perKeyInvert": "Invert selection",
     "perKeyColor": "Color for selected keys",
     "perKeyFillAll": "Fill all",
-    "perKeyHint": "Click a key, Ctrl/Shift-click to add, or drag a box. Colours are written to the keyboard as a picture (at most once every 2 s).",
+    "perKeyHint": "Click keys to select, Ctrl/Shift-click to add, or drag a box. Edits stay on screen until you press Apply.",
     "realtimeWholeHint": "Software effects show as one colour across the whole keyboard. Use the built-in (Hardware) effects for per-key animation.",
     "tabLighting": "Lighting",
     "tabDevice": "Device",
@@ -494,7 +494,18 @@
       "gainB": "Blue gain (B)",
       "reset": "Reset",
       "uncorrectableHint": "This hardware effect generates colors on the device, so white balance cannot be applied."
-    }
+    },
+    "perKeyApply": "Apply",
+    "perKeyApplying": "Applying…",
+    "perKeyRevert": "Revert",
+    "perKeyUnapplied": "Not applied",
+    "perKeyExport": "Export JSON",
+    "perKeyImport": "Import JSON",
+    "perKeyExportTitle": "Export per-key layout",
+    "perKeyImportTitle": "Import per-key layout",
+    "perKeyExported": "Per-key layout exported",
+    "perKeyImported": "Imported {{count}} / {{total}} keys; press Apply to write them",
+    "perKeyImportBad": "Not a valid per-key layout file"
   },
   "effect": {
     "static": {

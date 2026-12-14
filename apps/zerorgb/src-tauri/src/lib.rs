@@ -80,7 +80,7 @@ pub fn run() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
-            system::open_window(app)
+            system::open_window(app);
         }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -162,7 +162,7 @@ pub fn run() {
                             Ok(ev) => {
                                 let _ = handle.emit(EVENT_NAME, ev);
                             }
-                            Err(RecvError::Lagged(_)) => continue,
+                            Err(RecvError::Lagged(_)) => {}
                             Err(RecvError::Closed) => break,
                         }
                     }

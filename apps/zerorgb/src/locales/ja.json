@@ -234,8 +234,8 @@
       "added": "追加済み",
       "sourceMqttDiscovery": "MQTT ディスカバリ",
       "mode": "接続モード",
-      "modeExternal": "外部ブローカー",
-      "modeBuiltIn": "内蔵ブローカー",
+      "modeExternal": "外部サーバー",
+      "modeBuiltIn": "内蔵サーバー",
       "builtinHint": "zerorgb が独自の MQTT ブローカーを起動するため、Mosquitto や Home Assistant なしでデバイス（ESP32、Tasmota、WLED）を接続できます。ここに接続したデバイスは Home Assistant には表示されません。",
       "builtinLan": "ローカルネットワークのデバイスを許可",
       "builtinLanWarning": "ブローカーはすべてのネットワークインターフェースで待ち受けます。デバイスには下記のユーザー名とパスワードが必要です。このポートをインターネットに公開しないでください。",
@@ -259,8 +259,6 @@
       "connectionCardDescription": "zerorgb 自身が接続する MQTT サーバーを設定します。",
       "connect": "接続",
       "connectTo": "接続先:",
-      "modeBuiltIn": "内蔵サーバー",
-      "modeExternal": "外部サーバー",
       "builtinDisabledHint": "内蔵サーバーがオフのため選択できません。先に上の「内蔵 MQTT サーバー」を有効にしてください。",
       "statusAuthError": "認証エラー（ユーザー名またはパスワードが正しくありません）",
       "statusCannotReach": "{{target}} に接続できません",
@@ -333,7 +331,7 @@
     "perKeyInvert": "選択を反転",
     "perKeyColor": "選択キーの色",
     "perKeyFillAll": "すべて塗る",
-    "perKeyHint": "キーをクリックで選択、Ctrl/Shift クリックで追加、ドラッグで範囲選択できます。色は画像としてキーボードに書き込まれます（2 秒に 1 回まで）。",
+    "perKeyHint": "キーをクリックで選択、Ctrl/Shift クリックで追加、ドラッグで範囲選択。「適用」を押すまでキーボードには書き込まれません。",
     "realtimeWholeHint": "ソフトウェアエフェクトはキーボード全体が同じ色になります。キーごとのアニメーションには内蔵（ハードウェア）エフェクトを使ってください。",
     "tabLighting": "ライティング",
     "tabDevice": "デバイス",
@@ -374,7 +372,18 @@
       "gainB": "青ゲイン (B)",
       "reset": "リセット",
       "uncorrectableHint": "このハードウェアエフェクトの色はデバイス側で生成されるため、ホワイトバランスは適用できません。"
-    }
+    },
+    "perKeyApply": "適用",
+    "perKeyApplying": "適用中…",
+    "perKeyRevert": "元に戻す",
+    "perKeyUnapplied": "未適用",
+    "perKeyExport": "JSON をエクスポート",
+    "perKeyImport": "JSON をインポート",
+    "perKeyExportTitle": "キー別配色をエクスポート",
+    "perKeyImportTitle": "キー別配色をインポート",
+    "perKeyExported": "キー別配色をエクスポートしました",
+    "perKeyImported": "{{count}} / {{total}} キーをインポートしました。「適用」で書き込みます",
+    "perKeyImportBad": "有効なキー別配色ファイルではありません"
   },
   "effect": {
     "static": {

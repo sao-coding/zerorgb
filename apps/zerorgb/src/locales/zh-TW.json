@@ -441,7 +441,7 @@
     "perKeyInvert": "反向選擇",
     "perKeyColor": "所選按鍵的顏色",
     "perKeyFillAll": "全部填色",
-    "perKeyHint": "點擊按鍵選取，Ctrl/Shift 點擊可加選，也可拖曳框選。顏色會以圖片形式寫入鍵盤（最多每 2 秒一次）。",
+    "perKeyHint": "點擊按鍵選取，Ctrl/Shift 點擊可加選，也可拖曳框選。編輯只在畫面上，按「套用」才寫入鍵盤。",
     "realtimeWholeHint": "軟體特效會讓整個鍵盤顯示同一種顏色。若要逐鍵動畫，請使用內建（硬體）特效。",
     "tabLighting": "燈光",
     "tabDevice": "裝置",
@@ -482,7 +482,18 @@
       "gainB": "藍色增益 (B)",
       "reset": "重設",
       "uncorrectableHint": "此硬體效果的顏色由裝置產生，無法套用白平衡"
-    }
+    },
+    "perKeyApply": "套用",
+    "perKeyApplying": "套用中…",
+    "perKeyRevert": "還原",
+    "perKeyUnapplied": "尚未套用",
+    "perKeyExport": "匯出 JSON",
+    "perKeyImport": "匯入 JSON",
+    "perKeyExportTitle": "匯出逐鍵配置",
+    "perKeyImportTitle": "匯入逐鍵配置",
+    "perKeyExported": "已匯出逐鍵配置",
+    "perKeyImported": "已匯入 {{count}} / {{total}} 個按鍵，按「套用」寫入鍵盤",
+    "perKeyImportBad": "不是有效的逐鍵配置檔"
   },
   "effect": {
     "static": {

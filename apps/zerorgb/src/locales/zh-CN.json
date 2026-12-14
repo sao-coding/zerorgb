@@ -441,7 +441,7 @@
     "perKeyInvert": "反向选择",
     "perKeyColor": "所选按键的颜色",
     "perKeyFillAll": "全部填色",
-    "perKeyHint": "点击按键选取，Ctrl/Shift 点击可加选，也可拖拽框选。颜色会以图片形式写入键盘（最多每 2 秒一次）。",
+    "perKeyHint": "点击按键选取，Ctrl/Shift 点击可加选，也可拖拽框选。编辑只在界面上，按“应用”才写入键盘。",
     "realtimeWholeHint": "软件特效会让整个键盘显示同一种颜色。若要逐键动画，请使用内置（硬件）特效。",
     "tabLighting": "灯光",
     "tabDevice": "设备",
@@ -482,7 +482,18 @@
       "gainB": "蓝色增益 (B)",
       "reset": "重置",
       "uncorrectableHint": "此硬件效果的颜色由设备生成，无法应用白平衡"
-    }
+    },
+    "perKeyApply": "应用",
+    "perKeyApplying": "应用中…",
+    "perKeyRevert": "还原",
+    "perKeyUnapplied": "尚未应用",
+    "perKeyExport": "导出 JSON",
+    "perKeyImport": "导入 JSON",
+    "perKeyExportTitle": "导出逐键配置",
+    "perKeyImportTitle": "导入逐键配置",
+    "perKeyExported": "已导出逐键配置",
+    "perKeyImported": "已导入 {{count}} / {{total}} 个按键，按“应用”写入键盘",
+    "perKeyImportBad": "不是有效的逐键配置文件"
   },
   "effect": {
     "static": {
