@@ -13,6 +13,7 @@ This document describes the host-side system sensor hub (`SensorHub`) and live d
 | **Win32 System** | `system` | `system:cpu.load`, `system:ram.load`, `system:ram.used_mb` | Pure Win32 `GetSystemTimes` + `GlobalMemoryStatusEx`, zero subprocesses |
 | **NVIDIA NVML** | `nvml` | `gpu<N>:temp`, `gpu<N>:load`, `gpu<N>:fan`, `gpu<N>:power` | Dynamically loads `nvml.dll` via `libloading`; silently skipped if absent |
 | **CPU temperature (PawnIO)** | `cpu` | `system:cpu.temp` | AMD Zen: Tctl/Tdie from SMN `0x59800`; Intel: TjMax minus the package thermal MSR (read-only). **Needs PawnIO installed and Administrator**; silently idle (retried every 30 s) otherwise. No third-party monitoring software is required or read. |
+| **Motherboard fans (PawnIO)** | `mobo` | `mobo:fan1.rpm` … `mobo:fan7.rpm` | Fan speeds from a Nuvoton Super-IO (NCT6779D – NCT6799D) through the PawnIO `LpcIO` module. Read-only: the BIOS keeps controlling the fans. Only inputs that have reported a non-zero speed are listed. Numbers are the chip's inputs, not the header names printed on the board. ITE and other chips are not supported yet. **Needs PawnIO installed and Administrator.** |
 | **Device-native** | `device` | `device:<device_id>:<sensor>` | Merged per device worker from `driver.read_sensors()` (e.g. coolant temp, fan RPM) |
 
 ### CLI Usage

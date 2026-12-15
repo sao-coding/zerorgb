@@ -6,10 +6,12 @@
 //! All providers are in-process (Win32 / NVML / PawnIO); nothing spawns a process.
 
 mod cpu_temp;
+mod mobo_fans;
 mod nvml;
 mod system;
 
 pub use cpu_temp::CpuTempSource;
+pub use mobo_fans::MoboFanSource;
 pub use nvml::NvmlSource;
 pub use system::SystemSource;
 
@@ -24,13 +26,15 @@ use zerorgb_core::sensor::{SensorInfo, SensorSnapshot, SensorSource};
 
 pub const DEFAULT_POLL_INTERVAL: Duration = Duration::from_secs(1);
 
-/// The providers enabled by default: Win32 system load, NVML GPUs and the PawnIO CPU temperature.
+/// The providers enabled by default: Win32 system load, NVML GPUs, and the PawnIO CPU temperature
+/// and motherboard fan speeds.
 /// Each one stays silent when its backend is not present.
 pub fn default_sources() -> Vec<Box<dyn SensorSource>> {
     vec![
         Box::new(SystemSource::new()),
         Box::new(NvmlSource::new()),
         Box::new(CpuTempSource::new()),
+        Box::new(MoboFanSource::new()),
     ]
 }
 

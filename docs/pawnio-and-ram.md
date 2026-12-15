@@ -3,7 +3,7 @@
 `zerorgb` is designed to run **without kernel drivers or administrator privileges** for almost all supported hardware:
 
 - **No PawnIO / No Admin required**: USB HID devices, WinUSB bulk displays, NVIDIA GPU I2C (`nvml.dll` / NvAPI), and built-in system sensors (`system:cpu.load`, `gpu0:temp`).
-- **PawnIO + Admin required**: Motherboard **DDR4 / DDR5 RAM RGB** over SMBus (`zerorgb-ram` + `PawnioSmbusBackend`), and the **CPU temperature** (`system:cpu.temp`, read-only AMD SMN / Intel MSR through `PawnioCpuTemp`).
+- **PawnIO + Admin required**: Motherboard **DDR4 / DDR5 RAM RGB** over SMBus (`zerorgb-ram` + `PawnioSmbusBackend`), the **CPU temperature** (`system:cpu.temp`, read-only AMD SMN / Intel MSR through `PawnioCpuTemp`), and **motherboard fan speeds** (`mobo:fan<N>.rpm`, read-only Nuvoton Super-IO through `PawnioMoboFans`).
 
 ---
 
