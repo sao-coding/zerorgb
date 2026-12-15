@@ -99,6 +99,8 @@ pub enum Query {
     Status,
     /// Current system sensors (usable as `FanCurve.sensor` keys).
     Sensors,
+    /// Availability of the sources that can be unavailable (CPU temperature, motherboard fans).
+    SensorStatus,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -109,6 +111,7 @@ pub enum Response {
     Plugins(Vec<PluginSummary>),
     Status(StatusInfo),
     Sensors(Vec<zerorgb_core::sensor::SensorInfo>),
+    SensorStatus(Vec<zerorgb_core::sensor::SensorSourceStatus>),
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

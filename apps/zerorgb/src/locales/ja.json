@@ -505,6 +505,17 @@
     "sensor": "センサー",
     "sensorPlaceholder": "例: gpu0:temp",
     "sensorHint": "一覧からセンサーを選ぶか、任意のセンサーキーを入力できます。値は約 1 秒ごとに更新されます。",
+    "sensorStatus": {
+      "source": {
+        "cpu": "CPU 温度",
+        "mobo": "マザーボードのファン回転数"
+      },
+      "pawn_io_missing": "{{what}}には PawnIO が必要ですが、インストールされていません。",
+      "not_elevated": "{{what}}には ZeroRGB を管理者として実行する必要があります。",
+      "unsupported": "この CPU またはマザーボードでは{{what}}に対応していません。",
+      "error": "{{what}}を取得できません: {{detail}}",
+      "getPawnio": "PawnIO を入手"
+    },
     "gaugeLabel": "ラベル",
     "gaugeLabelPlaceholder": "自動（センサーから）",
     "accentColor": "アクセントカラー",

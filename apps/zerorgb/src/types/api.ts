@@ -195,6 +195,18 @@ export interface SystemSensorInfo {
   unit: SensorUnit;
   value: number;
 }
+/** Why a sensor source does or does not produce readings (`Query::SensorStatus`). */
+export type SourceStatus =
+  | { state: "ok" }
+  | { state: "pawn_io_missing" }
+  | { state: "not_elevated" }
+  | { state: "unsupported" }
+  | { state: "error"; detail: string };
+export interface SensorSourceStatus {
+  /** Provider id: "cpu" (CPU temperature), "mobo" (motherboard fans). */
+  source: string;
+  status: SourceStatus;
+}
 export interface DeviceInfo {
   id: DeviceId;
   name: string;
@@ -247,7 +259,8 @@ export type Query =
   | { query: "effects" }
   | { query: "plugins" }
   | { query: "status" }
-  | { query: "sensors" };
+  | { query: "sensors" }
+  | { query: "sensor_status" };
 
 export type DeviceStatus = { state: "online" } | { state: "error"; message: string };
 
@@ -301,7 +314,8 @@ export type Response =
   | { kind: "effects"; data: EffectDescriptor[] }
   | { kind: "plugins"; data: PluginSummary[] }
   | { kind: "status"; data: StatusInfo }
-  | { kind: "sensors"; data: SystemSensorInfo[] };
+  | { kind: "sensors"; data: SystemSensorInfo[] }
+  | { kind: "sensor_status"; data: SensorSourceStatus[] };
 
 export type AlertLevel = "info" | "warning" | "critical";
 

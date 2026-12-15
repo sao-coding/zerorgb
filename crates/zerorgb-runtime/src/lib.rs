@@ -1051,6 +1051,7 @@ impl ControlPlane for Runtime {
                 })?,
             ),
             Query::Sensors => Response::Sensors(inner.sensors.list()),
+            Query::SensorStatus => Response::SensorStatus(inner.sensors.statuses()),
             Query::Plugins => Response::Plugins(inner.plugins.read().clone()),
             Query::Status => Response::Status(StatusInfo {
                 version: env!("CARGO_PKG_VERSION").to_owned(),

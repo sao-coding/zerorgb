@@ -33,6 +33,7 @@ import type {
   ProfilesPayload,
   Query,
   Response,
+  SensorSourceStatus,
   SystemSensorInfo,
   ZerorgbEvent,
 } from "@/types/api";
@@ -82,6 +83,11 @@ export async function fetchPlugins(): Promise<PluginSummary[]> {
 export async function fetchSensors(): Promise<SystemSensorInfo[]> {
   const r = await query({ query: "sensors" });
   return r.kind === "sensors" ? r.data : [];
+}
+
+export async function fetchSensorStatus(): Promise<SensorSourceStatus[]> {
+  const r = await query({ query: "sensor_status" });
+  return r.kind === "sensor_status" ? r.data : [];
 }
 
 export function onEvent(cb: (ev: ZerorgbEvent) => void): Promise<UnlistenFn> {

@@ -64,6 +64,7 @@ impl ControlPlane for Mock {
             Query::Devices => Ok(Response::Devices(self.devices.clone())),
             Query::Effects => Ok(Response::Effects(vec![])),
             Query::Sensors => Ok(Response::Sensors(vec![])),
+            Query::SensorStatus => Ok(Response::SensorStatus(vec![])),
             _ => Err(ApiError::new(ErrorCode::Unsupported, "x")),
         }
     }

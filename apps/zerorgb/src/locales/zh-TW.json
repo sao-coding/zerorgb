@@ -615,6 +615,17 @@
     "sensor": "感測器",
     "sensorPlaceholder": "例如 gpu0:temp",
     "sensorHint": "可從清單選擇感測器，也能直接輸入任意感測器代碼。數值約每秒更新一次。",
+    "sensorStatus": {
+      "source": {
+        "cpu": "CPU 溫度",
+        "mobo": "主機板風扇轉速"
+      },
+      "pawn_io_missing": "{{what}}需要 PawnIO，但尚未安裝。",
+      "not_elevated": "{{what}}需要以系統管理員身分執行 ZeroRGB。",
+      "unsupported": "此 CPU 或主機板不支援{{what}}。",
+      "error": "無法讀取{{what}}：{{detail}}",
+      "getPawnio": "取得 PawnIO"
+    },
     "gaugeLabel": "標籤",
     "gaugeLabelPlaceholder": "自動（依感測器）",
     "accentColor": "主色",
