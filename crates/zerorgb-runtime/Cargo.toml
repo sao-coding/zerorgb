@@ -33,3 +33,6 @@ image = { version = "0.25", default-features = false, features = ["png", "gif"] 
 
 [lints]
 workspace = true
+
+[target."cfg(windows)".dependencies]
+cpal = "0.18"

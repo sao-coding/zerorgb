@@ -3,7 +3,7 @@
 //! them, or on a board with an unsupported chip, this source stays silent and retries now and then.
 
 use std::time::{Duration, Instant};
-use zerorgb_core::sensor::{SensorReading, SensorSnapshot, SensorSource, SensorUnit};
+use zerorgb_core::sensor::{SensorReading, SensorSnapshot, SensorSource, SensorUnit, SourceStatus};
 use zerorgb_transport::PawnioMoboFans;
 
 /// How long to wait before trying to open PawnIO again after a failure.
@@ -21,6 +21,7 @@ pub struct MoboFanSource {
     seen: Vec<bool>,
     /// Last reason that was logged, so a permanent failure is reported once.
     last_error: Option<String>,
+    status: SourceStatus,
 }
 
 impl MoboFanSource {
@@ -39,8 +40,10 @@ impl MoboFanSource {
                 self.failures = 0;
                 self.seen.clear();
                 self.last_error = None;
+                self.status = SourceStatus::Ok;
             }
             Err(e) => {
+                self.status = super::status_from_open_error(&e);
                 let msg = e.to_string();
                 if self.last_error.as_deref() != Some(msg.as_str()) {
                     tracing::info!("motherboard fans unavailable: {msg}");
@@ -66,6 +69,10 @@ impl SensorSource for MoboFanSource {
         key.strip_prefix("mobo:fan")
             .and_then(|k| k.strip_suffix(".rpm"))
             .map_or_else(|| key.to_owned(), |n| format!("Motherboard fan {n}"))
+    }
+
+    fn status(&self) -> Option<SourceStatus> {
+        Some(self.status.clone())
     }
 
     fn poll(&mut self, out: &mut SensorSnapshot) {
@@ -95,6 +102,7 @@ impl SensorSource for MoboFanSource {
                 self.failures += 1;
                 tracing::debug!("motherboard fan read failed: {e}");
                 if self.failures >= MAX_READ_FAILURES {
+                    self.status = SourceStatus::Error(e.to_string());
                     self.reader = None;
                     self.next_open = Some(now + RETRY_AFTER);
                 }

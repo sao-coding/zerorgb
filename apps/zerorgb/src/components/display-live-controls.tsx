@@ -1,5 +1,5 @@
 import { useId } from "react";
-import { ArrowDown, ArrowUp, Monitor, Plus, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Info, Monitor, Plus, Trash2, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -7,7 +7,7 @@ import { Segmented } from "@/components/ui/segmented";
 import { ColorField } from "@/components/color-field";
 import { MediaPicker, type DisplayDraft } from "@/lib/display-utils";
 import { GAUGE_STYLES, PANEL_MAX_WIDGETS, WIDGET_KINDS, newWidgetDraft, type WidgetDraft } from "@/lib/display-live";
-import { useSensors } from "@/hooks/use-sensors";
+import { useSensorProblems, useSensors } from "@/hooks/use-sensors";
 import type { PanelWidgetKind, SystemSensorInfo } from "@/types/api";
 
 type Update = (patch: Partial<DisplayDraft>, debounce?: boolean) => void;
@@ -25,6 +25,44 @@ const UNIT_TEXT: Record<SystemSensorInfo["unit"], string> = {
 function sensorOptionLabel(s: SystemSensorInfo): string {
   const unit = UNIT_TEXT[s.unit];
   return `${s.label} (${Math.round(s.value)}${unit ? ` ${unit}` : ""})`;
+}
+
+const PAWNIO_URL = "https://pawnio.eu/";
+
+/** Short explanation for each sensor source that cannot provide readings (missing PawnIO, no admin...). */
+function SensorProblems() {
+  const { t } = useTranslation();
+  const problems = useSensorProblems();
+  if (problems.length === 0) return null;
+  return (
+    <div className="flex flex-col gap-1.5">
+      {problems.map(({ source, status }) => {
+        const what = t(`displays.sensorStatus.source.${source}`, { defaultValue: source });
+        const showLink = status.state === "pawn_io_missing" || status.state === "not_elevated";
+        return (
+          <p key={source} className="flex items-start gap-1.5 text-xs text-muted-foreground">
+            <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+            <span>
+              {t(`displays.sensorStatus.${status.state}`, {
+                what,
+                detail: status.state === "error" ? status.detail : "",
+              })}{" "}
+              {showLink && (
+                <a
+                  href={PAWNIO_URL}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="underline underline-offset-2 hover:text-foreground"
+                >
+                  {t("displays.sensorStatus.getPawnio")}
+                </a>
+              )}
+            </span>
+          </p>
+        );
+      })}
+    </div>
+  );
 }
 
 /** Sensor key input: suggestions come from the sensor hub, any key can still be typed. */
@@ -186,6 +224,7 @@ export function GaugeControls({ draft, update, disabled, onSyncAll, syncCount = 
           onChange={(gaugeSensor) => update({ gaugeSensor }, true)}
         />
         <p className="text-xs text-muted-foreground">{t("displays.sensorHint")}</p>
+        <SensorProblems />
       </Row>
       <Row label={t("displays.gaugeLabel")}>
         <Input
@@ -348,6 +387,7 @@ export function PanelControls({ draft, update, disabled, onSyncAll, syncCount = 
     <div className="flex flex-col gap-4">
       <Row label={t("displays.widgets")}>
         <p className="text-xs text-muted-foreground">{t("displays.panelHint")}</p>
+        <SensorProblems />
       </Row>
       <div className="flex flex-col gap-3">
         {list.map((w, i) => (

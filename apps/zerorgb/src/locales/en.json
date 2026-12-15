@@ -478,6 +478,7 @@
     "paramsFallback": "Effect parameters",
     "brightness": "Brightness",
     "speed": "Speed",
+    "smoothness": "Smoothness",
     "palette": "Palette",
     "colorN": "Color {{n}}",
     "ledCount": "{{count}} LED",
@@ -528,6 +529,20 @@
     },
     "comet": {
       "name": "Comet"
+    },
+    "music": {
+      "name": "Music",
+      "param": {
+        "speed": "Sensitivity",
+        "smoothness": "Smoothness"
+      }
+    },
+    "vu_meter": {
+      "name": "VU Meter",
+      "param": {
+        "speed": "Peak decay",
+        "smoothness": "Smoothness"
+      }
     }
   },
   "color": {
@@ -633,6 +648,17 @@
     "sensor": "Sensor",
     "sensorPlaceholder": "e.g. gpu0:temp",
     "sensorHint": "Pick a sensor from the list or type any sensor key. Values refresh about once per second.",
+    "sensorStatus": {
+      "source": {
+        "cpu": "CPU temperature",
+        "mobo": "Motherboard fan speeds"
+      },
+      "pawn_io_missing": "{{what}} needs PawnIO, which is not installed.",
+      "not_elevated": "{{what}} needs ZeroRGB to run as administrator.",
+      "unsupported": "{{what}} is not supported on this CPU or motherboard.",
+      "error": "{{what}} is unavailable: {{detail}}",
+      "getPawnio": "Get PawnIO"
+    },
     "gaugeLabel": "Label",
     "gaugeLabelPlaceholder": "Automatic (from sensor)",
     "accentColor": "Accent color",

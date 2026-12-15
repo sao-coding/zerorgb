@@ -3,7 +3,9 @@
 //! rights; without them this source stays silent and retries now and then.
 
 use std::time::{Duration, Instant};
-use zerorgb_core::sensor::{keys, SensorReading, SensorSnapshot, SensorSource, SensorUnit};
+use zerorgb_core::sensor::{
+    keys, SensorReading, SensorSnapshot, SensorSource, SensorUnit, SourceStatus,
+};
 use zerorgb_transport::PawnioCpuTemp;
 
 /// How long to wait before trying to open PawnIO again after a failure.
@@ -18,6 +20,7 @@ pub struct CpuTempSource {
     failures: u32,
     /// Last reason that was logged, so a permanent failure is reported once.
     last_error: Option<String>,
+    status: SourceStatus,
 }
 
 impl CpuTempSource {
@@ -35,8 +38,10 @@ impl CpuTempSource {
                 self.reader = Some(r);
                 self.failures = 0;
                 self.last_error = None;
+                self.status = SourceStatus::Ok;
             }
             Err(e) => {
+                self.status = super::status_from_open_error(&e);
                 let msg = e.to_string();
                 if self.last_error.as_deref() != Some(msg.as_str()) {
                     tracing::info!("CPU temperature unavailable: {msg}");
@@ -61,6 +66,10 @@ impl SensorSource for CpuTempSource {
         .to_owned()
     }
 
+    fn status(&self) -> Option<SourceStatus> {
+        Some(self.status.clone())
+    }
+
     fn poll(&mut self, out: &mut SensorSnapshot) {
         let now = Instant::now();
         self.ensure_open(now);
@@ -81,6 +90,7 @@ impl SensorSource for CpuTempSource {
                 self.failures += 1;
                 tracing::debug!("CPU temperature read failed: {e}");
                 if self.failures >= MAX_READ_FAILURES {
+                    self.status = SourceStatus::Error(e.to_string());
                     self.reader = None;
                     self.next_open = Some(now + RETRY_AFTER);
                 }

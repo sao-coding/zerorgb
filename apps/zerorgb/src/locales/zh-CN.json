@@ -466,6 +466,7 @@
     "paramsFallback": "效果参数",
     "brightness": "亮度",
     "speed": "速度",
+    "smoothness": "平滑度",
     "palette": "调色板",
     "colorN": "颜色 {{n}}",
     "ledCount": "{{count}} 颗 LED",
@@ -516,6 +517,20 @@
     },
     "comet": {
       "name": "彗星"
+    },
+    "music": {
+      "name": "音乐律动",
+      "param": {
+        "speed": "灵敏度",
+        "smoothness": "平滑度"
+      }
+    },
+    "vu_meter": {
+      "name": "音量表",
+      "param": {
+        "speed": "峰值衰减",
+        "smoothness": "平滑度"
+      }
     }
   },
   "color": {
@@ -615,6 +630,17 @@
     "sensor": "传感器",
     "sensorPlaceholder": "例如 gpu0:temp",
     "sensorHint": "可从列表选择传感器，也可以直接输入任意传感器键。数值约每秒刷新一次。",
+    "sensorStatus": {
+      "source": {
+        "cpu": "CPU 温度",
+        "mobo": "主板风扇转速"
+      },
+      "pawn_io_missing": "{{what}}需要 PawnIO，但尚未安装。",
+      "not_elevated": "{{what}}需要以管理员身份运行 ZeroRGB。",
+      "unsupported": "此 CPU 或主板不支持{{what}}。",
+      "error": "无法读取{{what}}：{{detail}}",
+      "getPawnio": "获取 PawnIO"
+    },
     "gaugeLabel": "标签",
     "gaugeLabelPlaceholder": "自动（依传感器）",
     "accentColor": "主色",

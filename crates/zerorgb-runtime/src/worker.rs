@@ -13,13 +13,14 @@ use std::time::{Duration, Instant};
 use tokio::sync::broadcast;
 use zerorgb_api::{AlertLevel, DeviceStatus, Event, FanState};
 use zerorgb_core::color_correction::ColorCorrectionLut;
-use zerorgb_core::device::{DeviceId, DeviceInfo, HARDWARE_EFFECT_PREFIX};
+use zerorgb_core::device::{DeviceId, DeviceInfo, ZoneKind, HARDWARE_EFFECT_PREFIX};
 use zerorgb_core::display::DisplayMode;
 use zerorgb_core::lighting::LightingMode;
 use zerorgb_core::sensor::{SensorReading, SensorSnapshot, SensorUnit};
 use zerorgb_core::{DeviceDriver, Error, LightingFrame, Result, Rgb};
-use zerorgb_engine::effects::{create_renderer, Effect};
+use zerorgb_engine::effects::{create_renderer, Effect, RenderContext};
 use zerorgb_engine::fan::FanEvaluator;
+use zerorgb_engine::signals::{SignalHub, Subscription};
 
 const FAN_TICK: Duration = Duration::from_secs(1);
 /// Re-send an unchanged duty at least this often (some controllers revert on silence).
@@ -65,6 +66,8 @@ pub(crate) struct WorkerCtx {
     pub generation: u64,
     /// System sensors merged into every fan evaluation.
     pub sensors: Arc<crate::sensors::SensorHub>,
+    /// Live signals; zones subscribe only for the signals their effect declares.
+    pub signals: SignalHub,
     /// True while the worker is executing a driver call (write/read/tick).
     pub busy: Arc<AtomicBool>,
     /// Runtime-side cache of `read_direct` results per zone.
@@ -95,8 +98,12 @@ fn guarded<T>(f: impl FnOnce() -> Result<T>) -> Result<T> {
 struct ZoneRender {
     mode: LightingMode,
     effect: Box<dyn Effect>,
+    /// Signals the effect reads; dropped (stopping idle sources) when the zone changes.
+    _subs: Vec<Subscription>,
     started: Instant,
     buf: Vec<Rgb>,
+    /// Zone dimensions when it is a matrix (effects may draw in 2D).
+    matrix: Option<(u32, u32)>,
     /// Static output already delivered to the device.
     sent: bool,
     /// The device runs this mode by itself (`apply_hardware_mode` returned `Ok(true)`):
@@ -514,14 +521,18 @@ fn sync_zones(
     lut: &ColorCorrectionLut,
     force_reapply: bool,
 ) -> Result<()> {
-    let zone_list: Vec<(String, u32)> = ctx
+    let zone_list: Vec<(String, u32, ZoneKind)> = ctx
         .info
         .zones
         .iter()
-        .map(|z| (z.id.clone(), z.led_count))
+        .map(|z| (z.id.clone(), z.led_count, z.kind))
         .collect();
     let mut touched = false;
-    for (zone_id, led_count) in zone_list {
+    for (zone_id, led_count, kind) in zone_list {
+        let matrix = match kind {
+            ZoneKind::Matrix { width, height } => Some((width, height)),
+            _ => None,
+        };
         let mode = ctx
             .desired
             .lighting
@@ -595,13 +606,22 @@ fn sync_zones(
                 }
             }
         };
+        // Subscribe before `insert` drops the old zone (and its subscriptions), so a source
+        // shared by old and new does not restart.
+        let subs = effect
+            .signals()
+            .iter()
+            .filter_map(|k| ctx.signals.subscribe(*k))
+            .collect();
         zones.insert(
             zone_id,
             ZoneRender {
                 mode,
                 effect,
+                _subs: subs,
                 started: Instant::now(),
                 buf: vec![Rgb::BLACK; led_count as usize],
+                matrix,
                 // A hardware zone has nothing to send; a forced-off one still gets a black frame.
                 sent: hardware,
                 hardware,
@@ -629,7 +649,7 @@ fn sync_zones(
 fn off_renderer() -> Box<dyn Effect> {
     struct Off;
     impl Effect for Off {
-        fn render(&mut self, _t: f64, out: &mut [Rgb]) {
+        fn render(&mut self, _ctx: &RenderContext<'_>, out: &mut [Rgb]) {
             out.fill(Rgb::BLACK);
         }
         fn is_static(&self) -> bool {
@@ -646,12 +666,23 @@ fn render(
     now: Instant,
 ) -> Result<()> {
     let mut frame = LightingFrame::default();
+    let signals = ctx.signals.read();
     for (id, z) in zones.iter_mut() {
         if !z.wants_frame() {
             continue;
         }
         let t = now.saturating_duration_since(z.started).as_secs_f64();
-        let ok = catch_unwind(AssertUnwindSafe(|| z.effect.render(t, &mut z.buf))).is_ok();
+        let ok = catch_unwind(AssertUnwindSafe(|| {
+            z.effect.render(
+                &RenderContext {
+                    time: t,
+                    signals: &signals,
+                    matrix: z.matrix,
+                },
+                &mut z.buf,
+            );
+        }))
+        .is_ok();
         if !ok {
             tracing::error!("{}: zone {id}: effect panicked, turning off", ctx.info.id);
             z.effect = off_renderer();

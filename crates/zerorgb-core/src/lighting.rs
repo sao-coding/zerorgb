@@ -42,6 +42,13 @@ pub struct EffectParams {
     pub colors: Vec<Rgb>,
     #[serde(default)]
     pub reverse: bool,
+    /// 1..=16. Rolling-average window (in frames) an audio effect applies to the spectrum.
+    #[serde(default = "d8")]
+    pub smoothness: u8,
+}
+
+fn d8() -> u8 {
+    8
 }
 
 fn d50() -> u8 {
@@ -58,6 +65,7 @@ impl Default for EffectParams {
             brightness: 100,
             colors: Vec::new(),
             reverse: false,
+            smoothness: 8,
         }
     }
 }
@@ -70,4 +78,7 @@ pub struct EffectDescriptor {
     /// How many palette colors the effect uses (0 = none / generated).
     pub color_count: u8,
     pub uses_speed: bool,
+    /// The effect reads `EffectParams::smoothness` (audio effects).
+    #[serde(default)]
+    pub uses_smoothness: bool,
 }

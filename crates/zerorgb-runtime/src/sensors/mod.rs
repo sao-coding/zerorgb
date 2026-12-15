@@ -22,7 +22,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::Duration;
-use zerorgb_core::sensor::{SensorInfo, SensorSnapshot, SensorSource};
+use zerorgb_core::sensor::{
+    SensorInfo, SensorSnapshot, SensorSource, SensorSourceStatus, SourceStatus,
+};
+use zerorgb_core::Error;
 
 pub const DEFAULT_POLL_INTERVAL: Duration = Duration::from_secs(1);
 
@@ -38,9 +41,20 @@ pub fn default_sources() -> Vec<Box<dyn SensorSource>> {
     ]
 }
 
+/// Map a failure to open a PawnIO reader to a status the UI can explain.
+pub(crate) fn status_from_open_error(e: &Error) -> SourceStatus {
+    match e {
+        Error::PermissionDenied(_) => SourceStatus::NotElevated,
+        Error::NotFound(m) if m.contains("PawnIOLib.dll not found") => SourceStatus::PawnIoMissing,
+        Error::NotFound(_) | Error::Unsupported(_) => SourceStatus::Unsupported,
+        other => SourceStatus::Error(other.to_string()),
+    }
+}
+
 struct Published {
     snapshot: Arc<SensorSnapshot>,
     list: Vec<SensorInfo>,
+    statuses: Vec<SensorSourceStatus>,
 }
 
 struct Shared {
@@ -62,6 +76,7 @@ impl SensorHub {
             published: RwLock::new(Arc::new(Published {
                 snapshot: Arc::new(SensorSnapshot::default()),
                 list: vec![],
+                statuses: vec![],
             })),
             paused: AtomicBool::new(false),
         });
@@ -91,6 +106,11 @@ impl SensorHub {
     /// Latest readings as a sorted list with labels and sources.
     pub fn list(&self) -> Vec<SensorInfo> {
         self.shared.published.read().list.clone()
+    }
+
+    /// Status of the sources that can be unavailable (CPU temperature, motherboard fans...).
+    pub fn statuses(&self) -> Vec<SensorSourceStatus> {
+        self.shared.published.read().statuses.clone()
     }
 
     /// Stop polling (the last snapshot is kept and goes stale).
@@ -129,11 +149,18 @@ fn run(
         if !shared.paused.load(Ordering::Relaxed) {
             let mut snapshot = SensorSnapshot::default();
             let mut list = Vec::new();
+            let mut statuses = Vec::new();
             for src in &mut sources {
                 let mut part = SensorSnapshot::default();
                 if catch_unwind(AssertUnwindSafe(|| src.poll(&mut part))).is_err() {
                     tracing::error!("sensor source {} panicked", src.id());
                     continue;
+                }
+                if let Some(status) = src.status() {
+                    statuses.push(SensorSourceStatus {
+                        source: src.id().to_owned(),
+                        status,
+                    });
                 }
                 for (key, r) in part.readings {
                     list.push(SensorInfo {
@@ -150,6 +177,7 @@ fn run(
             *shared.published.write() = Arc::new(Published {
                 snapshot: Arc::new(snapshot),
                 list,
+                statuses,
             });
         }
         match stop.recv_timeout(interval) {
@@ -197,6 +225,27 @@ mod tests {
         );
         hub.shutdown();
         hub.shutdown();
+    }
+
+    #[test]
+    fn classifies_open_errors() {
+        use zerorgb_core::Error as E;
+        let c = |e| status_from_open_error(&e);
+        assert_eq!(
+            c(E::PermissionDenied("x".into())),
+            SourceStatus::NotElevated
+        );
+        assert_eq!(
+            c(E::NotFound(
+                "PawnIOLib.dll not found (is PawnIO installed?)".into()
+            )),
+            SourceStatus::PawnIoMissing
+        );
+        assert_eq!(
+            c(E::NotFound("no supported Nuvoton Super-IO".into())),
+            SourceStatus::Unsupported
+        );
+        assert!(matches!(c(E::Timeout), SourceStatus::Error(_)));
     }
 
     #[test]

@@ -33,6 +33,8 @@ use zerorgb_core::transport::{
     UsbTransferKind,
 };
 use zerorgb_core::{DeviceDriver, DriverFactory, LightingFrame, OpenedEndpoint, Rgb, PRIMARY_ROLE};
+use zerorgb_engine::effects::RenderContext;
+use zerorgb_engine::signals::Signals;
 use zerorgb_plugin_host::PluginFactory;
 use zerorgb_transport::{
     HidApiBackend, NusbBackend, NvapiI2cBackend, VirtualBackend, VirtualUsbBackend,
@@ -281,6 +283,7 @@ fn run_action(driver: &mut dyn DeviceDriver, action: &Action) -> Result<()> {
         Action::Off { zone } => apply_mode(driver, zone, LightingMode::Off),
         Action::Effect { zone, id, speed } => {
             let params = EffectParams {
+                smoothness: 8,
                 speed: speed.unwrap_or(EffectParams::default().speed),
                 ..Default::default()
             };
@@ -401,6 +404,7 @@ fn animate(driver: &mut dyn DeviceDriver, effect: &str, speed: u8, secs: f64) ->
     let mode = LightingMode::Effect {
         effect: effect.to_owned(),
         params: EffectParams {
+            smoothness: 8,
             speed,
             ..Default::default()
         },
@@ -411,6 +415,7 @@ fn animate(driver: &mut dyn DeviceDriver, effect: &str, speed: u8, secs: f64) ->
         .iter()
         .map(|z| (z.id.clone(), z.led_count as usize))
         .collect();
+    let signals = Signals::default();
     let mut renderers = Vec::new();
     for (id, leds) in zones {
         let r = zerorgb_engine::effects::create_renderer(&mode)
@@ -426,7 +431,14 @@ fn animate(driver: &mut dyn DeviceDriver, effect: &str, speed: u8, secs: f64) ->
         let mut frame = LightingFrame::default();
         for (id, leds, r) in &mut renderers {
             let mut colors = vec![Rgb::BLACK; *leds];
-            r.render(t, &mut colors);
+            r.render(
+                &RenderContext {
+                    time: t,
+                    signals: &signals,
+                    matrix: None,
+                },
+                &mut colors,
+            );
             frame.zones.insert(id.clone(), colors);
         }
         driver.render(&frame)?;
@@ -485,7 +497,14 @@ fn apply_mode(driver: &mut dyn DeviceDriver, zone: &str, mode: LightingMode) -> 
     let mut renderer = zerorgb_engine::effects::create_renderer(&mode)
         .map_err(|id| anyhow!("unknown effect {id:?}"))?;
     let mut colors = vec![Rgb::BLACK; leds];
-    renderer.render(0.0, &mut colors);
+    renderer.render(
+        &RenderContext {
+            time: 0.0,
+            signals: &Signals::default(),
+            matrix: None,
+        },
+        &mut colors,
+    );
     send_frame(driver, zone, colors)
 }
 

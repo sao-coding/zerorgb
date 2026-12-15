@@ -58,6 +58,36 @@ pub trait SensorSource: Send {
     }
     /// Append current readings into `out`.
     fn poll(&mut self, out: &mut SensorSnapshot);
+    /// Whether this source can currently provide readings, for sources that may be unavailable
+    /// (missing driver, no permission...). `None` (default) means "always available".
+    fn status(&self) -> Option<SourceStatus> {
+        None
+    }
+}
+
+/// Why a sensor source does or does not produce readings.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(tag = "state", content = "detail", rename_all = "snake_case")]
+pub enum SourceStatus {
+    /// Working (or not yet polled).
+    #[default]
+    Ok,
+    /// The PawnIO driver/library is not installed.
+    PawnIoMissing,
+    /// PawnIO is installed but ZeroRGB is not running as Administrator.
+    NotElevated,
+    /// This CPU / motherboard chip / platform is not supported.
+    Unsupported,
+    /// Anything else, with the underlying message.
+    Error(String),
+}
+
+/// Status of one sensor source, as listed to API clients / UIs.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SensorSourceStatus {
+    /// Provider id (`cpu`, `mobo`...).
+    pub source: String,
+    pub status: SourceStatus,
 }
 
 /// One sensor as listed to API clients / UIs.

@@ -356,6 +356,7 @@
     "paramsFallback": "エフェクトのパラメーター",
     "brightness": "明るさ",
     "speed": "速度",
+    "smoothness": "スムージング",
     "palette": "パレット",
     "colorN": "色 {{n}}",
     "ledCount": "{{count}} LED",
@@ -406,6 +407,20 @@
     },
     "comet": {
       "name": "コメット"
+    },
+    "music": {
+      "name": "ミュージック",
+      "param": {
+        "speed": "感度",
+        "smoothness": "スムージング"
+      }
+    },
+    "vu_meter": {
+      "name": "VUメーター",
+      "param": {
+        "speed": "ピークの減衰",
+        "smoothness": "スムージング"
+      }
     }
   },
   "color": {
@@ -505,6 +520,17 @@
     "sensor": "センサー",
     "sensorPlaceholder": "例: gpu0:temp",
     "sensorHint": "一覧からセンサーを選ぶか、任意のセンサーキーを入力できます。値は約 1 秒ごとに更新されます。",
+    "sensorStatus": {
+      "source": {
+        "cpu": "CPU 温度",
+        "mobo": "マザーボードのファン回転数"
+      },
+      "pawn_io_missing": "{{what}}には PawnIO が必要ですが、インストールされていません。",
+      "not_elevated": "{{what}}には ZeroRGB を管理者として実行する必要があります。",
+      "unsupported": "この CPU またはマザーボードでは{{what}}に対応していません。",
+      "error": "{{what}}を取得できません: {{detail}}",
+      "getPawnio": "PawnIO を入手"
+    },
     "gaugeLabel": "ラベル",
     "gaugeLabelPlaceholder": "自動（センサーから）",
     "accentColor": "アクセントカラー",

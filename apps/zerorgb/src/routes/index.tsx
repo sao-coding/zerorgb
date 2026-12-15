@@ -41,6 +41,7 @@ interface LightingDraft {
   effect: string;
   hwEffect: string;
   speed: number;
+  smoothness: number;
   brightness: number;
   colors: string[];
 }
@@ -61,6 +62,7 @@ function toLightingDraft(
     effect: effects[0]?.id ?? "rainbow_wave",
     hwEffect: hwEffects[0]?.id ?? "",
     speed: 50,
+    smoothness: 8,
     brightness: 100,
     colors: [],
   };
@@ -74,6 +76,7 @@ function toLightingDraft(
       effect: isHw ? d.effect : mode.effect,
       hwEffect: isHw ? mode.effect : d.hwEffect,
       speed: mode.params?.speed ?? 50,
+      smoothness: mode.params?.smoothness ?? 8,
       brightness: mode.params?.brightness ?? 100,
       colors: mode.params?.colors ?? [],
     };
@@ -92,6 +95,7 @@ function toLightingMode(d: LightingDraft, colorCount: number): LightingMode {
     effect: effectId,
     params: {
       speed: d.speed,
+      smoothness: d.smoothness,
       brightness: d.brightness,
       colors: colorCount > 0 ? colors : [],
       reverse: false,
@@ -532,7 +536,11 @@ function LightingModeEditor({
       : t(`effect.${e.id}.name`, { defaultValue: e.name });
 
   const paramLabel = (e: EffectDescriptor | undefined, param: string, fallback: string) =>
-    e && e.id.startsWith("hw:") ? tp(singlePluginId, `effect.${e.id}.param.${param}`, fallback) : fallback;
+    e?.id.startsWith("hw:")
+      ? tp(singlePluginId, `effect.${e.id}.param.${param}`, fallback)
+      : e
+        ? t(`effect.${e.id}.param.${param}`, { defaultValue: fallback })
+        : fallback;
 
   const hsv = hexToHsv(draft.color);
   const paletteCount = draft.kind === "effect" || draft.kind === "hw" ? (fx?.color_count ?? 0) : 0;
@@ -692,6 +700,17 @@ function LightingModeEditor({
                 value={draft.speed}
                 disabled={disabled}
                 onChange={(v) => updateDraft({ speed: v })}
+              />
+            )}
+            {fx?.uses_smoothness && (
+              <ValueSlider
+                label={paramLabel(fx, "smoothness", t("lighting.smoothness"))}
+                value={draft.smoothness}
+                min={1}
+                max={16}
+                unit=""
+                disabled={disabled}
+                onChange={(v) => updateDraft({ smoothness: v })}
               />
             )}
           </div>

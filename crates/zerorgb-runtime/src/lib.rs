@@ -24,6 +24,7 @@
 //! `execute` / `query` only take short in-memory locks and send on unbounded channels, so they
 //! never block on device IO. Lock order: `devices` -> `state` -> per-device `telemetry`.
 
+pub mod audio;
 mod display;
 pub use display::preview_live_jpeg;
 pub mod sensors;
@@ -308,6 +309,8 @@ struct Inner {
     mgr_tx: Sender<ManagerMsg>,
     started: Instant,
     sensors: Arc<sensors::SensorHub>,
+    /// Live signals for effects; sources run only while an effect subscribes.
+    signals: zerorgb_engine::signals::SignalHub,
 }
 
 pub struct Runtime {
@@ -489,6 +492,7 @@ impl Runtime {
                 sensor_sources,
                 sensors::DEFAULT_POLL_INTERVAL,
             )),
+            signals: audio::default_hub(),
         });
         let mgr_inner = Arc::clone(&inner);
         let handle = std::thread::Builder::new()
@@ -598,6 +602,11 @@ impl Runtime {
     }
 
     /// Shared system sensor hub (fan curves, API, future widgets).
+    /// Live signal sources (audio, ...); they run only while an effect uses them.
+    pub fn signals(&self) -> &zerorgb_engine::signals::SignalHub {
+        &self.inner.signals
+    }
+
     pub fn sensors(&self) -> &Arc<sensors::SensorHub> {
         &self.inner.sensors
     }
@@ -1051,6 +1060,7 @@ impl ControlPlane for Runtime {
                 })?,
             ),
             Query::Sensors => Response::Sensors(inner.sensors.list()),
+            Query::SensorStatus => Response::SensorStatus(inner.sensors.statuses()),
             Query::Plugins => Response::Plugins(inner.plugins.read().clone()),
             Query::Status => Response::Status(StatusInfo {
                 version: env!("CARGO_PKG_VERSION").to_owned(),
@@ -1860,6 +1870,7 @@ impl Manager {
             desired: state.desired(info),
             generation: self.next_generation.fetch_add(1, Ordering::Relaxed),
             sensors: Arc::clone(&inner.sensors),
+            signals: inner.signals.clone(),
         };
         let generation = ctx.generation;
         let id = &info.id;
