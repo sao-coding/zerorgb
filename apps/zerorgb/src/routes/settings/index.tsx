@@ -6,7 +6,6 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useTranslation } from "react-i18next";
-import { AppUpdateSection } from "@/components/settings/app-update-section";
 import { HttpApiSection } from "@/components/settings/http-api-section";
 import { MqttDevicesSection } from "@/components/settings/mqtt-devices-section";
 import { OpenRgbServerSection } from "@/components/settings/openrgb-server-section";
@@ -122,7 +121,6 @@ function GeneralSettings() {
         </CardContent>
       </Card>
       <LogsSection />
-      <AppUpdateSection />
       <HttpApiSection />
       <OpenRgbServerSection />
       <MqttDevicesSection />

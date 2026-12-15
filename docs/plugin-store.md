@@ -161,7 +161,7 @@ Official `tauri-plugin-updater` v2, endpoint
   `windows-x86_64-nsis` with `signature` and `url`) and uploads it with the other assets.
   Prereleases are never offered (`releases/latest` skips them). Normal local builds
   (`npx tauri build --no-bundle`) do not need the key.
-* **Installed (NSIS) build**: Settings → General → "App updates": version, "Check now", automatic
+* **Installed (NSIS) build**: Settings → About → "App updates": version, "Check now", automatic
   check on startup (default on), release notes, "Download" with progress, then "Install and
   restart". Before the installer starts, the app runs its normal shutdown path
   (`system::shutdown_services`: MQTT / HTTP / OpenRGB servers, then every driver's `shutdown()`), so
