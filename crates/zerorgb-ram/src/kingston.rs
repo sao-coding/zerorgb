@@ -258,6 +258,7 @@ impl KingstonFuryDriver {
         let hardware_effects: Vec<EffectDescriptor> = HW_EFFECTS
             .iter()
             .map(|e| EffectDescriptor {
+                uses_smoothness: false,
                 id: e.id.to_owned(),
                 name: e.name.to_owned(),
                 color_count: e.colors,

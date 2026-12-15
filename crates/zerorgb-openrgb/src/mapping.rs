@@ -320,6 +320,7 @@ pub fn mode_to_lighting(kind: &ModeKind, mode: &Mode, version: u32) -> Option<Li
             Some(LightingMode::Effect {
                 effect: d.id.clone(),
                 params: EffectParams {
+                    smoothness: 8,
                     speed: if d.uses_speed {
                         mode.speed.min(100) as u8
                     } else {
@@ -372,6 +373,7 @@ mod tests {
 
     fn effects() -> Vec<EffectDescriptor> {
         let d = |id: &str, name: &str, c: u8, s: bool| EffectDescriptor {
+            uses_smoothness: false,
             id: id.into(),
             name: name.into(),
             color_count: c,
@@ -428,6 +430,7 @@ mod tests {
             zs(LightingMode::Effect {
                 effect: "breathing".into(),
                 params: EffectParams {
+                    smoothness: 8,
                     speed: 70,
                     brightness: 40,
                     colors: vec![Rgb::new(1, 2, 3)],
@@ -476,6 +479,7 @@ mod tests {
             LightingMode::Effect {
                 effect: "breathing".into(),
                 params: EffectParams {
+                    smoothness: 8,
                     speed: 100,
                     brightness: 30,
                     colors: vec![Rgb::new(255, 0, 0)],

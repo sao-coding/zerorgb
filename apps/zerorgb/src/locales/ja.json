@@ -356,6 +356,7 @@
     "paramsFallback": "エフェクトのパラメーター",
     "brightness": "明るさ",
     "speed": "速度",
+    "smoothness": "スムージング",
     "palette": "パレット",
     "colorN": "色 {{n}}",
     "ledCount": "{{count}} LED",
@@ -410,7 +411,15 @@
     "music": {
       "name": "ミュージック",
       "param": {
-        "speed": "感度"
+        "speed": "感度",
+        "smoothness": "スムージング"
+      }
+    },
+    "vu_meter": {
+      "name": "VUメーター",
+      "param": {
+        "speed": "ピークの減衰",
+        "smoothness": "スムージング"
       }
     }
   },

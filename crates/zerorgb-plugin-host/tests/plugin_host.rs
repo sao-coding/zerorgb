@@ -1143,6 +1143,7 @@ fn hardware_effects_and_apply_mode() {
         .unwrap());
 
     let params = EffectParams {
+        smoothness: 8,
         speed: 70,
         brightness: 40,
         colors: vec![Rgb::new(1, 2, 3), Rgb::new(4, 5, 6)],

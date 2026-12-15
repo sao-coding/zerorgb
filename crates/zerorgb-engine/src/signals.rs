@@ -14,7 +14,7 @@ use parking_lot::{Mutex, RwLock};
 
 pub mod audio;
 
-pub use audio::{AudioSpectrum, BANDS};
+pub use audio::{AudioSpectrum, Smoother, BANDS, BINS, MAX_SMOOTHNESS};
 
 /// Identifies one kind of signal. Add a variant per new signal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -176,6 +176,7 @@ mod tests {
             out.set_audio(AudioSpectrum {
                 bands: [0.5; BANDS],
                 level: 0.5,
+                ..AudioSpectrum::default()
             });
             Box::new(Guard(Arc::clone(&self.0)))
         }

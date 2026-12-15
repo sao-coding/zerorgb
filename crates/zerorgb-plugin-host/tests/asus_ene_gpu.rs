@@ -248,6 +248,7 @@ fn hardware_effect_maps_speed_and_direction() {
     let mode = LightingMode::Effect {
         effect: "hw:rainbow".into(),
         params: EffectParams {
+            smoothness: 8,
             speed: 100,
             reverse: true,
             ..Default::default()

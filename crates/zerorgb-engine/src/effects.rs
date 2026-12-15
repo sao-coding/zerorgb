@@ -2,7 +2,7 @@ use std::f64::consts::TAU;
 use zerorgb_core::lighting::{EffectDescriptor, EffectParams, LightingMode};
 use zerorgb_core::Rgb;
 
-use crate::signals::{SignalKind, Signals, BANDS};
+use crate::signals::{AudioSpectrum, SignalKind, Signals, Smoother, BANDS};
 
 /// Everything an effect may read while rendering one frame.
 #[derive(Clone, Copy)]
@@ -11,6 +11,8 @@ pub struct RenderContext<'a> {
     pub time: f64,
     /// Live signals; zero for any signal the effect did not declare in [`Effect::signals`].
     pub signals: &'a Signals,
+    /// `(width, height)` when the zone is a row-major matrix (`width * height` LEDs).
+    pub matrix: Option<(u32, u32)>,
 }
 
 /// A stateful renderer for one zone.
@@ -34,6 +36,11 @@ pub fn builtin_effects() -> Vec<EffectDescriptor> {
         name: name.into(),
         color_count,
         uses_speed,
+        uses_smoothness: false,
+    };
+    let audio = |mut e: EffectDescriptor| {
+        e.uses_smoothness = true;
+        e
     };
     vec![
         d("static", "Static", 1, false),
@@ -43,7 +50,10 @@ pub fn builtin_effects() -> Vec<EffectDescriptor> {
         d("gradient_wave", "Gradient Wave", 2, true),
         d("comet", "Comet", 1, true),
         // `speed` is the sensitivity (input gain); `colors` is a low..high gradient.
-        d("music", "Music", 2, true),
+        audio(d("music", "Music", 2, true)),
+        // `speed` is the peak decay rate; `colors` is a low..high gradient (center..edge, or
+        // bottom..top on a matrix).
+        audio(d("vu_meter", "VU Meter", 2, true)),
     ]
 }
 
@@ -65,6 +75,7 @@ pub fn create_renderer(mode: &LightingMode) -> Result<Box<dyn Effect>, String> {
                 "gradient_wave" => Kind::GradientWave,
                 "comet" => Kind::Comet,
                 "music" => return Ok(Box::new(Music::new(params))),
+                "vu_meter" => return Ok(Box::new(VuMeter::new(params))),
                 other => return Err(other.to_owned()),
             };
             Ok(Box::new(Animated::new(kind, params)))
@@ -121,6 +132,24 @@ struct Music {
     gain: f32,
     brightness: f32,
     reverse: bool,
+    smoother: Smoother,
+}
+
+/// Value of the 16 bands at `src` (0..=1 along the zone) when drawn on `n` outputs: averages
+/// bands when there are more bands than outputs, interpolates between neighbours otherwise.
+fn band_at(bands: &[f32; BANDS], src: f32, n: usize) -> f32 {
+    if BANDS > n {
+        let w = BANDS as f32 / n as f32;
+        let a = ((src * (n - 1) as f32) * w).round() as usize;
+        let lo = a.min(BANDS - 1);
+        let hi = (lo + w.ceil() as usize - 1).min(BANDS - 1);
+        bands[lo..=hi].iter().sum::<f32>() / (hi - lo + 1) as f32
+    } else {
+        let x = src * (BANDS - 1) as f32;
+        let lo = x.floor() as usize;
+        let hi = (lo + 1).min(BANDS - 1);
+        bands[lo] + (bands[hi] - bands[lo]) * (x - lo as f32)
+    }
 }
 
 impl Music {
@@ -132,6 +161,7 @@ impl Music {
             gain: 2.0f32.powf((f32::from(p.speed.min(100)) - 50.0) / 25.0),
             brightness: brightness(p),
             reverse: p.reverse,
+            smoother: Smoother::new(p.smoothness),
         }
     }
 }
@@ -139,7 +169,7 @@ impl Music {
 impl Effect for Music {
     fn render(&mut self, ctx: &RenderContext<'_>, out: &mut [Rgb]) {
         let n = out.len();
-        let s = &ctx.signals.audio;
+        let s = &self.smoother.push(&ctx.signals.audio);
         for (i, o) in out.iter_mut().enumerate() {
             let pos = if n > 1 {
                 i as f32 / (n - 1) as f32
@@ -150,20 +180,7 @@ impl Effect for Music {
                 s.level
             } else {
                 let src = if self.reverse { 1.0 - pos } else { pos };
-                // Bands per LED: average them when there are more bands than LEDs,
-                // interpolate between neighbours otherwise.
-                if BANDS > n {
-                    let w = BANDS as f32 / n as f32;
-                    let a = ((src * (n - 1) as f32) * w).round() as usize;
-                    let lo = a.min(BANDS - 1);
-                    let hi = (lo + w.ceil() as usize - 1).min(BANDS - 1);
-                    s.bands[lo..=hi].iter().sum::<f32>() / (hi - lo + 1) as f32
-                } else {
-                    let x = src * (BANDS - 1) as f32;
-                    let lo = x.floor() as usize;
-                    let hi = (lo + 1).min(BANDS - 1);
-                    s.bands[lo] + (s.bands[hi] - s.bands[lo]) * (x - lo as f32)
-                }
+                band_at(&s.bands, src, n)
             };
             let lit = (v * self.gain).clamp(0.0, 1.0);
             *o = self.low.lerp(self.high, pos).scale(lit * self.brightness);
@@ -172,6 +189,135 @@ impl Effect for Music {
 
     fn signals(&self) -> &'static [SignalKind] {
         &[SignalKind::AudioSpectrum]
+    }
+}
+
+/// Level bar with a slowly falling peak marker. Linear zones: mirrored from the center.
+/// Matrix zones: one bar per column (each fed by the spectrum band at that column), growing
+/// bottom to top. The gradient runs from `low` (center / bottom) to `high` (edge / top).
+///
+/// Mirrored-bar and peak-hold ideas follow the VU-style audio effects of Skydimo /
+/// OpenRGBEffectsPlugin (GPL-2.0-or-later); this implementation is original.
+struct VuMeter {
+    low: Rgb,
+    high: Rgb,
+    brightness: f32,
+    reverse: bool,
+    /// Peak fall rate in full-scale units per second.
+    decay: f32,
+    smoother: Smoother,
+    peak: f32,
+    col_peaks: Vec<f32>,
+    last_time: Option<f64>,
+}
+
+impl VuMeter {
+    fn new(p: &EffectParams) -> Self {
+        Self {
+            low: p.colors.first().copied().unwrap_or(Rgb::new(0, 255, 80)),
+            high: p.colors.get(1).copied().unwrap_or(Rgb::new(255, 40, 0)),
+            brightness: brightness(p),
+            reverse: p.reverse,
+            // speed 0..=100 -> 0.1..2.0 per second (a full-scale peak takes 10 s .. 0.5 s).
+            decay: 0.1 + 1.9 * f32::from(p.speed.min(100)) / 100.0,
+            smoother: Smoother::new(p.smoothness),
+            peak: 0.0,
+            col_peaks: Vec::new(),
+            last_time: None,
+        }
+    }
+
+    /// Brightness 0..=1 of a cell covering `[a, b]` of full scale for a bar at `level`, and
+    /// whether the peak marker sits in it.
+    fn cell(level: f32, peak: f32, a: f32, b: f32) -> (f32, bool) {
+        let cover = ((level - a) / (b - a).max(1e-6)).clamp(0.0, 1.0);
+        let marker = peak > 0.001 && peak >= a && (peak < b || (b >= 1.0 - 1e-6));
+        (cover, marker)
+    }
+
+    fn paint(&self, at: f32, cover: f32, marker: bool) -> Rgb {
+        let lit = if marker { 1.0 } else { cover };
+        self.low.lerp(self.high, at).scale(lit * self.brightness)
+    }
+}
+
+/// Peak hold with linear fall.
+fn fall(peak: f32, level: f32, decay: f32, dt: f32) -> f32 {
+    level.max(peak - decay * dt).clamp(0.0, 1.0)
+}
+
+impl Effect for VuMeter {
+    fn render(&mut self, ctx: &RenderContext<'_>, out: &mut [Rgb]) {
+        let dt = self
+            .last_time
+            .map_or(0.0, |t| (ctx.time - t).clamp(0.0, 1.0) as f32);
+        self.last_time = Some(ctx.time);
+        let s = self.smoother.push(&ctx.signals.audio);
+        let n = out.len();
+        if n == 0 {
+            return;
+        }
+        match ctx.matrix {
+            Some((w, h)) if w > 0 && h > 0 && w as usize * h as usize == n => {
+                self.render_matrix(&s, w as usize, h as usize, dt, out);
+            }
+            _ => self.render_linear(&s, dt, out),
+        }
+    }
+
+    fn signals(&self) -> &'static [SignalKind] {
+        &[SignalKind::AudioSpectrum]
+    }
+}
+
+impl VuMeter {
+    fn render_linear(&mut self, s: &AudioSpectrum, dt: f32, out: &mut [Rgb]) {
+        let n = out.len();
+        let level = s.level.clamp(0.0, 1.0);
+        self.peak = fall(self.peak, level, self.decay, dt);
+        if n == 1 {
+            out[0] = self.paint(level, level, self.peak > level);
+            return;
+        }
+        let center = (n - 1) as f32 / 2.0;
+        let half = n as f32 / 2.0;
+        for (i, o) in out.iter_mut().enumerate() {
+            let dist = (i as f32 - center).abs();
+            let (mut a, mut b) = (((dist - 0.5) / half).max(0.0), (dist + 0.5) / half);
+            if self.reverse {
+                (a, b) = (1.0 - b.min(1.0), 1.0 - a);
+            }
+            let (cover, marker) = Self::cell(level, self.peak, a, b.min(1.0));
+            *o = self.paint(f32::midpoint(a, b.min(1.0)), cover, marker);
+        }
+    }
+
+    fn render_matrix(&mut self, s: &AudioSpectrum, w: usize, h: usize, dt: f32, out: &mut [Rgb]) {
+        self.col_peaks.resize(w, 0.0);
+        for x in 0..w {
+            let pos = if w > 1 {
+                x as f32 / (w - 1) as f32
+            } else {
+                0.0
+            };
+            let src = if self.reverse { 1.0 - pos } else { pos };
+            let level = if w == 1 {
+                s.level
+            } else {
+                band_at(&s.bands, src, w)
+            }
+            .clamp(0.0, 1.0);
+            let peak = fall(self.col_peaks[x], level, self.decay, dt);
+            self.col_peaks[x] = peak;
+            for y in 0..h {
+                // Row 0 is the top of the matrix.
+                let from_bottom = h - 1 - y;
+                let a = from_bottom as f32 / h as f32;
+                let b = (from_bottom + 1) as f32 / h as f32;
+                let (cover, marker) = Self::cell(level, peak, a, b);
+                out[y * w + x] = self.paint(f32::midpoint(a, b), cover, marker);
+            }
+        }
     }
 }
 
@@ -319,6 +465,7 @@ mod tests {
             &RenderContext {
                 time: t,
                 signals: &signals,
+                matrix: None,
             },
             &mut out,
         );
@@ -334,7 +481,7 @@ mod tests {
                 d.id
             );
         }
-        assert_eq!(builtin_effects().len(), 7);
+        assert_eq!(builtin_effects().len(), 8);
     }
 
     #[test]
@@ -367,6 +514,7 @@ mod tests {
             vec![Rgb::WHITE]
         );
         let p = EffectParams {
+            smoothness: 8,
             colors: vec![Rgb::new(200, 100, 0)],
             brightness: 50,
             ..Default::default()
@@ -405,6 +553,7 @@ mod tests {
     #[test]
     fn speed_zero_is_frozen() {
         let p = EffectParams {
+            smoothness: 8,
             speed: 0,
             ..Default::default()
         };
@@ -421,6 +570,7 @@ mod tests {
     #[test]
     fn brightness_zero_is_black() {
         let p = EffectParams {
+            smoothness: 8,
             brightness: 0,
             ..Default::default()
         };
@@ -435,6 +585,7 @@ mod tests {
         let fwd = render(&eff("rainbow_wave", EffectParams::default()), 0.0, 6);
         assert_eq!(fwd[0], Rgb::new(255, 0, 0));
         let p = EffectParams {
+            smoothness: 8,
             reverse: true,
             ..Default::default()
         };
@@ -446,6 +597,7 @@ mod tests {
     #[test]
     fn breathing_pulses() {
         let p = EffectParams {
+            smoothness: 8,
             speed: 100,
             ..Default::default()
         };
@@ -467,6 +619,7 @@ mod tests {
         let m = eff("gradient_wave", EffectParams::default());
         assert_ne!(render(&m, 0.0, 10), render(&m, 1.0, 10));
         let p = EffectParams {
+            smoothness: 8,
             colors: vec![Rgb::new(255, 0, 0), Rgb::new(0, 0, 255)],
             ..Default::default()
         };
@@ -477,6 +630,7 @@ mod tests {
     #[test]
     fn comet_head_and_tail() {
         let p = EffectParams {
+            smoothness: 8,
             speed: 0,
             colors: vec![Rgb::new(255, 0, 0)],
             ..Default::default()
@@ -495,7 +649,14 @@ mod tests {
     fn render_with(mode: &LightingMode, signals: &Signals, n: usize) -> Vec<Rgb> {
         let mut r = create_renderer(mode).unwrap();
         let mut out = vec![Rgb::BLACK; n];
-        r.render(&RenderContext { time: 0.0, signals }, &mut out);
+        r.render(
+            &RenderContext {
+                time: 0.0,
+                signals,
+                matrix: None,
+            },
+            &mut out,
+        );
         out
     }
 
@@ -507,7 +668,10 @@ mod tests {
             &[SignalKind::AudioSpectrum]
         );
         assert!(!create_renderer(&m).unwrap().is_static());
-        for d in builtin_effects().iter().filter(|d| d.id != "music") {
+        for d in builtin_effects()
+            .iter()
+            .filter(|d| d.id != "music" && d.id != "vu_meter")
+        {
             let r = create_renderer(&eff(&d.id, EffectParams::default())).unwrap();
             assert!(r.signals().is_empty(), "{}", d.id);
         }
@@ -526,6 +690,7 @@ mod tests {
         let rev = eff(
             "music",
             EffectParams {
+                smoothness: 8,
                 reverse: true,
                 ..Default::default()
             },
@@ -552,6 +717,7 @@ mod tests {
         sig.audio.level = 0.2;
         let lum = |speed| {
             let p = EffectParams {
+                smoothness: 8,
                 speed,
                 colors: vec![Rgb::WHITE, Rgb::WHITE],
                 ..Default::default()
@@ -567,5 +733,177 @@ mod tests {
         sig.audio.level = 1.0;
         let out = render_with(&eff("music", EffectParams::default()), &sig, 1);
         assert_ne!(out[0], Rgb::BLACK);
+    }
+
+    fn audio_with(level: f32, bands: [f32; BANDS]) -> Signals {
+        let mut sig = Signals::default();
+        sig.audio.level = level;
+        sig.audio.bands = bands;
+        sig
+    }
+
+    fn at(
+        r: &mut dyn Effect,
+        t: f64,
+        sig: &Signals,
+        matrix: Option<(u32, u32)>,
+        n: usize,
+    ) -> Vec<Rgb> {
+        let mut out = vec![Rgb::BLACK; n];
+        r.render(
+            &RenderContext {
+                time: t,
+                signals: sig,
+                matrix,
+            },
+            &mut out,
+        );
+        out
+    }
+
+    fn lit(out: &[Rgb]) -> Vec<bool> {
+        out.iter().map(|c| *c != Rgb::BLACK).collect()
+    }
+
+    #[test]
+    fn smoothness_is_per_effect() {
+        let p = |smoothness| EffectParams {
+            smoothness,
+            colors: vec![Rgb::WHITE, Rgb::WHITE],
+            ..Default::default()
+        };
+        let mut raw = create_renderer(&eff("music", p(1))).unwrap();
+        let mut slow = create_renderer(&eff("music", p(8))).unwrap();
+        let loud = audio_with(1.0, [1.0; BANDS]);
+        let quiet = Signals::default();
+        // Interleave both effects over the same frames: each keeps its own history.
+        for _ in 0..8 {
+            at(&mut *raw, 0.0, &loud, None, 4);
+            at(&mut *slow, 0.0, &loud, None, 4);
+        }
+        let raw_out = at(&mut *raw, 0.0, &quiet, None, 4)[0];
+        let slow_out = at(&mut *slow, 0.0, &quiet, None, 4)[0];
+        assert_eq!(raw_out, Rgb::BLACK);
+        assert!(slow_out.r > 150, "{slow_out:?}");
+        // A fresh smoothness-1 effect is not influenced by the slow one's history.
+        let mut other = create_renderer(&eff("music", p(1))).unwrap();
+        assert_eq!(at(&mut *other, 0.0, &quiet, None, 4)[0], Rgb::BLACK);
+    }
+
+    #[test]
+    fn vu_declares_audio_and_is_silent_when_quiet() {
+        let m = eff("vu_meter", EffectParams::default());
+        let mut r = create_renderer(&m).unwrap();
+        assert_eq!(r.signals(), &[SignalKind::AudioSpectrum]);
+        assert_eq!(
+            at(&mut *r, 0.0, &Signals::default(), None, 9),
+            vec![Rgb::BLACK; 9]
+        );
+    }
+
+    #[test]
+    fn vu_linear_is_mirrored_from_center() {
+        let p = EffectParams {
+            smoothness: 1,
+            ..Default::default()
+        };
+        let mut r = create_renderer(&eff("vu_meter", p)).unwrap();
+        let out = at(&mut *r, 0.0, &audio_with(0.5, [0.0; BANDS]), None, 21);
+        let l = lit(&out);
+        assert!(l[10] && l[9] && l[11]);
+        assert!(!l[0] && !l[20]);
+        for i in 0..21 {
+            assert_eq!(out[i], out[20 - i], "{i}");
+        }
+        // Louder -> more LEDs.
+        let mut r2 = create_renderer(&eff(
+            "vu_meter",
+            EffectParams {
+                smoothness: 1,
+                ..Default::default()
+            },
+        ))
+        .unwrap();
+        let more = lit(&at(&mut *r2, 0.0, &audio_with(1.0, [0.0; BANDS]), None, 21));
+        assert!(more.iter().filter(|b| **b).count() > l.iter().filter(|b| **b).count());
+    }
+
+    #[test]
+    fn vu_peak_decays_with_speed() {
+        // Count lit LEDs after the level drops to zero for 0.5 s.
+        let after = |speed: u8| {
+            let p = EffectParams {
+                speed,
+                smoothness: 1,
+                ..Default::default()
+            };
+            let mut r = create_renderer(&eff("vu_meter", p)).unwrap();
+            at(&mut *r, 0.0, &audio_with(1.0, [0.0; BANDS]), None, 41);
+            let held = lit(&at(&mut *r, 0.01, &Signals::default(), None, 41));
+            assert!(
+                held[0] && held[40],
+                "peak marker holds right after the drop"
+            );
+            let out = lit(&at(&mut *r, 0.51, &Signals::default(), None, 41));
+            out.iter().position(|b| *b)
+        };
+        // Slow decay: the marker is still near the edge; fast decay: it has moved inward
+        // (or is gone entirely, which counts as further).
+        let slow = after(0).expect("slow peak still visible");
+        let fast = after(100).unwrap_or(usize::MAX);
+        assert!(slow <= 3, "{slow}");
+        assert!(fast > slow);
+    }
+
+    #[test]
+    fn vu_peak_disappears_eventually() {
+        let p = EffectParams {
+            speed: 100,
+            smoothness: 1,
+            ..Default::default()
+        };
+        let mut r = create_renderer(&eff("vu_meter", p)).unwrap();
+        at(&mut *r, 0.0, &audio_with(1.0, [0.0; BANDS]), None, 11);
+        let out = at(&mut *r, 1.0, &Signals::default(), None, 11);
+        assert_eq!(out, vec![Rgb::BLACK; 11]);
+    }
+
+    #[test]
+    fn vu_matrix_draws_columns_bottom_to_top() {
+        let p = EffectParams {
+            smoothness: 1,
+            ..Default::default()
+        };
+        let mut r = create_renderer(&eff("vu_meter", p)).unwrap();
+        let mut bands = [0.0; BANDS];
+        bands[..4].fill(1.0);
+        bands[BANDS - 4..].fill(0.5);
+        let (w, h) = (4usize, 8usize);
+        let out = at(
+            &mut *r,
+            0.0,
+            &audio_with(0.0, bands),
+            Some((w as u32, h as u32)),
+            w * h,
+        );
+        let col = |x: usize| {
+            (0..h)
+                .map(|y| out[y * w + x] != Rgb::BLACK)
+                .collect::<Vec<_>>()
+        };
+        // Column 0 (low band) is full, column 3 (high band) is half, filled from the bottom.
+        assert!(col(0).iter().all(|b| *b));
+        let c3 = col(3);
+        // Rows 4..8 are the bar; row 3 holds the peak marker at the bar top.
+        assert!(c3[7] && c3[4] && !c3[2] && !c3[0], "{c3:?}");
+        // A matrix that does not match the LED count falls back to linear.
+        let lin = at(
+            &mut *create_renderer(&eff("vu_meter", EffectParams::default())).unwrap(),
+            0.0,
+            &audio_with(1.0, [0.0; BANDS]),
+            Some((3, 3)),
+            10,
+        );
+        assert_eq!(lin[0], lin[9]);
     }
 }
