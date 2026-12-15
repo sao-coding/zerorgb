@@ -93,7 +93,11 @@ export function LightingEditor({
       : t(`effect.${e.id}.name`, { defaultValue: e.name });
   /** Parameter label: a plugin may rename it per effect (`effect.<id>.param.<param>`). */
   const paramLabel = (e: EffectDescriptor | undefined, param: string, fallback: string) =>
-    e && e.id.startsWith("hw:") ? tp(pluginId, `effect.${e.id}.param.${param}`, fallback) : fallback;
+    e?.id.startsWith("hw:")
+      ? tp(pluginId, `effect.${e.id}.param.${param}`, fallback)
+      : e
+        ? t(`effect.${e.id}.param.${param}`, { defaultValue: fallback })
+        : fallback;
   const [draft, setDraft] = useSyncedDraft(toDraft(mode ?? seed, effects), { enabled: mode !== undefined });
   const allEffects = [...effects, ...hardwareEffects];
   const fx = allEffects.find((e) => e.id === draft.effect);

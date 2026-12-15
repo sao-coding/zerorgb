@@ -516,6 +516,12 @@
     },
     "comet": {
       "name": "彗星"
+    },
+    "music": {
+      "name": "音乐律动",
+      "param": {
+        "speed": "灵敏度"
+      }
     }
   },
   "color": {
