@@ -3250,3 +3250,36 @@ fn read_direct_gives_up_quickly_while_the_device_is_busy() {
     h.log.lock().render_delay_ms = 0;
     h.rt.shutdown();
 }
+
+#[test]
+fn audio_signal_runs_only_while_a_music_zone_is_active() {
+    use zerorgb_core::lighting::EffectParams;
+    use zerorgb_engine::signals::SignalKind;
+    let h = start(temp_state_path("music-signal"), &["a"]);
+    wait_until("device", Duration::from_secs(5), || {
+        devices(&h.rt).len() == 1
+    });
+    let subs = || h.rt.signals().subscribers(SignalKind::AudioSpectrum);
+    // Idle: nothing subscribes.
+    std::thread::sleep(Duration::from_millis(200));
+    assert_eq!(subs(), 0);
+    let set = |mode: LightingMode| {
+        h.rt.execute(
+            Command::SetLighting {
+                target: zone_target("a"),
+                mode,
+                ttl_secs: None,
+            },
+            Origin::Cli,
+        )
+        .unwrap();
+    };
+    set(LightingMode::Effect {
+        effect: "music".into(),
+        params: EffectParams::default(),
+    });
+    wait_until("subscribed", Duration::from_secs(5), || subs() == 1);
+    set(static_color(RED));
+    wait_until("unsubscribed", Duration::from_secs(5), || subs() == 0);
+    h.rt.shutdown();
+}

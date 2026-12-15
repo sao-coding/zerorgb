@@ -2,10 +2,25 @@ use std::f64::consts::TAU;
 use zerorgb_core::lighting::{EffectDescriptor, EffectParams, LightingMode};
 use zerorgb_core::Rgb;
 
+use crate::signals::{SignalKind, Signals, BANDS};
+
+/// Everything an effect may read while rendering one frame.
+#[derive(Clone, Copy)]
+pub struct RenderContext<'a> {
+    /// Seconds since the effect started.
+    pub time: f64,
+    /// Live signals; zero for any signal the effect did not declare in [`Effect::signals`].
+    pub signals: &'a Signals,
+}
+
 /// A stateful renderer for one zone.
 pub trait Effect: Send {
-    /// Fill `out` (len == zone LED count) for time `t_secs` since the effect started.
-    fn render(&mut self, t_secs: f64, out: &mut [Rgb]);
+    /// Fill `out` (len == zone LED count).
+    fn render(&mut self, ctx: &RenderContext<'_>, out: &mut [Rgb]);
+    /// Signals this effect reads. The engine keeps them running only while it is active.
+    fn signals(&self) -> &'static [SignalKind] {
+        &[]
+    }
     /// True if output never changes over time (lets the runtime skip re-sending frames).
     fn is_static(&self) -> bool {
         false
@@ -27,6 +42,8 @@ pub fn builtin_effects() -> Vec<EffectDescriptor> {
         d("rainbow_wave", "Rainbow Wave", 0, true),
         d("gradient_wave", "Gradient Wave", 2, true),
         d("comet", "Comet", 1, true),
+        // `speed` is the sensitivity (input gain); `colors` is a low..high gradient.
+        d("music", "Music", 2, true),
     ]
 }
 
@@ -47,6 +64,7 @@ pub fn create_renderer(mode: &LightingMode) -> Result<Box<dyn Effect>, String> {
                 "rainbow_wave" => Kind::RainbowWave,
                 "gradient_wave" => Kind::GradientWave,
                 "comet" => Kind::Comet,
+                "music" => return Ok(Box::new(Music::new(params))),
                 other => return Err(other.to_owned()),
             };
             Ok(Box::new(Animated::new(kind, params)))
@@ -75,7 +93,7 @@ pub fn speed_to_rate(speed: u8) -> f64 {
 struct Solid(Rgb);
 
 impl Effect for Solid {
-    fn render(&mut self, _t: f64, out: &mut [Rgb]) {
+    fn render(&mut self, _ctx: &RenderContext<'_>, out: &mut [Rgb]) {
         out.fill(self.0);
     }
     fn is_static(&self) -> bool {
@@ -86,13 +104,74 @@ impl Effect for Solid {
 struct DirectColors(Vec<Rgb>);
 
 impl Effect for DirectColors {
-    fn render(&mut self, _t: f64, out: &mut [Rgb]) {
+    fn render(&mut self, _ctx: &RenderContext<'_>, out: &mut [Rgb]) {
         for (i, o) in out.iter_mut().enumerate() {
             *o = self.0.get(i).copied().unwrap_or(Rgb::BLACK);
         }
     }
     fn is_static(&self) -> bool {
         true
+    }
+}
+
+/// Spectrum bars: LEDs map to bands low..high along the zone, lit by the band level.
+struct Music {
+    low: Rgb,
+    high: Rgb,
+    gain: f32,
+    brightness: f32,
+    reverse: bool,
+}
+
+impl Music {
+    fn new(p: &EffectParams) -> Self {
+        Self {
+            low: p.colors.first().copied().unwrap_or(Rgb::new(0, 128, 255)),
+            high: p.colors.get(1).copied().unwrap_or(Rgb::new(255, 0, 200)),
+            // Sensitivity 0..=100 -> gain 0.25x..4x (50 = 1x).
+            gain: 2.0f32.powf((f32::from(p.speed.min(100)) - 50.0) / 25.0),
+            brightness: brightness(p),
+            reverse: p.reverse,
+        }
+    }
+}
+
+impl Effect for Music {
+    fn render(&mut self, ctx: &RenderContext<'_>, out: &mut [Rgb]) {
+        let n = out.len();
+        let s = &ctx.signals.audio;
+        for (i, o) in out.iter_mut().enumerate() {
+            let pos = if n > 1 {
+                i as f32 / (n - 1) as f32
+            } else {
+                0.0
+            };
+            let v = if n == 1 {
+                s.level
+            } else {
+                let src = if self.reverse { 1.0 - pos } else { pos };
+                // Bands per LED: average them when there are more bands than LEDs,
+                // interpolate between neighbours otherwise.
+                if BANDS > n {
+                    let w = BANDS as f32 / n as f32;
+                    let a = ((src * (n - 1) as f32) * w).round() as usize;
+                    let lo = a.min(BANDS - 1);
+                    let hi = (lo + w.ceil() as usize - 1).min(BANDS - 1);
+                    s.bands[lo..=hi].iter().sum::<f32>() / (hi - lo + 1) as f32
+                } else {
+                    let x = src * (BANDS - 1) as f32;
+                    let lo = x.floor() as usize;
+                    let hi = (lo + 1).min(BANDS - 1);
+                    s.bands[lo] + (s.bands[hi] - s.bands[lo]) * (x - lo as f32)
+                }
+            };
+            let lit = (v * self.gain).clamp(0.0, 1.0);
+            *o = self.low.lerp(self.high, pos).scale(lit * self.brightness);
+        }
+    }
+
+    fn signals(&self) -> &'static [SignalKind] {
+        &[SignalKind::AudioSpectrum]
     }
 }
 
@@ -154,7 +233,8 @@ impl Animated {
 }
 
 impl Effect for Animated {
-    fn render(&mut self, t: f64, out: &mut [Rgb]) {
+    fn render(&mut self, ctx: &RenderContext<'_>, out: &mut [Rgb]) {
+        let t = ctx.time;
         let n = out.len();
         if n == 0 {
             return;
@@ -234,7 +314,14 @@ mod tests {
     fn render(mode: &LightingMode, t: f64, n: usize) -> Vec<Rgb> {
         let mut r = create_renderer(mode).unwrap();
         let mut out = vec![Rgb::new(1, 2, 3); n];
-        r.render(t, &mut out);
+        let signals = Signals::default();
+        r.render(
+            &RenderContext {
+                time: t,
+                signals: &signals,
+            },
+            &mut out,
+        );
         out
     }
 
@@ -247,7 +334,7 @@ mod tests {
                 d.id
             );
         }
-        assert_eq!(builtin_effects().len(), 6);
+        assert_eq!(builtin_effects().len(), 7);
     }
 
     #[test]
@@ -403,5 +490,82 @@ mod tests {
         let p2 = EffectParams { speed: 100, ..p };
         let m = eff("comet", p2);
         assert_ne!(render(&m, 0.0, 12), render(&m, 0.25, 12));
+    }
+
+    fn render_with(mode: &LightingMode, signals: &Signals, n: usize) -> Vec<Rgb> {
+        let mut r = create_renderer(mode).unwrap();
+        let mut out = vec![Rgb::BLACK; n];
+        r.render(&RenderContext { time: 0.0, signals }, &mut out);
+        out
+    }
+
+    #[test]
+    fn music_declares_audio_and_others_do_not() {
+        let m = eff("music", EffectParams::default());
+        assert_eq!(
+            create_renderer(&m).unwrap().signals(),
+            &[SignalKind::AudioSpectrum]
+        );
+        assert!(!create_renderer(&m).unwrap().is_static());
+        for d in builtin_effects().iter().filter(|d| d.id != "music") {
+            let r = create_renderer(&eff(&d.id, EffectParams::default())).unwrap();
+            assert!(r.signals().is_empty(), "{}", d.id);
+        }
+    }
+
+    #[test]
+    fn music_silent_is_black_and_reacts_to_bands() {
+        let m = eff("music", EffectParams::default());
+        assert_eq!(render_with(&m, &Signals::default(), 8), vec![Rgb::BLACK; 8]);
+        let mut sig = Signals::default();
+        sig.audio.bands[0] = 1.0;
+        let out = render_with(&m, &sig, 16);
+        assert_ne!(out[0], Rgb::BLACK);
+        assert_eq!(out[15], Rgb::BLACK);
+        // Reverse puts the low band at the far end.
+        let rev = eff(
+            "music",
+            EffectParams {
+                reverse: true,
+                ..Default::default()
+            },
+        );
+        let out = render_with(&rev, &sig, 16);
+        assert_eq!(out[0], Rgb::BLACK);
+        assert_ne!(out[15], Rgb::BLACK);
+    }
+
+    #[test]
+    fn music_more_leds_and_fewer_leds_than_bands() {
+        let mut sig = Signals::default();
+        sig.audio.bands = [1.0; BANDS];
+        for n in [2, 5, 16, 40] {
+            let out = render_with(&eff("music", EffectParams::default()), &sig, n);
+            assert!(out.iter().all(|c| *c != Rgb::BLACK), "n={n}");
+        }
+    }
+
+    #[test]
+    fn music_sensitivity_scales_output() {
+        let mut sig = Signals::default();
+        sig.audio.bands = [0.2; BANDS];
+        sig.audio.level = 0.2;
+        let lum = |speed| {
+            let p = EffectParams {
+                speed,
+                colors: vec![Rgb::WHITE, Rgb::WHITE],
+                ..Default::default()
+            };
+            render_with(&eff("music", p), &sig, 4)[0].r
+        };
+        assert!(lum(100) > lum(50) && lum(50) > lum(0));
+    }
+
+    #[test]
+    fn music_single_led_uses_level() {
+        let mut sig = Signals::default();
+        sig.audio.level = 1.0;
+        let out = render_with(&eff("music", EffectParams::default()), &sig, 1);
+        assert_ne!(out[0], Rgb::BLACK);
     }
 }
