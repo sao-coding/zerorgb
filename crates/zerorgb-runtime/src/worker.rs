@@ -18,8 +18,9 @@ use zerorgb_core::display::DisplayMode;
 use zerorgb_core::lighting::LightingMode;
 use zerorgb_core::sensor::{SensorReading, SensorSnapshot, SensorUnit};
 use zerorgb_core::{DeviceDriver, Error, LightingFrame, Result, Rgb};
-use zerorgb_engine::effects::{create_renderer, Effect};
+use zerorgb_engine::effects::{create_renderer, Effect, RenderContext};
 use zerorgb_engine::fan::FanEvaluator;
+use zerorgb_engine::signals::{SignalHub, Subscription};
 
 const FAN_TICK: Duration = Duration::from_secs(1);
 /// Re-send an unchanged duty at least this often (some controllers revert on silence).
@@ -65,6 +66,8 @@ pub(crate) struct WorkerCtx {
     pub generation: u64,
     /// System sensors merged into every fan evaluation.
     pub sensors: Arc<crate::sensors::SensorHub>,
+    /// Live signals; zones subscribe only for the signals their effect declares.
+    pub signals: SignalHub,
     /// True while the worker is executing a driver call (write/read/tick).
     pub busy: Arc<AtomicBool>,
     /// Runtime-side cache of `read_direct` results per zone.
@@ -95,6 +98,8 @@ fn guarded<T>(f: impl FnOnce() -> Result<T>) -> Result<T> {
 struct ZoneRender {
     mode: LightingMode,
     effect: Box<dyn Effect>,
+    /// Signals the effect reads; dropped (stopping idle sources) when the zone changes.
+    _subs: Vec<Subscription>,
     started: Instant,
     buf: Vec<Rgb>,
     /// Static output already delivered to the device.
@@ -595,11 +600,19 @@ fn sync_zones(
                 }
             }
         };
+        // Subscribe before `insert` drops the old zone (and its subscriptions), so a source
+        // shared by old and new does not restart.
+        let subs = effect
+            .signals()
+            .iter()
+            .filter_map(|k| ctx.signals.subscribe(*k))
+            .collect();
         zones.insert(
             zone_id,
             ZoneRender {
                 mode,
                 effect,
+                _subs: subs,
                 started: Instant::now(),
                 buf: vec![Rgb::BLACK; led_count as usize],
                 // A hardware zone has nothing to send; a forced-off one still gets a black frame.
@@ -629,7 +642,7 @@ fn sync_zones(
 fn off_renderer() -> Box<dyn Effect> {
     struct Off;
     impl Effect for Off {
-        fn render(&mut self, _t: f64, out: &mut [Rgb]) {
+        fn render(&mut self, _ctx: &RenderContext<'_>, out: &mut [Rgb]) {
             out.fill(Rgb::BLACK);
         }
         fn is_static(&self) -> bool {
@@ -646,12 +659,22 @@ fn render(
     now: Instant,
 ) -> Result<()> {
     let mut frame = LightingFrame::default();
+    let signals = ctx.signals.read();
     for (id, z) in zones.iter_mut() {
         if !z.wants_frame() {
             continue;
         }
         let t = now.saturating_duration_since(z.started).as_secs_f64();
-        let ok = catch_unwind(AssertUnwindSafe(|| z.effect.render(t, &mut z.buf))).is_ok();
+        let ok = catch_unwind(AssertUnwindSafe(|| {
+            z.effect.render(
+                &RenderContext {
+                    time: t,
+                    signals: &signals,
+                },
+                &mut z.buf,
+            );
+        }))
+        .is_ok();
         if !ok {
             tracing::error!("{}: zone {id}: effect panicked, turning off", ctx.info.id);
             z.effect = off_renderer();

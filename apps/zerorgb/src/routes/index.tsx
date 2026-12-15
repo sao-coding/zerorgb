@@ -532,7 +532,11 @@ function LightingModeEditor({
       : t(`effect.${e.id}.name`, { defaultValue: e.name });
 
   const paramLabel = (e: EffectDescriptor | undefined, param: string, fallback: string) =>
-    e && e.id.startsWith("hw:") ? tp(singlePluginId, `effect.${e.id}.param.${param}`, fallback) : fallback;
+    e?.id.startsWith("hw:")
+      ? tp(singlePluginId, `effect.${e.id}.param.${param}`, fallback)
+      : e
+        ? t(`effect.${e.id}.param.${param}`, { defaultValue: fallback })
+        : fallback;
 
   const hsv = hexToHsv(draft.color);
   const paletteCount = draft.kind === "effect" || draft.kind === "hw" ? (fx?.color_count ?? 0) : 0;

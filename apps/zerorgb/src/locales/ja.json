@@ -406,6 +406,12 @@
     },
     "comet": {
       "name": "コメット"
+    },
+    "music": {
+      "name": "ミュージック",
+      "param": {
+        "speed": "感度"
+      }
     }
   },
   "color": {

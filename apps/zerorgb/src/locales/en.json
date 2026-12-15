@@ -528,6 +528,12 @@
     },
     "comet": {
       "name": "Comet"
+    },
+    "music": {
+      "name": "Music",
+      "param": {
+        "speed": "Sensitivity"
+      }
     }
   },
   "color": {
