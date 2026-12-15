@@ -125,6 +125,8 @@ zerorgb_app=info,zerorgb_lib=info";
 pub fn init_logging() -> Option<tracing_appender::non_blocking::WorkerGuard> {
     use tracing_subscriber::{fmt, prelude::*, EnvFilter};
     let dir = config_dir()?.join("logs");
+    // tracing-appender prunes old files at build time and prints an error if the dir is missing.
+    std::fs::create_dir_all(&dir).ok()?;
     let appender = tracing_appender::rolling::Builder::new()
         .rotation(tracing_appender::rolling::Rotation::DAILY)
         .filename_prefix("zerorgb.log")
