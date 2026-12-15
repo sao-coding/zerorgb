@@ -188,3 +188,6 @@ export function onAppUpdateProgress(cb: (p: AppUpdateProgress) => void): Promise
 export function onAppUpdateAvailable(cb: (u: AvailableUpdate) => void): Promise<UnlistenFn> {
   return listen<AvailableUpdate>(APP_UPDATE_AVAILABLE_EVENT, (e) => cb(e.payload));
 }
+
+export const getLogDir = () => invoke<string>("log_dir");
+export const openLogDir = () => invoke<void>("open_log_dir");

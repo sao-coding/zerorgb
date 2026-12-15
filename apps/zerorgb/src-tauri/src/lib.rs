@@ -128,6 +128,8 @@ pub fn run() {
             commands::store::store_installed,
             commands::store::store_get_settings,
             commands::store::store_set_settings,
+            commands::logs::log_dir,
+            commands::logs::open_log_dir,
             commands::app_update::app_update_info,
             commands::app_update::app_update_check,
             commands::app_update::app_update_download,

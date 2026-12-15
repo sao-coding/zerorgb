@@ -204,6 +204,9 @@
     "configFileDescription": "导入或导出完整配置（含所有设备设置与场景）。",
     "importConfig": "导入配置文件",
     "exportConfig": "导出配置文件",
+    "logs": "日志",
+    "logsDescription": "日志文件保存位置。如果设备或插件无法加载，请打开此文件夹并在反馈问题时附上最新的日志。",
+    "openLogDir": "打开日志文件夹",
     "httpApi": {
       "title": "本地 API",
       "description": "供脚本、Home Assistant 及本机或局域网内其他应用使用的 HTTP / WebSocket API。",

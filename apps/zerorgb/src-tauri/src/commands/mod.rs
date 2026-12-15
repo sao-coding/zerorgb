@@ -1,6 +1,7 @@
 pub mod app_update;
 pub mod http_api;
 pub mod i18n;
+pub mod logs;
 pub mod mqtt;
 pub mod openrgb;
 pub mod profiles;

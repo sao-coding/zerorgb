@@ -122,6 +122,9 @@
     "configFileDescription": "すべての設定（デバイス設定とプロファイルを含む）をインポートまたはエクスポートします。",
     "importConfig": "設定ファイルをインポート",
     "exportConfig": "設定ファイルをエクスポート",
+    "logs": "ログ",
+    "logsDescription": "ログファイルの保存場所です。デバイスやプラグインが読み込めない場合は、このフォルダーを開いて最新のログを添付して報告してください。",
+    "openLogDir": "ログフォルダーを開く",
     "httpApi": {
       "title": "ローカル API",
       "description": "このPCやネットワーク上のスクリプト、Home Assistant などから使える HTTP / WebSocket API です。",

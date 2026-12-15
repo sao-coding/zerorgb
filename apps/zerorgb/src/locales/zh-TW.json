@@ -204,6 +204,9 @@
     "configFileDescription": "匯入或匯出完整設定（含所有裝置設定與情境）。",
     "importConfig": "匯入設定檔",
     "exportConfig": "匯出設定檔",
+    "logs": "記錄檔",
+    "logsDescription": "記錄檔的儲存位置。如果裝置或外掛無法載入，請開啟此資料夾，回報問題時附上最新的記錄檔。",
+    "openLogDir": "開啟記錄檔資料夾",
     "httpApi": {
       "title": "本機 API",
       "description": "供腳本、Home Assistant 及本機或區域網路內其他應用程式使用的 HTTP / WebSocket API。",

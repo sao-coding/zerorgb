@@ -214,6 +214,9 @@
     "configFileDescription": "Import or export the full configuration (all device settings and profiles).",
     "importConfig": "Import configuration",
     "exportConfig": "Export configuration",
+    "logs": "Logs",
+    "logsDescription": "Log files are stored here. If devices or plugins fail to load, open this folder and attach the latest log when reporting the issue.",
+    "openLogDir": "Open log folder",
     "httpApi": {
       "title": "Local API",
       "description": "HTTP and WebSocket API for scripts, Home Assistant and other apps on this PC or your network.",

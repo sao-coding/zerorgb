@@ -116,6 +116,11 @@ pub fn config_dir() -> Option<std::path::PathBuf> {
     Some(directories::BaseDirs::new()?.config_dir().join("zerorgb"))
 }
 
+/// Log dir: `%APPDATA%\zerorgb\logs`.
+pub fn log_dir() -> Option<std::path::PathBuf> {
+    Some(config_dir()?.join("logs"))
+}
+
 /// Default log filter: info for every zerorgb crate (EnvFilter targets are module-path prefixes,
 /// so there is no wildcard; keep this list in step with the workspace crates), warn otherwise.
 const DEFAULT_LOG_FILTER: &str = "warn,zerorgb=info,zerorgb_api=info,zerorgb_core=info,\
@@ -128,7 +133,7 @@ zerorgb_app=info,zerorgb_lib=info";
 /// Filter with `RUST_LOG`; default is info for zerorgb crates and plugins, warn otherwise.
 pub fn init_logging() -> Option<tracing_appender::non_blocking::WorkerGuard> {
     use tracing_subscriber::{fmt, prelude::*, EnvFilter};
-    let dir = config_dir()?.join("logs");
+    let dir = log_dir()?;
     // tracing-appender prunes old files at build time and prints an error if the dir is missing.
     std::fs::create_dir_all(&dir).ok()?;
     let appender = tracing_appender::rolling::Builder::new()
