@@ -1,0 +1,17 @@
+{
+  "description": "Feature report of a different length (101 bytes): the plugin must decline the device.",
+  "endpoints": [
+    {
+      "transport": "hid",
+      "name": "mystic",
+      "vid": "0x1462",
+      "pid": "0x7D46",
+      "usage_page": "0x0001",
+      "usage": 0,
+      "interface": 0,
+      "serial": "MS7D46-FIXTURE",
+      "product": "MYSTIC LIGHT ",
+      "feature_responses": { "0x52": "520000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000" }
+    }
+  ]
+}

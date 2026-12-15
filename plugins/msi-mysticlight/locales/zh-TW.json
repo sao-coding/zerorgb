@@ -1,0 +1,92 @@
+{
+  "_meta": {
+    "name": "繁體中文"
+  },
+  "plugin": {
+    "name": "MSI Mystic Light（USB 主機板燈光）"
+  },
+  "effect": {
+    "hw:breathing": {
+      "name": "呼吸"
+    },
+    "hw:flashing": {
+      "name": "閃爍"
+    },
+    "hw:double_flashing": {
+      "name": "雙閃"
+    },
+    "hw:lightning": {
+      "name": "閃電"
+    },
+    "hw:meteor": {
+      "name": "流星"
+    },
+    "hw:color_ring": {
+      "name": "彩環"
+    },
+    "hw:planetary": {
+      "name": "行星"
+    },
+    "hw:double_meteor": {
+      "name": "雙流星"
+    },
+    "hw:energy": {
+      "name": "能量"
+    },
+    "hw:blink": {
+      "name": "眨眼"
+    },
+    "hw:clock": {
+      "name": "時鐘"
+    },
+    "hw:color_pulse": {
+      "name": "色彩脈衝"
+    },
+    "hw:color_shift": {
+      "name": "色彩漸變"
+    },
+    "hw:color_wave": {
+      "name": "色彩波浪"
+    },
+    "hw:marquee": {
+      "name": "跑馬燈"
+    },
+    "hw:rainbow_wave": {
+      "name": "彩虹波浪"
+    },
+    "hw:visor": {
+      "name": "掃描"
+    },
+    "hw:rainbow_flashing": {
+      "name": "彩虹閃爍"
+    },
+    "hw:color_ring_double_flashing": {
+      "name": "彩環雙閃"
+    },
+    "hw:stack": {
+      "name": "堆疊"
+    },
+    "hw:fire": {
+      "name": "火焰"
+    }
+  },
+  "zone": {
+    "jrgb1": "JRGB1（12V RGB）",
+    "jrainbow1": "JRAINBOW1（5V ARGB）",
+    "jrainbow2": "JRAINBOW2（5V ARGB）"
+  },
+  "setting": {
+    "jrainbow1_leds": {
+      "label": "JRAINBOW1 燈珠數量",
+      "description": "JRAINBOW1 上的燈珠數量。1 = 整個接頭單一顏色（僅硬體燈效）；2 以上啟用逐顆燈珠串流（最多 40）。"
+    },
+    "jrainbow2_leds": {
+      "label": "JRAINBOW2 燈珠數量",
+      "description": "JRAINBOW2 上的燈珠數量。1 = 整個接頭單一顏色（僅硬體燈效）；2 以上啟用逐顆燈珠串流（最多 40）。"
+    },
+    "save_on_shutdown": {
+      "label": "結束時寫入快閃記憶體",
+      "description": "zerorgb 關閉時，把最後的硬體燈效寫入控制器快閃記憶體，斷電後仍保留。預設關閉：一般運作絕不寫入快閃記憶體。"
+    }
+  }
+}

@@ -1,0 +1,36 @@
+zerorgb plugin: MSI Mystic Light (USB mainboard lighting)
+
+This plugin is licensed AGPL-3.0-or-later. Its protocol knowledge comes from OpenRGB, which is
+licensed GPL-2.0-or-later (compatible with AGPL-3.0-or-later). The original notices follow.
+
+----------------------------------------------------------------------------
+OpenRGB
+https://gitlab.com/CalcProgrammer1/OpenRGB
+Commit a4244aba79073d6f41990194dec41807824fab24 (master, read on 2026-12-15)
+
+Files used (each carries `SPDX-License-Identifier: GPL-2.0-or-later` and "This file is part of
+the OpenRGB project"):
+
+  Controllers/MSIMotherboardController/MSIMotherboardCommon.h
+      Copyright (c) Adam Honse (CalcProgrammer1), 06 Mar 2021, and OpenRGB contributors
+  Controllers/MSIMotherboardController/MSIMotherboardControllerDetect.cpp
+      "part of the OpenRGB project", OpenRGB contributors
+  Controllers/MSIMotherboardController/MSIMotherboard185Controller/MSIMotherboard185Controller.h
+  Controllers/MSIMotherboardController/MSIMotherboard185Controller/MSIMotherboard185Controller.cpp
+  Controllers/MSIMotherboardController/MSIMotherboard185Controller/RGBController_MSIMotherboard185.cpp
+      Copyright (c) Adam Honse (CalcProgrammer1) and OpenRGB contributors
+
+What was taken (re-implemented in Luau, not copied):
+  * The layout of the 185-byte configuration report 0x52 (zone offsets, zone record fields, flag
+    bits, speed / brightness packing) and the effect id table.
+  * The way a zone write is done (read, change one zone, write; unchanged state sent first;
+    save flag only on request) and the special handling of the on-board zone on boards without
+    on-board LEDs.
+  * The synchronised per-LED mode: the enable message constants, the 0x53 report layout and the
+    LED slot order.
+  * The board table entries (PIDs 0x7D42, 0x7D43, 0x7D46, 0x7D59, 0x7D67, 0x7D90 with their
+    pipe / JRGB counts) and the report-length based variant detection.
+
+The protocol description is `docs/protocols/msi-mysticlight-usb.md`.
+Full license text of this plugin: `LICENSE` (AGPL-3.0). OpenRGB's license: GPL-2.0-or-later,
+https://gitlab.com/CalcProgrammer1/OpenRGB/-/blob/master/LICENSE

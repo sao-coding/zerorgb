@@ -1,0 +1,92 @@
+{
+  "_meta": {
+    "name": "English"
+  },
+  "plugin": {
+    "name": "MSI Mystic Light (USB mainboard lighting)"
+  },
+  "effect": {
+    "hw:breathing": {
+      "name": "Breathing"
+    },
+    "hw:flashing": {
+      "name": "Flashing"
+    },
+    "hw:double_flashing": {
+      "name": "Double Flashing"
+    },
+    "hw:lightning": {
+      "name": "Lightning"
+    },
+    "hw:meteor": {
+      "name": "Meteor"
+    },
+    "hw:color_ring": {
+      "name": "Color Ring"
+    },
+    "hw:planetary": {
+      "name": "Planetary"
+    },
+    "hw:double_meteor": {
+      "name": "Double Meteor"
+    },
+    "hw:energy": {
+      "name": "Energy"
+    },
+    "hw:blink": {
+      "name": "Blink"
+    },
+    "hw:clock": {
+      "name": "Clock"
+    },
+    "hw:color_pulse": {
+      "name": "Color Pulse"
+    },
+    "hw:color_shift": {
+      "name": "Color Shift"
+    },
+    "hw:color_wave": {
+      "name": "Color Wave"
+    },
+    "hw:marquee": {
+      "name": "Marquee"
+    },
+    "hw:rainbow_wave": {
+      "name": "Rainbow Wave"
+    },
+    "hw:visor": {
+      "name": "Visor"
+    },
+    "hw:rainbow_flashing": {
+      "name": "Rainbow Flashing"
+    },
+    "hw:color_ring_double_flashing": {
+      "name": "Color Ring Double Flashing"
+    },
+    "hw:stack": {
+      "name": "Stack"
+    },
+    "hw:fire": {
+      "name": "Fire"
+    }
+  },
+  "zone": {
+    "jrgb1": "JRGB1 (12V RGB)",
+    "jrainbow1": "JRAINBOW1 (5V ARGB)",
+    "jrainbow2": "JRAINBOW2 (5V ARGB)"
+  },
+  "setting": {
+    "jrainbow1_leds": {
+      "label": "JRAINBOW1 LED count",
+      "description": "Number of LEDs on JRAINBOW1. 1 = whole header as one colour (hardware modes only); 2 or more enables per-LED streaming (max 40)."
+    },
+    "jrainbow2_leds": {
+      "label": "JRAINBOW2 LED count",
+      "description": "Number of LEDs on JRAINBOW2. 1 = whole header as one colour (hardware modes only); 2 or more enables per-LED streaming (max 40)."
+    },
+    "save_on_shutdown": {
+      "label": "Save to flash on exit",
+      "description": "Write the last hardware mode into the controller's flash when zerorgb closes, so it survives a power cycle. Off by default: normal operation never writes flash."
+    }
+  }
+}

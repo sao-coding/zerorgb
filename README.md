@@ -43,6 +43,7 @@ No admin rights or drivers are needed, except for RAM RGB, which needs PawnIO an
 | [`lianli-wireless`](plugins/lianli-wireless) | Lian Li wireless TX/RX, TL V2 / SL V3 LCD fans | Lighting, fan curves, RPM, 400×400 LCD |
 | [`lianli-universal-screen`](plugins/lianli-universal-screen) | Lian Li Universal Screen 8.8" | 480×1920 LCD, 60-LED ring |
 | [`asus-aura`](plugins/asus-aura) | ASUS Aura USB motherboards | Multi-zone lighting |
+| [`msi-mysticlight`](plugins/msi-mysticlight) | MSI Mystic Light USB motherboards (JRGB / JRAINBOW headers) | Multi-zone lighting, hardware effects |
 | [`asus-ene-gpu`](plugins/asus-ene-gpu) | ASUS graphics cards (ENE over GPU I2C) | Lighting |
 | [`asus-tuf-lc3-lcd`](plugins/asus-tuf-lc3-lcd) | ASUS TUF GAMING LC III 360 ARGB LCD | 320×320 LCD |
 | [`keychron-qmk`](plugins/keychron-qmk) | Keychron QMK/ZMK keyboards | Per-key lighting, hardware effects |

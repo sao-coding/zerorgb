@@ -1,0 +1,40 @@
+id = "community.msi-mysticlight"
+name = "MSI Mystic Light (USB mainboard lighting)"
+version = "0.1.0"
+api = "1"
+license = "AGPL-3.0-or-later"
+# Protocol knowledge: OpenRGB (GPL-2.0-or-later, compatible with AGPL-3.0-or-later), reimplemented
+# in Luau; see NOTICE and docs/protocols/msi-mysticlight-usb.md.
+protocol_provenance = "gpl:OpenRGB@a4244aba79073d6f41990194dec41807824fab24"
+entry = "main.luau"
+permissions = ["hid"]
+
+# MSI mainboards expose the Mystic Light controller as VID 0x1462, PID = the board's MS-7Dxx
+# number. Only boards of the 185-byte configuration report with the zone set
+# JRGB1 / JRAINBOW1 / JRAINBOW2 are matched; probe() rejects interfaces whose feature report
+# has another size. PID 0x7D46 (PRO H610M-G DDR4) is the reference board.
+[[match]]
+vid = 0x1462
+pid = 0x7D46
+display_name = "MSI PRO H610M-G DDR4 (MS-7D46)"
+
+# Same zone set in OpenRGB's table, not verified on hardware.
+[[match]]
+vid = 0x1462
+pid = 0x7D42
+
+[[match]]
+vid = 0x1462
+pid = 0x7D43
+
+[[match]]
+vid = 0x1462
+pid = 0x7D59
+
+[[match]]
+vid = 0x1462
+pid = 0x7D67
+
+[[match]]
+vid = 0x1462
+pid = 0x7D90

@@ -1,0 +1,17 @@
+{
+  "description": "Configuration report 0x52 read read-only from a real MSI PRO H610M-G DDR4 (MS-7D46), 1462:7D46, HID usage page 0x0001 usage 0, 185 bytes. Writes are only recorded, nothing is sent to hardware.",
+  "endpoints": [
+    {
+      "transport": "hid",
+      "name": "mystic",
+      "vid": "0x1462",
+      "pid": "0x7D46",
+      "usage_page": "0x0001",
+      "usage": 0,
+      "interface": 0,
+      "serial": "MS7D46-FIXTURE",
+      "product": "MYSTIC LIGHT ",
+      "feature_responses": { "0x52": "5201ff00002800ff00800001ff00002800ff00800001ff00002800ff00800001ff00002800ff0080001401ff00002800ff0080001401ff00002800ff0082500a01ff00002800ff0080001aff0000a800ff00870001ff00002800ff00800001ff00002800ff00800001ff00002800ff00800001ff00002800ff00800001ff00002800ff00800001ff00002800ff00800001ff00002800ff00800501ff00002800ff00800501ff00002800ff00800501ff00002800ff00800500" }
+    }
+  ]
+}
