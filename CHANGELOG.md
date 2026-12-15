@@ -1,6 +1,12 @@
 # Changelog
 
 All notable changes to `zerorgb` will be documented in this file.
+## 0.2.1 (2026-12-15)
+
+### Fixes
+
+- Move the "App updates" section from Settings → General to Settings → About.
+
 ## 0.2.0 (2026-12-15)
 
 ### Features
