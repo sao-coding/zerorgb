@@ -17,6 +17,7 @@ interface Draft {
   color: string;
   effect: string;
   speed: number;
+  smoothness: number;
   brightness: number;
   colors: string[];
 }
@@ -29,6 +30,7 @@ function toDraft(mode: LightingMode | undefined, effects: EffectDescriptor[]): D
     color: "#ffffff",
     effect: effects[0]?.id ?? "rainbow_wave",
     speed: 50,
+    smoothness: 8,
     brightness: 100,
     colors: [],
   };
@@ -39,6 +41,7 @@ function toDraft(mode: LightingMode | undefined, effects: EffectDescriptor[]): D
       kind: "effect",
       effect: mode.effect,
       speed: mode.params?.speed ?? 50,
+      smoothness: mode.params?.smoothness ?? 8,
       brightness: mode.params?.brightness ?? 100,
       colors: mode.params?.colors ?? [],
     };
@@ -53,7 +56,13 @@ function toMode(d: Draft, count: number): LightingMode {
   return {
     mode: "effect",
     effect: d.effect,
-    params: { speed: d.speed, brightness: d.brightness, colors: count > 0 ? colors : [], reverse: false },
+    params: {
+      speed: d.speed,
+      brightness: d.brightness,
+      colors: count > 0 ? colors : [],
+      reverse: false,
+      smoothness: d.smoothness,
+    },
   };
 }
 
@@ -183,6 +192,16 @@ export function LightingEditor({
                   label={paramLabel(fx, "speed", t("lighting.speed"))}
                   value={draft.speed}
                   onChange={(v) => update({ speed: v })}
+                />
+              )}
+              {fx?.uses_smoothness && (
+                <ValueSlider
+                  label={paramLabel(fx, "smoothness", t("lighting.smoothness"))}
+                  value={draft.smoothness}
+                  min={1}
+                  max={16}
+                  unit=""
+                  onChange={(v) => update({ smoothness: v })}
                 />
               )}
             </div>

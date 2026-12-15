@@ -466,6 +466,7 @@
     "paramsFallback": "效果參數",
     "brightness": "亮度",
     "speed": "速度",
+    "smoothness": "平滑度",
     "palette": "調色盤",
     "colorN": "顏色 {{n}}",
     "ledCount": "{{count}} 顆 LED",
@@ -520,7 +521,15 @@
     "music": {
       "name": "音樂律動",
       "param": {
-        "speed": "靈敏度"
+        "speed": "靈敏度",
+        "smoothness": "平滑度"
+      }
+    },
+    "vu_meter": {
+      "name": "音量表",
+      "param": {
+        "speed": "峰值衰減",
+        "smoothness": "平滑度"
       }
     }
   },

@@ -225,6 +225,7 @@ impl DriverFactory for FakeFactory {
                     led_count: leds,
                     kind: ZoneKind::Linear,
                     hardware_effects: vec![EffectDescriptor {
+                        uses_smoothness: false,
                         id: "hw:rainbow".into(),
                         name: "Rainbow".into(),
                         color_count: 0,
@@ -1074,6 +1075,7 @@ fn hardware_effect_takes_over_zone_and_returns_to_software() {
     let hw = LightingMode::Effect {
         effect: "hw:rainbow".into(),
         params: EffectParams {
+            smoothness: 8,
             speed: 80,
             ..Default::default()
         },

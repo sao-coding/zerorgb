@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 use tokio::sync::broadcast;
 use zerorgb_api::{AlertLevel, DeviceStatus, Event, FanState};
 use zerorgb_core::color_correction::ColorCorrectionLut;
-use zerorgb_core::device::{DeviceId, DeviceInfo, HARDWARE_EFFECT_PREFIX};
+use zerorgb_core::device::{DeviceId, DeviceInfo, ZoneKind, HARDWARE_EFFECT_PREFIX};
 use zerorgb_core::display::DisplayMode;
 use zerorgb_core::lighting::LightingMode;
 use zerorgb_core::sensor::{SensorReading, SensorSnapshot, SensorUnit};
@@ -102,6 +102,8 @@ struct ZoneRender {
     _subs: Vec<Subscription>,
     started: Instant,
     buf: Vec<Rgb>,
+    /// Zone dimensions when it is a matrix (effects may draw in 2D).
+    matrix: Option<(u32, u32)>,
     /// Static output already delivered to the device.
     sent: bool,
     /// The device runs this mode by itself (`apply_hardware_mode` returned `Ok(true)`):
@@ -519,14 +521,18 @@ fn sync_zones(
     lut: &ColorCorrectionLut,
     force_reapply: bool,
 ) -> Result<()> {
-    let zone_list: Vec<(String, u32)> = ctx
+    let zone_list: Vec<(String, u32, ZoneKind)> = ctx
         .info
         .zones
         .iter()
-        .map(|z| (z.id.clone(), z.led_count))
+        .map(|z| (z.id.clone(), z.led_count, z.kind))
         .collect();
     let mut touched = false;
-    for (zone_id, led_count) in zone_list {
+    for (zone_id, led_count, kind) in zone_list {
+        let matrix = match kind {
+            ZoneKind::Matrix { width, height } => Some((width, height)),
+            _ => None,
+        };
         let mode = ctx
             .desired
             .lighting
@@ -615,6 +621,7 @@ fn sync_zones(
                 _subs: subs,
                 started: Instant::now(),
                 buf: vec![Rgb::BLACK; led_count as usize],
+                matrix,
                 // A hardware zone has nothing to send; a forced-off one still gets a black frame.
                 sent: hardware,
                 hardware,
@@ -670,6 +677,7 @@ fn render(
                 &RenderContext {
                     time: t,
                     signals: &signals,
+                    matrix: z.matrix,
                 },
                 &mut z.buf,
             );

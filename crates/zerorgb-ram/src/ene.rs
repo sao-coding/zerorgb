@@ -419,6 +419,7 @@ fn init_controller(
     let mut hardware_effects: Vec<EffectDescriptor> = HW_EFFECTS
         .iter()
         .map(|e| EffectDescriptor {
+            uses_smoothness: false,
             id: e.id.to_owned(),
             name: e.name.to_owned(),
             color_count: e.colors,
@@ -427,6 +428,7 @@ fn init_controller(
         .collect();
     if supports_mode_14 {
         hardware_effects.push(EffectDescriptor {
+            uses_smoothness: false,
             id: DOUBLE_FADE_EFFECT.id.to_owned(),
             name: DOUBLE_FADE_EFFECT.name.to_owned(),
             color_count: DOUBLE_FADE_EFFECT.colors,

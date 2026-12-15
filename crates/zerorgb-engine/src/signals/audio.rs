@@ -7,6 +7,8 @@ use std::sync::Arc;
 
 /// Number of spectrum bands.
 pub const BANDS: usize = 16;
+/// Number of linear magnitude bins in [`AudioSpectrum::bins`].
+pub const BINS: usize = 256;
 /// FFT window length in samples.
 pub const FFT_LEN: usize = 2048;
 const F_MIN: f32 = 40.0;
@@ -19,8 +21,12 @@ const CEIL_DB: f32 = -10.0;
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct AudioSpectrum {
     pub bands: [f32; BANDS],
-    /// Overall loudness.
+    /// Overall loudness (RMS).
     pub level: f32,
+    /// Linear-frequency magnitudes: bin `i` covers `[i, i+1) * nyquist / BINS` Hz.
+    pub bins: [f32; BINS],
+    /// Peak sample amplitude of the analysis window.
+    pub amplitude: f32,
 }
 
 impl Default for AudioSpectrum {
@@ -28,8 +34,81 @@ impl Default for AudioSpectrum {
         Self {
             bands: [0.0; BANDS],
             level: 0.0,
+            bins: [0.0; BINS],
+            amplitude: 0.0,
         }
     }
+}
+
+/// Longest rolling-average window an effect may ask for.
+pub const MAX_SMOOTHNESS: usize = 16;
+
+/// Per-effect rolling average over the last `window` spectrum snapshots (one per rendered
+/// frame). The hub's shared data stays raw; every effect owns its own `Smoother`, so two
+/// effects with different smoothness never interfere. Window 1 passes values through.
+///
+/// Same idea as the host-side `audio.capture(avg_size)` of Skydimo / OpenRGBEffectsPlugin
+/// (GPL-2.0-or-later), done on the effect side.
+pub struct Smoother {
+    window: usize,
+    frames: Vec<AudioSpectrum>,
+    next: usize,
+}
+
+impl Smoother {
+    /// `window` is clamped to 1..=[`MAX_SMOOTHNESS`].
+    pub fn new(window: u8) -> Self {
+        Self {
+            window: usize::from(window).clamp(1, MAX_SMOOTHNESS),
+            frames: Vec::new(),
+            next: 0,
+        }
+    }
+
+    /// Record `now` and return the average of the recorded snapshots (fewer than `window`
+    /// right after start).
+    pub fn push(&mut self, now: &AudioSpectrum) -> AudioSpectrum {
+        if self.frames.len() < self.window {
+            self.frames.push(*now);
+        } else {
+            self.frames[self.next] = *now;
+        }
+        self.next = (self.next + 1) % self.window;
+        let k = 1.0 / self.frames.len() as f32;
+        let mut out = AudioSpectrum::default();
+        for f in &self.frames {
+            for (o, v) in out.bands.iter_mut().zip(&f.bands) {
+                *o += v * k;
+            }
+            for (o, v) in out.bins.iter_mut().zip(&f.bins) {
+                *o += v * k;
+            }
+            out.level += f.level * k;
+            out.amplitude += f.amplitude * k;
+        }
+        out
+    }
+}
+
+/// Collapse FFT magnitudes (`fft_len / 2 + 1` entries, DC first) into [`BINS`] linear bins
+/// spanning 0..nyquist, each the peak of the FFT bins it covers, scaled to 0..=1 like the bands.
+pub fn linear_bins(mags: &[f32], norm: f32) -> [f32; BINS] {
+    let mut out = [0.0f32; BINS];
+    // FFT bins 1..=len-1 (skip DC) are split evenly over the output bins.
+    let usable = mags.len().saturating_sub(1);
+    if usable == 0 {
+        return out;
+    }
+    for (i, o) in out.iter_mut().enumerate() {
+        let a = 1 + i * usable / BINS;
+        let b = (1 + (i + 1) * usable / BINS).max(a + 1).min(mags.len());
+        let peak = mags[a.min(mags.len() - 1)..b]
+            .iter()
+            .copied()
+            .fold(0.0f32, f32::max);
+        *o = db_to_unit(20.0 * (peak / norm + 1e-9).log10());
+    }
+    out
 }
 
 /// Inclusive FFT bin ranges for `bands` log-spaced bands between `F_MIN` and
@@ -110,9 +189,11 @@ impl SpectrumAnalyzer {
             *o = s * w;
         }
         let rms = (self.ring.iter().map(|s| s * s).sum::<f32>() / FFT_LEN as f32).sqrt();
+        let peak_sample = self.ring.iter().fold(0.0f32, |m, s| m.max(s.abs()));
         let mut next = AudioSpectrum {
-            bands: [0.0; BANDS],
             level: ((20.0 * (rms + 1e-9).log10() + 60.0) / 45.0).clamp(0.0, 1.0),
+            amplitude: ((20.0 * (peak_sample + 1e-9).log10() + 60.0) / 60.0).clamp(0.0, 1.0),
+            ..AudioSpectrum::default()
         };
         if self
             .fft
@@ -128,11 +209,17 @@ impl SpectrumAnalyzer {
                     .fold(0.0f32, f32::max);
                 *band = db_to_unit(20.0 * (peak / norm + 1e-9).log10());
             }
+            let mags: Vec<f32> = self.output.iter().map(|c| c.norm()).collect();
+            next.bins = linear_bins(&mags, norm);
         }
         for (s, n) in self.state.bands.iter_mut().zip(next.bands) {
             *s = n.max(*s * self.release);
         }
+        for (s, n) in self.state.bins.iter_mut().zip(next.bins) {
+            *s = n.max(*s * self.release);
+        }
         self.state.level = next.level.max(self.state.level * self.release);
+        self.state.amplitude = next.amplitude.max(self.state.amplitude * self.release);
         self.state
     }
 }
@@ -218,6 +305,55 @@ mod tests {
             s = a.analyze();
         }
         assert!(s.bands.iter().all(|&v| v < 0.01));
+    }
+
+    #[test]
+    fn bins_are_normalized_and_locate_a_tone() {
+        let sr = 48_000.0;
+        let mut a = SpectrumAnalyzer::new(48_000);
+        a.push(&sine(3000.0, sr, FFT_LEN, 0.5));
+        let s = a.analyze();
+        assert!(s.bins.iter().all(|v| (0.0..=1.0).contains(v)));
+        assert!((0.0..=1.0).contains(&s.amplitude) && s.amplitude > 0.5);
+        let max = s
+            .bins
+            .iter()
+            .enumerate()
+            .max_by(|x, y| x.1.total_cmp(y.1))
+            .unwrap()
+            .0;
+        // 3 kHz of a 24 kHz span is bin 32.
+        assert!((31..=33).contains(&max), "{max}");
+        assert!(s.bins[max] > 0.8);
+        assert!(s.bins[200] < 0.1);
+    }
+
+    #[test]
+    fn smoother_averages_over_its_window_only() {
+        let at = |v: f32| AudioSpectrum {
+            level: v,
+            amplitude: v,
+            bands: [v; BANDS],
+            bins: [v; BINS],
+        };
+        let mut s = Smoother::new(4);
+        assert_eq!(s.push(&at(1.0)), at(1.0));
+        assert_eq!(s.push(&at(0.0)).level, 0.5);
+        s.push(&at(0.0));
+        let four = s.push(&at(0.0));
+        assert!((four.level - 0.25).abs() < 1e-6 && (four.bins[7] - 0.25).abs() < 1e-6);
+        // The loud frame has now left the window.
+        assert_eq!(s.push(&at(0.0)).level, 0.0);
+        assert_eq!(Smoother::new(0).window, 1);
+        assert_eq!(Smoother::new(200).window, MAX_SMOOTHNESS);
+    }
+
+    #[test]
+    fn linear_bins_handles_degenerate_input() {
+        assert_eq!(linear_bins(&[], 1.0), [0.0; BINS]);
+        assert_eq!(linear_bins(&[1.0], 1.0), [0.0; BINS]);
+        let loud = linear_bins(&vec![1e6; 1025], 512.0);
+        assert!(loud.iter().all(|&v| (v - 1.0).abs() < 1e-6));
     }
 
     #[test]

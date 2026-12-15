@@ -435,6 +435,7 @@ fn build_info(
                 ));
             }
             hardware_effects.push(EffectDescriptor {
+                uses_smoothness: false,
                 name: fx
                     .name
                     .unwrap_or_else(|| fx.id[HARDWARE_EFFECT_PREFIX.len()..].to_owned()),

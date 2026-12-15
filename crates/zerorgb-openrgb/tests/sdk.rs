@@ -75,12 +75,14 @@ impl ControlPlane for Mock {
             Query::Devices => Ok(Response::Devices(self.devices.lock().unwrap().clone())),
             Query::Effects => Ok(Response::Effects(vec![
                 EffectDescriptor {
+                    uses_smoothness: false,
                     id: "static".into(),
                     name: "Static".into(),
                     color_count: 1,
                     uses_speed: false,
                 },
                 EffectDescriptor {
+                    uses_smoothness: false,
                     id: "breathing".into(),
                     name: "Breathing".into(),
                     color_count: 1,
@@ -354,6 +356,7 @@ async fn lighting_packets_become_override_commands_and_release_on_disconnect() {
     let fx = LightingMode::Effect {
         effect: "breathing".into(),
         params: EffectParams {
+            smoothness: 8,
             speed: 80,
             brightness: 60,
             colors: vec![Rgb::new(255, 0, 0)],

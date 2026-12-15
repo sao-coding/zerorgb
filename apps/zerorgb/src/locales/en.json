@@ -478,6 +478,7 @@
     "paramsFallback": "Effect parameters",
     "brightness": "Brightness",
     "speed": "Speed",
+    "smoothness": "Smoothness",
     "palette": "Palette",
     "colorN": "Color {{n}}",
     "ledCount": "{{count}} LED",
@@ -532,7 +533,15 @@
     "music": {
       "name": "Music",
       "param": {
-        "speed": "Sensitivity"
+        "speed": "Sensitivity",
+        "smoothness": "Smoothness"
+      }
+    },
+    "vu_meter": {
+      "name": "VU Meter",
+      "param": {
+        "speed": "Peak decay",
+        "smoothness": "Smoothness"
       }
     }
   },

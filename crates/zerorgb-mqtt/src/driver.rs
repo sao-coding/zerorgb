@@ -50,6 +50,7 @@ impl MqttLightDriver {
                     .effects
                     .iter()
                     .map(|e| EffectDescriptor {
+                        uses_smoothness: false,
                         id: format!("{HARDWARE_EFFECT_PREFIX}{e}"),
                         name: e.clone(),
                         color_count: 0,

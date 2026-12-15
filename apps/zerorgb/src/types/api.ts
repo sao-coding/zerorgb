@@ -17,6 +17,7 @@ export interface EffectParams {
   brightness: number; // 0..=100
   colors: Rgb[];
   reverse: boolean;
+  smoothness: number; // 1..=16, audio effects
 }
 
 export type LightingMode =
@@ -30,6 +31,7 @@ export interface EffectDescriptor {
   name: string;
   color_count: number;
   uses_speed: boolean;
+  uses_smoothness?: boolean;
 }
 
 // ---- core: fan ----

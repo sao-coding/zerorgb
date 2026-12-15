@@ -283,6 +283,7 @@ fn run_action(driver: &mut dyn DeviceDriver, action: &Action) -> Result<()> {
         Action::Off { zone } => apply_mode(driver, zone, LightingMode::Off),
         Action::Effect { zone, id, speed } => {
             let params = EffectParams {
+                smoothness: 8,
                 speed: speed.unwrap_or(EffectParams::default().speed),
                 ..Default::default()
             };
@@ -403,6 +404,7 @@ fn animate(driver: &mut dyn DeviceDriver, effect: &str, speed: u8, secs: f64) ->
     let mode = LightingMode::Effect {
         effect: effect.to_owned(),
         params: EffectParams {
+            smoothness: 8,
             speed,
             ..Default::default()
         },
@@ -433,6 +435,7 @@ fn animate(driver: &mut dyn DeviceDriver, effect: &str, speed: u8, secs: f64) ->
                 &RenderContext {
                     time: t,
                     signals: &signals,
+                    matrix: None,
                 },
                 &mut colors,
             );
@@ -498,6 +501,7 @@ fn apply_mode(driver: &mut dyn DeviceDriver, zone: &str, mode: LightingMode) -> 
         &RenderContext {
             time: 0.0,
             signals: &Signals::default(),
+            matrix: None,
         },
         &mut colors,
     );
