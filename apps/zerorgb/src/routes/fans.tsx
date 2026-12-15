@@ -403,7 +403,9 @@ function FanControls({ targetItems }: { targetItems: FanItem[] }) {
         </div>
       </div>
 
-      {count > 0 && showCurve && !curveAllowed && <p className="text-xs text-muted-foreground">{t("fans.noCommonSensors")}</p>}
+      {count > 0 && showCurve && !curveAllowed && (
+        <p className="text-xs text-muted-foreground">{t("fans.noCommonSensors")}</p>
+      )}
 
       {draft.mode === "fixed" && (
         <ValueSlider
