@@ -1,19 +1,8 @@
 <div align="center">
   <img src="apps/zerorgb/logo.svg" alt="zerorgb logo" width="84" height="84" />
   <h1>zerorgb</h1>
-  <p>
-    <strong>~5 MB idle tray footprint · Sandboxed Luau hardware plugins · Zero-bloat Windows RGB, fan &amp; LCD control</strong>
-  </p>
-  <p>
-    <a href="#screenshots">Screenshots</a> •
-    <a href="#why-zerorgb">Why zerorgb</a> •
-    <a href="#supported-hardware">Hardware</a> •
-    <a href="#installation">Install</a> •
-    <a href="#documentation">Docs</a>
-  </p>
-  <p>
-    <strong>English</strong> | <a href="README.zh-CN.md">简体中文</a> | <a href="README.zh-TW.md">繁體中文</a>
-  </p>
+  <p><strong>Lightweight Windows RGB, fan and LCD control, with hardware support written as sandboxed Luau plugins.</strong></p>
+  <p><strong>English</strong> | <a href="README.zh-TW.md">繁體中文</a> | <a href="README.zh-CN.md">简体中文</a></p>
   <p>
     <a href="https://github.com/sao-coding/zerorgb/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/sao-coding/zerorgb/ci.yml?branch=main&style=flat-square&label=CI" alt="CI" /></a>
     <a href="https://github.com/sao-coding/zerorgb/releases"><img src="https://img.shields.io/github/v/release/sao-coding/zerorgb?include_prereleases&style=flat-square&color=blue" alt="Release" /></a>
@@ -22,159 +11,154 @@
   </p>
 </div>
 
----
-
-**zerorgb** is a lightweight, open-source Rust alternative to heavy vendor RGB suites (Armoury Crate, L-Connect 3). Close the window and the WebView is destroyed—leaving only a **~5 MB** background tray process that keeps your lighting, fan curves, and live LCD gauges running, with automatic recovery after Windows sleep.
+zerorgb replaces vendor suites such as Armoury Crate and L-Connect 3. When you close the window the WebView is destroyed and only a ~5 MB tray process remains, which keeps lighting, fan curves and LCD gauges running and restores them after sleep.
 
 > [!NOTE]
-> **v0.1 (Active Development)** — All bundled plugins below are verified on real hardware, alongside built-in RAM SMBus lighting and virtual demo devices (`ZERORGB_DEMO=1`) for testing without hardware.
-
----
-
-## Screenshots
+> v0.1, under active development.
 
 <table>
   <tr>
-    <td align="center" width="33%">
-      <img src="docs/images/ui-lighting.png" alt="Lighting control" />
-      <br /><sub><b>Lighting</b> — Per-device &amp; synced effects</sub>
-    </td>
-    <td align="center" width="33%">
-      <img src="docs/images/ui-displays.png" alt="Live LCD gauge preview" />
-      <br /><sub><b>Live LCD Displays</b> — 360° vector gauges &amp; panels</sub>
-    </td>
-    <td align="center" width="33%">
-      <img src="docs/images/ui-fans.png" alt="Fan control" />
-      <br /><sub><b>Fan Control</b> — Curves, fail-safes &amp; live RPM</sub>
-    </td>
+    <td align="center" width="33%"><img src="docs/images/ui-lighting.png" alt="Lighting" /><br /><sub>Lighting</sub></td>
+    <td align="center" width="33%"><img src="docs/images/ui-displays.png" alt="LCD displays" /><br /><sub>LCD displays</sub></td>
+    <td align="center" width="33%"><img src="docs/images/ui-fans.png" alt="Fans" /><br /><sub>Fans</sub></td>
   </tr>
 </table>
 
----
+## Install
 
-## Why zerorgb
+Download from [Releases](https://github.com/sao-coding/zerorgb/releases):
 
-`zerorgb` doesn't try to reinvent everything—it even includes a built-in [OpenRGB SDK server](docs/openrgb.md). Here is how it differs from **OpenRGB** for Windows builds:
+| File | What it is |
+|---|---|
+| `zerorgb-*-setup.exe` | Installer |
+| `zerorgb-*-windows-x64-portable.zip` | `zerorgb-app.exe` (GUI) + `zerorgb.exe` (CLI) + `plugins/` |
+| `zerorgb-*-windows-x64-cli.zip` | CLI only |
 
-| | **zerorgb** | **OpenRGB** |
+No admin rights or drivers are needed, except for RAM RGB, which needs PawnIO and admin. See [docs/pawnio-and-ram.md](docs/pawnio-and-ram.md).
+
+## Supported hardware
+
+| Plugin | Hardware | Features |
 |---|---|---|
-| **Scope** | **RGB + Fan Curves + Live LCD Displays** (360° gauges, panels, images) | **RGB lighting** only |
-| **Adding Hardware** | **Sandboxed Luau plugins** (`plugin.toml` + script, no recompile) | C++ controllers compiled into the binary |
-| **Idle Memory** | **~5 MB** tray process (WebView unloads when closed) | Qt desktop process |
-| **Fan Safety** | Host-enforced min duty clamp &amp; stale-sensor fail-safe | — |
-| **Sleep / Resume** | `WM_POWERBROADCAST` clean release &amp; auto-restore | Manual re-apply / varies by device |
-| **Ecosystem** | Built-in **OpenRGB SDK server**, CLI, HTTP + WS API, MQTT, Home Assistant | OpenRGB SDK |
+| [`lianli-wireless`](plugins/lianli-wireless) | Lian Li wireless TX/RX, TL V2 / SL V3 LCD fans | Lighting, fan curves, RPM, 400×400 LCD |
+| [`lianli-universal-screen`](plugins/lianli-universal-screen) | Lian Li Universal Screen 8.8" | 480×1920 LCD, 60-LED ring |
+| [`asus-aura`](plugins/asus-aura) | ASUS Aura USB motherboards | Multi-zone lighting |
+| [`asus-ene-gpu`](plugins/asus-ene-gpu) | ASUS graphics cards (ENE over GPU I2C) | Lighting |
+| [`asus-tuf-lc3-lcd`](plugins/asus-tuf-lc3-lcd) | ASUS TUF GAMING LC III 360 ARGB LCD | 320×320 LCD |
+| [`keychron-qmk`](plugins/keychron-qmk) | Keychron QMK/ZMK keyboards | Per-key lighting, hardware effects |
+| [`royuan-keyboard`](plugins/royuan-keyboard) | Royuan keyboards (POJUN PK02, Epomaker TH80 Pro), wired and 2.4G | Hardware effects, per-key lighting |
+| built-in `zerorgb-ram` | DDR4/DDR5 RAM (ENE / Kingston / Corsair) | Lighting, needs PawnIO |
 
----
+Plugins in `%APPDATA%\zerorgb\plugins` override bundled plugins with the same id. To write one, see [docs/plugin-api.md](docs/plugin-api.md).
 
-## Supported Hardware
+## CLI
 
-| Plugin / Module | Hardware | Capabilities |
-|---|---|---|
-| [`plugins/lianli-wireless`](plugins/lianli-wireless) | Lian Li Wireless TX/RX dongles, TL V2 / SL V3 LCD fans | RGB lighting, fan curves, RPM readout, 400×400 LCD |
-| [`plugins/lianli-universal-screen`](plugins/lianli-universal-screen) | Lian Li Universal Screen 8.8" (`1cbe:a088` / `0416:8050`) | 480×1920 wide LCD + 60-LED light ring |
-| [`plugins/asus-aura`](plugins/asus-aura) | ASUS Aura USB motherboards | Multi-zone RGB lighting |
-| [`plugins/asus-ene-gpu`](plugins/asus-ene-gpu) | ASUS graphics cards (ENE over NVIDIA GPU I2C) | GPU RGB lighting |
-| [`plugins/royuan-keyboard`](plugins/royuan-keyboard) | Royuan keyboards: POJUN / Epomaker TH80 Pro (`3151:4010` wired, `3151:4011` dongle) — unverified on hardware | Built-in effects + whole-keyboard colour (no per-key, no software effects) |
-| [`plugins/asus-tuf-lc3-lcd`](plugins/asus-tuf-lc3-lcd) | ASUS TUF GAMING LC III 360 ARGB LCD (`0b05:1c7b`) | 320×320 HID LCD display |
-| [`plugins/keychron-qmk`](plugins/keychron-qmk) | Keychron QMK/ZMK keyboards (`3434:*`, VIA Keychron RGB) | Per-key RGB lighting &amp; hardware effects |
-| Built-in `zerorgb-ram` | DDR4 / DDR5 RAM over SMBus (ENE / Kingston / Corsair) | RGB lighting (opt-in via [PawnIO](docs/pawnio-and-ram.md)) |
-| [`examples/plugins`](examples/plugins) | Virtual demo strip, fan &amp; dual LCDs | Full-stack testing without hardware (`ZERORGB_DEMO=1`) |
-
-> [!TIP]
-> User plugins placed in `%APPDATA%\zerorgb\plugins` automatically override bundled plugins with the same ID—no recompilation needed. See [`docs/plugin-api.md`](docs/plugin-api.md).
-
----
-
-## Installation
-
-Download the latest Windows x64 release from **[GitHub Releases](https://github.com/sao-coding/zerorgb/releases)**:
-
-| Package | Contents | Best For |
-|---|---|---|
-| `zerorgb-*-setup.exe` | Windows NSIS installer | Standard desktop installation |
-| `zerorgb-*-windows-x64-portable.zip` | `zerorgb-app.exe` (GUI) + `zerorgb.exe` (CLI) + `plugins/` | Portable / zero-install setup |
-| `zerorgb-*-windows-x64-cli.zip` | Standalone `zerorgb.exe` CLI | Headless / scripted control |
-
-> [!IMPORTANT]
-> **Only motherboard RAM RGB requires PawnIO &amp; Administrator privileges.**
-> USB, HID, and GPU devices run completely in user mode with **no PawnIO** and **no admin rights**.
-> If you want RAM RGB control, see [`docs/pawnio-and-ram.md`](docs/pawnio-and-ram.md) for PawnIO setup, UAC-free Task Scheduler autostart, and `ZERORGB_SMBUS_RAM=0`.
-
----
-
-## CLI Quick Reference
-
-`zerorgb.exe` talks to the running tray app over `\\.\pipe\zerorgb`:
+`zerorgb.exe` talks to the running app over `\\.\pipe\zerorgb`:
 
 ```powershell
 zerorgb devices
-zerorgb sensors
 zerorgb light set all --effect rainbow_wave --speed 70
-zerorgb display <TARGET> image path\to\image.png --fit contain --brightness 80
-zerorgb display <TARGET> gauge --sensor gpu0:temp --style ring --label GPU --accent ff66ff
-zerorgb display <TARGET> panel --layout dashboard --sensors gpu0:temp,gpu0:load,system:cpu.load,system:ram.load
-zerorgb display <TARGET> off
+zerorgb display <TARGET> gauge --sensor gpu0:temp --style ring --label GPU
 ```
 
----
+## Development
 
-## Documentation
+### 1. Prerequisites
 
-| Topic | Guide |
-|---|---|
-| **Plugins &amp; Protocols** | [Plugin API Reference](docs/plugin-api.md) · [Protocol Notes](docs/protocols) · [GPU ENE Probe](docs/hardware/gpu-ene-probe.md) |
-| **Displays &amp; Sensors** | [System Sensors &amp; Live LCD Displays](docs/sensors-and-displays.md) · [i18n Localization](docs/i18n.md) |
-| **Integrations** | [HTTP + WebSocket API](docs/api.md) · [MQTT Devices](docs/mqtt.md) · [OpenRGB Server](docs/openrgb.md) · [Home Assistant](integrations/home-assistant/README.md) |
-| **RAM &amp; Privileges** | [PawnIO &amp; RAM RGB Privileges](docs/pawnio-and-ram.md) |
-| **Contributing** | [Contributing &amp; Release Flow](CONTRIBUTING.md) · [Security Policy](SECURITY.md) |
+- Windows 10/11 x64
+- [Rust](https://rustup.rs/) via rustup. `rust-toolchain.toml` selects stable with the MSVC target.
+- Visual Studio Build Tools with the "Desktop development with C++" workload. Rust needs it to link on Windows.
+- Node.js 20+
+- Git Bash, only to run `tools/check-plugins.sh`
 
----
+### 2. Run the app
 
-## Development &amp; Architecture
-
-Requirements: **Rust (stable 1.85+)**, **Node.js 20+**, **WebView2 runtime** (preinstalled on Windows 10/11).
+All commands run from the repo root in PowerShell.
 
 ```powershell
-# Run full stack with virtual demo devices (no hardware required)
-$env:ZERORGB_DEMO = "1"
-$env:ZERORGB_PLUGIN_DIRS = "$PWD\examples\plugins"
-cd apps/zerorgb; npm install; npx tauri dev
+cd apps/zerorgb
+npm install
+cd ../..
 
-# Verify tests & plugin golden packet tests
-cargo test --workspace --lib --bins
+# Load the plugins from this repo. Without this, a dev build finds no plugins,
+# because it only looks next to the exe (target\debug) and in %APPDATA%.
+$env:ZERORGB_PLUGIN_DIRS = "$PWD\plugins"
+
+cd apps/zerorgb
+npx tauri dev
+```
+
+`npx tauri dev` starts Vite on `localhost:5173`, then builds and opens the app. The first build takes several minutes. Frontend edits hot-reload; Rust edits rebuild the app.
+
+Only one instance can run at a time. Quit an installed zerorgb from the tray first.
+
+### No hardware?
+
+Add virtual devices (an LED strip, a fan and two LCDs):
+
+```powershell
+$env:ZERORGB_DEMO = "1"
+$env:ZERORGB_PLUGIN_DIRS = "$PWD\plugins;$PWD\examples\plugins"
+```
+
+### Other environment variables
+
+| Variable | Effect |
+|---|---|
+| `ZERORGB_PLUGIN_DIRS` | Extra plugin folders, `;`-separated |
+| `ZERORGB_DEMO=1` | Enable virtual demo devices |
+| `ZERORGB_SMBUS_RAM=0` | Skip RAM SMBus scanning |
+| `ZERORGB_GPU_I2C=0` | Skip GPU I2C scanning |
+
+### 3. CLI from source
+
+With the app running:
+
+```powershell
+cargo run -p zerorgb-cli -- devices
+```
+
+### 4. Checks (same as CI)
+
+```powershell
+cargo fmt --all --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+cd apps/zerorgb; npm run check; cd ../..
 bash tools/check-plugins.sh
 ```
 
-<details>
-<summary><b>Repository Layout (13 Rust crates + Tauri UI + HACS integration)</b></summary>
+If you change a plugin, bump `version` in its `plugin.toml`, or CI fails.
 
-| Path | Purpose |
+### 5. Release build
+
+```powershell
+cd apps/zerorgb
+npx tauri build --no-bundle   # target\release\zerorgb-app.exe
+```
+
+Copy `plugins/` next to the exe, or set `ZERORGB_PLUGIN_DIRS`.
+
+### Repo layout
+
+| Path | Contents |
 |---|---|
-| `crates/zerorgb-core` | Device/capability model, transport &amp; driver contracts (no IO) |
-| `crates/zerorgb-api` | Control plane: commands, queries, events, wire format |
-| `crates/zerorgb-display` | Screen rendering &amp; encoding (`tiny-skia` + `ab_glyph` 360° gauges &amp; panels, SIMD `jpeg-encoder`) |
-| `crates/zerorgb-engine` | Lighting effects and fan-curve evaluation with fail-safes |
-| `crates/zerorgb-transport` | HID (`hidapi`), USB bulk (`nusb`), GPU I2C (`NvAPI`), SMBus (`PawnIO`), and virtual backends |
-| `crates/zerorgb-ram` | Built-in RAM RGB drivers over SMBus (ENE / Kingston / Corsair) |
-| `crates/zerorgb-plugin-host` | Sandboxed Luau plugin loader &amp; `plugin_run` test harness |
-| `crates/zerorgb-runtime` | Device registry, `SensorHub` (Win32 / NVML / HWiNFO SM2), display playback, sleep/resume lifecycle |
-| `crates/zerorgb-pipe` | Named-pipe server (`\\.\pipe\zerorgb`) |
-| `crates/zerorgb-http` | Native HTTP + WebSocket API server (`zerorgb-http`) |
-| `crates/zerorgb-mqtt` | External MQTT broker device adapter (`mqtt_light`) |
-| `crates/zerorgb-openrgb` | OpenRGB-compatible SDK server |
-| `crates/zerorgb-nvapi-i2c` | NvAPI GPU I2C wrapper |
-| `apps/zerorgb` | Tauri v2 desktop app (`zerorgb-app.exe` — tray, `WM_POWERBROADCAST`, React + shadcn UI) |
-| `apps/zerorgb-cli` | `zerorgb.exe` CLI client |
-| `integrations/home-assistant` | Home Assistant HACS custom integration |
-| `plugins/` &amp; `examples/plugins/` | Official bundled hardware plugins &amp; virtual demo plugins |
+| `apps/zerorgb` | Tauri 2 app: React UI in `src/`, Rust in `src-tauri/` |
+| `apps/zerorgb-cli` | CLI |
+| `crates/zerorgb-core` | Device model and driver contracts |
+| `crates/zerorgb-runtime` | Device registry, sensors, sleep/resume |
+| `crates/zerorgb-plugin-host` | Luau plugin sandbox and test harness |
+| `crates/zerorgb-transport` | HID, USB, GPU I2C, SMBus |
+| `crates/zerorgb-engine` | Effects and fan curves |
+| `crates/zerorgb-display` | LCD rendering |
+| `crates/zerorgb-{api,pipe,http,mqtt,openrgb}` | Control API and integrations |
+| `plugins/` | Bundled hardware plugins |
+| `examples/plugins/` | Virtual demo devices |
 
-</details>
-
----
+More: [CONTRIBUTING.md](CONTRIBUTING.md) · [HTTP/WS API](docs/api.md) · [OpenRGB server](docs/openrgb.md) · [MQTT](docs/mqtt.md) · [Home Assistant](integrations/home-assistant/README.md) · [Sensors and displays](docs/sensors-and-displays.md)
 
 ## License
 
-`zerorgb` is licensed under the [GNU Affero General Public License v3.0 or later](LICENSE) (`AGPL-3.0-or-later`).
+The whole repo, including every plugin in `plugins/`, is [AGPL-3.0-or-later](LICENSE).
 
-Because the project is GPL-compatible, code and protocol knowledge from GPL-2.0-or-later projects (such as OpenRGB) may be ported with original copyright notices and provenance recorded in the component's `NOTICE` / `protocol_provenance`. GPL-2.0-only code is **not** compatible with AGPL-3.0 and must not be copied. Bundled plugins are also licensed `AGPL-3.0-or-later`; where they incorporate permissively licensed work (e.g. MIT), the original notices are kept in the plugin's `NOTICE`.
+Some plugins port protocol knowledge from other projects, such as MIT-licensed lian-li-linux. The original copyright notices for that code are kept in the plugin's `NOTICE` file.

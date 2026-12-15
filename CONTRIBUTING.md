@@ -15,7 +15,7 @@ You can run the full Tauri desktop app and CLI against virtual demo devices (`ex
 
 ```powershell
 $env:ZERORGB_DEMO = "1"
-$env:ZERORGB_PLUGIN_DIRS = "$PWD\examples\plugins"
+$env:ZERORGB_PLUGIN_DIRS = "$PWD\plugins;$PWD\examples\plugins"
 cd apps/zerorgb
 npm install
 npx tauri dev
