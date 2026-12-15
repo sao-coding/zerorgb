@@ -89,6 +89,13 @@ mod win {
     const MOD_NCT6793: &[u8] = include_bytes!("pawnio_modules/SmbusNCT6793.bin");
     const MOD_SKYLAKE_IMC: &[u8] = include_bytes!("pawnio_modules/SmbusIntelSkylakeIMC.bin");
 
+    // Embedded signed PawnIO.Modules 0.2.12 CPU binaries (LGPL-2.1-or-later), used for the CPU
+    // package temperature only (ioctl_read_smn on AMD, read-only MSRs on Intel).
+    const MOD_AMD_FAMILY17: &[u8] = include_bytes!("pawnio_modules/AMDFamily17.bin");
+    const MOD_INTEL_MSR: &[u8] = include_bytes!("pawnio_modules/IntelMSR.bin");
+
+    const GLOBAL_PCI_MUTEX: &str = "Global\\Access_PCI";
+
     type PawnioVersionFn = unsafe extern "system" fn(version: *mut u32) -> i32;
     type PawnioOpenFn = unsafe extern "system" fn(handle: *mut HANDLE) -> i32;
     type PawnioLoadFn =
@@ -228,7 +235,11 @@ mod win {
 
     impl GlobalMutex {
         fn open_or_create() -> Result<Self> {
-            let name: Vec<u16> = GLOBAL_SMBUS_MUTEX
+            Self::open_named(GLOBAL_SMBUS_MUTEX)
+        }
+
+        fn open_named(mutex_name: &str) -> Result<Self> {
+            let name: Vec<u16> = mutex_name
                 .encode_utf16()
                 .chain(std::iter::once(0))
                 .collect();
@@ -245,11 +256,11 @@ mod win {
                     return Ok(Self { handle: h2 });
                 }
                 return Err(Error::PermissionDenied(format!(
-                    "cannot access global SMBus mutex {GLOBAL_SMBUS_MUTEX} (os error {err})"
+                    "cannot access global mutex {mutex_name} (os error {err})"
                 )));
             }
             Err(Error::Transport(format!(
-                "CreateMutexW({GLOBAL_SMBUS_MUTEX}) failed: os error {err}"
+                "CreateMutexW({mutex_name}) failed: os error {err}"
             )))
         }
 
@@ -568,6 +579,96 @@ mod win {
         })
     }
 
+    /// CPU package temperature through PawnIO (AMD Zen SMN THM register / Intel package
+    /// thermal MSR). Read-only; the vendor is detected by which module accepts the CPU.
+    pub struct CpuTemp {
+        exec: PawnIoExecutor,
+        kind: CpuKind,
+        pci_mutex: GlobalMutex,
+        tj_max: std::sync::atomic::AtomicU32,
+    }
+
+    #[derive(Clone, Copy)]
+    enum CpuKind {
+        Amd,
+        Intel,
+    }
+
+    impl CpuTemp {
+        pub fn open() -> Result<Self> {
+            let api = PawnIoApi::load_dll()?;
+            let pci_mutex = GlobalMutex::open_named(GLOBAL_PCI_MUTEX)?;
+            let mut perm_err = None;
+            for (kind, filename, embedded) in [
+                (CpuKind::Amd, "AMDFamily17.bin", MOD_AMD_FAMILY17),
+                (CpuKind::Intel, "IntelMSR.bin", MOD_INTEL_MSR),
+            ] {
+                let blob = load_module_bytes(filename, embedded);
+                match PawnIoExecutor::open_and_load(Arc::clone(&api), &blob) {
+                    Ok(exec) => {
+                        return Ok(Self {
+                            exec,
+                            kind,
+                            pci_mutex,
+                            tj_max: std::sync::atomic::AtomicU32::new(0),
+                        });
+                    }
+                    Err(e @ Error::PermissionDenied(_)) => {
+                        perm_err.get_or_insert(e);
+                    }
+                    Err(e) => tracing::debug!(module = filename, "CPU module not loaded: {e}"),
+                }
+            }
+            Err(perm_err
+                .unwrap_or_else(|| Error::NotFound("no PawnIO module supports this CPU".into())))
+        }
+
+        pub fn name(&self) -> &'static str {
+            match self.kind {
+                CpuKind::Amd => "AMD Tctl/Tdie",
+                CpuKind::Intel => "Intel package",
+            }
+        }
+
+        pub fn read_celsius(&self) -> Result<f32> {
+            match self.kind {
+                CpuKind::Amd => {
+                    let _g = self.pci_mutex.acquire()?;
+                    let mut out = [0u64; 1];
+                    self.exec
+                        .execute(c"ioctl_read_smn", &[AMD_SMN_THM_CUR_TEMP], &mut out)?;
+                    crate::cpu_temp::decode_amd_tctl(out[0] as u32)
+                        .ok_or_else(|| Error::Transport("implausible AMD SMN temperature".into()))
+                }
+                CpuKind::Intel => {
+                    let mut tj = self.tj_max.load(Ordering::Relaxed);
+                    if tj == 0 {
+                        let mut out = [0u64; 1];
+                        self.exec.execute(
+                            c"ioctl_read_msr",
+                            &[MSR_IA32_TEMPERATURE_TARGET],
+                            &mut out,
+                        )?;
+                        tj = crate::cpu_temp::decode_intel_tjmax(out[0]);
+                        self.tj_max.store(tj, Ordering::Relaxed);
+                    }
+                    let mut out = [0u64; 1];
+                    self.exec.execute(
+                        c"ioctl_read_msr",
+                        &[MSR_IA32_PACKAGE_THERM_STATUS],
+                        &mut out,
+                    )?;
+                    crate::cpu_temp::decode_intel_package(tj, out[0])
+                        .ok_or_else(|| Error::Transport("Intel package reading not valid".into()))
+                }
+            }
+        }
+    }
+
+    const AMD_SMN_THM_CUR_TEMP: u64 = 0x0005_9800;
+    const MSR_IA32_TEMPERATURE_TARGET: u64 = 0x1A2;
+    const MSR_IA32_PACKAGE_THERM_STATUS: u64 = 0x1B1;
+
     #[derive(Default)]
     struct State {
         api: Option<Arc<PawnIoApi>>,
@@ -748,6 +849,24 @@ mod win {
 
     use crate::smbus::SmbusBus;
 
+    pub struct CpuTemp;
+
+    impl CpuTemp {
+        pub fn open() -> Result<Self> {
+            Err(zerorgb_core::Error::NotFound(
+                "PawnIO is Windows-only".into(),
+            ))
+        }
+        pub fn name(&self) -> &'static str {
+            ""
+        }
+        pub fn read_celsius(&self) -> Result<f32> {
+            Err(zerorgb_core::Error::NotFound(
+                "PawnIO is Windows-only".into(),
+            ))
+        }
+    }
+
     pub struct PawnioBackend;
 
     impl PawnioBackend {
@@ -758,6 +877,28 @@ mod win {
         pub fn enumerate(&self) -> Result<Vec<Arc<dyn SmbusBus>>> {
             Ok(Vec::new())
         }
+    }
+}
+
+/// CPU package temperature through PawnIO (read-only; needs PawnIO installed and Administrator).
+pub struct PawnioCpuTemp {
+    inner: win::CpuTemp,
+}
+
+impl PawnioCpuTemp {
+    pub fn open() -> Result<Self> {
+        Ok(Self {
+            inner: win::CpuTemp::open()?,
+        })
+    }
+
+    /// Short description of the register that is read.
+    pub fn name(&self) -> &'static str {
+        self.inner.name()
+    }
+
+    pub fn read_celsius(&self) -> Result<f32> {
+        self.inner.read_celsius()
     }
 }
 

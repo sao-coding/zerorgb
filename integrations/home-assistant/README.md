@@ -42,7 +42,7 @@ the PC itself.
 |---|---|---|
 | light | one per lighting device; one per zone when a device has several zones; **All lights** (PC) | on/off, brightness, RGB, effects (software effects, plus a zone's hardware effects). Brightness is baked into static colors, as zerorgb has no separate level. |
 | fan | one per fan/pump channel | percentage = fixed duty; presets `curve` and `hardware`. `curve` reuses the last curve seen, else a default CPU-temperature curve. Pumps cannot be turned off. |
-| sensor | fan RPM per channel with a tachometer; temperature sensors from `GET /v1/sensors` | HWiNFO readings are disabled by default. Sensors refresh every 30 s; RPM is pushed (about 1 Hz, see *Options*). |
+| sensor | fan RPM per channel with a tachometer; temperature sensors from `GET /v1/sensors` | Sensors refresh every 30 s; RPM is pushed (about 1 Hz, see *Options*). |
 | select | display mode (off / color / media), display rotation (0/90/180/270); **Profile** (PC) | gauge/panel modes are set in zerorgb and show as unknown here. Mode *color* reuses the last color (else white); *media* needs a media path first. |
 | number | display brightness | only for screens whose brightness can be set |
 | text | display media path | absolute local path on the zerorgb PC (png/jpg/gif) |

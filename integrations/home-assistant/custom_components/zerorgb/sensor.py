@@ -65,8 +65,6 @@ class ZeroRgbTemperature(ZeroRgbEntity, SensorEntity):
         self._key = sensor["key"]
         self._attr_name = sensor.get("label") or sensor["key"]
         self._object_id = sensor["key"]
-        # HWiNFO exposes hundreds of readings; keep those opt-in.
-        self._attr_entity_registry_enabled_default = sensor.get("source") != "hwinfo"
 
     @property
     def available(self) -> bool:
