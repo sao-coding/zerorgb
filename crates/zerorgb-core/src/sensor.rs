@@ -19,9 +19,9 @@ pub enum SensorUnit {
 ///
 /// Stable namespaces:
 /// - `system:cpu.load`, `system:ram.load`, `system:ram.used_mb` (Win32);
-/// - `system:cpu.temp` (alias of the best CPU temperature found in HWiNFO);
+/// - `system:cpu.temp` (CPU package temperature through PawnIO; needs Administrator);
+/// - `mobo:fan<N>.rpm` (motherboard fans on a Nuvoton Super-IO through PawnIO; needs Administrator);
 /// - `gpu<N>:temp|load|fan|power` (NVML);
-/// - `hwinfo:<sensor>/<label>` (every HWiNFO reading);
 /// - `device:<device id>:<sensor>` (a device's own sensors, added by its worker).
 pub type SensorKey = String;
 
@@ -65,7 +65,7 @@ pub trait SensorSource: Send {
 pub struct SensorInfo {
     pub key: SensorKey,
     pub label: String,
-    /// Provider id (`system`, `nvml`, `hwinfo`...).
+    /// Provider id (`system`, `nvml`, `cpu`, `mobo`...).
     pub source: String,
     pub unit: SensorUnit,
     pub value: f32,

@@ -6,13 +6,14 @@ This document describes the host-side system sensor hub (`SensorHub`) and live d
 
 `SensorHub` runs a single background thread (`zerorgb-sensors`, 1 Hz) that polls all registered `SensorSource` providers and publishes an immutable `Arc<SensorSnapshot>` for lock-free reads by fan curves, live LCD screens, and API clients (`Query::Sensors` / `zerorgb sensors`).
 
-### Built-in Providers (no admin rights required)
+### Built-in Providers
 
 | Provider | Source ID | Keys | Notes |
 |---|---|---|---|
 | **Win32 System** | `system` | `system:cpu.load`, `system:ram.load`, `system:ram.used_mb` | Pure Win32 `GetSystemTimes` + `GlobalMemoryStatusEx`, zero subprocesses |
 | **NVIDIA NVML** | `nvml` | `gpu<N>:temp`, `gpu<N>:load`, `gpu<N>:fan`, `gpu<N>:power` | Dynamically loads `nvml.dll` via `libloading`; silently skipped if absent |
-| **HWiNFO SM2** | `hwinfo` | `system:cpu.temp` (auto-mapped from CPU Package / Tctl/Tdie) + `hwinfo:<sensor>/<label>` | Reads `Global\HWiNFO_SENS_SM2` shared memory when HWiNFO64 is running with Shared Memory enabled; silently idle otherwise |
+| **CPU temperature (PawnIO)** | `cpu` | `system:cpu.temp` | AMD Zen: Tctl/Tdie from SMN `0x59800`; Intel: TjMax minus the package thermal MSR (read-only). **Needs PawnIO installed and Administrator**; silently idle (retried every 30 s) otherwise. No third-party monitoring software is required or read. |
+| **Motherboard fans (PawnIO)** | `mobo` | `mobo:fan1.rpm` … `mobo:fan7.rpm` | Fan speeds from a Nuvoton Super-IO (NCT6779D – NCT6799D) through the PawnIO `LpcIO` module. Read-only: the BIOS keeps controlling the fans. Only inputs that have reported a non-zero speed are listed. Numbers are the chip's inputs, not the header names printed on the board. ITE and other chips are not supported yet. **Needs PawnIO installed and Administrator.** |
 | **Device-native** | `device` | `device:<device_id>:<sensor>` | Merged per device worker from `driver.read_sensors()` (e.g. coolant temp, fan RPM) |
 
 ### CLI Usage

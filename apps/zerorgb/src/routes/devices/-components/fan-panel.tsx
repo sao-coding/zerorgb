@@ -22,6 +22,7 @@ import type {
   SensorInfo,
 } from "@/types/api";
 import { FanCurveEditor } from "./fan-curve-editor";
+import { FAN_CURVE_UI } from "@/lib/features";
 
 type Mode = "hardware" | "fixed" | "curve";
 interface Draft {
@@ -133,7 +134,7 @@ function FanChannel({
 
   const sensorName = (s: SensorInfo) => tp(pluginId, `sensor.${s.id}`, s.name);
   const tempSensors = sensors.filter((s) => s.unit === "celsius");
-  const curveAvailable = mode === "curve" || tempSensors.length > 0;
+  const curveAvailable = mode === "curve" || (FAN_CURVE_UI && tempSensors.length > 0);
 
   const options: SegmentedOption<Mode>[] = [
     { value: "hardware", label: t("fans.hardware") },

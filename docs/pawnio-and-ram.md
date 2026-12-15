@@ -2,8 +2,8 @@
 
 `zerorgb` is designed to run **without kernel drivers or administrator privileges** for almost all supported hardware:
 
-- **No PawnIO / No Admin required**: USB HID devices, WinUSB bulk displays, NVIDIA GPU I2C (`nvml.dll` / NvAPI), and built-in system sensors (`system:cpu.load`, `gpu0:temp`, HWiNFO shared memory).
-- **PawnIO + Admin required**: Motherboard **DDR4 / DDR5 RAM RGB** over SMBus (`zerorgb-ram` + `PawnioSmbusBackend`).
+- **No PawnIO / No Admin required**: USB HID devices, WinUSB bulk displays, NVIDIA GPU I2C (`nvml.dll` / NvAPI), and built-in system sensors (`system:cpu.load`, `gpu0:temp`).
+- **PawnIO + Admin required**: Motherboard **DDR4 / DDR5 RAM RGB** over SMBus (`zerorgb-ram` + `PawnioSmbusBackend`), the **CPU temperature** (`system:cpu.temp`, read-only AMD SMN / Intel MSR through `PawnioCpuTemp`), and **motherboard fan speeds** (`mobo:fan<N>.rpm`, read-only Nuvoton Super-IO through `PawnioMoboFans`).
 
 ---
 
@@ -43,7 +43,7 @@ Motherboard DDR5 DIMM RGB controllers share the SMBus with SPD EEPROMs (`0x50–
 
 - **No blind bus scanning**: DIMM models are read via **SMBIOS Type 17** (`Win32_PhysicalMemory`), and SMBus writes are only issued to allowlisted RGB addresses for matched modules.
 - **SPD write guard**: Writes to `0x50–0x57` are blocked (except restoring page 0).
-- **Global SMBus mutex**: Transactions acquire `Global\Access_SMBUS.HTP.Method` to coordinate with HWiNFO, CPU-Z, and AIDA64.
+- **Global SMBus mutex**: Transactions acquire `Global\Access_SMBUS.HTP.Method` to coordinate with other hardware monitors such as CPU-Z and AIDA64.
 - **BIOS tip**: If your motherboard BIOS offers an **SPD Write Disable** option, keeping it enabled provides extra hardware-level protection.
 
 ---

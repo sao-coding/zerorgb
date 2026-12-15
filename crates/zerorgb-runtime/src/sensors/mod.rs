@@ -3,13 +3,15 @@
 //! Readers (fan workers, API, future display widgets) clone the `Arc` and never contend with
 //! the poller beyond a pointer swap.
 //!
-//! All providers are in-process (Win32 / NVML / HWiNFO shared memory); nothing spawns a process.
+//! All providers are in-process (Win32 / NVML / PawnIO); nothing spawns a process.
 
-mod hwinfo;
+mod cpu_temp;
+mod mobo_fans;
 mod nvml;
 mod system;
 
-pub use hwinfo::HwinfoSource;
+pub use cpu_temp::CpuTempSource;
+pub use mobo_fans::MoboFanSource;
 pub use nvml::NvmlSource;
 pub use system::SystemSource;
 
@@ -24,13 +26,15 @@ use zerorgb_core::sensor::{SensorInfo, SensorSnapshot, SensorSource};
 
 pub const DEFAULT_POLL_INTERVAL: Duration = Duration::from_secs(1);
 
-/// The providers enabled by default: Win32 system load, NVML GPUs and HWiNFO shared memory.
+/// The providers enabled by default: Win32 system load, NVML GPUs, and the PawnIO CPU temperature
+/// and motherboard fan speeds.
 /// Each one stays silent when its backend is not present.
 pub fn default_sources() -> Vec<Box<dyn SensorSource>> {
     vec![
         Box::new(SystemSource::new()),
         Box::new(NvmlSource::new()),
-        Box::new(HwinfoSource::new()),
+        Box::new(CpuTempSource::new()),
+        Box::new(MoboFanSource::new()),
     ]
 }
 

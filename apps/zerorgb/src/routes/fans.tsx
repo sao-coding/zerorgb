@@ -11,6 +11,7 @@ import { ValueSlider } from "@/components/value-slider";
 import { MasterDetail, type MasterDetailItem } from "@/components/workspace/master-detail";
 import { DeviceSettingsSection, HardwareInfoSection, InfoSection } from "@/components/device-info";
 import { FanCurveEditor } from "@/routes/devices/-components/fan-curve-editor";
+import { FAN_CURVE_UI } from "@/lib/features";
 import { useDebouncedCallback } from "@/hooks/use-debounced-callback";
 import { useSyncedDraft } from "@/hooks/use-synced-draft";
 import { refreshDevices, send, useAppStore } from "@/store/app-store";
@@ -339,15 +340,20 @@ function FanControls({ targetItems }: { targetItems: FanItem[] }) {
     ? draft.curve.sensor
     : fallbackSensor;
 
+  const showCurve = FAN_CURVE_UI || draft.mode === "curve";
   const modeOptions: SegmentedOption<FanModeKind>[] = [
     { value: "fixed", label: t("fans.fixed"), icon: <Gauge /> },
-    {
-      value: "curve",
-      label: t("fans.curve"),
-      icon: <TrendingUp />,
-      disabled: !curveAllowed,
-      title: !curveAllowed ? t("fans.noCommonSensors") : undefined,
-    },
+    ...(showCurve
+      ? [
+          {
+            value: "curve" as const,
+            label: t("fans.curve"),
+            icon: <TrendingUp />,
+            disabled: !curveAllowed,
+            title: !curveAllowed ? t("fans.noCommonSensors") : undefined,
+          },
+        ]
+      : []),
     { value: "hardware", label: t("fans.hardware"), icon: <Cpu /> },
   ];
 
@@ -397,7 +403,9 @@ function FanControls({ targetItems }: { targetItems: FanItem[] }) {
         </div>
       </div>
 
-      {count > 0 && !curveAllowed && <p className="text-xs text-muted-foreground">{t("fans.noCommonSensors")}</p>}
+      {count > 0 && showCurve && !curveAllowed && (
+        <p className="text-xs text-muted-foreground">{t("fans.noCommonSensors")}</p>
+      )}
 
       {draft.mode === "fixed" && (
         <ValueSlider
