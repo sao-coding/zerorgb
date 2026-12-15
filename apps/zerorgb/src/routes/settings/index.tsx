@@ -3,20 +3,8 @@ import { useTheme } from "next-themes";
 import { useEffect, useState } from "react";
 import { FileDown, FileUp, FolderOpen } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useTranslation } from "react-i18next";
 import { AppUpdateSection } from "@/components/settings/app-update-section";
 import { HttpApiSection } from "@/components/settings/http-api-section";
@@ -47,20 +35,13 @@ function LogsSection() {
         <CardDescription>{t("settings.logsDescription")}</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-wrap items-center gap-2">
-        <code
-          className="min-w-0 flex-1 truncate rounded bg-muted px-2 py-1 text-xs select-all"
-          title={dir ?? ""}
-        >
+        <code className="min-w-0 flex-1 truncate rounded bg-muted px-2 py-1 text-xs select-all" title={dir ?? ""}>
           {dir ?? "…"}
         </code>
         <Button
           variant="outline"
           size="sm"
-          onClick={() =>
-            void openLogDir().catch((e: unknown) =>
-              notify.error(errorMessage(e)),
-            )
-          }
+          onClick={() => void openLogDir().catch((e: unknown) => notify.error(errorMessage(e)))}
         >
           <FolderOpen /> {t("settings.openLogDir")}
         </Button>
@@ -79,9 +60,7 @@ function GeneralSettings() {
       <Card size="sm">
         <CardHeader>
           <CardTitle>{t("settings.appearance")}</CardTitle>
-          <CardDescription>
-            {t("settings.appearanceDescription")}
-          </CardDescription>
+          <CardDescription>{t("settings.appearanceDescription")}</CardDescription>
         </CardHeader>
         <CardContent>
           <Select
@@ -99,9 +78,7 @@ function GeneralSettings() {
             <SelectContent>
               <SelectItem value="light">{t("settings.themeLight")}</SelectItem>
               <SelectItem value="dark">{t("settings.themeDark")}</SelectItem>
-              <SelectItem value="system">
-                {t("settings.themeSystem")}
-              </SelectItem>
+              <SelectItem value="system">{t("settings.themeSystem")}</SelectItem>
             </SelectContent>
           </Select>
         </CardContent>
@@ -117,10 +94,7 @@ function GeneralSettings() {
             value={locale}
             onValueChange={(v) => v && void setLanguage(v)}
           >
-            <SelectTrigger
-              className="w-48"
-              aria-label={t("settings.languageLabel")}
-            >
+            <SelectTrigger className="w-48" aria-label={t("settings.languageLabel")}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -136,23 +110,13 @@ function GeneralSettings() {
       <Card size="sm">
         <CardHeader>
           <CardTitle>{t("settings.configFile")}</CardTitle>
-          <CardDescription>
-            {t("settings.configFileDescription")}
-          </CardDescription>
+          <CardDescription>{t("settings.configFileDescription")}</CardDescription>
         </CardHeader>
         <CardContent className="flex gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => void profileActions.importConfig()}
-          >
+          <Button variant="outline" size="sm" onClick={() => void profileActions.importConfig()}>
             <FileDown /> {t("settings.importConfig")}
           </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => void profileActions.exportConfig()}
-          >
+          <Button variant="outline" size="sm" onClick={() => void profileActions.exportConfig()}>
             <FileUp /> {t("settings.exportConfig")}
           </Button>
         </CardContent>
