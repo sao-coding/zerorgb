@@ -293,18 +293,25 @@ function M.render(frame, buffer, width, height, state, cfg)
 
   local colors = {}
   local i = 1
+  local skip_inactive = round(cfg.blur or 0) <= 0 and type(buffer.is_active) == "function"
   for y = 0, height - 1 do
     local ry = height == 1 and 0.5 or (y + 0.5) / height
     for x = 0, width - 1 do
       if i > n then
         break
       end
-      local rx = width == 1 and 0.5 or (x + 0.5) / width
-      local target = sample(frame, rx, ry, crop, cfg, temp_r, temp_g, temp_b)
-      local prev_packed = prev[i] or target
-      local out = color.smooth(prev_packed, target, cfg.smoothness or 0)
-      prev[i] = out
-      colors[i] = out
+      -- (edited, performance) cells no LED shows (sparse matrix gaps) are skipped, unless
+      -- blur needs their neighbours
+      if skip_inactive and not buffer:is_active(i) then
+        colors[i] = 0
+      else
+        local rx = width == 1 and 0.5 or (x + 0.5) / width
+        local target = sample(frame, rx, ry, crop, cfg, temp_r, temp_g, temp_b)
+        local prev_packed = prev[i] or target
+        local out = color.smooth(prev_packed, target, cfg.smoothness or 0)
+        prev[i] = out
+        colors[i] = out
+      end
       i = i + 1
     end
   end

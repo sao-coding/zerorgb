@@ -16,7 +16,9 @@ use zerorgb_core::lighting::EffectParams;
 use zerorgb_core::params::{ParamKind, ParamSpec, ParamValues};
 use zerorgb_core::Rgb;
 use zerorgb_engine::effects::{Effect, RenderContext};
-use zerorgb_engine::signals::{SignalKind, Signals, SourceSettings, BINS, GRID_COLS, GRID_ROWS};
+use zerorgb_engine::signals::{
+    ScreenGrid, SignalKind, Signals, SourceSettings, BINS, GRID_COLS, GRID_ROWS,
+};
 
 /// The scripts count frames, so they are ticked at this rate of effect time.
 const TICK_HZ: f64 = 60.0;
@@ -28,7 +30,14 @@ const INIT_BUDGET: Duration = Duration::from_secs(2);
 /// Longest rolling-average window of `audio.capture`.
 const MAX_AVG: usize = 64;
 
-struct Buf(Arc<Mutex<Vec<[u8; 3]>>>);
+/// The grid the script draws on, and which of its cells show on an LED.
+#[derive(Default)]
+struct Grid {
+    colors: Vec<[u8; 3]>,
+    active: Vec<bool>,
+}
+
+struct Buf(Arc<Mutex<Grid>>);
 
 fn to_u8(v: f64) -> u8 {
     if v.is_finite() {
@@ -74,11 +83,17 @@ pub(crate) fn hsv_to_rgb(h: f64, s: f64, v: f64) -> [u8; 3] {
 
 impl UserData for Buf {
     fn add_methods<M: UserDataMethods<Self>>(methods: &mut M) {
-        methods.add_method("len", |_, this, ()| Ok(this.0.lock().len()));
+        methods.add_method("len", |_, this, ()| Ok(this.0.lock().colors.len()));
+        // zerorgb extension: false for cells no LED reads (the gaps of a sparse matrix), so a
+        // script may skip computing them.
+        methods.add_method("is_active", |_, this, i: f64| {
+            let g = this.0.lock();
+            Ok(i >= 1.0 && g.active.get(i as usize - 1).copied().unwrap_or(false))
+        });
         methods.add_method("set", |_, this, (i, r, g, b): (f64, f64, f64, f64)| {
             let mut buf = this.0.lock();
             if i >= 1.0 && i.is_finite() {
-                if let Some(c) = buf.get_mut(i as usize - 1) {
+                if let Some(c) = buf.colors.get_mut(i as usize - 1) {
                     *c = [to_u8(r), to_u8(g), to_u8(b)];
                 }
             }
@@ -87,7 +102,7 @@ impl UserData for Buf {
         methods.add_method("set_hsv", |_, this, (i, h, s, v): (f64, f64, f64, f64)| {
             let mut buf = this.0.lock();
             if i >= 1.0 && i.is_finite() {
-                if let Some(c) = buf.get_mut(i as usize - 1) {
+                if let Some(c) = buf.colors.get_mut(i as usize - 1) {
                     *c = hsv_to_rgb(h, s, v);
                 }
             }
@@ -96,7 +111,7 @@ impl UserData for Buf {
         methods.add_method("get", |_, this, i: f64| {
             let buf = this.0.lock();
             if i >= 1.0 && i.is_finite() {
-                if let Some(c) = buf.get(i as usize - 1) {
+                if let Some(c) = buf.colors.get(i as usize - 1) {
                     return Ok((c[0], c[1], c[2]));
                 }
             }
@@ -105,13 +120,17 @@ impl UserData for Buf {
     }
 }
 
+/// A built `screen.capture` table: requested size, source grid, the table.
+type ScreenCapture = (usize, usize, Box<ScreenGrid>, Table);
+
 /// State the host callbacks (`audio.capture`, `screen.capture`) read.
 #[derive(Default)]
 struct Shared {
     signals: Mutex<Signals>,
     audio: Mutex<VecDeque<(Vec<f32>, f32)>>,
-    /// `screen.capture` result of the current frame, by requested size.
-    screen: Mutex<Option<(usize, usize, Table)>>,
+    /// Last `screen.capture` result: requested size, the grid it was built from, the table.
+    /// Reused while the picture and the size stay the same.
+    screen: Mutex<Option<ScreenCapture>>,
 }
 
 #[derive(PartialEq)]
@@ -128,7 +147,7 @@ pub struct EffectInstance {
     on_tick: Function,
     on_shutdown: Option<Function>,
     shared: Arc<Shared>,
-    buffer: Arc<Mutex<Vec<[u8; 3]>>>,
+    buffer: Arc<Mutex<Grid>>,
     buffer_ud: AnyUserData,
     layout: Option<(LayoutKey, Layout)>,
     ticks_done: Option<i64>,
@@ -271,11 +290,13 @@ impl EffectInstance {
             | StdLib::BUFFER
             | StdLib::VECTOR;
         let lua = Lua::new_with(libs, LuaOptions::default()).map_err(|e| err("new", e))?;
+        // Inline small functions and unroll loops: the scripts are hot per-pixel code.
+        lua.set_compiler(mlua::chunk::Compiler::new().set_optimization_level(2));
         lua.set_memory_limit(MEMORY_LIMIT)
             .map_err(|e| err("memory", e))?;
         let budget = Budget::new();
         let shared = Arc::new(Shared::default());
-        let buffer = Arc::new(Mutex::new(Vec::new()));
+        let buffer = Arc::new(Mutex::new(Grid::default()));
         let started = Instant::now();
 
         install_globals(&lua, plugin, &shared, &name, started).map_err(|e| err("setup", e))?;
@@ -286,9 +307,13 @@ impl EffectInstance {
             .map_err(|e| err("setup", e))?;
         lua.sandbox(true).map_err(|e| err("sandbox", e))?;
         {
+            // The interrupt fires on every call and loop back-edge; reading the clock each time
+            // would dominate cheap scripts, so the deadline is checked every 1024th time.
             let b = budget.clone();
+            let counter = std::sync::atomic::AtomicU32::new(0);
             lua.set_interrupt(move |_| {
-                if b.exceeded() {
+                let n = counter.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                if n.is_multiple_of(1024) && b.exceeded() {
                     Err(b.error())
                 } else {
                     Ok(VmState::Continue)
@@ -389,8 +414,13 @@ impl EffectInstance {
         let cells = layout.cell_count();
         {
             let mut b = self.buffer.lock();
-            b.clear();
-            b.resize(cells, [0; 3]);
+            b.colors.clear();
+            b.colors.resize(cells, [0; 3]);
+            b.active.clear();
+            b.active.resize(cells, false);
+            for c in &layout.cells {
+                b.active[*c] = true;
+            }
         }
         self.layout = Some((key, layout));
     }
@@ -416,7 +446,6 @@ impl Effect for EffectInstance {
                 hist.pop_front();
             }
         }
-        *self.shared.screen.lock() = None;
 
         let target = (ctx.time.max(0.0) * TICK_HZ).floor() as i64;
         let done = self.ticks_done.unwrap_or(target - 1);
@@ -443,7 +472,7 @@ impl Effect for EffectInstance {
         };
         let buf = self.buffer.lock();
         for (o, cell) in out.iter_mut().zip(&layout.cells) {
-            let c = buf.get(*cell).copied().unwrap_or([0; 3]);
+            let c = buf.colors.get(*cell).copied().unwrap_or([0; 3]);
             *o = Rgb {
                 r: c[0],
                 g: c[1],
@@ -560,10 +589,7 @@ fn install_globals(
                     amp += f64::from(*a);
                 }
                 let div = take as f64;
-                let t = lua.create_table_with_capacity(BINS, 1)?;
-                for (i, v) in bins.iter().enumerate() {
-                    t.raw_set(i + 1, v / div)?;
-                }
+                let t = lua.create_sequence_from(bins.iter().map(|v| v / div))?;
                 let out = lua.create_table()?;
                 out.raw_set("bins", t)?;
                 out.raw_set("amplitude", amp / div)?;
@@ -580,28 +606,27 @@ fn install_globals(
             lua.create_function(move |lua, (w, h): (f64, f64)| {
                 let w = (w.max(1.0) as usize).min(256);
                 let h = (h.max(1.0) as usize).min(256);
-                if let Some((cw, ch, t)) = &*sh.screen.lock() {
-                    if *cw == w && *ch == h {
+                let grid = sh.signals.lock().screen;
+                if let Some((cw, ch, g, t)) = &*sh.screen.lock() {
+                    if *cw == w && *ch == h && **g == grid {
                         return Ok(Some(t.clone()));
                     }
                 }
-                let sig = *sh.signals.lock();
-                let pixels = lua.create_table_with_capacity(w * h, 0)?;
-                for y in 0..h {
+                let packed = (0..h).flat_map(|y| {
                     let gy = (y * GRID_ROWS / h).min(GRID_ROWS - 1);
-                    for x in 0..w {
+                    let grid = &grid;
+                    (0..w).map(move |x| {
                         let gx = (x * GRID_COLS / w).min(GRID_COLS - 1);
-                        let c = sig.screen.cells[gy * GRID_COLS + gx];
-                        let packed =
-                            u32::from(c[0]) * 65536 + u32::from(c[1]) * 256 + u32::from(c[2]);
-                        pixels.raw_set(y * w + x + 1, packed)?;
-                    }
-                }
+                        let c = grid.cells[gy * GRID_COLS + gx];
+                        f64::from(u32::from(c[0]) * 65536 + u32::from(c[1]) * 256 + u32::from(c[2]))
+                    })
+                });
+                let pixels = lua.create_sequence_from(packed)?;
                 let out = lua.create_table()?;
                 out.raw_set("width", w)?;
                 out.raw_set("height", h)?;
                 out.raw_set("pixels", pixels)?;
-                *sh.screen.lock() = Some((w, h, out.clone()));
+                *sh.screen.lock() = Some((w, h, Box::new(grid), out.clone()));
                 Ok(Some(out))
             })?,
         )?;

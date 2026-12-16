@@ -65,7 +65,7 @@ fn run(
     let mut frames_out = Vec::new();
     for f in 0..frames {
         let ctx = RenderContext {
-            time: 1.0 + f as f64 / 30.0,
+            time: 1.0 + f as f64 / 60.0,
             signals,
             matrix: matches!(zone, Zone::Matrix10x6).then_some((10, 6)),
             positions: match zone {
@@ -259,29 +259,88 @@ fn bundled_effects_match_the_files_on_disk() {
     assert!(merged.plugins.iter().all(|p| p.dir.is_some()));
 }
 
-/// Cost per rendered frame at 30 fps (two 60 Hz ticks each) on the 71-LED strip; run with
+/// Steady-state cost per rendered frame at 60 fps (one tick each) on the 71-LED strip, after the
+/// script is loaded and warmed up; run with
 /// `cargo test --release -p zerorgb-plugin-host --test effects -- --ignored --nocapture`.
 #[test]
 #[ignore = "timing report"]
 fn frame_cost_report() {
     let reg = registry();
     let mut audio = AudioSpectrum::default();
-    audio.bins.fill(0.4);
-    audio.amplitude = 0.5;
-    let sig = Signals {
-        audio,
-        screen: ScreenGrid::default(),
-    };
-    let zone = Zone::Strip71(sk0134());
-    let mut worst = (String::new(), 0.0f64);
-    for p in &reg.plugins {
-        let t = std::time::Instant::now();
-        run(&reg, &p.id, &EffectParams::default(), &zone, &sig, 60);
-        let ms = t.elapsed().as_secs_f64() * 1000.0 / 60.0;
-        println!("{:<22} {ms:7.2} ms/frame", p.id);
-        if ms > worst.1 {
-            worst = (p.id.clone(), ms);
-        }
+    for (i, b) in audio.bins.iter_mut().enumerate() {
+        *b = 0.5 * (1.0 - i as f32 / BINS as f32);
     }
-    println!("worst: {} {:.2} ms", worst.0, worst.1);
+    audio.amplitude = 0.5;
+    let mut screen = ScreenGrid::default();
+    for (i, c) in screen.cells.iter_mut().enumerate() {
+        *c = [(i % GRID_COLS * 4) as u8, (i / GRID_COLS * 7) as u8, 128];
+    }
+    let sig = Signals { audio, screen };
+    let positions = sk0134();
+    let mut rows = Vec::new();
+    for p in &reg.plugins {
+        let mut fx = p.instantiate(&EffectParams::default()).unwrap();
+        let mut out = vec![Rgb::BLACK; positions.len()];
+        let mut frame = |f: usize, fx: &mut zerorgb_plugin_host::effect::EffectInstance| {
+            let ctx = RenderContext {
+                time: 1.0 + f as f64 / 60.0,
+                signals: &sig,
+                matrix: None,
+                positions: Some(&positions),
+            };
+            fx.render(&ctx, &mut out);
+        };
+        for f in 0..30 {
+            frame(f, &mut fx);
+        }
+        let t = std::time::Instant::now();
+        for f in 30..150 {
+            frame(f, &mut fx);
+        }
+        rows.push((p.id.clone(), t.elapsed().as_secs_f64() * 1000.0 / 120.0));
+    }
+    rows.sort_by(|a, b| b.1.total_cmp(&a.1));
+    for (id, ms) in &rows {
+        println!(
+            "{id:<22} {ms:7.3} ms/frame  {:5.2}% of a core at 60 fps",
+            ms / 16.667 * 100.0
+        );
+    }
+}
+
+#[test]
+#[ignore = "micro benchmark"]
+fn micro_bench() {
+    let dir = std::path::PathBuf::from(std::env::var("FXBENCH").unwrap());
+    let reg = load_effect_plugins(&[dir]);
+    let p = &reg.plugins[0];
+    let mut fx = p.instantiate(&EffectParams::default()).unwrap();
+    let sig = Signals::default();
+    let mut out = vec![Rgb::BLACK; 688];
+    for f in 0..300 {
+        let ctx = RenderContext {
+            time: f as f64 / 60.0,
+            signals: &sig,
+            matrix: None,
+            positions: None,
+        };
+        if f == 100 {
+            println!("start");
+        }
+        fx.render(&ctx, &mut out);
+    }
+    let t = std::time::Instant::now();
+    for f in 300..900 {
+        let ctx = RenderContext {
+            time: f as f64 / 60.0,
+            signals: &sig,
+            matrix: None,
+            positions: None,
+        };
+        fx.render(&ctx, &mut out);
+    }
+    println!(
+        "{:.4} ms/frame for 688 buffer:set",
+        t.elapsed().as_secs_f64() * 1000.0 / 600.0
+    );
 }

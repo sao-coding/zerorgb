@@ -371,6 +371,8 @@ function plugin.on_tick(t, buffer, width, height)
                 return
             end
 
+            -- (edited, performance) skip cells no LED shows (sparse matrix gaps)
+            if buffer:is_active(led) then
             local value = noise:fractal(params.octaves, x + x_shift, y + y_shift, progress)
             local frac = (1.0 + value) * 0.5
 
@@ -383,6 +385,7 @@ function plugin.on_tick(t, buffer, width, height)
                 color_x = clamp(color_x, 0, 100)
                 local color = gradient_samples[color_x + 1] or custom_colors[#custom_colors] or { r = 0, g = 0, b = 0 }
                 buffer:set(led, color.r, color.g, color.b)
+            end
             end
 
             led = led + 1

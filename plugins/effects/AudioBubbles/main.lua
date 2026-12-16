@@ -300,6 +300,18 @@ end
 -- Pixel shader
 -- ============================================================================
 
+-- (edited, performance) per-bubble values are the same for every pixel: compute them once per tick
+local function prepare_bubbles()
+  for i = 1, #bubbles do
+    local bubble = bubbles[i]
+    bubble.denom = 0.1 * config.bubbles_thickness * bubble.amp
+    bubble.progress_norm = math_min(1.0, bubble.progress / (config.max_expansion * bubble.amp))
+    local gr, gg, gb = sample_gradient(bubble.freq_id)
+    bubble.hue, bubble.sat = rgb_to_hsv(gr, gg, gb)
+    bubble.fade = math_pow(1.0 - bubble.progress_norm, 0.5)
+  end
+end
+
 local function get_color(x, y, w, h)
   local pr, pg, pb = 0, 0, 0
 
@@ -310,7 +322,7 @@ local function get_color(x, y, w, h)
     local dy = h * bubble.cy - y
     local distance = math_sqrt(dx * dx + dy * dy)
 
-    local denom = 0.1 * config.bubbles_thickness * bubble.amp
+    local denom = bubble.denom
     if denom > 0 then
       local shallow = math_abs(distance - bubble.progress) / denom
 
@@ -321,14 +333,12 @@ local function get_color(x, y, w, h)
         value = math_min(255.0, 255.0 * (1.0 / math_pow(shallow, 3)))
       end
 
-      local progress_norm = math_min(1.0, bubble.progress / (config.max_expansion * bubble.amp))
+      local progress_norm = bubble.progress_norm
 
       if value > 0 and progress_norm > 0 then
-        local gr, gg, gb = sample_gradient(bubble.freq_id)
-        local bh, bs, _ = rgb_to_hsv(gr, gg, gb)
-        local bv = (value / 255.0) * math_pow(1.0 - progress_norm, 0.5)
+        local bv = (value / 255.0) * bubble.fade
 
-        local br, bg, bb = host.hsv_to_rgb(bh, bs, bv)
+        local br, bg, bb = host.hsv_to_rgb(bubble.hue, bubble.sat, bv)
 
         pr = screen_blend_channel(pr, br)
         pg = screen_blend_channel(pg, bg)
@@ -352,8 +362,11 @@ local function render_matrix(buffer, n, width, height)
   for y = 0, height - 1 do
     for x = 0, width - 1 do
       if led > n then return end
-      local r, g, b = get_color(x, y, width, height)
-      buffer:set(led, r, g, b)
+      -- (edited, performance) skip cells no LED shows (sparse matrix gaps)
+      if buffer:is_active(led) then
+        local r, g, b = get_color(x, y, width, height)
+        buffer:set(led, r, g, b)
+      end
       led = led + 1
     end
   end
@@ -445,6 +458,7 @@ function plugin.on_tick(_, buffer, width, height)
 
   -- Match original call order:
   -- 1) render current bubbles, 2) expand, 3) trigger, 4) cleanup
+  prepare_bubbles()
   if height == 1 or width == 1 then
     render_linear(buffer, n)
   else

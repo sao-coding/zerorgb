@@ -26,6 +26,23 @@ scripts run unmodified except for the edits below**. Edits are marked with `(edi
 | --- | --- |
 | ScreenMirror | Taken from the installed 1.0.1 plugin (blur 0..10, manifest of that version). Its Lua sources lack the per-channel calibration (the installed plugin does it in native code), so `redCalibration`/`greenCalibration`/`blueCalibration` gains were added to `lib/renderer.lua` using the existing `color.apply_color_temperature`. The extra offset and gamma calibration of the GitHub version is not ported (not in the installed manifest). The native DLL is not used; `manifest.json` now says `language: lua`, `entry: main.lua`. |
 
+## Performance edits
+
+Measured on the 71-LED SK0134 zone (43x16 sparse matrix), release build, 60 fps. The host side
+(Luau native codegen, optimization level 2, a cheap time-budget check, cached `screen.capture` /
+`audio.capture` tables) accounts for most of the gain; these edits cut work the scripts did for
+cells no LED shows or repeated per pixel:
+
+| Effect | Edit |
+| --- | --- |
+| AudioVisualizer | Draws only the grid columns / rows the LED mapping reads (the full 256x64 grid for single-LED zones); the single-colour row is only built for single-LED zones |
+| AudioBubbles | Per-bubble hue / saturation / fade computed once per tick instead of per pixel; skips inactive cells |
+| AudioSine | Sine computed once per column instead of per cell; `hex_to_rgb` results cached |
+| NoiseMap, ScreenMirror | Skip inactive cells (ScreenMirror only while blur is 0) |
+
+They use `buffer:is_active(i)`, a zerorgb extension: false for cells of the virtual grid that no
+LED reads (the gaps of a sparse matrix).
+
 ## Manifest additions (all effects keep their upstream `manifest.json`)
 
 * `replaces`: built-in effect ids hidden from the effect list while the effect is loaded

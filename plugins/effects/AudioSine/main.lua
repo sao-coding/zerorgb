@@ -134,10 +134,15 @@ end
 local function tick_matrix(buffer, n, width, height, bins, avg_size, height_mult, pal)
   local w1 = math_max(width - 1, 1)
   local idx = 1
+  -- (edited, performance) the sine only depends on the column: compute it once per column
+  local sines = {}
+  for x = 0, width - 1 do
+    sines[x] = get_sine_value(x, width, bins, avg_size, height_mult)
+  end
   for y = 0, height - 1 do
     for x = 0, width - 1 do
       if idx > n then return end
-      local sine = get_sine_value(x, width, bins, avg_size, height_mult)
+      local sine = sines[x]
       local xp   = x / w1
       local r, g, b = get_color(sine, y, height, xp, pal)
       buffer:set(idx, r, g, b)

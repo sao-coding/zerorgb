@@ -48,7 +48,8 @@ return plugin
 ```
 
 * `buffer:len()`, `buffer:set(i, r, g, b)` (1-based, 0..255), `buffer:set_hsv(i, h, s, v)`
-  (h 0..360, s and v 0..1), `buffer:get(i)`.
+  (h 0..360, s and v 0..1), `buffer:get(i)`, and `buffer:is_active(i)` (extension: false for cells
+  of a sparse matrix that no LED shows, so the script can skip them).
 * `host.hsv_to_rgb(h, s, v)` returns integer r, g, b.
 * `audio.capture(avg)` returns `{ bins = {256 floats}, amplitude }`; `screen.capture(w, h)` returns
   `{ width, height, pixels }` with `pixels[i] = r * 65536 + g * 256 + b`; `media.album_art(w, h)`

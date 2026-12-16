@@ -24,13 +24,21 @@ function M.unpack_rgb(packed)
   return r, g, b
 end
 
+-- (edited, performance) parsed colors are cached: this is called for every pixel
+local hex_cache = {}
+
 function M.hex_to_rgb(hex)
   if type(hex) ~= "string" then return 0, 0, 0 end
-  hex = hex:gsub("^#", "")
-  if #hex ~= 6 then return 0, 0, 0 end
-  local r = tonumber(hex:sub(1, 2), 16) or 0
-  local g = tonumber(hex:sub(3, 4), 16) or 0
-  local b = tonumber(hex:sub(5, 6), 16) or 0
+  local hit = hex_cache[hex]
+  if hit then return hit[1], hit[2], hit[3] end
+  local h = hex:gsub("^#", "")
+  local r, g, b = 0, 0, 0
+  if #h == 6 then
+    r = tonumber(h:sub(1, 2), 16) or 0
+    g = tonumber(h:sub(3, 4), 16) or 0
+    b = tonumber(h:sub(5, 6), 16) or 0
+  end
+  hex_cache[hex] = { r, g, b }
   return r, g, b
 end
 

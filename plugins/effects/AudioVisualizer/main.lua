@@ -126,6 +126,11 @@ local px_out_r, px_out_g, px_out_b = {}, {}, {}
 
 local function px_idx(x, y) return y * VIS_W + x + 1 end
 
+-- (edited, performance) Only the columns `xs` and rows `ys` of the 256x64 grid that the LED
+-- mapping reads are drawn each tick; the full grid is used only for single-LED zones.
+local xs, ys = {}, {}
+local needed_key = nil
+
 -- Preallocate pixel arrays
 local total_px = VIS_W * VIS_H
 for i = 1, total_px do
@@ -162,8 +167,11 @@ local function draw_solid_color(bright, col, tr, tg, tb)
     local sr = math_floor(bright * cr / 256)
     local sg = math_floor(bright * cg / 256)
     local sb = math_floor(bright * cb / 256)
-    for i = 1, total_px do
-        tr[i] = sr; tg[i] = sg; tb[i] = sb
+    for _, x in ipairs(xs) do
+        for _, y in ipairs(ys) do
+            local i = px_idx(x, y)
+            tr[i] = sr; tg[i] = sg; tb[i] = sb
+        end
     end
 end
 
@@ -171,8 +179,11 @@ local function draw_spectrum_cycle(bright, step, tr, tg, tb)
     bright = math_floor(bright * (255.0 / 100.0))
     local h = math_floor(step) % 360
     local r, g, b = hsv_to_rgb(h, 255, bright)
-    for i = 1, total_px do
-        tr[i] = r; tg[i] = g; tb[i] = b
+    for _, x in ipairs(xs) do
+        for _, y in ipairs(ys) do
+            local i = px_idx(x, y)
+            tr[i] = r; tg[i] = g; tb[i] = b
+        end
     end
 end
 
@@ -185,17 +196,20 @@ local function draw_sinusoidal_cycle(bright, step, tr, tg, tb)
     local sr = math_floor(bright * red / 256)
     local sg = math_floor(bright * grn / 256)
     local sb = math_floor(bright * blu / 256)
-    for i = 1, total_px do
-        tr[i] = sr; tg[i] = sg; tb[i] = sb
+    for _, x in ipairs(xs) do
+        for _, y in ipairs(ys) do
+            local i = px_idx(x, y)
+            tr[i] = sr; tg[i] = sg; tb[i] = sb
+        end
     end
 end
 
 local function draw_rainbow(bright, step, tr, tg, tb)
     bright = math_floor(bright * (255.0 / 100.0))
-    for x = 0, VIS_W - 1 do
+    for _, x in ipairs(xs) do
         local h = (math_floor(step + (256 - x)) % 360)
         local r, g, b = hsv_to_rgb(h, 255, bright)
-        for y = 0, VIS_H - 1 do
+        for _, y in ipairs(ys) do
             local idx = px_idx(x, y)
             tr[idx] = r; tg[idx] = g; tb[idx] = b
         end
@@ -204,7 +218,7 @@ end
 
 local function draw_rainbow_sinusoidal(bright, step, tr, tg, tb)
     bright = math_floor(bright * (255.0 / 100.0))
-    for x = 0, VIS_W - 1 do
+    for _, x in ipairs(xs) do
         local base = ((math_floor(x * (360.0 / 255.0) - step) % 360) / 360.0) * 2 * PI
         local red = math_floor(127 * (math_sin(base) + 1))
         local grn = math_floor(127 * (math_sin(base - 6.28 / 3) + 1))
@@ -212,7 +226,7 @@ local function draw_rainbow_sinusoidal(bright, step, tr, tg, tb)
         local sr = math_floor(bright * red / 256)
         local sg = math_floor(bright * grn / 256)
         local sb = math_floor(bright * blu / 256)
-        for y = 0, VIS_H - 1 do
+        for _, y in ipairs(ys) do
             local idx = px_idx(x, y)
             tr[idx] = sr; tg[idx] = sg; tb[idx] = sb
         end
@@ -221,8 +235,8 @@ end
 
 local function draw_color_wheel(bright, step, cx, cy, tr, tg, tb)
     bright = math_floor(bright * (255.0 / 100.0))
-    for x = 0, VIS_W - 1 do
-        for y = 0, VIS_H - 1 do
+    for _, x in ipairs(xs) do
+        for _, y in ipairs(ys) do
             local hue = step + (180 + atan2(y - cy, x - cx) * (180.0 / PI)) % 360
             local h = math_floor(hue) % 360
             local r, g, b = hsv_to_rgb(h, 255, bright)
@@ -234,8 +248,8 @@ end
 
 local function draw_horizontal_bars(bright, colors, num_colors, tr, tg, tb)
     bright = math_floor(bright * (255.0 / 100.0))
-    for x = 0, VIS_W - 1 do
-        for y = 0, VIS_H - 1 do
+    for _, x in ipairs(xs) do
+        for _, y in ipairs(ys) do
             local idx_px = px_idx(x, y)
             local ci, cr, cg, cb
             if y == ROW_BAR_GRAPH then
@@ -323,7 +337,7 @@ local function draw_single_color_static(amplitude, col)
     local or_ = math_floor(amplitude * cr)
     local og  = math_floor(amplitude * cg)
     local ob  = math_floor(amplitude * cb)
-    for x = 0, VIS_W - 1 do
+    for _, x in ipairs(xs) do
         local idx = px_idx(x, ROW_SINGLE_COLOR)
         px_out_r[idx] = or_; px_out_g[idx] = og; px_out_b[idx] = ob
     end
@@ -337,7 +351,7 @@ local function draw_single_color_foreground(amplitude)
     local or_ = math_floor(amplitude * ir)
     local og  = math_floor(amplitude * ig)
     local ob  = math_floor(amplitude * ib)
-    for x = 0, VIS_W - 1 do
+    for _, x in ipairs(xs) do
         local out_idx = px_idx(x, ROW_SINGLE_COLOR)
         if cfg.fg_mode >= PAT_ANIM_RAINBOW_SINUSOIDAL then
             local fg_idx = px_idx(x, ROW_SINGLE_COLOR)
@@ -352,7 +366,7 @@ end
 
 local function draw_single_color_background(amplitude)
     amplitude = clamp(amplitude, 0.0, 1.0)
-    for x = 0, VIS_W - 1 do
+    for _, x in ipairs(xs) do
         local bg_idx  = px_idx(x, ROW_SINGLE_COLOR)
         local out_idx = px_idx(x, ROW_SINGLE_COLOR)
         px_out_r[out_idx] = math_floor(amplitude * px_bg_r[bg_idx])
@@ -419,6 +433,33 @@ local cached_matrix_xlen = 0
 local cached_matrix_y   = nil
 local cached_matrix_ylen = 0
 
+local function set_needed(width, height, n)
+    local key = width .. "x" .. height .. ":" .. n
+    if key == needed_key then return end
+    needed_key = key
+    local is_matrix = (height > 1 and width > 1)
+    local is_single = (width == 1 and height == 1) or n == 1
+    local cx, cy = {}, {}
+    local function add(list, seen, v)
+        if not seen[v] then seen[v] = true; list[#list + 1] = v end
+    end
+    local sx, sy = {}, {}
+    if is_single then
+        for x = 0, VIS_W - 1 do add(cx, sx, x) end
+        for y = 0, VIS_H - 1 do add(cy, sy, y) end
+    elseif is_matrix then
+        local mx = setup_matrix_x_grid(width)
+        local my = setup_matrix_y_grid(height)
+        for x = 0, width - 1 do add(cx, sx, mx[x]) end
+        for y = 0, height - 1 do add(cy, sy, my[y]) end
+    else
+        local lm = setup_linear_grid(n)
+        for x = 0, n - 1 do add(cx, sx, lm[x]) end
+        add(cy, sy, ROW_BAR_GRAPH)
+    end
+    xs, ys = cx, cy
+end
+
 ---------------------------------------------------------------------------
 -- Plugin lifecycle
 ---------------------------------------------------------------------------
@@ -468,6 +509,10 @@ function plugin.on_tick(elapsed, buffer, width, height)
     if bkgd_step >= 360.0 then bkgd_step = 0.0 end
     if bkgd_step < 0.0 then bkgd_step = 360.0 end
 
+    set_needed(width, height, n)
+    local is_matrix = (height > 1 and width > 1)
+    local is_single = (width == 1 and height == 1) or n == 1
+
     -----------------------------------------------------------------------
     -- Draw background & foreground patterns
     -----------------------------------------------------------------------
@@ -507,10 +552,10 @@ function plugin.on_tick(elapsed, buffer, width, height)
     local reactive_bg = cfg.reactive_bg
     local silent_bg   = cfg.silent_bg
 
-    for x = 0, VIS_W - 1 do
+    for _, x in ipairs(xs) do
         local bin_val = tonumber(bins[x + 1]) or 0.0
 
-        for y = 0, VIS_H - 1 do
+        for _, y in ipairs(ys) do
             local idx = px_idx(x, y)
 
             -- Spectrograph foreground: bin amplitude > threshold for this row
@@ -577,7 +622,8 @@ function plugin.on_tick(elapsed, buffer, width, height)
         sc_brightness = (cfg.bg_brightness / 100.0) * brightness
     end
 
-    if bg_timeout <= 0 or background_timer < bg_timeout then
+    -- (edited, performance) row 1 is only read by single-LED zones
+    if is_single and (bg_timeout <= 0 or background_timer < bg_timeout) then
         local sc_color = SC_COLORS[sc_mode]
         if sc_color then
             draw_single_color_static(sc_brightness, sc_color)
@@ -598,9 +644,6 @@ function plugin.on_tick(elapsed, buffer, width, height)
     -----------------------------------------------------------------------
     -- Map virtual pixel grid to actual LED buffer
     -----------------------------------------------------------------------
-    local is_matrix = (height > 1 and width > 1)
-    local is_single = (width == 1 and height == 1) or n == 1
-
     if is_matrix then
         -- Matrix mapping
         if cached_matrix_xlen ~= width then
