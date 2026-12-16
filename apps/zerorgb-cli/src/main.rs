@@ -1283,6 +1283,7 @@ mod tests {
                 realtime_whole: false,
                 led_info: Vec::new(),
                 group: None,
+                positions: None,
             },
             ZoneInfo {
                 id: "plain".into(),
@@ -1294,6 +1295,7 @@ mod tests {
                 realtime_whole: false,
                 led_info: Vec::new(),
                 group: None,
+                positions: None,
             },
         ];
         let hw = hardware_effects(&[d]);

@@ -65,6 +65,7 @@ crossbeam-channel = "0.5"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "sync", "time"] }
 hidapi = { version = "2.6", default-features = false, features = ["windows-native"] }
 nusb = "0.2.9"
+serialport = { version = "4.10", default-features = false }
 mlua = { version = "0.12", features = ["luau", "send", "serialize"] }
 clap = { version = "4.6", features = ["derive"] }
 directories = "6"

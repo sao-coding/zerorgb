@@ -72,14 +72,14 @@ required = true                     # default true
 
 A rule matches an endpoint of the rule's `transport` (`"hid"` is the default) when `vid` is
 equal, `pid` matches (an exact 16-bit product id, or `"*"` on `"hid"` rules when `usage_page` is
-given to match any product of `vid` exposing that usage page; `"usb"`, `"i2c"`, and `[[companion]]`
-rules require an exact `pid`), and, for HID, `usage_page`, `usage`, and `interface` (the HID
+given to match any product of `vid` exposing that usage page; `"usb"`, `"i2c"`, `"serial"`, and
+`[[companion]]` rules require an exact `pid`), and, for HID, `usage_page`, `usage`, and `interface` (the HID
 interface number) are equal as well when given. For `transport = "usb"`, `interface` is the USB
 interface the host will **claim** (default 0) and `usage_page` / `usage` are invalid; the rule only
 matches devices that have that interface (when the enumeration lists interfaces at all). A plugin
 matches when **any** `[[match]]` rule matches. `matches` only looks at enumeration data; it never
 opens the device. Unknown keys in `[[match]]` and `[[companion]]` tables are rejected. Every rule's
-transport must be covered by a permission (`"hid"`, `"usb"` or `"i2c"`).
+transport must be covered by a permission (`"hid"`, `"usb"`, `"i2c"` or `"serial"`).
 
 Each `[[match]]` rule can specify an optional `display_name` string for the model.
 The host uses the first available device name in this order:
@@ -141,6 +141,38 @@ address = 0x67        # required: the only slave the driver may talk to (0x08..=
 * Every `dev:i2c_*` call is exactly one bus transaction, without retries. Verify the device
   (signature / version registers) in `probe` before writing anything, and decline on any doubt.
 * Set `ZERORGB_GPU_I2C=0` to disable the NvAPI backend.
+
+## Serial transport
+
+Permission `"serial"` gives the plugin a **USB-serial (virtual COM) port**, such as the CH340 /
+FTDI / CP210x bridge of a monitor backlight strip. The host lists only ports that report a USB
+vid/pid and opens one only when a rule of an enabled plugin matched it.
+
+```toml
+permissions = ["serial"]
+[[match]]
+transport = "serial"
+vid = 0x1A86
+pid = 0x7523
+baud_rate = 115200    # optional, 300..=4000000, default 115200 (8 data bits, no parity, 1 stop bit)
+timeout_ms = 100      # optional, 1..=5000, default 100: write timeout and default read timeout
+```
+
+* `usage_page` / `usage` / `interface` are invalid on serial rules, and serial cannot be used for
+  companions. `baud_rate` / `timeout_ms` are invalid on other transports.
+* A vid/pid is **not an identity** (hundreds of unrelated devices use the same CH340). Treat the
+  rule as a candidate filter and confirm the device in `probe`: send your identify command, and
+  `return nil` when the answer is not yours. The host then releases the port and asks again only
+  every five minutes (quietly), so a foreign device is not spammed with probes.
+* Access is exclusive: while another program holds the port, opening fails with *permission denied*
+  (logged and alerted once per port, retried with backoff).
+* Methods: `dev:write(data)` (all bytes; returns the count), `dev:read(max_len, timeout_ms)` (up to
+  `max_len` bytes, waits at most `timeout_ms` (capped at 5000 and at the call's remaining budget)
+  for the first one; returns a **buffer**, empty on timeout) and `dev:clear_input()` (drop unread
+  bytes). `dev.transport` is `"serial"`, `dev.path` the port name (`COM10`).
+* The port is closed when the device is removed (unplug, plugin reload, app exit); a plugin's
+  `shutdown` runs first.
+* Set `ZERORGB_SERIAL=0` to disable serial enumeration.
 
 ## USB transport
 
@@ -366,6 +398,14 @@ colour for the whole zone (the device has no per-LED realtime stream); the effec
 `w`, `h`; arbitrary units, finite, `w`/`h` > 0). Its length must equal `leds` (checked at probe).
 When present the UI offers a per-key editor that sends `Direct` colours for the zone.
 
+### Zone hint: `positions`
+
+`positions` is optional per-LED screen coordinates: `{ {x, y}, ... }`, exactly `leds` entries in LED
+index order, each number 0..=1 (x to the right, y down, relative to the screen the device sits
+around; checked at probe). Effects that follow the screen (Screen Mirror) read the region next to
+each LED from it; zones without `positions` get the whole-screen average instead. The values are
+also part of the zone info in the API.
+
 ### Hardware effects and `apply_mode`
 
 A zone may declare `hardware_effects`: effects the device runs by itself without host streaming.
@@ -427,7 +467,7 @@ device (or the reverse) raises a clear Luau error.
 
 | Member | Description |
 |---|---|
-| `dev.transport` | `"hid"` or `"usb"` |
+| `dev.transport` | `"hid"`, `"usb"`, `"i2c"` or `"serial"` |
 | `dev.vid`, `dev.pid` | numbers |
 | `dev.serial`, `dev.product` | string or `nil` |
 | `dev.path` | backend-specific path (HID path, or `usb:<bus>-<port chain>`) |
@@ -450,6 +490,14 @@ than the device's report length, so a plugin may send the short form; padding yo
 needed for devices that care about trailing bytes. IO errors (including device unplug) raise a
 Luau error that the host turns back into a "disconnected" / transport error; do not swallow them
 with `pcall` unless you handle them.
+
+### Serial methods
+
+| Member | Description |
+|---|---|
+| `dev:write(data)` | Write all bytes to the port (same `data` forms as HID, no report id). Returns the byte count. |
+| `dev:read(max_len, timeout_ms)` | Up to `max_len` bytes (1..=65535); returns a **buffer**, empty on timeout. Unlike HID it never returns `nil`. |
+| `dev:clear_input()` | Discard bytes received but not read yet. |
 
 ### USB methods
 

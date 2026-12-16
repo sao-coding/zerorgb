@@ -6,7 +6,12 @@ use std::path::{Component, Path};
 use zerorgb_core::transport::TransportInfo;
 
 /// Permissions understood by this host version.
-pub const KNOWN_PERMISSIONS: &[&str] = &["hid", "usb", "i2c"];
+pub const KNOWN_PERMISSIONS: &[&str] = &["hid", "usb", "i2c", "serial"];
+
+/// Allowed range of a serial rule's `baud_rate`.
+pub const BAUD_RATE_RANGE: std::ops::RangeInclusive<u32> = 300..=4_000_000;
+/// Allowed range of a serial rule's `timeout_ms`.
+pub const SERIAL_TIMEOUT_RANGE_MS: std::ops::RangeInclusive<u32> = 1..=5000;
 
 /// Allowed range of the manifest key `call_budget_ms`.
 pub const CALL_BUDGET_RANGE_MS: std::ops::RangeInclusive<u32> = 100..=5000;
@@ -31,6 +36,7 @@ pub enum TransportKind {
     Hid,
     Usb,
     I2c,
+    Serial,
 }
 
 impl TransportKind {
@@ -40,6 +46,7 @@ impl TransportKind {
             TransportKind::Hid => "hid",
             TransportKind::Usb => "usb",
             TransportKind::I2c => "i2c",
+            TransportKind::Serial => "serial",
         }
     }
 
@@ -48,6 +55,7 @@ impl TransportKind {
             TransportInfo::Hid(_) => TransportKind::Hid,
             TransportInfo::Usb(_) => TransportKind::Usb,
             TransportInfo::I2c(_) => TransportKind::I2c,
+            TransportInfo::Serial(_) => TransportKind::Serial,
         }
     }
 }
@@ -72,7 +80,7 @@ pub struct Manifest {
     /// file `<name>.luau` beside the entry script.
     #[serde(default)]
     pub modules: Vec<String>,
-    /// `"hid"`, `"usb"` and/or `"i2c"` (at least one). ("smbus" reserved; DRAM handled by zerorgb-ram.)
+    /// `"hid"`, `"usb"`, `"i2c"` and/or `"serial"` (at least one). ("smbus" reserved; DRAM handled by zerorgb-ram.)
     #[serde(default)]
     pub permissions: Vec<String>,
     /// Raises the per-call time budget of `render` / `set_fan` / `read_*` for slow (for example
@@ -203,6 +211,8 @@ impl Selector {
                     && self.i2c.port.is_none_or(|p| p == b.port)
                     && self.i2c.address.is_some()
             }
+            // vid / pid are all a port reports; the plugin's `probe` identifies the device.
+            TransportInfo::Serial(_) => true,
         }
     }
 
@@ -249,6 +259,18 @@ impl Selector {
             return Err(format!(
                 "{what}: `subsys_vid`, `subsys_pid`, `port` and `address` are only valid for transport \"i2c\""
             ));
+        }
+        if self.transport == TransportKind::Serial {
+            if self.pid == PidMatch::Any {
+                return Err(format!(
+                    "{what}: transport \"serial\" requires an exact `pid`"
+                ));
+            }
+            if self.usage_page.is_some() || self.usage.is_some() || self.interface.is_some() {
+                return Err(format!(
+                    "{what}: `usage_page` / `usage` / `interface` are not valid for transport \"serial\""
+                ));
+            }
         }
         if self.transport == TransportKind::Usb {
             if self.pid == PidMatch::Any {
@@ -317,6 +339,12 @@ pub struct MatchRule {
     /// I2C only: the one 7-bit slave address the driver may talk to. Required for I2C rules.
     #[serde(default)]
     pub address: Option<u8>,
+    /// Serial only: line speed (8N1). Default 115200.
+    #[serde(default)]
+    pub baud_rate: Option<u32>,
+    /// Serial only: write timeout and default read timeout in ms. Default 100.
+    #[serde(default)]
+    pub timeout_ms: Option<u32>,
 }
 
 impl MatchRule {
@@ -340,6 +368,15 @@ impl MatchRule {
     /// Slave address to bind when this rule matched an I2C bus (0 otherwise).
     pub fn i2c_address(&self) -> u8 {
         self.address.unwrap_or(0)
+    }
+
+    /// Line settings to open a serial port with when this rule matched one.
+    pub fn serial_settings(&self) -> zerorgb_core::transport::SerialSettings {
+        let d = zerorgb_core::transport::SerialSettings::default();
+        zerorgb_core::transport::SerialSettings {
+            baud_rate: self.baud_rate.unwrap_or(d.baud_rate),
+            timeout_ms: self.timeout_ms.unwrap_or(d.timeout_ms),
+        }
     }
 
     /// Does this rule accept `info`?
@@ -447,7 +484,10 @@ impl Manifest {
             }
         }
         if self.permissions.is_empty() {
-            return Err("`permissions` must list at least one of \"hid\", \"usb\", \"i2c\"".into());
+            return Err(
+                "`permissions` must list at least one of \"hid\", \"usb\", \"i2c\", \"serial\""
+                    .into(),
+            );
         }
         if let Some(ms) = self.call_budget_ms {
             if !CALL_BUDGET_RANGE_MS.contains(&ms) {
@@ -479,6 +519,29 @@ impl Manifest {
                 return Err(format!("{what}: legacy_id_contains needs state_key"));
             }
             m.selector().validate(&what)?;
+            if m.transport != TransportKind::Serial
+                && (m.baud_rate.is_some() || m.timeout_ms.is_some())
+            {
+                return Err(format!(
+                    "{what}: `baud_rate` and `timeout_ms` are only valid for transport \"serial\""
+                ));
+            }
+            if m.baud_rate.is_some_and(|b| !BAUD_RATE_RANGE.contains(&b)) {
+                return Err(format!(
+                    "{what}: baud_rate out of range {}..={}",
+                    BAUD_RATE_RANGE.start(),
+                    BAUD_RATE_RANGE.end()
+                ));
+            }
+            if m.timeout_ms
+                .is_some_and(|t| !SERIAL_TIMEOUT_RANGE_MS.contains(&t))
+            {
+                return Err(format!(
+                    "{what}: timeout_ms out of range {}..={}",
+                    SERIAL_TIMEOUT_RANGE_MS.start(),
+                    SERIAL_TIMEOUT_RANGE_MS.end()
+                ));
+            }
             if !granted(m.transport) {
                 return Err(format!(
                     "{what} uses transport {:?} but permission {:?} is not granted",
@@ -498,9 +561,10 @@ impl Manifest {
                     c.role
                 ));
             }
-            if c.transport == TransportKind::I2c {
+            if matches!(c.transport, TransportKind::I2c | TransportKind::Serial) {
                 return Err(format!(
-                    "{what}: transport \"i2c\" cannot be used for companions"
+                    "{what}: transport \"{}\" cannot be used for companions",
+                    c.transport.permission()
                 ));
             }
             c.selector().validate(&what)?;

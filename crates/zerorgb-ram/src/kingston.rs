@@ -278,6 +278,7 @@ impl KingstonFuryDriver {
                 realtime_whole: false,
                 led_info: Vec::new(),
                 group: None,
+                positions: None,
             })
             .collect();
         let reg_cache = vec![HashMap::new(); slots.len()];

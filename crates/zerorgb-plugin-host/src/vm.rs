@@ -10,7 +10,9 @@ use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use zerorgb_core::transport::{HidDevice, I2cDevice, TransportHandle, TransportInfo, UsbDevice};
+use zerorgb_core::transport::{
+    HidDevice, I2cDevice, SerialDevice, TransportHandle, TransportInfo, UsbDevice,
+};
 use zerorgb_core::Error;
 
 /// Hard memory cap per VM.
@@ -476,6 +478,21 @@ impl DevHandle {
         }
     }
 
+    fn serial<R>(
+        &self,
+        method: &str,
+        f: impl FnOnce(&mut dyn SerialDevice) -> zerorgb_core::Result<R>,
+    ) -> mlua::Result<R> {
+        match &mut *self.io.lock() {
+            TransportHandle::Serial(d) => f(d.as_mut()).map_err(io_err),
+            other => Err(mlua::Error::runtime(format!(
+                "dev:{method} is a serial method but this is a {} device ({})",
+                handle_kind(other),
+                methods_hint(other)
+            ))),
+        }
+    }
+
     /// Requested USB timeout: default 1000 ms, at most 5000 ms, and never beyond what is left
     /// of the current call's budget.
     fn usb_timeout(&self, requested: Option<f64>) -> u32 {
@@ -498,6 +515,7 @@ fn methods_hint(h: &TransportHandle) -> &'static str {
         TransportHandle::Hid(_) => "use write / read / send_feature / get_feature",
         TransportHandle::Usb(_) => "use write_ep / read_ep",
         TransportHandle::I2c(_) => "use i2c_write / i2c_read",
+        TransportHandle::Serial(_) => "use write / read / clear_input",
     }
 }
 
@@ -506,6 +524,7 @@ fn handle_kind(h: &TransportHandle) -> &'static str {
         TransportHandle::Hid(_) => "hid",
         TransportHandle::Usb(_) => "usb",
         TransportHandle::I2c(_) => "i2c",
+        TransportHandle::Serial(_) => "serial",
     }
 }
 
@@ -527,6 +546,7 @@ impl UserData for DevHandle {
                 TransportInfo::Hid(_) => "hid",
                 TransportInfo::Usb(_) => "usb",
                 TransportInfo::I2c(_) => "i2c",
+                TransportInfo::Serial(_) => "serial",
             })
         });
         fields.add_field_method_get("vid", |_, t| Ok(t.info.vendor_id()));
@@ -569,11 +589,16 @@ impl UserData for DevHandle {
     }
 
     fn add_methods<M: UserDataMethods<Self>>(methods: &mut M) {
-        // ---- HID ----
+        // ---- HID and serial: `write`, `read` ----
         methods.add_method("write", |_, t, data: Value| {
             let bytes = value_to_bytes(&data)?;
             if bytes.is_empty() {
                 return Err(mlua::Error::runtime("dev:write: empty report"));
+            }
+            // Serial: write all bytes; returns the byte count like the HID report write.
+            if matches!(&*t.io.lock(), TransportHandle::Serial(_)) {
+                t.serial("write", |d| d.write(&bytes))?;
+                return Ok(bytes.len());
             }
             t.hid("write", |d| d.write(&bytes))
         });
@@ -600,6 +625,15 @@ impl UserData for DevHandle {
             if !(1..=MAX_REPORT_LEN).contains(&len) {
                 return Err(mlua::Error::runtime("dev:read: len must be 1..=65535"));
             }
+            // Serial: up to `len` bytes, possibly none (empty buffer on timeout), and a timeout
+            // capped like USB's.
+            if matches!(&*t.io.lock(), TransportHandle::Serial(_)) {
+                let timeout = t.usb_timeout(Some(timeout_ms));
+                let mut buf = vec![0u8; len];
+                let n = t.serial("read", |d| d.read(&mut buf, timeout))?;
+                buf.truncate(n.min(len));
+                return lua.create_buffer(buf).map(Some);
+            }
             let mut timeout = timeout_ms.clamp(0.0, i32::MAX as f64) as i32;
             if let Some(rem) = t.budget.remaining() {
                 timeout = timeout.min(i32::try_from(rem.as_millis()).unwrap_or(i32::MAX));
@@ -611,6 +645,11 @@ impl UserData for DevHandle {
             }
             buf.truncate(n.min(len));
             lua.create_buffer(buf).map(Some)
+        });
+
+        // ---- Serial ----
+        methods.add_method("clear_input", |_, t, ()| {
+            t.serial("clear_input", |d| d.clear_input())
         });
 
         // ---- USB ----

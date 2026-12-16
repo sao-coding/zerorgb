@@ -28,16 +28,17 @@ use zerorgb_core::display::{FitMode, ImageFormat};
 use zerorgb_core::lighting::{EffectParams, LightingMode};
 use zerorgb_core::settings::{DeviceSettings, SettingKind, SettingValue};
 use zerorgb_core::transport::{
-    HidBackend, HidDevice, HidDeviceInfo, I2cBackend, I2cBusInfo, I2cDevice, TransportHandle,
-    TransportInfo, UsbBackend, UsbDevice, UsbDeviceInfo, UsbEndpointInfo, UsbInterfaceInfo,
-    UsbTransferKind,
+    HidBackend, HidDevice, HidDeviceInfo, I2cBackend, I2cBusInfo, I2cDevice, SerialBackend,
+    SerialDevice, SerialPortInfo, TransportHandle, TransportInfo, UsbBackend, UsbDevice,
+    UsbDeviceInfo, UsbEndpointInfo, UsbInterfaceInfo, UsbTransferKind,
 };
 use zerorgb_core::{DeviceDriver, DriverFactory, LightingFrame, OpenedEndpoint, Rgb, PRIMARY_ROLE};
 use zerorgb_engine::effects::RenderContext;
 use zerorgb_engine::signals::Signals;
 use zerorgb_plugin_host::PluginFactory;
 use zerorgb_transport::{
-    HidApiBackend, NusbBackend, NvapiI2cBackend, VirtualBackend, VirtualUsbBackend,
+    HidApiBackend, NusbBackend, NvapiI2cBackend, SerialPortBackend, VirtualBackend,
+    VirtualUsbBackend,
 };
 
 #[derive(Parser)]
@@ -679,6 +680,8 @@ struct Backends {
     hid: Vec<Arc<dyn HidBackend>>,
     usb: Vec<Arc<dyn UsbBackend>>,
     i2c: Vec<Arc<dyn I2cBackend>>,
+    /// Real ports only (`--real`); fixtures have no serial endpoints.
+    serial: Vec<Arc<dyn SerialBackend>>,
 }
 
 fn fixture_backends(f: Fixture) -> Result<Backends> {
@@ -779,6 +782,7 @@ fn fixture_backends(f: Fixture) -> Result<Backends> {
         hid: vec![Arc::new(hid)],
         usb: vec![Arc::new(usb)],
         i2c: Vec::new(),
+        serial: Vec::new(),
     })
 }
 
@@ -787,6 +791,7 @@ fn real_backends() -> Backends {
         hid: Vec::new(),
         usb: Vec::new(),
         i2c: vec![Arc::new(NvapiI2cBackend::new())],
+        serial: vec![Arc::new(SerialPortBackend::new())],
     };
     match HidApiBackend::new() {
         Ok(h) => b.hid.push(Arc::new(h)),
@@ -940,12 +945,41 @@ impl I2cDevice for LogI2c {
     }
 }
 
+struct LogSerial {
+    inner: Box<dyn SerialDevice>,
+    role: String,
+}
+
+impl SerialDevice for LogSerial {
+    fn info(&self) -> &SerialPortInfo {
+        self.inner.info()
+    }
+    fn write(&mut self, data: &[u8]) -> zerorgb_core::Result<()> {
+        println!("{} serial-write {}", self.role, hexline(data));
+        self.inner.write(data)
+    }
+    fn read(&mut self, buf: &mut [u8], timeout_ms: u32) -> zerorgb_core::Result<usize> {
+        let n = self.inner.read(buf, timeout_ms)?;
+        if n > 0 {
+            println!("{} serial-read {}", self.role, hexline(&buf[..n]));
+        }
+        Ok(n)
+    }
+    fn clear_input(&mut self) -> zerorgb_core::Result<()> {
+        self.inner.clear_input()
+    }
+}
+
 // ---------------------------------------------------------------------------------------
 // Main flow
 // ---------------------------------------------------------------------------------------
 
 fn describe(info: &TransportInfo) -> String {
     match info {
+        TransportInfo::Serial(s) => format!(
+            "serial path={} {:04x}:{:04x} serial={:?} product={:?}",
+            s.path, s.vendor_id, s.product_id, s.serial_number, s.product
+        ),
         TransportInfo::I2c(b) => format!(
             "i2c path={} adapter={} port={} pci {:04x}:{:04x} subsystem {:04x}:{:04x}",
             b.path, b.adapter, b.port, b.vendor_id, b.product_id, b.subsystem_vendor_id, b.subsystem_product_id
@@ -1048,6 +1082,12 @@ fn run() -> Result<()> {
             Err(e) => println!("# {} enumerate failed: {e}", b.name()),
         }
     }
+    for b in &backends.serial {
+        match b.enumerate() {
+            Ok(list) => all.extend(list.into_iter().map(TransportInfo::Serial)),
+            Err(e) => println!("# {} enumerate failed: {e}", b.name()),
+        }
+    }
     println!("# enumerated {} endpoint(s)", all.len());
 
     // Candidates: everything the plugin's rules could use.
@@ -1105,7 +1145,9 @@ fn run() -> Result<()> {
                 e.info.path(),
                 e.usb_interface
             ),
-            TransportInfo::Hid(_) => format!("{}={}", e.role, e.info.path()),
+            TransportInfo::Hid(_) | TransportInfo::Serial(_) => {
+                format!("{}={}", e.role, e.info.path())
+            }
             TransportInfo::I2c(_) => format!(
                 "{}={} (i2c address 0x{:02x})",
                 e.role,
@@ -1189,6 +1231,24 @@ fn run() -> Result<()> {
                     None => anyhow!("no I2C backend available for {}", info.path),
                 })?;
                 TransportHandle::I2c(Box::new(LogI2c { inner, role: label }))
+            }
+            TransportInfo::Serial(info) => {
+                let mut last_err = None;
+                let mut found = None;
+                for b in &backends.serial {
+                    match b.open(info, planned.serial) {
+                        Ok(d) => {
+                            found = Some(d);
+                            break;
+                        }
+                        Err(e) => last_err = Some(e),
+                    }
+                }
+                let inner = found.ok_or_else(|| match last_err {
+                    Some(e) => anyhow!("cannot open serial endpoint {}: {e}", info.path),
+                    None => anyhow!("no serial backend available for {}", info.path),
+                })?;
+                TransportHandle::Serial(Box::new(LogSerial { inner, role: label }))
             }
         };
         opened.push(OpenedEndpoint {

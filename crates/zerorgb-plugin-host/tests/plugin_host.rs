@@ -664,12 +664,32 @@ fn bad_modules_are_rejected() {
         ("local M = {} function M.probe() return { zones = {{id=\"z\", leds=3, kind=\"ring\"}} } end return M", "kind"),
         ("local M = {} function M.probe() return { zones = {{id=\"z\", leds=3},{id=\"z\", leds=3}} } end return M", "duplicate"),
         ("local M = {} function M.probe() return { zones = {{id=\"z\", leds=3}} } end return M", "render"),
+        ("local M = {} function M.render() end function M.probe() return { zones = {{id=\"z\", leds=3, positions={{0,0},{1,1}}}} } end return M", "positions has 2"),
+        ("local M = {} function M.render() end function M.probe() return { zones = {{id=\"z\", leds=1, positions={{0,1.5}}}} } end return M", "within 0..=1"),
         ("local M = {} function M.probe() return {} end function M.init() error('no') end return M", "no"),
     ] {
         let (_t, res, _f) = driver_for(script);
         let msg = plugin_err(res.err().unwrap_or_else(|| panic!("{script} should fail")));
         assert!(msg.contains(needle), "{script}: {msg}");
     }
+}
+
+#[test]
+fn zone_positions_reach_the_device_info() {
+    let script = r#"
+local M = {}
+function M.probe(dev) return { zones = {
+  { id = "a", leds = 2, positions = { {0, 0.25}, {1, 0.75} } },
+  { id = "b", leds = 1 },
+} } end
+function M.render() end
+return M
+"#;
+    let (_t, res, _f) = driver_for(script);
+    let drv = res.unwrap();
+    let zones = &drv.info().zones;
+    assert_eq!(zones[0].positions, Some(vec![[0.0, 0.25], [1.0, 0.75]]));
+    assert_eq!(zones[1].positions, None);
 }
 
 #[test]
@@ -1312,6 +1332,13 @@ fn usb_and_companion_manifest_validation() {
         ("comp_wildcard_pid", format!("{head}permissions=[\"hid\"]\n[[match]]\nvid=1\npid=2\n[[companion]]\nrole=\"aux\"\nvid=1\npid=\"*\"\nusage_page=0xFF60\n"), "plugin.toml"),
         ("match_unknown_key", format!("{head}permissions=[\"hid\"]\n[[match]]\nvid=1\npid=2\npids=3\n"), "unknown field"),
         ("comp_unknown_key", format!("{head}permissions=[\"hid\"]\n[[match]]\nvid=1\npid=2\n[[companion]]\nrole=\"aux\"\nvid=1\npid=3\npids=4\n"), "unknown field"),
+        ("serial_no_perm", format!("{head}permissions=[\"hid\"]\n[[match]]\ntransport=\"serial\"\nvid=1\npid=2\n"), "permission \"serial\""),
+        ("serial_wildcard_pid", format!("{head}permissions=[\"serial\"]\n[[match]]\ntransport=\"serial\"\nvid=1\npid=\"*\"\n"), "exact"),
+        ("serial_usage", format!("{head}permissions=[\"serial\"]\n[[match]]\ntransport=\"serial\"\nvid=1\npid=2\nusage_page=1\n"), "serial"),
+        ("serial_baud_range", format!("{head}permissions=[\"serial\"]\n[[match]]\ntransport=\"serial\"\nvid=1\npid=2\nbaud_rate=5\n"), "baud_rate"),
+        ("serial_timeout_range", format!("{head}permissions=[\"serial\"]\n[[match]]\ntransport=\"serial\"\nvid=1\npid=2\ntimeout_ms=0\n"), "timeout_ms"),
+        ("baud_on_hid", format!("{head}permissions=[\"hid\"]\n[[match]]\nvid=1\npid=2\nbaud_rate=9600\n"), "only valid for transport \"serial\""),
+        ("serial_companion", format!("{head}permissions=[\"hid\",\"serial\"]\n[[match]]\nvid=1\npid=2\n[[companion]]\nrole=\"aux\"\ntransport=\"serial\"\nvid=1\npid=3\n"), "companions"),
         ("both_ok", format!("{head}permissions=[\"hid\",\"usb\"]\n[[match]]\nvid=1\npid=2\n[[companion]]\nrole=\"rx_2\"\ntransport=\"usb\"\nvid=1\npid=3\ninterface=1\n"), ""),
     ];
     for (dir, manifest, _) in &cases {
@@ -1335,6 +1362,43 @@ fn usb_and_companion_manifest_validation() {
             assert!(e.contains(needle), "{dir}: {e}");
         }
     }
+}
+
+#[test]
+fn serial_rule_matches_vid_pid_and_carries_line_settings() {
+    use zerorgb_core::transport::{SerialPortInfo, SerialSettings};
+    let manifest = "id=\"x\"\nname=\"n\"\nversion=\"1\"\napi=\"1\"\npermissions=[\"serial\"]\n[[match]]\ntransport=\"serial\"\nvid=0x1A86\npid=0x7523\nbaud_rate=9600\ntimeout_ms=250\n";
+    let (_t, f) = load_one(manifest, "return {}");
+    let port = |vid, pid| {
+        TransportInfo::Serial(SerialPortInfo {
+            path: "COM3".into(),
+            vendor_id: vid,
+            product_id: pid,
+            serial_number: None,
+            manufacturer: None,
+            product: None,
+        })
+    };
+    assert!(f.matches(&port(0x1A86, 0x7523)));
+    assert!(!f.matches(&port(0x1A86, 0x7524)));
+    assert!(!f.matches(&port(0x0403, 0x7523)));
+    let p = port(0x1A86, 0x7523);
+    let plan = f.plan(&p, std::slice::from_ref(&p)).unwrap();
+    assert_eq!(
+        plan.endpoints[0].serial,
+        SerialSettings {
+            baud_rate: 9600,
+            timeout_ms: 250
+        }
+    );
+    // Without settings in the rule the defaults apply.
+    let manifest = "id=\"y\"\nname=\"n\"\nversion=\"1\"\napi=\"1\"\npermissions=[\"serial\"]\n[[match]]\ntransport=\"serial\"\nvid=1\npid=2\n";
+    let (_t, f) = load_one(manifest, "return {}");
+    let p = port(1, 2);
+    assert_eq!(
+        f.plan(&p, std::slice::from_ref(&p)).unwrap().endpoints[0].serial,
+        SerialSettings::default()
+    );
 }
 
 #[test]

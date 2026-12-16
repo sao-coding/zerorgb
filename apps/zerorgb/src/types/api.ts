@@ -165,6 +165,9 @@ export interface ZoneInfo {
   led_info?: LedInfo[];
   /** Zones sharing a group id can be targeted together. */
   group?: { id: string; name: string };
+  /** Optional per-LED position on the screen the device sits around (length == led_count):
+   * [x, y] normalized 0..1, x right, y down. Used by Screen Mirror. */
+  positions?: [number, number][];
 }
 export interface LedInfo {
   name: string;
@@ -485,7 +488,7 @@ export interface StoreMatchRule {
   display_name?: string;
   vid: number;
   pid: number | string;
-  transport: "hid" | "usb" | "i2c";
+  transport: "hid" | "usb" | "i2c" | "serial";
   usage_page?: number;
   usage?: number;
   interface?: number;

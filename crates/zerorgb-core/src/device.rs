@@ -119,6 +119,11 @@ pub struct ZoneInfo {
     /// a whole group. Zones of one group share the same `id`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub group: Option<ZoneGroup>,
+    /// Optional physical position of every LED, in LED index order (exactly `led_count` long):
+    /// `[x, y]` normalized to 0..=1 on the screen the device sits around, x to the right, y down.
+    /// Lets effects such as Screen Mirror pick the screen region next to each LED.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub positions: Option<Vec<[f32; 2]>>,
 }
 
 /// A named set of zones.

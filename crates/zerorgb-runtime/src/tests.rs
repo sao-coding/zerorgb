@@ -235,6 +235,7 @@ impl DriverFactory for FakeFactory {
                     realtime_whole: false,
                     led_info: Vec::new(),
                     group: None,
+                    positions: None,
                 }],
                 fans: vec![FanChannelInfo {
                     id: "fan1".into(),
@@ -279,6 +280,7 @@ fn single_plan(primary: &TransportInfo) -> ClaimPlan {
             info: primary.clone(),
             usb_interface: 0,
             i2c_address: 0,
+            serial: Default::default(),
         }],
     }
 }
@@ -335,6 +337,7 @@ impl DriverFactory for PairFactory {
             info: rx.clone(),
             usb_interface: 0,
             i2c_address: 0,
+            serial: Default::default(),
         });
         Some(plan)
     }
@@ -373,6 +376,7 @@ impl DriverFactory for PairFactory {
                 realtime_whole: false,
                 led_info: Vec::new(),
                 group: None,
+                positions: None,
             }],
             fans: vec![],
             sensors: vec![],
@@ -414,6 +418,7 @@ fn start_usb(tag: &str, with_rx: bool) -> UsbHarness {
         enable_usb: false,
         enable_gpu_i2c: false,
         enable_smbus_ram: false,
+        enable_serial: false,
         enable_virtual_demo: false,
     };
     let rt = Runtime::start_with(
@@ -494,6 +499,7 @@ fn start_full(
         enable_usb: false,
         enable_gpu_i2c: false,
         enable_smbus_ram: false,
+        enable_serial: false,
         enable_virtual_demo: false,
     };
     let rt = Runtime::start_with(
@@ -1792,6 +1798,7 @@ fn demo_plugin_settings_and_displays_end_to_end() {
         enable_usb: false,
         enable_gpu_i2c: false,
         enable_smbus_ram: false,
+        enable_serial: false,
         enable_virtual_demo: false,
     };
     let rt = Runtime::start_with(
@@ -1979,6 +1986,7 @@ impl DriverFactory for ScreensFactory {
                 info: s.clone(),
                 usb_interface: 0,
                 i2c_address: 0,
+                serial: Default::default(),
             });
         }
         Some(plan)
@@ -2061,6 +2069,7 @@ fn start_screens(tag: &str, screens: &[&str]) -> ScreensHarness {
         enable_usb: false,
         enable_gpu_i2c: false,
         enable_smbus_ram: false,
+        enable_serial: false,
         enable_virtual_demo: false,
     };
     let factory = ScreensFactory {
@@ -2120,6 +2129,7 @@ fn plan_with_repeated_companion_role_is_sane() {
         info: i.clone(),
         usb_interface: 0,
         i2c_address: 0,
+        serial: Default::default(),
     };
     let plan = |eps: Vec<PlannedEndpoint>| ClaimPlan { endpoints: eps };
     // A `multiple` role repeats.
@@ -2604,6 +2614,7 @@ fn smbus_ram_driver_lifecycle_and_suspend_resume() {
         enable_usb: false,
         enable_gpu_i2c: false,
         enable_smbus_ram: false,
+        enable_serial: false,
         enable_virtual_demo: false,
     };
     let rt = Runtime::start_with_smbus(config, vec![backend as Arc<dyn SmbusBackend>]).unwrap();
@@ -2752,6 +2763,7 @@ fn fan_curve_bound_to_system_sensor_and_stale_fallback() {
         enable_usb: false,
         enable_gpu_i2c: false,
         enable_smbus_ram: false,
+        enable_serial: false,
         enable_virtual_demo: false,
     };
     let temp = Arc::new(Mutex::new(Some(75.0f32)));
@@ -2861,6 +2873,7 @@ fn gauge_display_sends_frames_only_when_the_integer_changes() {
         enable_usb: false,
         enable_gpu_i2c: false,
         enable_smbus_ram: false,
+        enable_serial: false,
         enable_virtual_demo: false,
     };
     let temp = Arc::new(Mutex::new(Some(45.0f32)));
@@ -3040,6 +3053,7 @@ fn panel_display_reads_several_sensors_and_resends_only_on_change() {
         enable_usb: false,
         enable_gpu_i2c: false,
         enable_smbus_ram: false,
+        enable_serial: false,
         enable_virtual_demo: false,
     };
     let values = Arc::new(Mutex::new((45.0f32, 20.0f32)));
@@ -3144,6 +3158,7 @@ fn external_driver_lifecycle_and_reload_preservation() {
             realtime_whole: false,
             led_info: Vec::new(),
             group: None,
+            positions: None,
         }],
         fans: vec![],
         sensors: vec![],

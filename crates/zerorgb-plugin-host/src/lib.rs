@@ -166,6 +166,7 @@ impl DriverFactory for PluginFactory {
             info: primary.clone(),
             usb_interface: rule.usb_interface(),
             i2c_address: rule.i2c_address(),
+            serial: rule.serial_settings(),
         }];
         for role in self.manifest.companion_roles() {
             let entries: Vec<_> = self
@@ -213,6 +214,7 @@ impl DriverFactory for PluginFactory {
                     info: info.clone(),
                     usb_interface,
                     i2c_address: 0,
+                    serial: Default::default(),
                 });
             }
         }
