@@ -18,6 +18,71 @@ export interface EffectParams {
   colors: Rgb[];
   reverse: boolean;
   smoothness: number; // 1..=16, audio effects
+  /** Values of a plugin effect's generic parameters, by `ParamSpec.key`. */
+  values?: Record<string, ParamValue>;
+}
+
+/** Text per locale (`en`, `zh-TW`, `zh-CN`, ...); fall back to `en`. */
+export type Localized = Record<string, string>;
+export type ParamValue = string | number | boolean | null | ParamValue[] | { [key: string]: ParamValue };
+
+export type ParamKind =
+  | "slider"
+  | "range"
+  | "toggle"
+  | "select"
+  | "color"
+  | "colors"
+  | "display"
+  | "rect"
+  | "audio_source";
+
+export interface ParamSpec {
+  key: string;
+  kind: ParamKind;
+  label: Localized;
+  group?: Localized;
+  default: ParamValue;
+  min?: number;
+  max?: number;
+  step?: number;
+  options?: { value: ParamValue; label: Localized }[];
+  min_count?: number;
+  max_count?: number;
+  depends_on?: { key: string; equals: ParamValue };
+}
+
+/** Present for plugin effects: localized texts and the parameter schema. */
+export interface EffectMeta {
+  plugin: string;
+  names: Localized;
+  descriptions: Localized;
+  categories: Localized;
+  icon?: string;
+  replaces?: string[];
+  params: ParamSpec[];
+}
+
+export interface DisplayOption {
+  id: string;
+  name: string;
+  width: number;
+  height: number;
+  primary: boolean;
+}
+export interface AudioDeviceOption {
+  id: string;
+  name: string;
+  default: boolean;
+}
+export interface SourceList {
+  displays: DisplayOption[];
+  audio_devices: AudioDeviceOption[];
+}
+
+export interface ZoneFlip {
+  horizontal: boolean;
+  vertical: boolean;
 }
 
 export type LightingMode =
@@ -32,6 +97,7 @@ export interface EffectDescriptor {
   color_count: number;
   uses_speed: boolean;
   uses_smoothness?: boolean;
+  meta?: EffectMeta;
 }
 
 // ---- core: fan ----
@@ -255,6 +321,7 @@ export type Command =
   /** Merge `values` into the persisted ones; keys in `reset` return to their default. Recreates the driver. */
   | { cmd: "set_device_settings"; device: DeviceId; values?: DeviceSettings; reset?: string[] }
   | { cmd: "set_color_correction"; device: DeviceId; correction: ColorCorrection }
+  | { cmd: "set_zone_flip"; device: DeviceId; flip: ZoneFlip }
   | { cmd: "clear_overrides"; target: Target }
   | { cmd: "rescan" }
   | { cmd: "reload_plugins" };
@@ -265,7 +332,8 @@ export type Query =
   | { query: "plugins" }
   | { query: "status" }
   | { query: "sensors" }
-  | { query: "sensor_status" };
+  | { query: "sensor_status" }
+  | { query: "sources" };
 
 export type DeviceStatus = { state: "online" } | { state: "error"; message: string };
 
@@ -295,6 +363,7 @@ export interface DeviceSnapshot {
   /** Values the user chose (absent key = the descriptor's default). */
   settings: DeviceSettings;
   color_correction?: ColorCorrection;
+  flip?: ZoneFlip;
 }
 
 export interface PluginSummary {
@@ -320,7 +389,8 @@ export type Response =
   | { kind: "plugins"; data: PluginSummary[] }
   | { kind: "status"; data: StatusInfo }
   | { kind: "sensors"; data: SystemSensorInfo[] }
-  | { kind: "sensor_status"; data: SensorSourceStatus[] };
+  | { kind: "sensor_status"; data: SensorSourceStatus[] }
+  | { kind: "sources"; data: SourceList };
 
 export type AlertLevel = "info" | "warning" | "critical";
 

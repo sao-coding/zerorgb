@@ -34,6 +34,7 @@ import type {
   Query,
   Response,
   SensorSourceStatus,
+  SourceList,
   SystemSensorInfo,
   ZerorgbEvent,
 } from "@/types/api";
@@ -88,6 +89,11 @@ export async function fetchSensors(): Promise<SystemSensorInfo[]> {
 export async function fetchSensorStatus(): Promise<SensorSourceStatus[]> {
   const r = await query({ query: "sensor_status" });
   return r.kind === "sensor_status" ? r.data : [];
+}
+
+export async function fetchSources(): Promise<SourceList> {
+  const r = await query({ query: "sources" });
+  return r.kind === "sources" ? r.data : { displays: [], audio_devices: [] };
 }
 
 export function onEvent(cb: (ev: ZerorgbEvent) => void): Promise<UnlistenFn> {

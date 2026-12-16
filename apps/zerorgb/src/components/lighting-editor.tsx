@@ -9,7 +9,9 @@ import { ValueSlider } from "@/components/value-slider";
 import { useDebouncedCallback } from "@/hooks/use-debounced-callback";
 import { useSyncedDraft } from "@/hooks/use-synced-draft";
 import { effectGradient } from "@/lib/lighting-utils";
-import type { EffectDescriptor, LightingMode } from "@/types/api";
+import { EffectParamsPanel } from "@/components/effect-params";
+import { effectLabel } from "@/lib/effect-params";
+import type { EffectDescriptor, LightingMode, ParamValue } from "@/types/api";
 import { cn } from "cn";
 
 type Kind = "off" | "static" | "effect";
@@ -22,6 +24,8 @@ interface Draft {
   smoothness: number;
   brightness: number;
   colors: string[];
+  /** Generic parameters of a plugin effect. */
+  values: Record<string, ParamValue>;
 }
 
 const DEFAULT_PALETTE = ["#ff0040", "#0080ff", "#00ff80", "#ffcc00"];
@@ -35,6 +39,7 @@ function toDraft(mode: LightingMode | undefined, effects: EffectDescriptor[]): D
     smoothness: 8,
     brightness: 100,
     colors: [],
+    values: {},
   };
   if (mode?.mode === "static") return { ...d, kind: "static", color: mode.color };
   if (mode?.mode === "effect") {
@@ -46,6 +51,7 @@ function toDraft(mode: LightingMode | undefined, effects: EffectDescriptor[]): D
       smoothness: mode.params?.smoothness ?? 8,
       brightness: mode.params?.brightness ?? 100,
       colors: mode.params?.colors ?? [],
+      values: mode.params?.values ?? {},
     };
   }
   return d;
@@ -64,6 +70,7 @@ function toMode(d: Draft, count: number): LightingMode {
       colors: count > 0 ? colors : [],
       reverse: false,
       smoothness: d.smoothness,
+      ...(Object.keys(d.values).length > 0 ? { values: d.values } : {}),
     },
   };
 }
@@ -95,13 +102,15 @@ export function LightingEditor({
   pluginId?: string;
   onCommit: (m: LightingMode) => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const tp = useTp();
   /** Display name of an effect: plugin translation for hardware effects, app translation for built-ins. */
   const effectName = (e: EffectDescriptor) =>
-    e.id.startsWith("hw:")
-      ? tp(pluginId, `effect.${e.id}.name`, e.name)
-      : t(`effect.${e.id}.name`, { defaultValue: e.name });
+    e.meta
+      ? effectLabel(e, i18n.language)
+      : e.id.startsWith("hw:")
+        ? tp(pluginId, `effect.${e.id}.name`, e.name)
+        : t(`effect.${e.id}.name`, { defaultValue: e.name });
   /** Parameter label: a plugin may rename it per effect (`effect.<id>.param.<param>`). */
   const paramLabel = (e: EffectDescriptor | undefined, param: string, fallback: string) =>
     e?.id.startsWith("hw:")
@@ -134,7 +143,7 @@ export function LightingEditor({
       name={effectName(e)}
       swatch={<span aria-hidden className="h-3 w-6 shrink-0 rounded-[2px]" style={{ background: effectGradient(e) }} />}
       on={e.id === draft.effect}
-      onClick={() => update({ effect: e.id })}
+      onClick={() => update({ effect: e.id, values: {} })}
     />
   );
 
@@ -168,6 +177,7 @@ export function LightingEditor({
 
       {draft.kind === "effect" && (
         <>
+<<<<<<< HEAD
           <div className="flex flex-col gap-2">
             <span className="text-sm font-medium">
               {hardwareEffects.length > 0 ? t("lighting.softwareEffects") : t("lighting.effects")}
@@ -183,54 +193,82 @@ export function LightingEditor({
                 {hardwareEffects.map(effectTile)}
               </div>
             </div>
+=======
+          <EffectGrid
+            title={hardwareEffects.length > 0 ? t("lighting.softwareEffects") : t("lighting.effects")}
+            items={effects}
+            nameOf={effectName}
+            selected={draft.effect}
+            onSelect={(id) => update({ effect: id, values: {} })}
+          />
+          {hardwareEffects.length > 0 && (
+            <EffectGrid
+              title={t("lighting.builtin")}
+              items={hardwareEffects}
+              nameOf={effectName}
+              selected={draft.effect}
+              onSelect={(id) => update({ effect: id, values: {} })}
+            />
+>>>>>>> de507f5 (feat(ui): generic effect parameters, capture sources and device layout flip)
           )}
 
           <div className="flex flex-col gap-4 rounded-lg bg-muted/40 p-4">
             <div className="text-sm font-medium">
               {fx ? t("lighting.params", { name: effectName(fx) }) : t("lighting.paramsFallback")}
             </div>
-            <div className={cn("grid gap-x-6 gap-y-4", (fx?.uses_speed ?? true) && "sm:grid-cols-2")}>
-              <ValueSlider
-                label={paramLabel(fx, "brightness", t("lighting.brightness"))}
-                value={draft.brightness}
-                onChange={(v) => update({ brightness: v })}
+            {fx?.meta ? (
+              <EffectParamsPanel
+                key={fx.id}
+                specs={fx.meta.params}
+                values={draft.values}
+                onChange={(values) => update({ values })}
               />
-              {(fx?.uses_speed ?? true) && (
-                <ValueSlider
-                  label={paramLabel(fx, "speed", t("lighting.speed"))}
-                  value={draft.speed}
-                  onChange={(v) => update({ speed: v })}
-                />
-              )}
-              {fx?.uses_smoothness && (
-                <ValueSlider
-                  label={paramLabel(fx, "smoothness", t("lighting.smoothness"))}
-                  value={draft.smoothness}
-                  min={1}
-                  max={16}
-                  unit=""
-                  onChange={(v) => update({ smoothness: v })}
-                />
-              )}
-            </div>
-            {paletteCount > 0 && (
-              <div className="flex flex-col gap-2">
-                <span className="text-sm font-medium">{paramLabel(fx, "colors", t("lighting.palette"))}</span>
-                <div className="flex flex-wrap gap-2">
-                  {Array.from({ length: paletteCount }, (_, i) => (
-                    <ColorField
-                      key={i}
-                      label={t("lighting.colorN", { n: i + 1 })}
-                      value={paletteColor(i)}
-                      onChange={(c) => {
-                        const colors = Array.from({ length: paletteCount }, (_c, j) => paletteColor(j));
-                        colors[i] = c;
-                        update({ colors });
-                      }}
+            ) : (
+              <>
+                <div className={cn("grid gap-x-6 gap-y-4", (fx?.uses_speed ?? true) && "sm:grid-cols-2")}>
+                  <ValueSlider
+                    label={paramLabel(fx, "brightness", t("lighting.brightness"))}
+                    value={draft.brightness}
+                    onChange={(v) => update({ brightness: v })}
+                  />
+                  {(fx?.uses_speed ?? true) && (
+                    <ValueSlider
+                      label={paramLabel(fx, "speed", t("lighting.speed"))}
+                      value={draft.speed}
+                      onChange={(v) => update({ speed: v })}
                     />
-                  ))}
+                  )}
+                  {fx?.uses_smoothness && (
+                    <ValueSlider
+                      label={paramLabel(fx, "smoothness", t("lighting.smoothness"))}
+                      value={draft.smoothness}
+                      min={1}
+                      max={16}
+                      unit=""
+                      onChange={(v) => update({ smoothness: v })}
+                    />
+                  )}
                 </div>
-              </div>
+                {paletteCount > 0 && (
+                  <div className="flex flex-col gap-2">
+                    <span className="text-sm font-medium">{paramLabel(fx, "colors", t("lighting.palette"))}</span>
+                    <div className="flex flex-wrap gap-2">
+                      {Array.from({ length: paletteCount }, (_, i) => (
+                        <ColorField
+                          key={i}
+                          label={t("lighting.colorN", { n: i + 1 })}
+                          value={paletteColor(i)}
+                          onChange={(c) => {
+                            const colors = Array.from({ length: paletteCount }, (_c, j) => paletteColor(j));
+                            colors[i] = c;
+                            update({ colors });
+                          }}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </>
             )}
           </div>
         </>

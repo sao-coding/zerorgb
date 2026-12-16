@@ -14,6 +14,8 @@ import { ModeTile, TILE_GRID } from "@/components/lighting-editor";
 import { MasterDetail, type MasterDetailItem, type MasterDetailSubItem } from "@/components/workspace/master-detail";
 import {
   ColorCorrectionSection,
+  FlipSection,
+  hasMirrorableZone,
   DeviceSettingsSection,
   HardwareInfoSection,
   LightingZonesSection,
@@ -280,6 +282,7 @@ function LightingWorkspacePage() {
               device={selectedDevice}
               uncorrectable={selectedDevice.info.zones.some((z) => selectedDevice.lighting[z.id]?.uncorrectable)}
             />
+            {hasMirrorableZone(selectedDevice) && <FlipSection device={selectedDevice} />}
             <DeviceSettingsSection device={selectedDevice} />
             <HardwareInfoSection device={selectedDevice} />
           </>
