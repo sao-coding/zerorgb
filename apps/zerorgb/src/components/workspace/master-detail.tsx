@@ -1,5 +1,5 @@
 import { PAGE_MAX_W } from "@/lib/layout";
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { LayoutGrid, RefreshCw, TriangleAlert, type LucideIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
@@ -35,6 +35,15 @@ function writeStoredListWidth(width: number): void {
   }
 }
 
+/** Indented child row shown under the selected item (e.g. a device zone). depth 1 nests under a depth 0 row. */
+export interface MasterDetailSubItem {
+  key: string;
+  label: string;
+  depth: 0 | 1;
+  selected: boolean;
+  onSelect: () => void;
+}
+
 export interface MasterDetailItem {
   key: string;
   label: string;
@@ -42,6 +51,8 @@ export interface MasterDetailItem {
   icon: LucideIcon;
   trailing?: ReactNode;
   errorMessage?: string;
+  /** Rows listed under the item while it is selected. */
+  subItems?: MasterDetailSubItem[];
 }
 
 /**
@@ -287,55 +298,79 @@ export function MasterDetail({
               const selected = selectedKey === item.key;
               const Icon = item.icon;
               return (
-                <button
-                  key={item.key}
-                  ref={(el) => {
-                    optionRefs.current[optionIndex] = el;
-                  }}
-                  type="button"
-                  role="option"
-                  aria-selected={selected}
-                  tabIndex={selectedIndex === optionIndex ? 0 : -1}
-                  onClick={() => onSelect(item.key)}
-                  onKeyDown={(e) => handleKeyDown(e, optionIndex, item.key)}
-                  className={cn(
-                    "flex min-h-[52px] shrink-0 items-center gap-3 rounded-[8px] px-3 py-2 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring min-w-[210px] max-w-[280px] min-[900px]:w-full min-[900px]:min-w-0 min-[900px]:max-w-none",
-                    selected
-                      ? "bg-sidebar-accent text-sidebar-accent-foreground dark:bg-[#26262A] dark:text-white"
-                      : "text-sidebar-foreground hover:bg-sidebar-accent/50 dark:hover:bg-[#1E1E21]",
-                  )}
-                >
-                  <Icon
+                <Fragment key={item.key}>
+                  <button
+                    ref={(el) => {
+                      optionRefs.current[optionIndex] = el;
+                    }}
+                    type="button"
+                    role="option"
+                    aria-selected={selected}
+                    tabIndex={selectedIndex === optionIndex ? 0 : -1}
+                    onClick={() => onSelect(item.key)}
+                    onKeyDown={(e) => handleKeyDown(e, optionIndex, item.key)}
                     className={cn(
-                      "size-4 shrink-0",
-                      selected ? "text-sidebar-accent-foreground dark:text-white" : "text-muted-foreground",
+                      "flex min-h-[52px] shrink-0 items-center gap-3 rounded-[8px] px-3 py-2 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring min-w-[210px] max-w-[280px] min-[900px]:w-full min-[900px]:min-w-0 min-[900px]:max-w-none",
+                      selected
+                        ? "bg-sidebar-accent text-sidebar-accent-foreground dark:bg-[#26262A] dark:text-white"
+                        : "text-sidebar-foreground hover:bg-sidebar-accent/50 dark:hover:bg-[#1E1E21]",
                     )}
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-start gap-1.5">
-                      <span className="min-w-0 flex-1 line-clamp-2 break-words text-sm font-medium" title={item.label}>
-                        {item.label}
-                      </span>
-                      {item.errorMessage && (
-                        <span
-                          className="mt-1.5 size-2 shrink-0 rounded-full bg-destructive"
-                          title={item.errorMessage}
-                          aria-label={t("common.error")}
-                        />
-                      )}
-                    </div>
-                    <div
-                      title={item.sublabel}
+                  >
+                    <Icon
                       className={cn(
-                        "break-words text-xs",
-                        selected ? "text-sidebar-accent-foreground/75 dark:text-white/70" : "text-muted-foreground",
+                        "size-4 shrink-0",
+                        selected ? "text-sidebar-accent-foreground dark:text-white" : "text-muted-foreground",
                       )}
-                    >
-                      {item.sublabel}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-start gap-1.5">
+                        <span
+                          className="min-w-0 flex-1 line-clamp-2 break-words text-sm font-medium"
+                          title={item.label}
+                        >
+                          {item.label}
+                        </span>
+                        {item.errorMessage && (
+                          <span
+                            className="mt-1.5 size-2 shrink-0 rounded-full bg-destructive"
+                            title={item.errorMessage}
+                            aria-label={t("common.error")}
+                          />
+                        )}
+                      </div>
+                      <div
+                        title={item.sublabel}
+                        className={cn(
+                          "break-words text-xs",
+                          selected ? "text-sidebar-accent-foreground/75 dark:text-white/70" : "text-muted-foreground",
+                        )}
+                      >
+                        {item.sublabel}
+                      </div>
                     </div>
-                  </div>
-                  {item.trailing && <div className="shrink-0">{item.trailing}</div>}
-                </button>
+                    {item.trailing && <div className="shrink-0">{item.trailing}</div>}
+                  </button>
+                  {selected && item.subItems && item.subItems.length > 0 && (
+                    <div
+                      role="group"
+                      aria-label={item.label}
+                      className="contents min-[900px]:ml-[1.375rem] min-[900px]:flex min-[900px]:flex-col min-[900px]:gap-0.5 min-[900px]:border-l min-[900px]:border-sidebar-border min-[900px]:py-0.5 min-[900px]:pl-2.5 dark:min-[900px]:border-white/10"
+                    >
+                      {groupSubItems(item.subItems).map((g) => (
+                        <Fragment key={g.head?.key ?? g.children[0]?.key}>
+                          {g.head && <SubItemButton sub={g.head} />}
+                          {g.children.length > 0 && (
+                            <div className="contents min-[900px]:ml-3.5 min-[900px]:flex min-[900px]:flex-col min-[900px]:gap-0.5 min-[900px]:border-l min-[900px]:border-sidebar-border min-[900px]:py-0.5 min-[900px]:pl-2.5 dark:min-[900px]:border-white/10">
+                              {g.children.map((sub) => (
+                                <SubItemButton key={sub.key} sub={sub} />
+                              ))}
+                            </div>
+                          )}
+                        </Fragment>
+                      ))}
+                    </div>
+                  )}
+                </Fragment>
               );
             })}
           </div>
@@ -424,5 +459,35 @@ export function MasterDetail({
         </div>
       </div>
     </div>
+  );
+}
+
+/** Splits sub-items into depth-0 rows, each followed by its depth-1 children. */
+function groupSubItems(items: MasterDetailSubItem[]) {
+  const groups: { head?: MasterDetailSubItem; children: MasterDetailSubItem[] }[] = [];
+  for (const sub of items) {
+    if (sub.depth === 0 || groups.length === 0) groups.push(sub.depth === 0 ? { head: sub, children: [] } : { children: [sub] });
+    else groups.at(-1)?.children.push(sub);
+  }
+  return groups;
+}
+
+function SubItemButton({ sub }: { sub: MasterDetailSubItem }) {
+  return (
+    <button
+      type="button"
+      role="option"
+      aria-selected={sub.selected}
+      title={sub.label}
+      onClick={sub.onSelect}
+      className={cn(
+        "flex min-h-8 min-w-[120px] max-w-[200px] shrink-0 items-center rounded-[8px] px-2.5 py-1 text-left text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring min-[900px]:w-full min-[900px]:max-w-none",
+        sub.selected
+          ? "bg-sidebar-accent font-medium text-sidebar-accent-foreground dark:bg-[#26262A] dark:text-white"
+          : "text-muted-foreground hover:bg-sidebar-accent/50 hover:text-sidebar-foreground dark:hover:bg-[#1E1E21]",
+      )}
+    >
+      <span className="min-w-0 truncate">{sub.label}</span>
+    </button>
   );
 }

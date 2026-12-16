@@ -207,6 +207,9 @@
     "logs": "記錄檔",
     "logsDescription": "記錄檔的儲存位置。如果裝置或外掛無法載入，請開啟此資料夾，回報問題時附上最新的記錄檔。",
     "openLogDir": "開啟記錄檔資料夾",
+    "appData": "設定檔 (config.json)",
+    "appDataDescription": "應用程式設定、設定檔與偏好都存放在此資料夾的 config.json 中。",
+    "openConfigDir": "開啟資料夾",
     "httpApi": {
       "title": "本機 API",
       "description": "供腳本、Home Assistant 及本機或區域網路內其他應用程式使用的 HTTP / WebSocket API。",
@@ -537,8 +540,17 @@
     "pick": "選擇顏色，目前 {{value}}",
     "labelled": "{{label}}：{{value}}",
     "hex": "十六進位色碼",
+    "saturationBrightness": "飽和度與亮度",
+    "presets": "預設顏色",
     "recent": "最近使用",
-    "use": "使用 {{value}}"
+    "use": "使用 {{value}}",
+    "saved": "我的顏色",
+    "edit": "編輯",
+    "done": "完成",
+    "removeSaved": "移除 {{value}}",
+    "saveCurrent": "儲存目前顏色",
+    "alreadySaved": "已儲存",
+    "savedFull": "最多 16 個顏色"
   },
   "fans": {
     "empty": "目前沒有風扇通道",

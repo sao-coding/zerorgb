@@ -105,6 +105,18 @@ impl ProfileStore {
         c.locale = locale;
         self.persist(&c)
     }
+    /// Saved and recent picker colours.
+    pub fn colors(&self) -> (Vec<String>, Vec<String>) {
+        let c = self.lock();
+        (c.saved_colors.clone(), c.recent_colors.clone())
+    }
+    /// Replace the picker colours (invalid entries dropped, lists capped).
+    pub fn set_colors(&self, saved: &[String], recent: &[String]) -> Result<()> {
+        let mut c = self.lock();
+        c.saved_colors = clean_colors(saved, MAX_SAVED_COLORS);
+        c.recent_colors = clean_colors(recent, MAX_RECENT_COLORS);
+        self.persist(&c)
+    }
     pub fn mqtt_config(&self) -> zerorgb_mqtt::MqttConfig {
         let mut cfg = self.lock().mqtt.clone().unwrap_or_default().migrated();
         if cfg.password.is_none() && self.path.is_some() {
@@ -321,8 +333,29 @@ impl ProfileStore {
     pub fn export_config(&self, path: &Path) -> Result<()> {
         let mut cfg = self.lock().clone();
         cfg.http_token = None;
+        cfg.saved_colors.clear();
+        cfg.recent_colors.clear();
         write_atomic(path, &to_json(&cfg)?)
     }
+}
+
+pub const MAX_SAVED_COLORS: usize = 16;
+pub const MAX_RECENT_COLORS: usize = 8;
+
+fn clean_colors(colors: &[String], max: usize) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for c in colors {
+        let c = c.to_ascii_lowercase();
+        let ok =
+            c.len() == 7 && c.starts_with('#') && c[1..].bytes().all(|b| b.is_ascii_hexdigit());
+        if ok && !out.contains(&c) {
+            out.push(c);
+        }
+        if out.len() == max {
+            break;
+        }
+    }
+    out
 }
 
 pub fn parse_profile(bytes: &[u8]) -> Result<Profile> {
@@ -351,6 +384,41 @@ mod tests {
                 settings: Default::default(),
             }],
         }
+    }
+
+    #[test]
+    fn picker_colors_round_trip_and_stay_out_of_exports() {
+        let old: ConfigFile =
+            serde_json::from_str(r#"{"format":"zerorgb.config","version":1}"#).unwrap();
+        assert!(old.saved_colors.is_empty() && old.recent_colors.is_empty());
+        assert!(!serde_json::to_string(&old)
+            .unwrap()
+            .contains("saved_colors"));
+
+        let dir = std::env::temp_dir().join(format!("zerorgb-colors-{}", now_ms()));
+        let store = ProfileStore::load(Some(dir.join("config.json")));
+        store
+            .set_colors(
+                &[
+                    "#FF0000".into(),
+                    "bogus".into(),
+                    "#ff0000".into(),
+                    "#00ff00".into(),
+                ],
+                &["#0000ff".into()],
+            )
+            .unwrap();
+        let again = ProfileStore::load(Some(dir.join("config.json")));
+        assert_eq!(
+            again.colors(),
+            (
+                vec!["#ff0000".to_string(), "#00ff00".into()],
+                vec!["#0000ff".to_string()]
+            )
+        );
+        let out = dir.join("export.json");
+        again.export_config(&out).unwrap();
+        assert!(!std::fs::read_to_string(&out).unwrap().contains("_colors"));
     }
 
     #[test]

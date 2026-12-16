@@ -1,3 +1,4 @@
+pub mod app_settings;
 pub mod app_update;
 pub mod http_api;
 pub mod i18n;

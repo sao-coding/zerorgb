@@ -1,0 +1,62 @@
+//! App preferences kept in `config.json` (saved and recent picker colours) and the config folder.
+
+use serde::{Deserialize, Serialize};
+use tauri::State;
+
+use crate::error::{internal, Result};
+use crate::state::AppState;
+
+/// Wire shape of the app preferences stored in `config.json`.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AppSettings {
+    pub version: u32,
+    pub saved_colors: Vec<String>,
+    pub recent_colors: Vec<String>,
+}
+
+fn dir() -> Result<std::path::PathBuf> {
+    crate::system::config_dir().ok_or_else(|| internal("cannot resolve the config directory"))
+}
+
+#[tauri::command]
+pub fn get_app_settings(state: State<'_, AppState>) -> AppSettings {
+    let (saved_colors, recent_colors) = state.profiles.colors();
+    AppSettings {
+        version: 1,
+        saved_colors,
+        recent_colors,
+    }
+}
+
+/// Store the picker colours in `config.json` and return what was kept after validation.
+#[tauri::command]
+pub fn update_app_settings(
+    state: State<'_, AppState>,
+    settings: AppSettings,
+) -> Result<AppSettings> {
+    state
+        .profiles
+        .set_colors(&settings.saved_colors, &settings.recent_colors)?;
+    Ok(get_app_settings(state))
+}
+
+/// Absolute path of the config directory (`%APPDATA%\zerorgb`, holds `config.json`).
+#[tauri::command]
+pub fn config_dir_path() -> Result<String> {
+    Ok(dir()?.display().to_string())
+}
+
+/// Open the config directory in the system file manager (created first if missing).
+#[tauri::command]
+pub fn open_config_dir() -> Result<()> {
+    let dir = dir()?;
+    std::fs::create_dir_all(&dir)
+        .map_err(|e| internal(format!("cannot create {}: {e}", dir.display())))?;
+    // explorer.exe returns exit code 1 even on success, so only spawn failures are errors.
+    std::process::Command::new("explorer")
+        .arg(&dir)
+        .spawn()
+        .map_err(|e| internal(format!("cannot open {}: {e}", dir.display())))?;
+    Ok(())
+}
