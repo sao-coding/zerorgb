@@ -865,6 +865,7 @@ fn validate_mode(
     mode: &LightingMode,
     devices: &BTreeMap<DeviceId, DeviceEntry>,
     zones: &[(DeviceId, String)],
+    providers: &[Arc<dyn zerorgb_engine::effects::EffectProvider>],
 ) -> Result<(), ApiError> {
     if let LightingMode::Effect { effect, .. } = mode {
         if effect.starts_with(HARDWARE_EFFECT_PREFIX) {
@@ -879,6 +880,14 @@ fn validate_mode(
                     )));
                 }
             }
+            return Ok(());
+        }
+    }
+    if let LightingMode::Effect { effect, .. } = mode {
+        if providers
+            .iter()
+            .any(|p| p.effects().iter().any(|e| &e.id == effect))
+        {
             return Ok(());
         }
     }
@@ -995,7 +1004,8 @@ impl ControlPlane for Runtime {
             } => {
                 let devices = inner.devices.read();
                 let zones = Inner::resolve_zones(&devices, &target)?;
-                validate_mode(&mode, &devices, &zones)?;
+                let providers = inner.effects.read().clone();
+                validate_mode(&mode, &devices, &zones, &providers)?;
                 let mut state = inner.state.lock();
                 let mut ids = Vec::new();
                 for (dev, zone) in zones {
