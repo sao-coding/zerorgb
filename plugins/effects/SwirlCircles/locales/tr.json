@@ -1,0 +1,22 @@
+{
+  "meta": {
+    "name": "Girdap Daireler",
+    "description": "Birbirine tam zıt iki daire, cihazın merkezinin etrafında döner ve parıltılarını ekran modu birleştirmesiyle harmanlar.",
+    "category": "Renkli"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animasyon",
+      "appearance": "Görünüm",
+      "color": "Renk"
+    },
+    "speed": "Hız",
+    "glow": "Parıltı",
+    "radius": "Yarıçap",
+    "reverse": "Tersine Çevir",
+    "random": "Rastgele Renkler",
+    "color1": "Renk 1",
+    "color2": "Renk 2"
+  }
+}
+

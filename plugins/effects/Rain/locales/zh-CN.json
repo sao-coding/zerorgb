@@ -1,0 +1,20 @@
+{
+  "meta": {
+    "name": "雨滴",
+    "description": "模拟随机列中的下落雨滴，每个雨滴具有亮眼头部与逐渐消退的尾迹。",
+    "category": "幻彩"
+  },
+  "params": {
+    "groups": {
+      "animation": "动画",
+      "color": "颜色"
+    },
+    "speed": "速度",
+    "drops": "雨滴数量",
+    "drop_size": "雨滴大小",
+    "random": "随机颜色",
+    "only_first": "仅第一种颜色",
+    "colors": "用户颜色"
+  }
+}
+

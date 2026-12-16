@@ -1,0 +1,19 @@
+{
+  "meta": {
+    "name": "Mosaic",
+    "description": "Randomly spawns colored tiles across the device that briefly light up then fade out.",
+    "category": "Colorful"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animation",
+      "pattern": "Pattern",
+      "color": "Color"
+    },
+    "speed": "Speed",
+    "rarity": "Rarity",
+    "random": "Random Colors",
+    "colors": "Tile Colors"
+  }
+}
+

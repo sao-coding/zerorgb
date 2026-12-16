@@ -1,0 +1,16 @@
+{
+  "meta": {
+    "name": "Spectrum Cycling",
+    "description": "All LEDs cycle together through the full hue spectrum, maintaining a uniform solid color across the entire zone at all times.",
+    "category": "Colorful"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animation",
+      "color": "Color"
+    },
+    "speed": "Speed",
+    "saturation": "Saturation"
+  }
+}
+

@@ -1,0 +1,28 @@
+{
+  "meta": {
+    "name": "音频漩涡圆环",
+    "description": "两个轨道旋转的圆环，辉光半径与强度实时响应整体音量变化。",
+    "category": "音乐"
+  },
+  "params": {
+    "groups": {
+      "motion": "运动",
+      "appearance": "外观",
+      "response": "响应",
+      "color": "颜色"
+    },
+    "speed": "速度",
+    "glow": "辉光",
+    "radius": "半径",
+    "smoothness": "平滑度",
+    "colorMode": "颜色模式",
+    "colorModeOptions": {
+      "randomCycle": "随机循环",
+      "custom": "自定义"
+    },
+    "colors": "颜色组",
+    "color1": "颜色 1",
+    "color2": "颜色 2"
+  }
+}
+

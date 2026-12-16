@@ -1,0 +1,22 @@
+{
+  "meta": {
+    "name": "彗星",
+    "description": "带有指数衰减尾迹的彗星扫过 LED，支持彩虹或自定义颜色。",
+    "category": "幻彩"
+  },
+  "params": {
+    "groups": {
+      "animation": "动画",
+      "color": "颜色"
+    },
+    "speed": "速度",
+    "comet_size": "彗星大小",
+    "color_mode": "颜色模式",
+    "color": "彗星颜色",
+    "colorModeOptions": {
+      "rainbow": "彩虹",
+      "custom": "自定义"
+    }
+  }
+}
+

@@ -1,0 +1,17 @@
+{
+  "meta": {
+    "name": "Gradient Wave",
+    "description": "A two-color gradient that sweeps back and forth across the LEDs using sinusoidal motion.",
+    "category": "Colorful"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animation",
+      "color": "Color"
+    },
+    "speed": "Speed",
+    "random": "Random Colors",
+    "colors": "Gradient Colors"
+  }
+}
+

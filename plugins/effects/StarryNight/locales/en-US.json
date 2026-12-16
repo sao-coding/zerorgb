@@ -1,0 +1,22 @@
+{
+  "meta": {
+    "name": "Starry Night",
+    "description": "Random LEDs light up as stars—each fading in, holding, then fading out—against a background of adjustable brightness.",
+    "category": "Colorful"
+  },
+  "params": {
+    "groups": {
+      "appearance": "Appearance",
+      "animation": "Animation"
+    },
+    "background": "Background Color",
+    "bg_brightness": "Background Brightness",
+    "random": "Random Colors",
+    "colors": "Star Colors",
+    "density": "Star Density",
+    "fade_in_speed": "Fade In Time",
+    "fade_out_speed": "Fade Out Time",
+    "star_on_time": "Star On Time"
+  }
+}
+

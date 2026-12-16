@@ -1,0 +1,44 @@
+{
+  "meta": {
+    "name": "Audio Bubbles",
+    "description": "Bubble rings that expand outward from spawn points, triggered by audio volume, rendered with gradient colors.",
+    "category": "Music"
+  },
+  "params": {
+    "groups": {
+      "color": "Color",
+      "response": "Response",
+      "bubbles": "Bubbles"
+    },
+    "preset": "Preset",
+    "presetOptions": {
+      "unicornVomit": "Unicorn Vomit",
+      "borealis": "Borealis",
+      "ocean": "Ocean",
+      "pinkBlue": "Pink/Blue",
+      "pinkGold": "Pink/Gold",
+      "pulse": "Pulse",
+      "purpleOrange": "Purple/Orange",
+      "lightBluePurple": "LightBlue/Purple",
+      "policeBeacon": "Police Beacon",
+      "seabed": "Seabed",
+      "sunset": "Sunset",
+      "vaporwave": "Vaporwave"
+    },
+    "colors": "Gradient Colors",
+    "spawnMode": "Bubbles Spawn",
+    "spawnModes": {
+      "randomXY": "Random XY",
+      "randomX": "Random X",
+      "randomY": "Random Y",
+      "center": "Center"
+    },
+    "trigger": "Volume Trigger",
+    "max_bubbles": "Max Bubbles",
+    "max_expansion": "Max Expansion",
+    "bubbles_thickness": "Bubbles Thickness",
+    "speed": "Speed",
+    "smoothness": "Smoothness"
+  }
+}
+

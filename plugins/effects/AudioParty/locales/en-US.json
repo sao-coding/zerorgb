@@ -1,0 +1,24 @@
+{
+  "meta": {
+    "name": "Audio Party",
+    "description": "Splits the audio spectrum into three zones: low frequencies drive wave displacement, mid frequencies shift the hue, and high frequencies trigger random flash effects.",
+    "category": "Music"
+  },
+  "params": {
+    "groups": {
+      "motion": "Motion",
+      "wave": "Wave",
+      "zones": "Zones",
+      "color": "Color"
+    },
+    "speed": "Speed",
+    "colorSpeed": "Color Speed",
+    "divisions": "Divisions",
+    "smoothness": "Smoothness",
+    "effectThreshold": "Effect Threshold",
+    "motionZoneEnd": "Motion Zone End",
+    "colorZoneEnd": "Color Zone End",
+    "useAlbumArt": "Album Art Colors"
+  }
+}
+

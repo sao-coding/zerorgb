@@ -1,0 +1,17 @@
+{
+  "meta": {
+    "name": "序列",
+    "description": "循环遍历颜色列表，每种颜色保持一段时间后以平滑渐变过渡到下一种。",
+    "category": "幻彩"
+  },
+  "params": {
+    "groups": {
+      "animation": "动画",
+      "color": "颜色"
+    },
+    "speed": "速度",
+    "fadeTime": "渐变时间",
+    "colors": "颜色"
+  }
+}
+

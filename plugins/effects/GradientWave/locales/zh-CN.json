@@ -1,0 +1,17 @@
+{
+  "meta": {
+    "name": "渐变波浪",
+    "description": "双色渐变以正弦运动在 LED 上来回扫动。",
+    "category": "幻彩"
+  },
+  "params": {
+    "groups": {
+      "animation": "动画",
+      "color": "颜色"
+    },
+    "speed": "速度",
+    "random": "随机颜色",
+    "colors": "渐变颜色"
+  }
+}
+

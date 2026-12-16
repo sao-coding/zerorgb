@@ -1,0 +1,19 @@
+{
+  "meta": {
+    "name": "Sparkle Fade",
+    "description": "Fades in a solid color then fades it out as sparkles spread and dissolve across the zone.",
+    "category": "Colorful"
+  },
+  "params": {
+    "groups": {
+      "timing": "Timing",
+      "color": "Color"
+    },
+    "off_time": "Off Time (s)",
+    "fade_in_time": "Fade In Time (s)",
+    "fade_out_time": "Fade Out Time (s)",
+    "random": "Random Colors",
+    "color": "Color"
+  }
+}
+

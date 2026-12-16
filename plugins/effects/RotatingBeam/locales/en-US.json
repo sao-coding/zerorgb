@@ -1,0 +1,29 @@
+{
+  "meta": {
+    "name": "Rotating Beam",
+    "description": "A single light beam sweeping the device in one of six modes: clockwise, counter-clockwise, pendulum, wipers, horizontal swing, or vertical swing.",
+    "category": "Colorful"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animation",
+      "appearance": "Appearance",
+      "color": "Color"
+    },
+    "speed": "Speed",
+    "mode": "Mode",
+    "glow": "Glow",
+    "thickness": "Thickness",
+    "random_colors": "Random Colors",
+    "colors": "Colors",
+    "modeOptions": {
+      "clockwise": "Clockwise",
+      "counterClockwise": "Counter clockwise",
+      "pendulum": "Pendulum",
+      "wipers": "Wipers",
+      "swingH": "Swing H",
+      "swingV": "Swing V"
+    }
+  }
+}
+

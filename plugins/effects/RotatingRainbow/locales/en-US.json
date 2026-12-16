@@ -1,0 +1,16 @@
+{
+  "meta": {
+    "name": "Rotating Rainbow",
+    "description": "A rainbow arc that rotates around the center of the device, with independently adjustable rotation and color cycling speeds.",
+    "category": "Colorful"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animation"
+    },
+    "speed": "Rotation Speed",
+    "colorSpeed": "Color Speed",
+    "reverse": "Reverse"
+  }
+}
+

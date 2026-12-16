@@ -1,0 +1,17 @@
+{
+  "meta": {
+    "name": "呼吸",
+    "description": "将整个区域在用户选择的颜色序列之间依次淡入淡出。",
+    "category": "幻彩"
+  },
+  "params": {
+    "groups": {
+      "animation": "动画",
+      "color": "颜色"
+    },
+    "speed": "速度",
+    "random": "随机颜色",
+    "colors": "颜色列表"
+  }
+}
+

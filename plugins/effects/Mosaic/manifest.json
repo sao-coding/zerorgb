@@ -1,0 +1,61 @@
+{
+  "id": "Mosaic",
+  "version": "1.0.0",
+  "name": "meta.name",
+  "publisher": "Skydimo",
+  "description": "meta.description",
+  "repository": "https://github.com/Skydimo-Team/OpenRGBEffectsPlugin",
+  "license": "GPL-2.0-or-later",
+  "type": "effect",
+  "language": "lua",
+  "entry": "main.lua",
+  "category": "meta.category",
+  "icon": "LayoutGrid",
+  "permissions": [
+    "log"
+  ],
+  "params": [
+    {
+      "key": "speed",
+      "label": "params.speed",
+      "group": "params.groups.animation",
+      "kind": "slider",
+      "default": 10,
+      "min": 1,
+      "max": 200,
+      "step": 1
+    },
+    {
+      "key": "rarity",
+      "label": "params.rarity",
+      "group": "params.groups.pattern",
+      "kind": "slider",
+      "default": 10,
+      "min": 10,
+      "max": 2000,
+      "step": 1
+    },
+    {
+      "key": "random",
+      "label": "params.random",
+      "group": "params.groups.color",
+      "kind": "toggle",
+      "default": false
+    },
+    {
+      "key": "colors",
+      "label": "params.colors",
+      "group": "params.groups.color",
+      "kind": "multi-color",
+      "default": [
+        "#FF0000"
+      ],
+      "minCount": 1,
+      "dependency": {
+        "key": "random",
+        "equals": false,
+        "behavior": "hide"
+      }
+    }
+  ]
+}

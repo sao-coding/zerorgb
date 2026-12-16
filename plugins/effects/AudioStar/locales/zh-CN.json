@@ -1,0 +1,21 @@
+{
+  "meta": {
+    "name": "音频星光",
+    "description": "将各音频频率映射到角度位置，渲染随音频脉动的星形亮度图案。",
+    "category": "音乐"
+  },
+  "params": {
+    "groups": {
+      "response": "响应",
+      "edgeBeat": "边缘节拍"
+    },
+    "speed": "速度",
+    "smoothness": "平滑度",
+    "useAlbumArt": "专辑封面着色",
+    "edgeBeat": "边缘节拍",
+    "edgeBeatHue": "边缘色相",
+    "edgeBeatSaturation": "边缘饱和度",
+    "edgeBeatSensitivity": "边缘灵敏度"
+  }
+}
+

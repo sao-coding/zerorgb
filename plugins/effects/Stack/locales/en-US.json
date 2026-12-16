@@ -1,0 +1,22 @@
+{
+  "meta": {
+    "name": "Stack",
+    "description": "A moving light head sweeps across the device, stacking a solid color from one end until the zone is full, then resets.",
+    "category": "Colorful"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animation",
+      "color": "Color"
+    },
+    "speed": "Speed",
+    "direction": "Matrix Direction",
+    "directionOptions": {
+      "horizontal": "Horizontal",
+      "vertical": "Vertical"
+    },
+    "random": "Random Colors",
+    "color": "Color"
+  }
+}
+

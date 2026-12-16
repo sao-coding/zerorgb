@@ -1,0 +1,17 @@
+{
+  "meta": {
+    "name": "Double Rotating Rainbow",
+    "description": "Two diametrically opposite rainbow arcs rotating in sync around the center of the device.",
+    "category": "Colorful"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animation",
+      "pattern": "Pattern"
+    },
+    "speed": "Rotation Speed",
+    "colorSpeed": "Color Speed",
+    "frequency": "Frequency"
+  }
+}
+

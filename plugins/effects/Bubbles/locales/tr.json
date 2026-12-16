@@ -1,0 +1,22 @@
+{
+  "meta": {
+    "name": "Baloncuklar",
+    "description": "Rastgele renkli baloncuk halkaları oluşturur; bunlar dışa doğru genişler ve ekran karışım ışıma efektiyle solarak kaybolur.",
+    "category": "Renkli"
+  },
+  "params": {
+    "groups": {
+      "appearance": "Görünüm",
+      "animation": "Animasyon",
+      "density": "Yoğunluk"
+    },
+    "background": "Arka Plan",
+    "colors": "Baloncuk Renkleri",
+    "max_bubbles": "Maks. Baloncuk",
+    "rarity": "Nadirlik",
+    "max_expansion": "Maks. Genişleme",
+    "thickness": "Kalınlık",
+    "speed": "Hız"
+  }
+}
+

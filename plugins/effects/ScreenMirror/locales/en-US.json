@@ -1,0 +1,37 @@
+{
+  "meta": {
+    "name": "Screen Mirror",
+    "description": "Captures the screen in real time and maps the colors to the LED zones, with brightness, saturation, gamma, and black-bar detection controls.",
+    "category": "Screen Sync"
+  },
+  "params": {
+    "groups": {
+      "image": "Image",
+      "processing": "Image Processing",
+      "colorCalibration": "Color Calibration",
+      "blackBars": "Black Bar Detection"
+    },
+    "smoothness": "Smoothness",
+    "brightness": "Brightness Gain",
+    "saturation": "Saturation Gain",
+    "gamma": "Gamma",
+    "colorTemperature": "Color Temperature (K)",
+    "redCalibration": "Red Brightness",
+    "greenCalibration": "Green Brightness",
+    "blueCalibration": "Blue Brightness",
+    "blur": "Blur",
+    "autoCrop": "Black Bar Crop",
+    "bbThreshold": "Threshold (%)",
+    "bbMode": "Detection Mode",
+    "mode_default": "Default",
+    "mode_classic": "Classic",
+    "mode_osd": "OSD",
+    "mode_letterbox": "Letterbox",
+    "bbBorderFrameCnt": "Stable Switch Frames",
+    "bbUnknownFrameCnt": "Unknown Switch Frames",
+    "bbMaxInconsistentCnt": "Max Inconsistent Frames",
+    "bbBlurRemoveCnt": "Blur Safety Border"
+  }
+}
+
+

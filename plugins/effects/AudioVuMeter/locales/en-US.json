@@ -1,0 +1,21 @@
+{
+  "meta": {
+    "name": "Audio VU Meter",
+    "description": "Fills LEDs proportionally to the current audio level, with a configurable hue range and saturation.",
+    "category": "Music"
+  },
+  "params": {
+    "groups": {
+      "response": "Response",
+      "color": "Color"
+    },
+    "speed": "Speed",
+    "smoothness": "Smoothness",
+    "colorOffset": "Hue Offset",
+    "colorSpread": "Hue Spread",
+    "saturation": "Saturation",
+    "invertHue": "Invert Hue",
+    "useAlbumArt": "Album Art Colors"
+  }
+}
+

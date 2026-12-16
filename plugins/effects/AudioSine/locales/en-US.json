@@ -1,0 +1,30 @@
+{
+  "meta": {
+    "name": "Audio Sine",
+    "description": "A scrolling sine wave whose amplitude is shaped by the audio spectrum, with adjustable glow, thickness, and color modes.",
+    "category": "Music"
+  },
+  "params": {
+    "groups": {
+      "wave": "Wave",
+      "response": "Response",
+      "color": "Color"
+    },
+    "speed": "Scroll Speed",
+    "repeat": "Repeat",
+    "thickness": "Thickness",
+    "glow": "Glow",
+    "oscillation": "Oscillation",
+    "smoothness": "Smoothness",
+    "colorMode": "Color Mode",
+    "colorModeOptions": {
+      "spectrumCycle": "Spectrum Cycle",
+      "static": "Static"
+    },
+    "colorChangeSpeed": "Cycle Speed",
+    "useAlbumArt": "Album Art Colors",
+    "backgroundColor": "Background",
+    "waveColor": "Wave Color"
+  }
+}
+

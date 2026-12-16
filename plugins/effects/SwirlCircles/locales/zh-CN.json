@@ -1,0 +1,22 @@
+{
+  "meta": {
+    "name": "漩涡圆环",
+    "description": "两个对称圆环绕设备中心轨道运行，以滤色合成方式叠加各自的辉光。",
+    "category": "幻彩"
+  },
+  "params": {
+    "groups": {
+      "animation": "动画",
+      "appearance": "外观",
+      "color": "颜色"
+    },
+    "speed": "速度",
+    "glow": "辉光",
+    "radius": "半径",
+    "reverse": "反转",
+    "random": "随机颜色",
+    "color1": "颜色 1",
+    "color2": "颜色 2"
+  }
+}
+

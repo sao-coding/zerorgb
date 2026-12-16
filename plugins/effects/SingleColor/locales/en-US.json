@@ -1,0 +1,14 @@
+{
+  "meta": {
+    "name": "Single Color",
+    "description": "Fills every LED with a single static color.",
+    "category": "Other"
+  },
+  "params": {
+    "groups": {
+      "color": "Color"
+    },
+    "color": "Color"
+  }
+}
+

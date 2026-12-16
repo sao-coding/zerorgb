@@ -1,0 +1,14 @@
+{
+  "meta": {
+    "name": "单色",
+    "description": "以单一静态颜色填充所有 LED。",
+    "category": "其他"
+  },
+  "params": {
+    "groups": {
+      "color": "颜色"
+    },
+    "color": "颜色"
+  }
+}
+

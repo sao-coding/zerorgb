@@ -1,0 +1,19 @@
+{
+  "meta": {
+    "name": "Wavy",
+    "description": "A two-color sine wave that simultaneously scrolls across the LEDs and oscillates in amplitude, creating fluid wave motion.",
+    "category": "Colorful"
+  },
+  "params": {
+    "groups": {
+      "wave": "Wave",
+      "color": "Color"
+    },
+    "wave_frequency": "Wave Frequency",
+    "wave_speed": "Wave Speed",
+    "oscillation_speed": "Oscillation Speed",
+    "random": "Random Colors",
+    "colors": "Wave Colors"
+  }
+}
+

@@ -1,0 +1,16 @@
+{
+  "meta": {
+    "name": "Custom Marquee",
+    "description": "A scrolling marquee that cycles through user-defined colors in configurable segment lengths.",
+    "category": "Colorful"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animation",
+      "color": "Color"
+    },
+    "speed": "Speed",
+    "colors": "Colors"
+  }
+}
+

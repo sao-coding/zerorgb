@@ -1,0 +1,43 @@
+{
+  "meta": {
+    "name": "Noise Map",
+    "description": "An animated simplex noise field with configurable frequency, amplitude, and octaves, rendered in rainbow or custom gradient colors.",
+    "category": "Colorful"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animation",
+      "noise": "Noise",
+      "color": "Color"
+    },
+    "speed": "Speed",
+    "motion": "Motion",
+    "motionSpeed": "Motion Speed",
+    "frequency": "Frequency",
+    "amplitude": "Amplitude",
+    "lacunarity": "Lacunarity",
+    "persistence": "Persistence",
+    "octaves": "Octaves",
+    "mode": "Mode",
+    "preset": "Preset",
+    "colors": "Gradient Colors",
+    "motionOptions": {
+      "up": "Up",
+      "down": "Down",
+      "left": "Left",
+      "right": "Right"
+    },
+    "modeOptions": {
+      "rainbow": "Rainbow",
+      "inverseRainbow": "Inverse Rainbow",
+      "custom": "Custom"
+    },
+    "presetOptions": {
+      "lava": "Lava",
+      "borealis": "Borealis",
+      "ocean": "Ocean",
+      "chemicals": "Chemicals"
+    }
+  }
+}
+

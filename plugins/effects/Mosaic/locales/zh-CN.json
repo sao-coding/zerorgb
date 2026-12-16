@@ -1,0 +1,19 @@
+{
+  "meta": {
+    "name": "Mosaic",
+    "description": "随机在设备上生成彩色色块，短暂点亮后逐渐消失。",
+    "category": "幻彩"
+  },
+  "params": {
+    "groups": {
+      "animation": "动画",
+      "pattern": "图案",
+      "color": "颜色"
+    },
+    "speed": "速度",
+    "rarity": "稀有度",
+    "random": "随机颜色",
+    "colors": "色块颜色"
+  }
+}
+

@@ -1,0 +1,29 @@
+{
+  "meta": {
+    "name": "旋轉光束",
+    "description": "一道光束以六種模式之一掃過裝置：順時針、逆時針、鐘擺、雨刷、水平擺動或垂直擺動。",
+    "category": "幻彩"
+  },
+  "params": {
+    "groups": {
+      "animation": "動畫",
+      "appearance": "外觀",
+      "color": "顏色"
+    },
+    "speed": "速度",
+    "mode": "模式",
+    "glow": "光暈",
+    "thickness": "粗細",
+    "random_colors": "隨機顏色",
+    "colors": "顏色",
+    "modeOptions": {
+      "clockwise": "順時針",
+      "counterClockwise": "逆時針",
+      "pendulum": "鐘擺",
+      "wipers": "雨刷",
+      "swingH": "水平擺動",
+      "swingV": "垂直擺動"
+    }
+  }
+}
+

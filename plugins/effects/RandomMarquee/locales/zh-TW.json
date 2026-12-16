@@ -1,0 +1,17 @@
+{
+  "meta": {
+    "name": "隨機跑馬燈",
+    "description": "一種會在每個循環隨機改變捲動方向、速度與區段間距的跑馬燈效果。",
+    "category": "幻彩"
+  },
+  "params": {
+    "groups": {
+      "animation": "動畫",
+      "color": "顏色"
+    },
+    "speed": "速度",
+    "random": "隨機顏色",
+    "color": "顏色"
+  }
+}
+

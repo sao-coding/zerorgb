@@ -1,0 +1,21 @@
+{
+  "meta": {
+    "name": "音频电平表",
+    "description": "按当前音量比例填充 LED，支持自定义色相范围与饱和度。",
+    "category": "音乐"
+  },
+  "params": {
+    "groups": {
+      "response": "响应",
+      "color": "颜色"
+    },
+    "speed": "速度",
+    "smoothness": "平滑度",
+    "colorOffset": "色相偏移",
+    "colorSpread": "色相扩散",
+    "saturation": "饱和度",
+    "invertHue": "反转色相",
+    "useAlbumArt": "专辑封面着色"
+  }
+}
+

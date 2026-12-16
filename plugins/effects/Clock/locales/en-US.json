@@ -1,0 +1,22 @@
+{
+  "meta": {
+    "name": "Clock",
+    "description": "Maps the current time to LED positions, independently lighting hour, minute, and second indicators on the strip.",
+    "category": "Other"
+  },
+  "params": {
+    "groups": {
+      "clock": "Clock",
+      "colors": "Colors"
+    },
+    "clockMode": "Clock Mode",
+    "clockModeOptions": {
+      "12hour": "12-hour",
+      "24hour": "24-hour"
+    },
+    "hourColor": "Hour Color",
+    "minuteColor": "Minute Color",
+    "secondColor": "Second Color"
+  }
+}
+

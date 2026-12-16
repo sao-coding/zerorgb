@@ -1,0 +1,27 @@
+{
+  "meta": {
+    "name": "螺旋",
+    "description": "利用极角与径向距离绘制旋转螺旋图案，支持彩虹或单色模式与螺旋密度调节。",
+    "category": "幻彩"
+  },
+  "params": {
+    "groups": {
+      "animation": "动画",
+      "color": "颜色"
+    },
+    "speed": "速度",
+    "shape": "螺旋形状",
+    "direction": "方向",
+    "colorMode": "颜色模式",
+    "color": "颜色",
+    "directionOptions": {
+      "counterClockwise": "逆时针",
+      "clockwise": "顺时针"
+    },
+    "colorModeOptions": {
+      "rainbow": "彩虹",
+      "singleColor": "单色"
+    }
+  }
+}
+

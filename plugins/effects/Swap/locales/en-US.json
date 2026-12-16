@@ -1,0 +1,17 @@
+{
+  "meta": {
+    "name": "Swap",
+    "description": "A boundary sweeps left to right, swapping between two colors on each pass.",
+    "category": "Colorful"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animation",
+      "color": "Color"
+    },
+    "speed": "Speed",
+    "random": "Random Colors",
+    "colors": "Colors"
+  }
+}
+
