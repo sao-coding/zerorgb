@@ -3368,3 +3368,41 @@ fn serial_port_is_probed_declined_and_removed_with_the_device() {
     });
     rt.shutdown();
 }
+
+#[test]
+fn plugin_effect_ids_are_accepted_and_render() {
+    let h = start(temp_state_path("fx"), &["a"]);
+    wait_until("device", Duration::from_secs(5), || {
+        devices(&h.rt).len() == 1
+    });
+    h.rt.inner.reload_effects();
+    let set = |effect: &str| {
+        h.rt.execute(
+            Command::SetLighting {
+                target: zone_target("a"),
+                mode: LightingMode::Effect {
+                    effect: effect.into(),
+                    params: Default::default(),
+                },
+                ttl_secs: None,
+            },
+            Origin::Cli,
+        )
+    };
+    assert!(set("fx.NoSuchEffect").is_err());
+    set("fx.Comet").unwrap();
+    wait_until("non-black frame", Duration::from_secs(5), || {
+        h.log
+            .lock()
+            .last
+            .get("z1")
+            .is_some_and(|f| f.iter().any(|c| *c != Rgb::BLACK))
+    });
+    // The effect list offers it and hides the built-in it replaces.
+    let Ok(Response::Effects(list)) = h.rt.query(Query::Effects) else {
+        panic!("effects");
+    };
+    assert!(list.iter().any(|e| e.id == "fx.Comet"));
+    assert!(!list.iter().any(|e| e.id == "comet"));
+    h.rt.shutdown();
+}
