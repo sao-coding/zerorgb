@@ -437,6 +437,7 @@ fn animate(driver: &mut dyn DeviceDriver, effect: &str, speed: u8, secs: f64) ->
                     time: t,
                     signals: &signals,
                     matrix: None,
+                    positions: None,
                 },
                 &mut colors,
             );
@@ -503,6 +504,7 @@ fn apply_mode(driver: &mut dyn DeviceDriver, zone: &str, mode: LightingMode) -> 
             time: 0.0,
             signals: &Signals::default(),
             matrix: None,
+            positions: None,
         },
         &mut colors,
     );

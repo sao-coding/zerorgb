@@ -1,4 +1,4 @@
-//! Signals: live inputs (audio spectrum, later screen color, foreground app, ...) that effects
+//! Signals: live inputs (audio spectrum, screen color, later foreground app, ...) that effects
 //! can read while rendering.
 //!
 //! * [`Signals`] is the plain-data snapshot handed to effects through `RenderContext`.
@@ -13,19 +13,24 @@ use std::sync::Arc;
 use parking_lot::{Mutex, RwLock};
 
 pub mod audio;
+pub mod screen;
 
 pub use audio::{AudioSpectrum, Smoother, BANDS, BINS, MAX_SMOOTHNESS};
+pub use screen::{ColorSmoother, ScreenGrid, GRID_CELLS, GRID_COLS, GRID_ROWS};
 
 /// Identifies one kind of signal. Add a variant per new signal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SignalKind {
     AudioSpectrum,
+    /// Average colors of the primary display on a coarse grid.
+    ScreenGrid,
 }
 
 /// Snapshot of every signal. A signal nobody subscribes to stays at its zero value.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct Signals {
     pub audio: AudioSpectrum,
+    pub screen: ScreenGrid,
 }
 
 /// Write side of the hub, handed to a running source.
@@ -37,6 +42,10 @@ pub struct SignalWriter {
 impl SignalWriter {
     pub fn set_audio(&self, v: AudioSpectrum) {
         self.shared.write().audio = v;
+    }
+
+    pub fn set_screen(&self, v: &ScreenGrid) {
+        self.shared.write().screen = *v;
     }
 }
 

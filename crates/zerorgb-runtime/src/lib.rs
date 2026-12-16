@@ -26,6 +26,7 @@
 
 pub mod audio;
 mod display;
+mod screen;
 pub use display::preview_live_jpeg;
 pub mod sensors;
 mod state;

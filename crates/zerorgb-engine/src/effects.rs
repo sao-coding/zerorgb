@@ -2,7 +2,8 @@ use std::f64::consts::TAU;
 use zerorgb_core::lighting::{EffectDescriptor, EffectParams, LightingMode};
 use zerorgb_core::Rgb;
 
-use crate::signals::{AudioSpectrum, SignalKind, Signals, Smoother, BANDS};
+use crate::signals::screen::led_regions;
+use crate::signals::{AudioSpectrum, ColorSmoother, SignalKind, Signals, Smoother, BANDS};
 
 /// Everything an effect may read while rendering one frame.
 #[derive(Clone, Copy)]
@@ -13,6 +14,9 @@ pub struct RenderContext<'a> {
     pub signals: &'a Signals,
     /// `(width, height)` when the zone is a row-major matrix (`width * height` LEDs).
     pub matrix: Option<(u32, u32)>,
+    /// Per-LED screen position (`[x, y]`, 0..=1, x right, y down) when the zone declares them
+    /// (one entry per LED).
+    pub positions: Option<&'a [[f32; 2]]>,
 }
 
 /// A stateful renderer for one zone.
@@ -54,6 +58,8 @@ pub fn builtin_effects() -> Vec<EffectDescriptor> {
         // `speed` is the peak decay rate; `colors` is a low..high gradient (center..edge, or
         // bottom..top on a matrix).
         audio(d("vu_meter", "VU Meter", 2, true)),
+        // Follows the screen colors; `smoothness` is the temporal smoothing.
+        audio(d("screen_mirror", "Screen Mirror", 0, false)),
     ]
 }
 
@@ -76,6 +82,7 @@ pub fn create_renderer(mode: &LightingMode) -> Result<Box<dyn Effect>, String> {
                 "comet" => Kind::Comet,
                 "music" => return Ok(Box::new(Music::new(params))),
                 "vu_meter" => return Ok(Box::new(VuMeter::new(params))),
+                "screen_mirror" => return Ok(Box::new(ScreenMirror::new(params))),
                 other => return Err(other.to_owned()),
             };
             Ok(Box::new(Animated::new(kind, params)))
@@ -321,6 +328,57 @@ impl VuMeter {
     }
 }
 
+/// Ambient lighting from the screen. Each LED of a zone that declares `positions` shows the
+/// average of the screen region next to it (a strip pulled inward from its nearest edge, see
+/// [`led_regions`]); zones without positions show the whole-screen average on every LED.
+/// Colors are averaged over `smoothness` frames, then scaled by `brightness`.
+struct ScreenMirror {
+    brightness: f32,
+    smoother: ColorSmoother,
+    regions: Vec<[f32; 4]>,
+    raw: Vec<Rgb>,
+}
+
+impl ScreenMirror {
+    fn new(p: &EffectParams) -> Self {
+        Self {
+            brightness: brightness(p),
+            smoother: ColorSmoother::new(p.smoothness),
+            regions: Vec::new(),
+            raw: Vec::new(),
+        }
+    }
+}
+
+impl Effect for ScreenMirror {
+    fn render(&mut self, ctx: &RenderContext<'_>, out: &mut [Rgb]) {
+        let n = out.len();
+        let grid = &ctx.signals.screen;
+        self.raw.clear();
+        match ctx.positions.filter(|p| p.len() == n) {
+            Some(positions) => {
+                if self.regions.len() != n {
+                    self.regions = led_regions(positions);
+                }
+                self.raw.extend(
+                    self.regions
+                        .iter()
+                        .map(|r| grid.region(r[0], r[1], r[2], r[3])),
+                );
+            }
+            None => self.raw.resize(n, grid.average()),
+        }
+        self.smoother.push(&self.raw, out);
+        for o in out.iter_mut() {
+            *o = o.scale(self.brightness);
+        }
+    }
+
+    fn signals(&self) -> &'static [SignalKind] {
+        &[SignalKind::ScreenGrid]
+    }
+}
+
 #[derive(Clone, Copy)]
 enum Kind {
     Breathing,
@@ -466,6 +524,7 @@ mod tests {
                 time: t,
                 signals: &signals,
                 matrix: None,
+                positions: None,
             },
             &mut out,
         );
@@ -481,7 +540,7 @@ mod tests {
                 d.id
             );
         }
-        assert_eq!(builtin_effects().len(), 8);
+        assert_eq!(builtin_effects().len(), 9);
     }
 
     #[test]
@@ -654,6 +713,7 @@ mod tests {
                 time: 0.0,
                 signals,
                 matrix: None,
+                positions: None,
             },
             &mut out,
         );
@@ -670,7 +730,7 @@ mod tests {
         assert!(!create_renderer(&m).unwrap().is_static());
         for d in builtin_effects()
             .iter()
-            .filter(|d| d.id != "music" && d.id != "vu_meter")
+            .filter(|d| !matches!(d.id.as_str(), "music" | "vu_meter" | "screen_mirror"))
         {
             let r = create_renderer(&eff(&d.id, EffectParams::default())).unwrap();
             assert!(r.signals().is_empty(), "{}", d.id);
@@ -755,6 +815,7 @@ mod tests {
                 time: t,
                 signals: sig,
                 matrix,
+                positions: None,
             },
             &mut out,
         );
@@ -905,5 +966,125 @@ mod tests {
             10,
         );
         assert_eq!(lin[0], lin[9]);
+    }
+
+    /// Signals whose screen is red on the left half and blue on the right half.
+    fn split_screen() -> Signals {
+        use crate::signals::{GRID_COLS, GRID_ROWS};
+        let mut sig = Signals::default();
+        for y in 0..GRID_ROWS {
+            for x in 0..GRID_COLS {
+                sig.screen.cells[y * GRID_COLS + x] = if x < GRID_COLS / 2 {
+                    [255, 0, 0]
+                } else {
+                    [0, 0, 255]
+                };
+            }
+        }
+        sig
+    }
+
+    fn render_screen(
+        params: EffectParams,
+        sig: &Signals,
+        positions: Option<&[[f32; 2]]>,
+        n: usize,
+    ) -> Vec<Rgb> {
+        let mut r = create_renderer(&eff("screen_mirror", params)).unwrap();
+        let mut out = vec![Rgb::BLACK; n];
+        r.render(
+            &RenderContext {
+                time: 0.0,
+                signals: sig,
+                matrix: None,
+                positions,
+            },
+            &mut out,
+        );
+        out
+    }
+
+    #[test]
+    fn screen_mirror_declares_the_screen_signal() {
+        let r = create_renderer(&eff("screen_mirror", EffectParams::default())).unwrap();
+        assert_eq!(r.signals(), &[SignalKind::ScreenGrid]);
+        assert!(!r.is_static());
+        let d = builtin_effects()
+            .into_iter()
+            .find(|d| d.id == "screen_mirror")
+            .unwrap();
+        assert!(d.uses_smoothness && !d.uses_speed && d.color_count == 0);
+    }
+
+    #[test]
+    fn screen_mirror_without_positions_shows_the_average() {
+        let p = EffectParams {
+            smoothness: 1,
+            ..Default::default()
+        };
+        let out = render_screen(p.clone(), &split_screen(), None, 5);
+        assert_eq!(out, vec![Rgb::new(128, 0, 128); 5]);
+        // No screen signal (nothing captured) is black.
+        assert_eq!(
+            render_screen(p, &Signals::default(), None, 3),
+            vec![Rgb::BLACK; 3]
+        );
+    }
+
+    #[test]
+    fn screen_mirror_left_leds_follow_the_left_half() {
+        // Four LEDs down the left edge, four down the right, top to bottom.
+        let mut pos = Vec::new();
+        for i in 0..4 {
+            pos.push([0.0, (i as f32 + 0.5) / 4.0]);
+        }
+        for i in 0..4 {
+            pos.push([1.0, (i as f32 + 0.5) / 4.0]);
+        }
+        let p = EffectParams {
+            smoothness: 1,
+            ..Default::default()
+        };
+        let out = render_screen(p, &split_screen(), Some(&pos), 8);
+        assert!(
+            out[..4].iter().all(|c| *c == Rgb::new(255, 0, 0)),
+            "{out:?}"
+        );
+        assert!(
+            out[4..].iter().all(|c| *c == Rgb::new(0, 0, 255)),
+            "{out:?}"
+        );
+    }
+
+    #[test]
+    fn screen_mirror_brightness_and_mismatched_positions() {
+        let p = EffectParams {
+            smoothness: 1,
+            brightness: 50,
+            ..Default::default()
+        };
+        let out = render_screen(p.clone(), &split_screen(), Some(&[[0.0, 0.5]]), 1);
+        assert_eq!(out[0], Rgb::new(128, 0, 0));
+        // Positions that do not match the LED count are ignored (whole-screen average).
+        let out = render_screen(p, &split_screen(), Some(&[[0.0, 0.5]]), 2);
+        assert_eq!(out, vec![Rgb::new(64, 0, 64); 2]);
+    }
+
+    #[test]
+    fn screen_mirror_smooths_over_frames() {
+        let mut r = create_renderer(&eff(
+            "screen_mirror",
+            EffectParams {
+                smoothness: 2,
+                ..Default::default()
+            },
+        ))
+        .unwrap();
+        let (on, off) = (split_screen(), Signals::default());
+        let frame = |r: &mut dyn Effect, s: &Signals| at(r, 0.0, s, None, 1)[0];
+        assert_eq!(frame(&mut *r, &on), Rgb::new(128, 0, 128));
+        // Screen goes black: the previous frame still contributes half.
+        assert_eq!(frame(&mut *r, &off), Rgb::new(64, 0, 64));
+        assert_eq!(frame(&mut *r, &off), Rgb::BLACK);
     }
 }

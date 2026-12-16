@@ -7,11 +7,11 @@ use zerorgb_engine::signals::{SignalHub, SignalKind, SignalSource};
 
 /// Hub with every signal source this build supports.
 pub fn default_hub() -> SignalHub {
+    #[allow(unused_mut)]
+    let mut sources: Vec<(SignalKind, Box<dyn SignalSource>)> = Vec::new();
     #[cfg(windows)]
-    let sources: Vec<(SignalKind, Box<dyn SignalSource>)> =
-        vec![(SignalKind::AudioSpectrum, Box::new(imp::Loopback))];
-    #[cfg(not(windows))]
-    let sources: Vec<(SignalKind, Box<dyn SignalSource>)> = Vec::new();
+    sources.push((SignalKind::AudioSpectrum, Box::new(imp::Loopback)));
+    crate::screen::register(&mut sources);
     SignalHub::new(sources)
 }
 

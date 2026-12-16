@@ -104,6 +104,8 @@ struct ZoneRender {
     buf: Vec<Rgb>,
     /// Zone dimensions when it is a matrix (effects may draw in 2D).
     matrix: Option<(u32, u32)>,
+    /// Per-LED screen positions the zone declares (effects may follow the screen).
+    positions: Option<Vec<[f32; 2]>>,
     /// Static output already delivered to the device.
     sent: bool,
     /// The device runs this mode by itself (`apply_hardware_mode` returned `Ok(true)`):
@@ -529,6 +531,12 @@ fn sync_zones(
         .collect();
     let mut touched = false;
     for (zone_id, led_count, kind) in zone_list {
+        let positions = ctx
+            .info
+            .zones
+            .iter()
+            .find(|z| z.id == zone_id)
+            .and_then(|z| z.positions.clone());
         let matrix = match kind {
             ZoneKind::Matrix { width, height } => Some((width, height)),
             _ => None,
@@ -622,6 +630,7 @@ fn sync_zones(
                 started: Instant::now(),
                 buf: vec![Rgb::BLACK; led_count as usize],
                 matrix,
+                positions,
                 // A hardware zone has nothing to send; a forced-off one still gets a black frame.
                 sent: hardware,
                 hardware,
@@ -678,6 +687,7 @@ fn render(
                     time: t,
                     signals: &signals,
                     matrix: z.matrix,
+                    positions: z.positions.as_deref(),
                 },
                 &mut z.buf,
             );
