@@ -225,6 +225,7 @@ impl DriverFactory for FakeFactory {
                     led_count: leds,
                     kind: ZoneKind::Linear,
                     hardware_effects: vec![EffectDescriptor {
+                        meta: None,
                         uses_smoothness: false,
                         id: "hw:rainbow".into(),
                         name: "Rainbow".into(),

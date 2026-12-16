@@ -1,9 +1,12 @@
 use std::f64::consts::TAU;
+use std::sync::Arc;
 use zerorgb_core::lighting::{EffectDescriptor, EffectParams, LightingMode};
 use zerorgb_core::Rgb;
 
 use crate::signals::screen::led_regions;
-use crate::signals::{AudioSpectrum, ColorSmoother, SignalKind, Signals, Smoother, BANDS};
+use crate::signals::{
+    AudioSpectrum, ColorSmoother, SignalKind, Signals, Smoother, SourceSettings, BANDS,
+};
 
 /// Everything an effect may read while rendering one frame.
 #[derive(Clone, Copy)]
@@ -31,11 +34,41 @@ pub trait Effect: Send {
     fn is_static(&self) -> bool {
         false
     }
+    /// Capture-source choices (monitor, region, audio device) this effect wants applied while it
+    /// runs. The runtime pushes them into the signal hub when the effect is created.
+    fn source_settings(&self) -> Option<SourceSettings> {
+        None
+    }
+}
+
+/// Supplies effects beyond the built-in ones (plugin effects). Implemented by the plugin host.
+pub trait EffectProvider: Send + Sync {
+    /// Descriptors of every effect this provider can create.
+    fn effects(&self) -> Vec<EffectDescriptor>;
+    /// `None` when `id` is not one of this provider's effects.
+    fn create(&self, id: &str, params: &EffectParams) -> Option<Result<Box<dyn Effect>, String>>;
+}
+
+/// Built-in effects not superseded by a provider effect, followed by the provider effects.
+pub fn list_effects(providers: &[Arc<dyn EffectProvider>]) -> Vec<EffectDescriptor> {
+    let extra: Vec<EffectDescriptor> = providers.iter().flat_map(|p| p.effects()).collect();
+    let hidden: std::collections::HashSet<&str> = extra
+        .iter()
+        .filter_map(|e| e.meta.as_deref())
+        .flat_map(|m| m.replaces.iter().map(String::as_str))
+        .collect();
+    let mut out: Vec<EffectDescriptor> = builtin_effects()
+        .into_iter()
+        .filter(|e| !hidden.contains(e.id.as_str()))
+        .collect();
+    out.extend(extra.iter().cloned());
+    out
 }
 
 /// Built-in effects. IDs are part of the public API (configs, CLI, HA).
 pub fn builtin_effects() -> Vec<EffectDescriptor> {
     let d = |id: &str, name: &str, color_count: u8, uses_speed: bool| EffectDescriptor {
+        meta: None,
         id: id.into(),
         name: name.into(),
         color_count,
@@ -65,6 +98,21 @@ pub fn builtin_effects() -> Vec<EffectDescriptor> {
 
 /// Build a renderer for `mode`. Unknown effect ids return `Err` with the id.
 pub fn create_renderer(mode: &LightingMode) -> Result<Box<dyn Effect>, String> {
+    create_renderer_with(mode, &[])
+}
+
+/// Like [`create_renderer`]; `providers` are asked first for effect ids.
+pub fn create_renderer_with(
+    mode: &LightingMode,
+    providers: &[Arc<dyn EffectProvider>],
+) -> Result<Box<dyn Effect>, String> {
+    if let LightingMode::Effect { effect, params } = mode {
+        for p in providers {
+            if let Some(r) = p.create(effect, params) {
+                return r;
+            }
+        }
+    }
     match mode {
         LightingMode::Off => Ok(Box::new(Solid(Rgb::BLACK))),
         LightingMode::Static { color } => Ok(Box::new(Solid(*color))),

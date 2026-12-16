@@ -438,6 +438,7 @@ fn build_info(
                 ));
             }
             hardware_effects.push(EffectDescriptor {
+                meta: None,
                 uses_smoothness: false,
                 name: fx
                     .name

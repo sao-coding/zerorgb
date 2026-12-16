@@ -11,6 +11,14 @@
 
 use zerorgb_engine::signals::{SignalKind, SignalSource};
 
+/// Monitors attached to the desktop, for the monitor choice of screen effects.
+pub fn list_displays() -> Vec<zerorgb_api::DisplayOption> {
+    #[cfg(windows)]
+    return imp::list_displays();
+    #[cfg(not(windows))]
+    Vec::new()
+}
+
 /// Registers the source for `SignalKind::ScreenGrid` where this build supports it.
 pub fn register(sources: &mut Vec<(SignalKind, Box<dyn SignalSource>)>) {
     #[cfg(windows)]
@@ -31,15 +39,16 @@ mod imp {
     use windows::Win32::Graphics::Direct3D::{D3D_DRIVER_TYPE_UNKNOWN, D3D_FEATURE_LEVEL_11_0};
     use windows::Win32::Graphics::Direct3D11::{
         D3D11CreateDevice, ID3D11Device, ID3D11DeviceContext, ID3D11ShaderResourceView,
-        ID3D11Texture2D, D3D11_BIND_RENDER_TARGET, D3D11_BIND_SHADER_RESOURCE,
+        ID3D11Texture2D, D3D11_BIND_RENDER_TARGET, D3D11_BIND_SHADER_RESOURCE, D3D11_BOX,
         D3D11_CPU_ACCESS_READ, D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_MAPPED_SUBRESOURCE,
         D3D11_MAP_READ, D3D11_RESOURCE_MISC_GENERATE_MIPS, D3D11_SDK_VERSION, D3D11_TEXTURE2D_DESC,
         D3D11_USAGE_DEFAULT, D3D11_USAGE_STAGING,
     };
     use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_SAMPLE_DESC};
     use windows::Win32::Graphics::Dxgi::{
-        CreateDXGIFactory1, IDXGIAdapter, IDXGIFactory1, IDXGIOutput1, IDXGIOutputDuplication,
-        IDXGIResource, DXGI_ERROR_ACCESS_LOST, DXGI_ERROR_WAIT_TIMEOUT, DXGI_OUTDUPL_FRAME_INFO,
+        CreateDXGIFactory1, IDXGIAdapter, IDXGIFactory1, IDXGIOutput, IDXGIOutput1,
+        IDXGIOutputDuplication, IDXGIResource, DXGI_ERROR_ACCESS_LOST, DXGI_ERROR_WAIT_TIMEOUT,
+        DXGI_OUTDUPL_FRAME_INFO, DXGI_OUTPUT_DESC,
     };
     use zerorgb_engine::signals::{ScreenGrid, SignalSource, SignalWriter, GRID_COLS, GRID_ROWS};
 
@@ -98,9 +107,13 @@ mod imp {
         let mut down_since: Option<Instant> = None;
         let mut blanked = false;
         loop {
-            match Session::open() {
+            let chosen = out.settings().display;
+            match Session::open(chosen.as_deref()) {
                 Ok(mut session) => {
-                    tracing::info!("screen: capturing the primary output");
+                    tracing::info!(
+                        "screen: capturing {}",
+                        chosen.as_deref().unwrap_or("the primary output")
+                    );
                     blanked = false;
                     match session.run(out, stop) {
                         Ended::Stopped => return,
@@ -129,10 +142,14 @@ mod imp {
 
     /// One duplication of the primary output with the textures needed to shrink its frames.
     struct Session {
+        /// The monitor this session was opened for (`None` = primary).
+        display: Option<String>,
         device: ID3D11Device,
         context: ID3D11DeviceContext,
         dup: IDXGIOutputDuplication,
         reduce: Option<Reducer>,
+        /// Capture rectangle `[x, y, w, h]` in pixels (`None` = whole monitor).
+        region: Option<[u32; 4]>,
     }
 
     /// Mip-chain texture the desktop frame is copied into, plus the small staging texture the
@@ -152,36 +169,85 @@ mod imp {
         format!("{e}")
     }
 
+    fn device_name(desc: &DXGI_OUTPUT_DESC) -> String {
+        let n = desc
+            .DeviceName
+            .iter()
+            .position(|c| *c == 0)
+            .unwrap_or(desc.DeviceName.len());
+        String::from_utf16_lossy(&desc.DeviceName[..n])
+    }
+
+    /// Every output attached to the desktop with the adapter that drives it.
+    fn outputs() -> Result<Vec<(IDXGIAdapter, IDXGIOutput, DXGI_OUTPUT_DESC)>, String> {
+        // SAFETY: plain COM enumeration; out-pointers are locals.
+        unsafe {
+            let factory: IDXGIFactory1 = CreateDXGIFactory1().map_err(|e| err(&e))?;
+            let mut found = Vec::new();
+            for a in 0.. {
+                let Ok(adapter) = factory.EnumAdapters1(a) else {
+                    break;
+                };
+                for o in 0.. {
+                    let Ok(output) = adapter.EnumOutputs(o) else {
+                        break;
+                    };
+                    let Ok(desc) = output.GetDesc() else { continue };
+                    if desc.AttachedToDesktop.as_bool() {
+                        found.push((
+                            adapter.cast::<IDXGIAdapter>().map_err(|e| err(&e))?,
+                            output,
+                            desc,
+                        ));
+                    }
+                }
+            }
+            Ok(found)
+        }
+    }
+
+    fn is_primary(desc: &DXGI_OUTPUT_DESC) -> bool {
+        desc.DesktopCoordinates.left == 0 && desc.DesktopCoordinates.top == 0
+    }
+
+    pub fn list_displays() -> Vec<zerorgb_api::DisplayOption> {
+        let mut list: Vec<zerorgb_api::DisplayOption> = outputs()
+            .unwrap_or_default()
+            .iter()
+            .map(|(_, _, d)| {
+                let id = device_name(d);
+                let width = (d.DesktopCoordinates.right - d.DesktopCoordinates.left).max(0) as u32;
+                let height = (d.DesktopCoordinates.bottom - d.DesktopCoordinates.top).max(0) as u32;
+                zerorgb_api::DisplayOption {
+                    name: format!(
+                        "{} ({width}x{height})",
+                        id.trim_start_matches('\\')
+                            .trim_start_matches('.')
+                            .trim_start_matches('\\')
+                    ),
+                    id,
+                    width,
+                    height,
+                    primary: is_primary(d),
+                }
+            })
+            .collect();
+        list.sort_by(|a, b| b.primary.cmp(&a.primary).then(a.id.cmp(&b.id)));
+        list
+    }
+
     impl Session {
-        fn open() -> Result<Self, String> {
+        fn open(display: Option<&str>) -> Result<Self, String> {
+            let mut all = outputs()?;
+            // The chosen monitor, else the primary one (at the desktop origin).
+            let pick = display
+                .and_then(|id| all.iter().position(|(_, _, d)| device_name(d) == id))
+                .or_else(|| all.iter().position(|(_, _, d)| is_primary(d)))
+                .ok_or("no output")?;
+            let (adapter, output, _) = all.swap_remove(pick);
             // SAFETY: plain COM calls on interfaces we own; every out-pointer refers to a local
             // that lives across the call.
             unsafe {
-                let factory: IDXGIFactory1 = CreateDXGIFactory1().map_err(|e| err(&e))?;
-                let mut found = None;
-                'adapters: for a in 0.. {
-                    let Ok(adapter) = factory.EnumAdapters1(a) else {
-                        break;
-                    };
-                    for o in 0.. {
-                        let Ok(output) = adapter.EnumOutputs(o) else {
-                            break;
-                        };
-                        let Ok(desc) = output.GetDesc() else { continue };
-                        // The primary monitor sits at the desktop origin.
-                        if desc.AttachedToDesktop.as_bool()
-                            && desc.DesktopCoordinates.left == 0
-                            && desc.DesktopCoordinates.top == 0
-                        {
-                            found = Some((
-                                adapter.cast::<IDXGIAdapter>().map_err(|e| err(&e))?,
-                                output,
-                            ));
-                            break 'adapters;
-                        }
-                    }
-                }
-                let (adapter, output) = found.ok_or("no primary output")?;
                 let mut device = None;
                 let mut context = None;
                 D3D11CreateDevice(
@@ -200,6 +266,8 @@ mod imp {
                 let output1: IDXGIOutput1 = output.cast().map_err(|e| err(&e))?;
                 let dup = output1.DuplicateOutput(&device).map_err(|e| err(&e))?;
                 Ok(Self {
+                    display: display.map(str::to_owned),
+                    region: None,
                     device,
                     context,
                     dup,
@@ -219,6 +287,11 @@ mod imp {
                     Err(RecvTimeoutError::Timeout) => {}
                     _ => return Ended::Stopped,
                 }
+                let settings = out.settings();
+                if settings.display != self.display {
+                    return Ended::Failed("monitor changed".into());
+                }
+                self.region = settings.region;
                 // SAFETY: `dup` is a live duplication; the out-pointers are locals.
                 let acquired = unsafe {
                     let mut info = DXGI_OUTDUPL_FRAME_INFO::default();
@@ -267,19 +340,34 @@ mod imp {
             if desc.Format != DXGI_FORMAT_B8G8R8A8_UNORM {
                 return Err(format!("unsupported desktop format {:?}", desc.Format));
             }
+            // Capture rectangle clamped to the frame; empty or outside = whole frame.
+            let (x0, y0, w, h) = match self.region {
+                Some([x, y, w, h]) if x < desc.Width && y < desc.Height && w > 0 && h > 0 => {
+                    (x, y, w.min(desc.Width - x), h.min(desc.Height - y))
+                }
+                _ => (0, 0, desc.Width, desc.Height),
+            };
+            let crop = D3D11_BOX {
+                left: x0,
+                top: y0,
+                front: 0,
+                right: x0 + w,
+                bottom: y0 + h,
+                back: 1,
+            };
             let stale = self
                 .reduce
                 .as_ref()
-                .is_none_or(|r| r.width != desc.Width || r.height != desc.Height);
+                .is_none_or(|r| r.width != w || r.height != h);
             if stale {
-                self.reduce = Some(Reducer::new(&self.device, desc.Width, desc.Height)?);
+                self.reduce = Some(Reducer::new(&self.device, w, h)?);
             }
             let r = self.reduce.as_ref().ok_or("no reducer")?;
             // SAFETY: all resources belong to this device; the mapped pointer is only read while
             // mapped, within `RowPitch * level_height` bytes.
             unsafe {
                 self.context
-                    .CopySubresourceRegion(&r.mips, 0, 0, 0, 0, &frame, 0, None);
+                    .CopySubresourceRegion(&r.mips, 0, 0, 0, 0, &frame, 0, Some(&crop));
                 self.context.GenerateMips(&r.mips_view);
                 self.context
                     .CopySubresourceRegion(&r.staging, 0, 0, 0, 0, &r.mips, r.level, None);

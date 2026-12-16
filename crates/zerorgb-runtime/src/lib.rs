@@ -338,6 +338,21 @@ struct Inner {
     sensors: Arc<sensors::SensorHub>,
     /// Live signals for effects; sources run only while an effect subscribes.
     signals: zerorgb_engine::signals::SignalHub,
+    /// Plugin effects (Skydimo-style scripts); empty unless started with `Runtime::start`.
+    effects: worker::EffectProviders,
+}
+
+impl Inner {
+    /// (Re)load the effect plugins: the ones built into the app, then those in the plugin dirs.
+    fn reload_effects(&self) {
+        let reg = zerorgb_plugin_host::effect::load_effects(&self.config.plugin_dirs);
+        for (name, e) in &reg.errors {
+            tracing::warn!("effect plugin {name}: {e}");
+        }
+        tracing::info!("{} effect plugin(s) loaded", reg.plugins.len());
+        let provider: Arc<dyn zerorgb_engine::effects::EffectProvider> = Arc::new(reg);
+        *self.effects.write() = vec![provider];
+    }
 }
 
 pub struct Runtime {
@@ -552,7 +567,11 @@ impl Runtime {
                 sensors::DEFAULT_POLL_INTERVAL,
             )),
             signals: audio::default_hub(),
+            effects: worker::EffectProviders::default(),
         });
+        if inner.loader.is_some() {
+            inner.reload_effects();
+        }
         let mgr_inner = Arc::clone(&inner);
         let handle = std::thread::Builder::new()
             .name("zerorgb-manager".into())
@@ -1079,6 +1098,15 @@ impl ControlPlane for Runtime {
                 state.set_color_correction(&device, correction, now);
                 inner.push_and_emit(&devices, &state, &[device]);
             }
+            Command::SetZoneFlip { device, flip } => {
+                let devices = inner.devices.read();
+                if !devices.contains_key(&device) {
+                    return Err(not_found(format!("no such device: {device}")));
+                }
+                let mut state = inner.state.lock();
+                state.set_flip(&device, flip, now);
+                inner.push_and_emit(&devices, &state, &[device]);
+            }
             Command::ClearOverrides { target } => {
                 let devices = inner.devices.read();
                 Inner::resolve_zones(&devices, &target)?;
@@ -1113,13 +1141,20 @@ impl ControlPlane for Runtime {
                         .collect(),
                 )
             }
-            Query::Effects => Response::Effects(
-                catch_unwind(zerorgb_engine::effects::builtin_effects).map_err(|_| {
-                    ApiError::new(ErrorCode::Internal, "effect registry unavailable")
-                })?,
-            ),
+            Query::Effects => {
+                let providers = inner.effects.read().clone();
+                Response::Effects(
+                    catch_unwind(AssertUnwindSafe(|| {
+                        zerorgb_engine::effects::list_effects(&providers)
+                    }))
+                    .map_err(|_| {
+                        ApiError::new(ErrorCode::Internal, "effect registry unavailable")
+                    })?,
+                )
+            }
             Query::Sensors => Response::Sensors(inner.sensors.list()),
             Query::SensorStatus => Response::SensorStatus(inner.sensors.statuses()),
+            Query::Sources => Response::Sources(audio::list_sources()),
             Query::Plugins => Response::Plugins(inner.plugins.read().clone()),
             Query::Status => Response::Status(StatusInfo {
                 version: env!("CARGO_PKG_VERSION").to_owned(),
@@ -1417,6 +1452,7 @@ impl Manager {
         self.smbus_scanned = false;
         self.smbus_denied = false;
         let (factories, summaries) = loader();
+        self.inner.reload_effects();
         tracing::info!("reloaded {} plugin(s)", summaries.len());
         *self.inner.factories.write() = factories;
         *self.inner.plugins.write() = summaries;
@@ -1968,6 +2004,7 @@ impl Manager {
             generation: self.next_generation.fetch_add(1, Ordering::Relaxed),
             sensors: Arc::clone(&inner.sensors),
             signals: inner.signals.clone(),
+            effects: Arc::clone(&inner.effects),
         };
         let generation = ctx.generation;
         let id = &info.id;

@@ -21,7 +21,8 @@ pub fn affected_devices(cmd: &Command) -> Vec<DeviceId> {
         Command::SetFanPolicy { device, .. }
         | Command::SetDisplay { device, .. }
         | Command::SetDeviceSettings { device, .. }
-        | Command::SetColorCorrection { device, .. } => vec![device.clone()],
+        | Command::SetColorCorrection { device, .. }
+        | Command::SetZoneFlip { device, .. } => vec![device.clone()],
         Command::Rescan | Command::ReloadPlugins => vec![],
     }
 }

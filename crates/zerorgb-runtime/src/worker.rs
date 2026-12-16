@@ -16,9 +16,10 @@ use zerorgb_core::color_correction::ColorCorrectionLut;
 use zerorgb_core::device::{DeviceId, DeviceInfo, ZoneKind, HARDWARE_EFFECT_PREFIX};
 use zerorgb_core::display::DisplayMode;
 use zerorgb_core::lighting::LightingMode;
+use zerorgb_core::lighting::ZoneFlip;
 use zerorgb_core::sensor::{SensorReading, SensorSnapshot, SensorUnit};
 use zerorgb_core::{DeviceDriver, Error, LightingFrame, Result, Rgb};
-use zerorgb_engine::effects::{create_renderer, Effect, RenderContext};
+use zerorgb_engine::effects::{create_renderer, create_renderer_with, Effect, RenderContext};
 use zerorgb_engine::fan::FanEvaluator;
 use zerorgb_engine::signals::{SignalHub, Subscription};
 
@@ -52,6 +53,10 @@ pub(crate) enum WorkerNote {
     Gone(DeviceId, u64),
 }
 
+/// Shared list of plugin-effect providers; read when a zone creates its renderer.
+pub(crate) type EffectProviders =
+    Arc<parking_lot::RwLock<Vec<Arc<dyn zerorgb_engine::effects::EffectProvider>>>>;
+
 pub(crate) struct WorkerCtx {
     pub driver: Box<dyn DeviceDriver>,
     pub info: DeviceInfo,
@@ -68,6 +73,8 @@ pub(crate) struct WorkerCtx {
     pub sensors: Arc<crate::sensors::SensorHub>,
     /// Live signals; zones subscribe only for the signals their effect declares.
     pub signals: SignalHub,
+    /// Plugin effects.
+    pub effects: EffectProviders,
     /// True while the worker is executing a driver call (write/read/tick).
     pub busy: Arc<AtomicBool>,
     /// Runtime-side cache of `read_direct` results per zone.
@@ -106,6 +113,8 @@ struct ZoneRender {
     matrix: Option<(u32, u32)>,
     /// Per-LED screen positions the zone declares (effects may follow the screen).
     positions: Option<Vec<[f32; 2]>>,
+    /// Layout mirroring applied to a matrix zone's output (positions are already mirrored).
+    flip: ZoneFlip,
     /// Static output already delivered to the device.
     sent: bool,
     /// The device runs this mode by itself (`apply_hardware_mode` returned `Ok(true)`):
@@ -374,10 +383,12 @@ fn process_commands(
     }
 
     if let Some(d) = desired {
+        let flip_changed = d.flip != ctx.desired.flip;
         let corr_changed = d.color_correction != ctx.desired.color_correction;
         if corr_changed {
             *lut = d.color_correction.lut();
         }
+        let corr_changed = corr_changed || flip_changed;
         ctx.desired = d;
         {
             let busy_flag = Arc::clone(&ctx.busy);
@@ -536,7 +547,11 @@ fn sync_zones(
             .zones
             .iter()
             .find(|z| z.id == zone_id)
-            .and_then(|z| z.positions.clone());
+            .and_then(|z| z.positions.clone())
+            .map(|mut p| {
+                ctx.desired.flip.apply_positions(&mut p);
+                p
+            });
         let matrix = match kind {
             ZoneKind::Matrix { width, height } => Some((width, height)),
             _ => None,
@@ -596,7 +611,8 @@ fn sync_zones(
         let effect = if hardware || force_off || is_hw_id {
             off_renderer()
         } else {
-            match catch_unwind(AssertUnwindSafe(|| create_renderer(&mode))) {
+            let providers = ctx.effects.read().clone();
+            match catch_unwind(AssertUnwindSafe(|| create_renderer_with(&mode, &providers))) {
                 Ok(Ok(e)) => e,
                 Ok(Err(unknown)) => {
                     tracing::warn!(
@@ -616,6 +632,9 @@ fn sync_zones(
         };
         // Subscribe before `insert` drops the old zone (and its subscriptions), so a source
         // shared by old and new does not restart.
+        if let Some(settings) = effect.source_settings() {
+            ctx.signals.set_settings(settings);
+        }
         let subs = effect
             .signals()
             .iter()
@@ -631,6 +650,7 @@ fn sync_zones(
                 buf: vec![Rgb::BLACK; led_count as usize],
                 matrix,
                 positions,
+                flip: ctx.desired.flip,
                 // A hardware zone has nothing to send; a forced-off one still gets a black frame.
                 sent: hardware,
                 hardware,
@@ -697,6 +717,8 @@ fn render(
             tracing::error!("{}: zone {id}: effect panicked, turning off", ctx.info.id);
             z.effect = off_renderer();
             z.buf.fill(Rgb::BLACK);
+        } else if let (Some((w, h)), false) = (z.matrix, z.flip.is_identity()) {
+            z.flip.apply_matrix(&mut z.buf, w as usize, h as usize);
         }
         let corrected = if lut.is_identity() {
             z.buf.clone()

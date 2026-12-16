@@ -18,6 +18,7 @@ pub mod driver;
 pub mod error;
 pub mod fan;
 pub mod lighting;
+pub mod params;
 pub mod sensor;
 pub mod settings;
 pub mod transport;

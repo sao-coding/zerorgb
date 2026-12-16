@@ -11,8 +11,6 @@ repository.workspace = true
 serde.workspace = true
 thiserror.workspace = true
 palette.workspace = true
-
-[dev-dependencies]
 serde_json.workspace = true
 
 [lints]

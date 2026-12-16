@@ -10,6 +10,7 @@ use zerorgb_core::device::{DeviceId, DeviceInfo, HARDWARE_EFFECT_PREFIX};
 use zerorgb_core::display::DisplayState;
 use zerorgb_core::fan::FanPolicy;
 use zerorgb_core::lighting::LightingMode;
+use zerorgb_core::lighting::ZoneFlip;
 use zerorgb_core::settings::DeviceSettings;
 
 /// Current on-disk format version of the user layer.
@@ -31,6 +32,9 @@ pub(crate) struct DeviceUserState {
     /// Per-device white balance / color temperature correction.
     #[serde(default, skip_serializing_if = "ColorCorrection::is_identity")]
     pub color_correction: ColorCorrection,
+    /// Mirrored layout of matrix / positioned zones.
+    #[serde(default, skip_serializing_if = "ZoneFlip::is_identity")]
+    pub flip: ZoneFlip,
     /// Unix seconds of the last user change (0 = unknown, saved by an older version). Used to pick
     /// the most recent legacy entry when a device moves to a stable id.
     #[serde(default, skip_serializing_if = "is_zero")]
@@ -98,6 +102,7 @@ pub(crate) struct Desired {
     /// display -> state; `None` = never configured, so nothing is sent to the screen.
     pub displays: HashMap<String, Option<DisplayState>>,
     pub color_correction: ColorCorrection,
+    pub flip: ZoneFlip,
 }
 
 /// Worker-reported fan channel values: (percent sent, rpm, reason).
@@ -228,6 +233,14 @@ impl StateStore {
             .unwrap_or_default()
     }
 
+    pub fn flip_of(&self, dev: &DeviceId) -> ZoneFlip {
+        self.user
+            .devices
+            .get(dev)
+            .map(|d| d.flip)
+            .unwrap_or_default()
+    }
+
     pub fn desired(&self, info: &DeviceInfo) -> Desired {
         Desired {
             lighting: info
@@ -246,6 +259,7 @@ impl StateStore {
                 .map(|d| (d.id.clone(), self.effective_display(&info.id, &d.id).0))
                 .collect(),
             color_correction: self.color_correction_of(&info.id),
+            flip: self.flip_of(&info.id),
         }
     }
 
@@ -316,6 +330,7 @@ impl StateStore {
             displays,
             settings: self.settings_of(&info.id),
             color_correction: self.color_correction_of(&info.id),
+            flip: self.flip_of(&info.id),
         }
     }
 
@@ -417,6 +432,12 @@ impl StateStore {
         now: Instant,
     ) {
         self.user_mut(dev).color_correction = correction;
+        self.mark_dirty(now);
+    }
+
+    /// Replace the persisted layout mirroring of a device.
+    pub fn set_flip(&mut self, dev: &DeviceId, flip: ZoneFlip, now: Instant) {
+        self.user_mut(dev).flip = flip;
         self.mark_dirty(now);
     }
 

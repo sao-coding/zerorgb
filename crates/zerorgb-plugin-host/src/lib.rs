@@ -6,6 +6,7 @@
 //! Plugin API docs: `docs/plugin-api.md`.
 
 mod driver;
+pub mod effect;
 pub mod manifest;
 mod vm;
 

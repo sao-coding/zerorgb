@@ -415,6 +415,7 @@ fn software_effect() -> LightingMode {
     LightingMode::Effect {
         effect: "rainbow_wave".into(),
         params: EffectParams {
+            values: Default::default(),
             smoothness: 8,
             speed: 50,
             brightness: 100,

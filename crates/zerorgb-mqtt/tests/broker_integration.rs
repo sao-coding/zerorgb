@@ -48,6 +48,7 @@ impl ControlPlane for MockControlPlane {
             Query::Plugins => Ok(Response::Plugins(Vec::new())),
             Query::Sensors => Ok(Response::Sensors(Vec::new())),
             Query::SensorStatus => Ok(Response::SensorStatus(Vec::new())),
+            Query::Sources => Ok(Response::Sources(zerorgb_api::SourceList::default())),
             Query::Status => Ok(Response::Status(zerorgb_api::StatusInfo {
                 version: "0.1.0".into(),
                 uptime_secs: 0,

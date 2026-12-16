@@ -14,6 +14,7 @@ use zerorgb_core::color_correction::ColorCorrection;
 use zerorgb_core::device::{DeviceId, DeviceInfo};
 use zerorgb_core::display::DisplayState;
 use zerorgb_core::fan::FanPolicy;
+use zerorgb_core::lighting::ZoneFlip;
 use zerorgb_core::lighting::{EffectDescriptor, LightingMode};
 use zerorgb_core::settings::DeviceSettings;
 
@@ -82,6 +83,13 @@ pub enum Command {
         device: DeviceId,
         correction: ColorCorrection,
     },
+    /// Mirror the layout of a device's matrix / per-LED zones (Skydimo "flip horizontal /
+    /// vertical"). Affects every effect on the device.
+    SetZoneFlip {
+        device: DeviceId,
+        #[serde(default)]
+        flip: ZoneFlip,
+    },
     /// Remove overrides (lighting, fan and display) under `target`.
     ClearOverrides { target: Target },
     /// Re-enumerate HID devices.
@@ -101,6 +109,35 @@ pub enum Query {
     Sensors,
     /// Availability of the sources that can be unavailable (CPU temperature, motherboard fans).
     SensorStatus,
+    /// Monitors and audio devices the capture sources can use (effect parameters of kind
+    /// `display` / `audio_source`).
+    Sources,
+}
+
+/// A monitor the screen source can capture.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DisplayOption {
+    /// Stable id to store in the effect parameter (the OS device name).
+    pub id: String,
+    pub name: String,
+    pub width: u32,
+    pub height: u32,
+    pub primary: bool,
+}
+
+/// An audio output device whose loopback the audio source can capture.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AudioDeviceOption {
+    pub id: String,
+    pub name: String,
+    /// The system default output.
+    pub default: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SourceList {
+    pub displays: Vec<DisplayOption>,
+    pub audio_devices: Vec<AudioDeviceOption>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -112,6 +149,7 @@ pub enum Response {
     Status(StatusInfo),
     Sensors(Vec<zerorgb_core::sensor::SensorInfo>),
     SensorStatus(Vec<zerorgb_core::sensor::SensorSourceStatus>),
+    Sources(SourceList),
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -160,6 +198,9 @@ pub struct DeviceSnapshot {
     /// Per-device white balance / color temperature correction.
     #[serde(default)]
     pub color_correction: ColorCorrection,
+    /// Mirrored layout of matrix / positioned zones.
+    #[serde(default)]
+    pub flip: ZoneFlip,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

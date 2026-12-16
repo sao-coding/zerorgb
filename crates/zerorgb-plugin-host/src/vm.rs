@@ -58,7 +58,7 @@ pub(crate) struct Budget {
 }
 
 impl Budget {
-    fn new() -> Arc<Self> {
+    pub(crate) fn new() -> Arc<Self> {
         Arc::new(Self {
             base: Instant::now(),
             deadline_ns: AtomicU64::new(NO_DEADLINE),
@@ -70,7 +70,7 @@ impl Budget {
         u64::try_from(self.base.elapsed().as_nanos()).unwrap_or(u64::MAX - 1)
     }
 
-    fn arm(&self, limit: Duration) {
+    pub(crate) fn arm(&self, limit: Duration) {
         let limit_ns = u64::try_from(limit.as_nanos()).unwrap_or(u64::MAX / 2);
         self.limit_ms
             .store(limit.as_millis() as u64, Ordering::Relaxed);
@@ -78,11 +78,11 @@ impl Budget {
             .store(self.now_ns().saturating_add(limit_ns), Ordering::Release);
     }
 
-    fn disarm(&self) {
+    pub(crate) fn disarm(&self) {
         self.deadline_ns.store(NO_DEADLINE, Ordering::Release);
     }
 
-    fn exceeded(&self) -> bool {
+    pub(crate) fn exceeded(&self) -> bool {
         let d = self.deadline_ns.load(Ordering::Acquire);
         d != NO_DEADLINE && self.now_ns() > d
     }
@@ -93,7 +93,7 @@ impl Budget {
         (d != NO_DEADLINE).then(|| Duration::from_nanos(d.saturating_sub(self.now_ns())))
     }
 
-    fn error(&self) -> mlua::Error {
+    pub(crate) fn error(&self) -> mlua::Error {
         mlua::Error::runtime(format!(
             "time budget exceeded ({} ms)",
             self.limit_ms.load(Ordering::Relaxed)

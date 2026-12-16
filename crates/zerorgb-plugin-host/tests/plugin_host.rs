@@ -1163,6 +1163,7 @@ fn hardware_effects_and_apply_mode() {
         .unwrap());
 
     let params = EffectParams {
+        values: Default::default(),
         smoothness: 8,
         speed: 70,
         brightness: 40,

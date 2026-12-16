@@ -147,6 +147,7 @@ fn effect(id: &str, speed: u8, brightness: u8, color: Option<Rgb>) -> LightingMo
     LightingMode::Effect {
         effect: id.into(),
         params: EffectParams {
+            values: Default::default(),
             smoothness: 8,
             speed,
             brightness,
