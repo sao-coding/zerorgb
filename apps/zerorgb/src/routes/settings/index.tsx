@@ -64,7 +64,10 @@ function AppDataSection() {
         <CardDescription>{t("settings.appDataDescription")}</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-wrap items-center gap-2">
-        <code className="min-w-0 flex-1 truncate rounded bg-muted px-2 py-1 font-mono text-xs select-all" title={dir ?? ""}>
+        <code
+          className="min-w-0 flex-1 truncate rounded bg-muted px-2 py-1 font-mono text-xs select-all"
+          title={dir ?? ""}
+        >
           {dir ?? "…"}
         </code>
         <Button

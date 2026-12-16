@@ -18,9 +18,7 @@ function emit() {
 }
 
 function sanitize(raw: unknown, max: number): string[] {
-  return Array.isArray(raw)
-    ? raw.filter((c): c is string => typeof c === "string" && HEX.test(c)).slice(0, max)
-    : [];
+  return Array.isArray(raw) ? raw.filter((c): c is string => typeof c === "string" && HEX.test(c)).slice(0, max) : [];
 }
 
 function legacy(key: string, max: number): string[] {

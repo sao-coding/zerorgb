@@ -136,7 +136,12 @@ export function ColorPicker({
             className="flex flex-wrap gap-1.5"
           >
             {swatches.map((c) => (
-              <ColorSwatchPickerItem key={c} color={c} aria-label={t("color.use", { value: c })} className={SWATCH_ITEM}>
+              <ColorSwatchPickerItem
+                key={c}
+                color={c}
+                aria-label={t("color.use", { value: c })}
+                className={SWATCH_ITEM}
+              >
                 <ColorSwatch className="size-full rounded-md" />
               </ColorSwatchPickerItem>
             ))}
@@ -176,14 +181,14 @@ export function ColorPicker({
                 </button>
               ))
             : saved.colors.length > 0 && (
-                <ColorSwatchPicker
-                  aria-label={t("color.saved")}
-                  value={color}
-                  onChange={setColor}
-                  className="contents"
-                >
+                <ColorSwatchPicker aria-label={t("color.saved")} value={color} onChange={setColor} className="contents">
                   {saved.colors.map((c) => (
-                    <ColorSwatchPickerItem key={c} color={c} aria-label={t("color.use", { value: c })} className={SWATCH_ITEM}>
+                    <ColorSwatchPickerItem
+                      key={c}
+                      color={c}
+                      aria-label={t("color.use", { value: c })}
+                      className={SWATCH_ITEM}
+                    >
                       <ColorSwatch className="size-full rounded-md" />
                     </ColorSwatchPickerItem>
                   ))}

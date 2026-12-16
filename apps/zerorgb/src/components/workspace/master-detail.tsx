@@ -466,7 +466,8 @@ export function MasterDetail({
 function groupSubItems(items: MasterDetailSubItem[]) {
   const groups: { head?: MasterDetailSubItem; children: MasterDetailSubItem[] }[] = [];
   for (const sub of items) {
-    if (sub.depth === 0 || groups.length === 0) groups.push(sub.depth === 0 ? { head: sub, children: [] } : { children: [sub] });
+    if (sub.depth === 0 || groups.length === 0)
+      groups.push(sub.depth === 0 ? { head: sub, children: [] } : { children: [sub] });
     else groups.at(-1)?.children.push(sub);
   }
   return groups;
