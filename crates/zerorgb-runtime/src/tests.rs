@@ -3300,3 +3300,70 @@ fn audio_signal_runs_only_while_a_music_zone_is_active() {
     wait_until("unsubscribed", Duration::from_secs(5), || subs() == 0);
     h.rt.shutdown();
 }
+
+/// A Skydimo strip and an unrelated device behind the same CH340 ids: the plugin's `probe`
+/// claims the first and declines the second, whose port is released and not probed again soon.
+#[test]
+fn serial_port_is_probed_declined_and_removed_with_the_device() {
+    use zerorgb_transport::VirtualSerialBackend;
+    let plugins = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins");
+    let loaded = zerorgb_plugin_host::load_plugins(&[plugins]);
+    let skydimo: Vec<_> = loaded
+        .factories
+        .iter()
+        .filter(|f| f.id() == "community.skydimo-serial")
+        .cloned()
+        .collect();
+    assert_eq!(skydimo.len(), 1, "plugin must load");
+    let backend = Arc::new(VirtualSerialBackend::new());
+    let strip = backend.add_port("strip", 0x1A86, 0x7523);
+    strip.respond_to(b"Moni-A", b"SK0134\r\n");
+    let other = backend.add_port("other", 0x1A86, 0x7523);
+    other.respond_to(b"Moni-A", b"HELLO\r\n");
+    let config = RuntimeConfig {
+        plugin_dirs: vec![],
+        state_path: temp_state_path("serial"),
+        enable_hidapi: false,
+        enable_usb: false,
+        enable_gpu_i2c: false,
+        enable_smbus_ram: false,
+        enable_serial: false,
+        enable_virtual_demo: false,
+    };
+    let rt = Runtime::start_with_serial(
+        config,
+        vec![backend.clone() as Arc<dyn zerorgb_core::transport::SerialBackend>],
+        skydimo,
+        vec![],
+    )
+    .unwrap();
+    wait_until("skydimo device", Duration::from_secs(5), || {
+        devices(&rt).len() == 1
+    });
+    let d = devices(&rt);
+    assert_eq!(d[0].info.name, "Skydimo SK0134");
+    assert_eq!(d[0].info.zones[0].led_count, 71);
+    assert!(d[0].info.zones[0].positions.is_some());
+    assert!(strip.is_open());
+    // The foreign port was asked once, then released.
+    wait_until("foreign port released", Duration::from_secs(5), || {
+        other.writes().len() == 1 && !other.is_open()
+    });
+    rt.execute(Command::Rescan, Origin::Cli).unwrap();
+    std::thread::sleep(Duration::from_millis(400));
+    assert_eq!(
+        other.writes().len(),
+        1,
+        "declined ports are not probed again at once"
+    );
+    // Unplugging the strip removes the device and releases the port.
+    strip.unplug();
+    rt.execute(Command::Rescan, Origin::Cli).unwrap();
+    wait_until("device removed", Duration::from_secs(5), || {
+        devices(&rt).is_empty()
+    });
+    wait_until("strip port released", Duration::from_secs(5), || {
+        !strip.is_open()
+    });
+    rt.shutdown();
+}

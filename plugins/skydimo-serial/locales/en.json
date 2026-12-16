@@ -1,0 +1,11 @@
+{
+  "_meta": {
+    "name": "English"
+  },
+  "plugin": {
+    "name": "Skydimo (USB-serial monitor backlight)"
+  },
+  "zone": {
+    "leds": "Backlight"
+  }
+}
