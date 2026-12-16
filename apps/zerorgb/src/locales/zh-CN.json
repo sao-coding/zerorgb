@@ -120,7 +120,8 @@
     "permission": {
       "hid": "与 HID 设备通信（键盘、控制器、USB 灯光）",
       "usb": "对已占用的接口进行原始 USB bulk / interrupt 访问",
-      "i2c": "在匹配的总线上发送 I2C 事务（例如显卡的 RGB 控制器）"
+      "i2c": "在匹配的总线上发送 I2C 事务（例如显卡的 RGB 控制器）",
+      "serial": "与厂商 / 产品 ID 相符的 USB 串口（COM）通信，例如显示器背光灯带"
     },
     "store": {
       "refresh": "刷新索引",
@@ -532,6 +533,12 @@
       "name": "音量表",
       "param": {
         "speed": "峰值衰减",
+        "smoothness": "平滑度"
+      }
+    },
+    "screen_mirror": {
+      "name": "屏幕映射",
+      "param": {
         "smoothness": "平滑度"
       }
     }

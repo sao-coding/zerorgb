@@ -120,7 +120,8 @@
     "permission": {
       "hid": "與 HID 裝置通訊（鍵盤、控制器、USB 燈光）",
       "usb": "對已佔用的介面進行原始 USB bulk / interrupt 存取",
-      "i2c": "在符合的匯流排上傳送 I2C 交易（例如顯示卡的 RGB 控制器）"
+      "i2c": "在符合的匯流排上傳送 I2C 交易（例如顯示卡的 RGB 控制器）",
+      "serial": "與廠商 / 產品 ID 相符的 USB 序列埠（COM）通訊，例如螢幕背光燈條"
     },
     "store": {
       "refresh": "重新整理索引",
@@ -532,6 +533,12 @@
       "name": "音量表",
       "param": {
         "speed": "峰值衰減",
+        "smoothness": "平滑度"
+      }
+    },
+    "screen_mirror": {
+      "name": "螢幕映射",
+      "param": {
         "smoothness": "平滑度"
       }
     }

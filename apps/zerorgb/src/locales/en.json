@@ -126,7 +126,8 @@
     "permission": {
       "hid": "talk to HID devices (keyboards, controllers, USB lighting)",
       "usb": "raw USB bulk / interrupt access to the claimed interface",
-      "i2c": "send I2C transactions on the matched bus (for example a GPU's RGB controller)"
+      "i2c": "send I2C transactions on the matched bus (for example a GPU's RGB controller)",
+      "serial": "talk to USB-serial (COM) ports with the matched vendor / product id, for example a monitor backlight strip"
     },
     "store": {
       "refresh": "Refresh index",
@@ -544,6 +545,12 @@
       "name": "VU Meter",
       "param": {
         "speed": "Peak decay",
+        "smoothness": "Smoothness"
+      }
+    },
+    "screen_mirror": {
+      "name": "Screen Mirror",
+      "param": {
         "smoothness": "Smoothness"
       }
     }

@@ -424,6 +424,12 @@
         "speed": "ピークの減衰",
         "smoothness": "スムージング"
       }
+    },
+    "screen_mirror": {
+      "name": "スクリーンミラー",
+      "param": {
+        "smoothness": "スムージング"
+      }
     }
   },
   "color": {
