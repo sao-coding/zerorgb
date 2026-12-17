@@ -4,7 +4,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use super::types::{ConfigFile, DeviceProfile, Profile, ProfileMeta, PROFILE_FORMAT, VERSION};
+use super::types::{
+    AutoProfileRule, ConfigFile, DeviceProfile, Profile, ProfileMeta, PROFILE_FORMAT, VERSION,
+};
 use crate::error::{internal, invalid, not_found, Result};
 
 /// Payload of the `zerorgb://profiles` event.
@@ -116,6 +118,22 @@ impl ProfileStore {
         c.saved_colors = clean_colors(saved, MAX_SAVED_COLORS);
         c.recent_colors = clean_colors(recent, MAX_RECENT_COLORS);
         self.persist(&c)
+    }
+    pub fn auto_profile_config(&self) -> (Vec<AutoProfileRule>, bool) {
+        let c = self.lock();
+        (c.auto_profile_rules.clone(), c.off_on_display_sleep)
+    }
+    pub fn set_auto_profile_config(
+        &self,
+        rules: &[AutoProfileRule],
+        off_on_display_sleep: bool,
+    ) -> Result<(Vec<AutoProfileRule>, bool)> {
+        let mut c = self.lock();
+        c.auto_profile_rules = clean_auto_rules(rules);
+        c.off_on_display_sleep = off_on_display_sleep;
+        let out = (c.auto_profile_rules.clone(), c.off_on_display_sleep);
+        self.persist(&c)?;
+        Ok(out)
     }
     pub fn mqtt_config(&self) -> zerorgb_mqtt::MqttConfig {
         let mut cfg = self.lock().mqtt.clone().unwrap_or_default().migrated();
@@ -275,6 +293,7 @@ impl ProfileStore {
         if c.active_profile.as_deref() == Some(id) {
             c.active_profile = None;
         }
+        c.auto_profile_rules.retain(|r| r.profile_id != id);
         self.persist(&c)
     }
 
@@ -341,6 +360,25 @@ impl ProfileStore {
 
 pub const MAX_SAVED_COLORS: usize = 16;
 pub const MAX_RECENT_COLORS: usize = 8;
+
+fn clean_auto_rules(rules: &[AutoProfileRule]) -> Vec<AutoProfileRule> {
+    let mut out: Vec<AutoProfileRule> = Vec::new();
+    for r in rules {
+        let exe = r.exe.trim();
+        let pid = r.profile_id.trim();
+        if exe.is_empty() || pid.is_empty() {
+            continue;
+        }
+        if out.iter().any(|x| x.exe.eq_ignore_ascii_case(exe)) {
+            continue;
+        }
+        out.push(AutoProfileRule {
+            exe: exe.to_owned(),
+            profile_id: pid.to_owned(),
+        });
+    }
+    out
+}
 
 fn clean_colors(colors: &[String], max: usize) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();

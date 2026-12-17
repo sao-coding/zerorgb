@@ -61,6 +61,12 @@ pub struct ProfileMeta {
     pub updated_at: u64,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AutoProfileRule {
+    pub exe: String,
+    pub profile_id: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ConfigFile {
     pub format: String,
@@ -90,6 +96,12 @@ pub struct ConfigFile {
     /// Recently used colours, newest first (`#rrggbb`, at most 8). Never exported.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub recent_colors: Vec<String>,
+    /// Foreground-executable to profile auto-switch rules.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub auto_profile_rules: Vec<AutoProfileRule>,
+    /// Turn off all lighting when the display turns off, and restore when it turns back on.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub off_on_display_sleep: bool,
 }
 
 impl Default for ConfigFile {
@@ -106,6 +118,8 @@ impl Default for ConfigFile {
             openrgb: None,
             saved_colors: vec![],
             recent_colors: vec![],
+            auto_profile_rules: vec![],
+            off_on_display_sleep: false,
         }
     }
 }

@@ -1,4 +1,4 @@
-//! System sleep/resume listener.
+//! System sleep/resume and console display state listener.
 //!
 //! On Windows, `WM_POWERBROADCAST` is only broadcast to top-level windows (`hwndParent == 0`),
 //! never to message-only windows (`HWND_MESSAGE`). We spawn a dedicated background thread owning
@@ -14,7 +14,17 @@ use zerorgb_runtime::Runtime;
 mod win {
     use std::ffi::c_void;
     use std::ptr::{null, null_mut};
-    use std::sync::{Arc, OnceLock};
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Arc, Mutex, OnceLock};
+    use windows_sys::core::GUID;
+    use windows_sys::Win32::System::Power::{
+        RegisterPowerSettingNotification, UnregisterPowerSettingNotification, HPOWERNOTIFY,
+        POWERBROADCAST_SETTING,
+    };
+    use windows_sys::Win32::UI::WindowsAndMessaging::PostMessageW;
+    use zerorgb_api::{Command, ControlPlane, Origin, Query, Response, Target};
+    use zerorgb_core::device::DeviceId;
+    use zerorgb_core::lighting::LightingMode;
     use zerorgb_runtime::Runtime;
 
     type HWND = *mut c_void;
@@ -31,6 +41,22 @@ mod win {
     const WM_POWERBROADCAST: u32 = 0x0218;
     const PBT_APMSUSPEND: usize = 0x0004;
     const PBT_APMRESUMEAUTOMATIC: usize = 0x0012;
+    const PBT_POWERSETTINGCHANGE: usize = 0x8013;
+
+    const WM_APP_SYNC_DISPLAY_NOTIFY: u32 = 0x8001;
+    const DEVICE_NOTIFY_WINDOW_HANDLE: u32 = 0x0000_0000;
+
+    /// `{6FE69556-704A-47A0-8F24-C28D936FDA47}` (`GUID_CONSOLE_DISPLAY_STATE`).
+    const GUID_CONSOLE_DISPLAY_STATE: GUID = GUID {
+        data1: 0x6FE6_9556,
+        data2: 0x704A,
+        data3: 0x47A0,
+        data4: [0x8F, 0x24, 0xC2, 0x8D, 0x93, 0x6F, 0xDA, 0x47],
+    };
+
+    const DISPLAY_STATE_OFF: u32 = 0;
+    const DISPLAY_STATE_ON: u32 = 1;
+    const DISPLAY_STATE_DIMMED: u32 = 2;
 
     #[repr(C)]
     #[allow(clippy::upper_case_acronyms)]
@@ -102,6 +128,109 @@ mod win {
     }
 
     static RUNTIME: OnceLock<Arc<Runtime>> = OnceLock::new();
+    static POWER_HWND: OnceLock<isize> = OnceLock::new();
+    static DISPLAY_OFF_ENABLED: AtomicBool = AtomicBool::new(false);
+    static DISPLAY_NOTIFY_HANDLE: Mutex<isize> = Mutex::new(0);
+    static SAVED_LIGHTING: Mutex<Option<Vec<(DeviceId, String, LightingMode)>>> = Mutex::new(None);
+
+    fn guid_eq(a: &GUID, b: &GUID) -> bool {
+        a.data1 == b.data1 && a.data2 == b.data2 && a.data3 == b.data3 && a.data4 == b.data4
+    }
+
+    fn sync_display_notify(hwnd: HWND, enable: bool) {
+        let mut guard = DISPLAY_NOTIFY_HANDLE
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if enable {
+            if *guard == 0 {
+                let guid = GUID_CONSOLE_DISPLAY_STATE;
+                let h: HPOWERNOTIFY = unsafe {
+                    RegisterPowerSettingNotification(
+                        hwnd,
+                        &raw const guid,
+                        DEVICE_NOTIFY_WINDOW_HANDLE,
+                    )
+                };
+                if h == 0 {
+                    let err = unsafe { GetLastError() };
+                    tracing::error!(
+                        "RegisterPowerSettingNotification(GUID_CONSOLE_DISPLAY_STATE) failed: os error {err}"
+                    );
+                } else {
+                    *guard = h;
+                    tracing::info!("display-off listener registered");
+                }
+            }
+        } else if *guard != 0 {
+            let h: HPOWERNOTIFY = *guard;
+            *guard = 0;
+            unsafe {
+                UnregisterPowerSettingNotification(h);
+            }
+            if let Ok(mut saved) = SAVED_LIGHTING.lock() {
+                *saved = None;
+            }
+            tracing::info!("display-off listener unregistered");
+        }
+    }
+
+    fn handle_display_off(rt: &Runtime) {
+        let mut saved = SAVED_LIGHTING
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if saved.is_some() {
+            return;
+        }
+        let Ok(Response::Devices(devs)) = rt.query(Query::Devices) else {
+            return;
+        };
+        let mut snapshot = Vec::new();
+        for d in devs {
+            for (zone, st) in d.lighting {
+                snapshot.push((d.info.id.clone(), zone, st.mode));
+            }
+        }
+        let count = snapshot.len();
+        *saved = Some(snapshot);
+        drop(saved);
+
+        if let Err(e) = rt.execute(
+            Command::SetLighting {
+                target: Target::All,
+                mode: LightingMode::Off,
+                ttl_secs: None,
+            },
+            Origin::Ui,
+        ) {
+            tracing::warn!("display off: failed to turn off lighting: {e}");
+        } else {
+            tracing::info!("display off: turned off lighting ({count} zone(s))");
+        }
+    }
+
+    fn handle_display_on(rt: &Runtime) {
+        let snapshot = SAVED_LIGHTING
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take();
+        let Some(snapshot) = snapshot else {
+            return;
+        };
+        let count = snapshot.len();
+        for (device, zone, mode) in snapshot {
+            if let Err(e) = rt.execute(
+                Command::SetLighting {
+                    target: Target::Zone { device, zone },
+                    mode,
+                    ttl_secs: None,
+                },
+                Origin::Ui,
+            ) {
+                tracing::warn!("display on: failed to restore zone lighting: {e}");
+            }
+        }
+        tracing::info!("display on: restored lighting ({count} zone(s))");
+    }
 
     unsafe extern "system" fn wnd_proc(
         hwnd: HWND,
@@ -109,6 +238,10 @@ mod win {
         wparam: WPARAM,
         lparam: LPARAM,
     ) -> LRESULT {
+        if msg == WM_APP_SYNC_DISPLAY_NOTIFY {
+            sync_display_notify(hwnd, wparam != 0);
+            return 0;
+        }
         if msg == WM_POWERBROADCAST {
             match wparam {
                 PBT_APMSUSPEND => {
@@ -125,6 +258,25 @@ mod win {
                     }
                     return 1;
                 }
+                PBT_POWERSETTINGCHANGE if lparam != 0 => {
+                    // SAFETY: Windows passes a valid pointer to POWERBROADCAST_SETTING for PBT_POWERSETTINGCHANGE.
+                    let setting = unsafe { &*(lparam as *const POWERBROADCAST_SETTING) };
+                    if guid_eq(&setting.PowerSetting, &GUID_CONSOLE_DISPLAY_STATE)
+                        && setting.DataLength >= 4
+                    {
+                        let state = unsafe {
+                            std::ptr::read_unaligned(setting.Data.as_ptr().cast::<u32>())
+                        };
+                        if let Some(rt) = RUNTIME.get() {
+                            match state {
+                                DISPLAY_STATE_OFF => handle_display_off(rt),
+                                DISPLAY_STATE_ON | DISPLAY_STATE_DIMMED => handle_display_on(rt),
+                                _ => {}
+                            }
+                        }
+                        return 1;
+                    }
+                }
                 _ => {}
             }
         }
@@ -132,7 +284,8 @@ mod win {
         unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
     }
 
-    pub(super) fn spawn(rt: Arc<Runtime>) {
+    pub(super) fn spawn(rt: Arc<Runtime>, off_on_display_sleep: bool) {
+        DISPLAY_OFF_ENABLED.store(off_on_display_sleep, Ordering::SeqCst);
         if RUNTIME.set(rt).is_err() {
             return;
         }
@@ -141,6 +294,20 @@ mod win {
             .spawn(run_loop);
         if let Err(e) = spawned {
             tracing::error!("failed to spawn power listener thread: {e}");
+        }
+    }
+
+    pub(super) fn set_display_off_enabled(enabled: bool) {
+        DISPLAY_OFF_ENABLED.store(enabled, Ordering::SeqCst);
+        if let Some(&hwnd_raw) = POWER_HWND.get() {
+            unsafe {
+                PostMessageW(
+                    hwnd_raw as HWND,
+                    WM_APP_SYNC_DISPLAY_NOTIFY,
+                    usize::from(enabled),
+                    0,
+                );
+            }
         }
     }
 
@@ -192,6 +359,10 @@ mod win {
             tracing::error!("CreateWindowExW for power listener failed: os error {err}");
             return;
         }
+        let _ = POWER_HWND.set(hwnd as isize);
+        if DISPLAY_OFF_ENABLED.load(Ordering::SeqCst) {
+            sync_display_notify(hwnd, true);
+        }
         let mut msg: MSG = unsafe { std::mem::zeroed() };
         loop {
             let ret = unsafe { GetMessageW(&raw mut msg, null_mut(), 0, 0) };
@@ -203,12 +374,20 @@ mod win {
                 DispatchMessageW(&raw const msg);
             }
         }
+        sync_display_notify(hwnd, false);
     }
 }
 
-pub fn spawn_power_listener(rt: Arc<Runtime>) {
+pub fn spawn_power_listener(rt: Arc<Runtime>, off_on_display_sleep: bool) {
     #[cfg(windows)]
-    win::spawn(rt);
+    win::spawn(rt, off_on_display_sleep);
     #[cfg(not(windows))]
-    let _ = rt;
+    let _ = (rt, off_on_display_sleep);
+}
+
+pub fn set_display_off_enabled(enabled: bool) {
+    #[cfg(windows)]
+    win::set_display_off_enabled(enabled);
+    #[cfg(not(windows))]
+    let _ = enabled;
 }

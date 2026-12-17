@@ -47,6 +47,7 @@ pub fn profile_apply(
 pub fn apply_profile(app: &AppHandle, state: &AppState, id: String) -> Result<(), ApiError> {
     let profile = state.profiles.get(&id)?;
     let rt = state.runtime()?;
+    state.auto_profile.on_manual_profile_change();
     let touched = apply::apply(rt, &profile);
     profiles::emit_device_states(app, rt, &touched);
     state.profiles.set_active(Some(id))?;
@@ -73,6 +74,8 @@ pub fn profile_delete(
     id: String,
 ) -> Result<(), ApiError> {
     state.profiles.delete(&id)?;
+    let (rules, _) = state.profiles.auto_profile_config();
+    state.auto_profile.sync_rules(&app, rules);
     notify(&app, &state);
     Ok(())
 }

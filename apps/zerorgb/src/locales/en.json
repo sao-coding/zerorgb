@@ -221,6 +221,23 @@
     "appData": "Config file (config.json)",
     "appDataDescription": "App settings, profiles and preferences are stored in config.json in this folder.",
     "openConfigDir": "Open folder",
+    "autoProfile": {
+      "title": "Auto switch",
+      "description": "Switch profiles automatically when a matching app is in the foreground, or turn off lighting when the display sleeps.",
+      "offOnDisplaySleep": "Turn off lighting when display sleeps",
+      "offOnDisplaySleepHint": "Turns all lighting off when Windows powers off the display, and restores it when the screen wakes.",
+      "rules": "App rules",
+      "noRules": "No rules yet.",
+      "exePlaceholder": "e.g. cs2.exe",
+      "pickRunning": "Running apps…",
+      "refreshProcesses": "Refresh running apps",
+      "selectProfile": "Select profile",
+      "missingProfile": "Missing profile",
+      "add": "Add rule",
+      "deleteRule": "Delete rule",
+      "duplicateExe": "A rule for {{exe}} already exists",
+      "saved": "Auto-switch settings saved"
+    },
     "httpApi": {
       "title": "Local API",
       "description": "HTTP and WebSocket API for scripts, Home Assistant and other apps on this PC or your network.",

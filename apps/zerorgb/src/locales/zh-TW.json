@@ -211,6 +211,23 @@
     "appData": "設定檔 (config.json)",
     "appDataDescription": "應用程式設定、設定檔與偏好都存放在此資料夾的 config.json 中。",
     "openConfigDir": "開啟資料夾",
+    "autoProfile": {
+      "title": "自動切換",
+      "description": "依前景程式自動切換設定檔，並在螢幕關閉時自動關燈。",
+      "offOnDisplaySleep": "螢幕關閉時關燈",
+      "offOnDisplaySleepHint": "Windows 閒置關閉螢幕時關閉所有燈效，螢幕亮起時自動還原。",
+      "rules": "程式規則",
+      "noRules": "尚未設定任何規則。",
+      "exePlaceholder": "例如 cs2.exe",
+      "pickRunning": "從執行中程式挑選…",
+      "refreshProcesses": "重新整理執行中程式",
+      "selectProfile": "選擇設定檔",
+      "missingProfile": "設定檔已不存在",
+      "add": "新增規則",
+      "deleteRule": "刪除規則",
+      "duplicateExe": "{{exe}} 已有對應規則",
+      "saved": "已儲存自動切換設定"
+    },
     "httpApi": {
       "title": "本機 API",
       "description": "供腳本、Home Assistant 及本機或區域網路內其他應用程式使用的 HTTP / WebSocket API。",

@@ -421,6 +421,16 @@ export interface ProfilesPayload {
   profiles: ProfileMeta[];
 }
 
+export interface AutoProfileRule {
+  exe: string;
+  profile_id: string;
+}
+
+export interface AutoProfileConfig {
+  rules: AutoProfileRule[];
+  off_on_display_sleep: boolean;
+}
+
 // ---- local http api ----
 export interface HttpApiConfig {
   enabled: boolean;
