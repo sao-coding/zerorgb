@@ -516,3 +516,19 @@ mod imp {
         }
     }
 }
+
+#[cfg(all(test, windows))]
+mod tests {
+    #[test]
+    fn display_names_include_the_size() {
+        for d in super::list_displays() {
+            println!("{d:?}");
+            assert!(
+                d.name.contains(" (") && d.name.contains('\u{d7}'),
+                "{}",
+                d.name
+            );
+            assert!(d.width > 0 && d.height > 0);
+        }
+    }
+}
