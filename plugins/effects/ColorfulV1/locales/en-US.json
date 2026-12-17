@@ -1,0 +1,23 @@
+{
+  "meta": {
+    "name": "Rainbow Effect",
+    "description": "Eight rainbow and colour-cycling modes along the strip; range sets how much of the colour wheel is used.",
+    "category": "Skydimo V1"
+  },
+  "params": {
+    "mode": "Mode",
+    "speed": "Speed",
+    "range": "Range",
+    "colors": "Colors",
+    "modeOptions": {
+      "flowing": "Flowing Color",
+      "mood": "Mood Shadow",
+      "colorMap3": "Colorful Mode 3",
+      "colorMap4": "Colorful Mode 4",
+      "colorMap5": "Colorful Mode 5",
+      "colorMap6": "Colorful Mode 6",
+      "colorMap7": "Colorful Mode 7",
+      "colorMap8": "Colorful Mode 8"
+    }
+  }
+}

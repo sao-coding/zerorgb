@@ -95,7 +95,7 @@ fn zones() -> Vec<Zone> {
 #[test]
 fn every_effect_loads_and_ticks_without_lua_errors() {
     let reg = registry();
-    assert_eq!(reg.plugins.len(), 54);
+    assert_eq!(reg.plugins.len(), 58);
     let mut audio = AudioSpectrum::default();
     for (i, b) in audio.bins.iter_mut().enumerate() {
         *b = ((i as f32 * 0.37).sin() * 0.5 + 0.5) * (1.0 - i as f32 / BINS as f32);
@@ -145,6 +145,103 @@ fn effect_names_and_labels_are_localized() {
             assert!(map.contains_key("zh-TW"), "{} lacks a zh-TW {what}", p.id);
         }
     }
+}
+
+fn params_with(pairs: &[(&str, serde_json::Value)]) -> EffectParams {
+    let mut p = EffectParams::default();
+    for (k, v) in pairs {
+        p.values.insert((*k).to_owned(), v.clone());
+    }
+    p
+}
+
+fn loud_signals() -> Signals {
+    let mut audio = AudioSpectrum::default();
+    for (i, b) in audio.bins.iter_mut().enumerate() {
+        *b = (0.9 - i as f32 / 120.0).max(0.05);
+    }
+    audio.amplitude = 0.8;
+    audio.level = 0.6;
+    Signals {
+        audio,
+        screen: ScreenGrid::default(),
+    }
+}
+
+/// Every mode of the three V1-style effects draws something on both zone kinds, and the modes
+/// look different from one another.
+#[test]
+fn v1_style_modes_draw_and_differ() {
+    let reg = registry();
+    let loud = loud_signals();
+    for (id, modes, sig) in [
+        ("ColorfulV1", 8, &Signals::default()),
+        ("MarqueeV1", 7, &Signals::default()),
+        ("MusicV1", 8, &loud),
+    ] {
+        for zone in zones() {
+            let mut seen: Vec<Vec<Vec<Rgb>>> = Vec::new();
+            for mode in 1..=modes {
+                let params = params_with(&[("mode", serde_json::json!(mode))]);
+                let a = run(&reg, id, &params, &zone, sig, 90);
+                let b = run(&reg, id, &params, &zone, sig, 90);
+                assert_eq!(a, b, "{id} mode {mode} is not deterministic");
+                assert!(
+                    a.iter().any(|f| lit(f) > 0),
+                    "{id} mode {mode} never lit a LED ({} LEDs)",
+                    zone.leds()
+                );
+                assert!(
+                    !seen.contains(&a),
+                    "{id} mode {mode} is identical to an earlier mode ({} LEDs)",
+                    zone.leds()
+                );
+                seen.push(a);
+            }
+        }
+    }
+}
+
+#[test]
+fn music_v1_follows_the_audio() {
+    let reg = registry();
+    let zone = Zone::Strip71(sk0134());
+    for mode in 1..=8 {
+        let params = params_with(&[("mode", serde_json::json!(mode))]);
+        let quiet = run(&reg, "MusicV1", &params, &zone, &Signals::default(), 60);
+        let loud = run(&reg, "MusicV1", &params, &zone, &loud_signals(), 60);
+        let light = |frames: &[Vec<Rgb>]| -> u64 {
+            frames
+                .iter()
+                .flatten()
+                .map(|c| u64::from(c.r) + u64::from(c.g) + u64::from(c.b))
+                .sum()
+        };
+        assert_ne!(quiet, loud, "MusicV1 mode {mode} ignores the audio");
+        // The chase (mode 7) runs without audio too; it only speeds up.
+        if mode != 7 {
+            assert!(light(&loud) > light(&quiet), "MusicV1 mode {mode}");
+        }
+    }
+}
+
+#[test]
+fn plasma_moves_and_fills_the_zone() {
+    let reg = registry();
+    let sig = Signals::default();
+    let zone = Zone::Matrix10x6;
+    let f = run(&reg, "Plasma", &EffectParams::default(), &zone, &sig, 60);
+    assert_eq!(lit(&f[0]), 60);
+    assert_ne!(f[0], f[59]);
+    let fast = run(
+        &reg,
+        "Plasma",
+        &params_with(&[("speed", serde_json::json!(5000))]),
+        &zone,
+        &sig,
+        60,
+    );
+    assert_ne!(f[59], fast[59]);
 }
 
 #[test]
@@ -280,13 +377,13 @@ fn bundled_effects_match_the_files_on_disk() {
     let bundled = zerorgb_plugin_host::effect::load_bundled_effects();
     assert!(bundled.errors.is_empty(), "{:?}", bundled.errors);
     let disk = registry();
-    assert_eq!(bundled.plugins.len(), 54);
+    assert_eq!(bundled.plugins.len(), 58);
     for (a, b) in bundled.plugins.iter().zip(&disk.plugins) {
         assert_eq!(a.descriptor, b.descriptor, "{}", a.id);
     }
     // A directory of the same id overrides the built-in one.
     let merged = zerorgb_plugin_host::effect::load_effects(&[effects_dir().join("..")]);
-    assert_eq!(merged.plugins.len(), 54);
+    assert_eq!(merged.plugins.len(), 58);
     assert!(merged.plugins.iter().all(|p| p.dir.is_some()));
 }
 
@@ -329,6 +426,32 @@ fn frame_cost_report() {
             frame(f, &mut fx);
         }
         rows.push((p.id.clone(), t.elapsed().as_secs_f64() * 1000.0 / 120.0));
+    }
+    // The V1-style effects and the plasma: every mode, the worst one decides.
+    for id in ["Plasma", "ColorfulV1", "MarqueeV1", "MusicV1"] {
+        let p = reg.get(&format!("fx.{id}")).unwrap();
+        let modes = if id == "Plasma" { 1 } else { 8 };
+        for mode in 1..=modes {
+            let params = params_with(&[("mode", serde_json::json!(mode))]);
+            let mut fx = p.instantiate(&params).unwrap();
+            let mut out = vec![Rgb::BLACK; positions.len()];
+            let mut frame = |f: usize| {
+                let ctx = RenderContext {
+                    time: 1.0 + f as f64 / 60.0,
+                    signals: &sig,
+                    matrix: None,
+                    positions: Some(&positions),
+                };
+                fx.render(&ctx, &mut out);
+            };
+            (0..30).for_each(&mut frame);
+            let t = std::time::Instant::now();
+            (30..150).for_each(&mut frame);
+            rows.push((
+                format!("{id} mode {mode}"),
+                t.elapsed().as_secs_f64() * 1000.0 / 120.0,
+            ));
+        }
     }
     rows.sort_by(|a, b| b.1.total_cmp(&a.1));
     for (id, ms) in &rows {

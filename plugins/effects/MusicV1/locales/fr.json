@@ -1,0 +1,20 @@
+{
+  "meta": {
+    "name": "Synchronisation audio",
+    "category": "Skydimo V1"
+  },
+  "params": {
+    "mode": "Mode",
+    "sensitivity": "Sensibilité",
+    "modeOptions": {
+      "music1": "Musique 1",
+      "music2": "Musique 2",
+      "music3": "Musique 3",
+      "music4": "Musique 4",
+      "music5": "Musique 5",
+      "music6": "Musique 6",
+      "music7": "Musique 7",
+      "music8": "Musique 8"
+    }
+  }
+}

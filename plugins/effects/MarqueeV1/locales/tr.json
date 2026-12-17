@@ -1,0 +1,19 @@
+{
+  "meta": {
+    "name": "Kayan Işık",
+    "category": "Skydimo V1"
+  },
+  "params": {
+    "mode": "Mod",
+    "speed": "Hız",
+    "modeOptions": {
+      "mode1": "Mod 1",
+      "mode2": "Mod 2",
+      "mode3": "Mod 3",
+      "mode4": "Mod 4",
+      "mode5": "Mod 5",
+      "mode6": "Mod 6",
+      "mode7": "Mod 7"
+    }
+  }
+}

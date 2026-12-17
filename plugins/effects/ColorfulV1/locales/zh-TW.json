@@ -1,0 +1,23 @@
+{
+  "meta": {
+    "name": "彩虹效果",
+    "description": "八種沿燈帶流動的彩虹與變色模式；範圍決定使用的色環比例。",
+    "category": "Skydimo V1"
+  },
+  "params": {
+    "mode": "模式",
+    "speed": "速度",
+    "range": "範圍",
+    "colors": "顏色",
+    "modeOptions": {
+      "flowing": "流光異彩",
+      "mood": "影隨心動",
+      "colorMap3": "幻彩模式 3",
+      "colorMap4": "幻彩模式 4",
+      "colorMap5": "幻彩模式 5",
+      "colorMap6": "幻彩模式 6",
+      "colorMap7": "幻彩模式 7",
+      "colorMap8": "幻彩模式 8"
+    }
+  }
+}

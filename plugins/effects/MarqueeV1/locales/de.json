@@ -1,0 +1,19 @@
+{
+  "meta": {
+    "name": "Lauflicht",
+    "category": "Skydimo V1"
+  },
+  "params": {
+    "mode": "Modus",
+    "speed": "Geschwindigkeit",
+    "modeOptions": {
+      "mode1": "Modus 1",
+      "mode2": "Modus 2",
+      "mode3": "Modus 3",
+      "mode4": "Modus 4",
+      "mode5": "Modus 5",
+      "mode6": "Modus 6",
+      "mode7": "Modus 7"
+    }
+  }
+}

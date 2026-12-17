@@ -1,0 +1,20 @@
+{
+  "meta": {
+    "name": "跑马灯",
+    "description": "七种跑马灯样式：单点、多点、往返、剧院追逐、彩虹分段、两端汇聚与填充条。",
+    "category": "Skydimo V1"
+  },
+  "params": {
+    "mode": "模式",
+    "speed": "速度",
+    "modeOptions": {
+      "mode1": "模式1",
+      "mode2": "模式2",
+      "mode3": "模式3",
+      "mode4": "模式4",
+      "mode5": "模式5",
+      "mode6": "模式6",
+      "mode7": "模式7"
+    }
+  }
+}

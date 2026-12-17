@@ -1,0 +1,21 @@
+{
+  "meta": {
+    "name": "音频同步",
+    "description": "八种音频反应模式：频谱条、音量表、节拍闪烁、低音脉冲、峰值保持等。",
+    "category": "Skydimo V1"
+  },
+  "params": {
+    "mode": "模式",
+    "sensitivity": "灵敏度",
+    "modeOptions": {
+      "music1": "音乐1",
+      "music2": "音乐2",
+      "music3": "音乐3",
+      "music4": "音乐4",
+      "music5": "音乐5",
+      "music6": "音乐6",
+      "music7": "音乐7",
+      "music8": "音乐8"
+    }
+  }
+}

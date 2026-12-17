@@ -4,7 +4,7 @@ Source: https://github.com/Skydimo-Team/OpenRGBEffectsPlugin at commit
 `3ab72f0beac41b5dfb0127b1913822b759267e19`, plus the installed Skydimo ScreenMirror 1.0.1.
 License of the originals: GPL-2.0-or-later (see `LICENSE`, `NOTICE`).
 
-All 54 effects are bundled. The scripts run on zerorgb's Luau host (`crates/zerorgb-plugin-host/src/effect`),
+54 effects are ported and bundled. The scripts run on zerorgb's Luau host (`crates/zerorgb-plugin-host/src/effect`),
 which provides the Skydimo API (`on_init`, `on_params`, `on_tick(t, buffer, width, height)`,
 `on_shutdown`; `buffer:len/set/set_hsv`; `host.hsv_to_rgb`; `audio.capture`; `screen.capture`;
 `media.album_art`; `os.time/clock/date`; `require("lib/x")` and `require("lib.x")`), so **54 of 54
@@ -64,3 +64,14 @@ LED reads (the gaps of a sparse matrix).
 * `media.album_art` returns `nil` (effects fall back to their non-album-art behaviour).
 * The virtual matrix of a zone with per-LED `positions` is built from the positions (see
   `docs/effect-plugins.md`).
+
+## Original effects (not ported)
+
+Four more effects are bundled that are not ports: `Plasma`, `ColorfulV1`, `MarqueeV1` and
+`MusicV1`. They were written from scratch for zerorgb and are licensed AGPL-3.0-or-later (see
+`NOTICE`). `ColorfulV1`, `MarqueeV1` and `MusicV1` follow the parameter shapes and labels of the
+Skydimo V1 effects but not their code; the `range` and `colors` parameters of `ColorfulV1` are
+always shown (the Skydimo manifest hides them in one mode), because several modes use them.
+Each carries a `lib/layout.lua` that orders the lit cells along the strip (LED order for strips,
+perimeter order for frame-shaped zones, columns for plain matrices). With these, 58 effects are
+bundled.

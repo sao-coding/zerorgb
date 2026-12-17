@@ -1,0 +1,28 @@
+{
+  "id": "Plasma",
+  "version": "1.0.0",
+  "name": "meta.name",
+  "publisher": "zerorgb",
+  "description": "meta.description",
+  "license": "AGPL-3.0-or-later",
+  "type": "effect",
+  "language": "lua",
+  "entry": "main.lua",
+  "category": "meta.category",
+  "icon": "Sparkles",
+  "permissions": [
+    "log"
+  ],
+  "params": [
+    {
+      "key": "speed",
+      "label": "params.speed",
+      "group": "params.groups.animation",
+      "kind": "slider",
+      "default": 1000,
+      "min": 1,
+      "max": 5000,
+      "step": 10
+    }
+  ]
+}

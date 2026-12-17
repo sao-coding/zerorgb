@@ -1,0 +1,20 @@
+{
+  "meta": {
+    "name": "Ses Senkronizasyonu",
+    "category": "Skydimo V1"
+  },
+  "params": {
+    "mode": "Mod",
+    "sensitivity": "Hassasiyet",
+    "modeOptions": {
+      "music1": "Müzik 1",
+      "music2": "Müzik 2",
+      "music3": "Müzik 3",
+      "music4": "Müzik 4",
+      "music5": "Müzik 5",
+      "music6": "Müzik 6",
+      "music7": "Müzik 7",
+      "music8": "Müzik 8"
+    }
+  }
+}

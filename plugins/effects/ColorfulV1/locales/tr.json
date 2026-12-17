@@ -1,0 +1,22 @@
+{
+  "meta": {
+    "name": "Gökkuşağı Efekti",
+    "category": "Skydimo V1"
+  },
+  "params": {
+    "mode": "Mod",
+    "speed": "Hız",
+    "range": "Aralık",
+    "colors": "Renkler",
+    "modeOptions": {
+      "flowing": "Akan Renk",
+      "mood": "Ruh Hali Gölgesi",
+      "colorMap3": "Renkli Mod 3",
+      "colorMap4": "Renkli Mod 4",
+      "colorMap5": "Renkli Mod 5",
+      "colorMap6": "Renkli Mod 6",
+      "colorMap7": "Renkli Mod 7",
+      "colorMap8": "Renkli Mod 8"
+    }
+  }
+}

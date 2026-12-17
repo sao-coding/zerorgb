@@ -13,3 +13,12 @@ commit. The native screen_mirror.dll of the installed plugin is not used.
 Each effect directory keeps its upstream manifest (publisher, repository, license
 "GPL-2.0-or-later") and sources; every edit made for zerorgb is listed in PORTING.md. The
 licence text is in LICENSE.
+
+Original effects (not ported)
+-----------------------------
+
+Plasma (Hypnotic Plasma), ColorfulV1, MarqueeV1 and MusicV1 are original work written for zerorgb
+and licensed AGPL-3.0-or-later, like the rest of zerorgb. They are not derived from the Skydimo
+V1 effects (closed-source native modules) or from the hypnotic_plasma plugin that ships with
+Skydimo; only the parameter shapes and the display strings of the V1 manifests are reused so the
+settings look the same. Their manifests say `"license": "AGPL-3.0-or-later"`.

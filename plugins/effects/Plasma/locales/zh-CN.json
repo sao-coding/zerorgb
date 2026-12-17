@@ -1,0 +1,13 @@
+{
+  "meta": {
+    "name": "催眠等离子",
+    "description": "多层色彩波叠加而成的平滑等离子色场，流动覆盖整个区域。",
+    "category": "等离子"
+  },
+  "params": {
+    "groups": {
+      "animation": "动画"
+    },
+    "speed": "速度"
+  }
+}

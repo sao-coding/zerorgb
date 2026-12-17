@@ -26,7 +26,12 @@ pub struct PickerState {
 
 impl PickerState {
     fn finish(&self, rect: Picked) {
-        if let Some(tx) = self.reply.lock().unwrap_or_else(|e| e.into_inner()).take() {
+        if let Some(tx) = self
+            .reply
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take()
+        {
             let _ = tx.send(rect);
         }
     }
@@ -48,8 +53,14 @@ pub async fn pick_region(
     }
     let (tx, rx) = oneshot::channel();
     state.finish(None);
-    *state.reply.lock().unwrap_or_else(|e| e.into_inner()) = Some(tx);
-    *state.monitor.lock().unwrap_or_else(|e| e.into_inner()) = Some((width, height));
+    *state
+        .reply
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(tx);
+    *state
+        .monitor
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some((width, height));
 
     let main = app.get_webview_window("main");
     if let Some(m) = &main {
@@ -99,7 +110,10 @@ pub async fn pick_region(
 /// Physical size of the monitor the overlay covers.
 #[tauri::command]
 pub fn region_pick_monitor(state: State<'_, PickerState>) -> Option<(u32, u32)> {
-    *state.monitor.lock().unwrap_or_else(|e| e.into_inner())
+    *state
+        .monitor
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 /// Called by the overlay: the chosen rectangle in physical pixels relative to the monitor, or
