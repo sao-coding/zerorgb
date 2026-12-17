@@ -150,6 +150,30 @@ export interface PanelWidget {
   accent?: Rgb | null;
   accent_end?: Rgb | null;
 }
+export type TextAlign = "left" | "center" | "right";
+export type CanvasLayerKind =
+  | { type: "image"; path: string; fit?: FitMode }
+  | { type: "text"; text: string; font_size?: number; color?: Rgb; align?: TextAlign }
+  | {
+      type: "sensor";
+      sensor: string;
+      format?: string | null;
+      unit?: string | null;
+      font_size?: number;
+      color?: Rgb;
+      align?: TextAlign;
+    };
+export interface CanvasLayer {
+  id: string;
+  kind: CanvasLayerKind;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  rotation?: number;
+  opacity?: number;
+  visible?: boolean;
+}
 export type DisplayMode =
   | { mode: "off" }
   | { mode: "color"; color: Rgb }
@@ -183,6 +207,11 @@ export type DisplayMode =
       background?: string | null;
       /** Free widget list; replaces layout + sensors when non-empty. */
       widgets?: PanelWidget[];
+    }
+  | {
+      mode: "canvas";
+      background_color?: Rgb;
+      layers: CanvasLayer[];
     };
 export interface DisplayState {
   mode: DisplayMode;

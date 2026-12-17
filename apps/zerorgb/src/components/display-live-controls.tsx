@@ -12,7 +12,7 @@ import type { PanelWidgetKind, SystemSensorInfo } from "@/types/api";
 
 type Update = (patch: Partial<DisplayDraft>, debounce?: boolean) => void;
 
-const UNIT_TEXT: Record<SystemSensorInfo["unit"], string> = {
+export const UNIT_TEXT: Record<SystemSensorInfo["unit"], string> = {
   celsius: "°C",
   rpm: "RPM",
   percent: "%",
@@ -66,7 +66,7 @@ function SensorProblems() {
 }
 
 /** Sensor key input: suggestions come from the sensor hub, any key can still be typed. */
-function SensorField({
+export function SensorField({
   value,
   onChange,
   sensors,

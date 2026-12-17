@@ -4,6 +4,7 @@ import {
   CircleDot,
   Gauge,
   ImageIcon,
+  Layers,
   LayoutDashboard,
   LayoutGrid,
   Monitor,
@@ -17,6 +18,7 @@ import { Segmented } from "@/components/ui/segmented";
 import { ColorField } from "@/components/color-field";
 import { ValueSlider } from "@/components/value-slider";
 import { GaugeControls, PanelControls } from "@/components/display-live-controls";
+import { CanvasEditor } from "@/components/canvas-editor";
 import { MasterDetail, type MasterDetailItem } from "@/components/workspace/master-detail";
 import { DeviceSettingsSection, HardwareInfoSection, InfoSection } from "@/components/device-info";
 import { useDebouncedCallback } from "@/hooks/use-debounced-callback";
@@ -208,13 +210,15 @@ function DisplayControls({ targetItems }: { targetItems: DisplayItem[] }) {
 
   return (
     <div className="flex flex-col gap-5">
-      <DisplayStagePreview
-        info={previewInfo}
-        mode={previewMode}
-        rotation={previewRotation}
-        deviceId={first?.device.info.id}
-        displayId={first?.info.id}
-      />
+      {draft.kind !== "canvas" && (
+        <DisplayStagePreview
+          info={previewInfo}
+          mode={previewMode}
+          rotation={previewRotation}
+          deviceId={first?.device.info.id}
+          displayId={first?.info.id}
+        />
+      )}
 
       {count > 1 && sharedDraft === undefined && (
         <p className="text-xs text-muted-foreground">{t("displays.mixedNotice")}</p>
@@ -234,6 +238,7 @@ function DisplayControls({ targetItems }: { targetItems: DisplayItem[] }) {
               { value: "media", label: t("displays.media"), icon: <ImageIcon /> },
               { value: "gauge", label: t("displays.gauge"), icon: <Gauge /> },
               { value: "panel", label: t("displays.panel"), icon: <LayoutDashboard /> },
+              { value: "canvas", label: t("displays.canvasMode"), icon: <Layers /> },
             ]}
           />
         </div>
@@ -268,6 +273,19 @@ function DisplayControls({ targetItems }: { targetItems: DisplayItem[] }) {
           disabled={count === 0}
           onSyncAll={syncAll}
           syncCount={siblingIds.length}
+        />
+      )}
+      {draft.kind === "canvas" && (
+        <CanvasEditor
+          key={`${first?.device.info.id ?? ""}::${first?.info.id ?? ""}`}
+          info={previewInfo}
+          rotation={previewRotation}
+          deviceId={first?.device.info.id}
+          displayId={first?.info.id}
+          backgroundColor={draft.canvasBackgroundColor}
+          layers={draft.canvasLayers}
+          disabled={count === 0}
+          onApply={(bg, layers) => update({ canvasBackgroundColor: bg, canvasLayers: layers })}
         />
       )}
 

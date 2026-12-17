@@ -8,6 +8,7 @@ use crate::glyphs::{draw_text, text_units, GLYPH_H};
 use ab_glyph::{point, Font, FontVec, OutlinedGlyph, PxScale, ScaleFont};
 use std::sync::OnceLock;
 use tiny_skia::{Color, Pixmap};
+use zerorgb_core::display::TextAlign;
 
 struct Fonts {
     bold: FontVec,
@@ -129,42 +130,63 @@ pub fn draw_text_centered(
     color: Color,
     bold: bool,
 ) {
+    draw_text_aligned(pm, text, cx, cy, 0.0, 0.0, px, color, bold, TextAlign::Center);
+}
+
+/// Draw `text` vertically centered inside `(x, y, w, h)` and horizontally aligned per `align`.
+#[allow(clippy::too_many_arguments)]
+pub fn draw_text_aligned(
+    pm: &mut Pixmap,
+    text: &str,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    px: f32,
+    color: Color,
+    bold: bool,
+    align: TextAlign,
+) {
     if text.is_empty() {
         return;
     }
+    let cy = y + h / 2.0;
     let Some(f) = fonts() else {
         // Vector fallback: the cap height is about 0.72 em.
         let s = px * 0.72 / GLYPH_H;
-        draw_text(
-            pm,
-            text,
-            cx - text_units(text) * s / 2.0,
-            cy - GLYPH_H * s / 2.0,
-            s,
-            color,
-        );
+        let tw = text_units(text) * s;
+        let tx = match align {
+            TextAlign::Left => x,
+            TextAlign::Center => x + (w - tw) / 2.0,
+            TextAlign::Right => x + w - tw,
+        };
+        draw_text(pm, text, tx, cy - GLYPH_H * s / 2.0, s, color);
         return;
     };
     let l = layout(if bold { &f.bold } else { &f.regular }, text, px);
-    let dx = cx - f32::midpoint(l.bounds.0, l.bounds.2);
+    let dx = match align {
+        TextAlign::Left => x - l.bounds.0,
+        TextAlign::Center => (x + w / 2.0) - f32::midpoint(l.bounds.0, l.bounds.2),
+        TextAlign::Right => (x + w) - l.bounds.2,
+    };
     let dy = cy - f32::midpoint(l.bounds.1, l.bounds.3);
-    let (w, h) = (pm.width() as i32, pm.height() as i32);
+    let (pw, ph) = (pm.width() as i32, pm.height() as i32);
     let c = color.to_color_u8();
     let ca = f32::from(c.alpha()) / 255.0;
     let data = pm.data_mut();
     for g in &l.glyphs {
         let r = g.px_bounds();
         let (ox, oy) = ((r.min.x + dx).round() as i32, (r.min.y + dy).round() as i32);
-        g.draw(|x, y, cov| {
-            let (px_, py_) = (ox + x as i32, oy + y as i32);
-            if px_ < 0 || py_ < 0 || px_ >= w || py_ >= h {
+        g.draw(|gx, gy, cov| {
+            let (px_, py_) = (ox + gx as i32, oy + gy as i32);
+            if px_ < 0 || py_ < 0 || px_ >= pw || py_ >= ph {
                 return;
             }
             let a = (cov * ca).clamp(0.0, 1.0);
             if a <= 0.0 {
                 return;
             }
-            let i = (py_ as usize * w as usize + px_ as usize) * 4;
+            let i = (py_ as usize * pw as usize + px_ as usize) * 4;
             let blend =
                 |dst: u8, src: u8| (f32::from(src) * a + f32::from(dst) * (1.0 - a)).round() as u8;
             data[i] = blend(data[i], c.red());

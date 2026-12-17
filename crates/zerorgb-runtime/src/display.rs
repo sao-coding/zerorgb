@@ -33,8 +33,8 @@ use zerorgb_core::display::{DisplayInfo, DisplayMode, EncodedImage};
 use zerorgb_core::sensor::SensorUnit;
 use zerorgb_core::Rgb;
 use zerorgb_display::{
-    GaugeKey, GaugeParams, GaugeRenderer, MediaFrame, PanelKey, PanelParams, PanelRenderer,
-    RenderError,
+    CanvasKey, CanvasParams, CanvasRenderer, GaugeKey, GaugeParams, GaugeRenderer, MediaFrame,
+    PanelKey, PanelParams, PanelRenderer, RenderError,
 };
 
 /// Sensor readings older than this count as missing.
@@ -171,10 +171,11 @@ struct LiveKey {
     slots: Vec<GaugeKey>,
 }
 
-/// A gauge or a panel renderer (both own a frame cache).
+/// A gauge, panel, or canvas renderer (all own a frame cache).
 enum Renderer {
     Gauge(GaugeRenderer),
     Panel(PanelRenderer),
+    Canvas(CanvasRenderer),
 }
 
 impl Renderer {
@@ -186,6 +187,7 @@ impl Renderer {
         match self {
             Renderer::Gauge(r) => r.frame_count(),
             Renderer::Panel(r) => r.frame_count(),
+            Renderer::Canvas(r) => r.frame_count(),
         }
     }
 
@@ -193,6 +195,7 @@ impl Renderer {
         match self {
             Renderer::Gauge(r) => r.frame_delay(idx),
             Renderer::Panel(r) => r.frame_delay(idx),
+            Renderer::Canvas(r) => r.frame_delay(idx),
         }
     }
 
@@ -208,6 +211,7 @@ impl Renderer {
                     idx,
                 )
             }
+            Renderer::Canvas(r) => r.frame_at(&CanvasKey::new(key.slots.clone()), idx),
         }
     }
 }
@@ -454,6 +458,18 @@ impl Runner {
                 });
                 return Ok(());
             }
+            DisplayMode::Canvas {
+                background_color,
+                layers,
+            } => {
+                let rotation = spec.rotation;
+                let params = CanvasParams::new(*background_color, layers.clone());
+                let slots = params.as_ref().map(CanvasParams::sensors).unwrap_or_default();
+                self.apply_live(display, &info, spec.clone(), slots, || {
+                    CanvasRenderer::new(&info, params?, rotation).map(Renderer::Canvas)
+                });
+                return Ok(());
+            }
             _ => {}
         }
         let cancel = || !rx.is_empty();
@@ -462,7 +478,9 @@ impl Runner {
             DisplayMode::Color { color } => {
                 zerorgb_display::render_solid(&info, *color).map(single)
             }
-            DisplayMode::Gauge { .. } | DisplayMode::Panel { .. } => unreachable!("handled above"),
+            DisplayMode::Gauge { .. }
+            | DisplayMode::Panel { .. }
+            | DisplayMode::Canvas { .. } => unreachable!("handled above"),
             DisplayMode::Media { path, fit } => zerorgb_display::render_media_with(
                 &info,
                 Path::new(path),
@@ -671,6 +689,19 @@ pub fn preview_live_jpeg(
             let (minute, date) = local_minute();
             let key = PanelKey::new(minute, slots).with_date(date);
             zerorgb_display::preview_panel_jpeg(info, &params, rotation, &key, max_edge).map(Some)
+        }
+        DisplayMode::Canvas {
+            background_color,
+            layers,
+        } => {
+            let params = CanvasParams::new(*background_color, layers.clone())?;
+            let slots = params
+                .sensors()
+                .iter()
+                .map(|s| GaugeKey::from_reading(Some(read(s))))
+                .collect();
+            let key = CanvasKey::new(slots);
+            zerorgb_display::preview_canvas_jpeg(info, &params, rotation, &key, max_edge).map(Some)
         }
         _ => Ok(None),
     }

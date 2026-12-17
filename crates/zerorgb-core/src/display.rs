@@ -139,6 +139,100 @@ pub enum DisplayMode {
         #[serde(default)]
         widgets: Vec<PanelWidget>,
     },
+    /// User-composed layered canvas (images/GIFs, text, and live sensor values).
+    Canvas {
+        #[serde(default)]
+        background_color: Rgb,
+        #[serde(default)]
+        layers: Vec<CanvasLayer>,
+    },
+}
+
+/// Maximum number of layers allowed in a [`DisplayMode::Canvas`].
+pub const CANVAS_MAX_LAYERS: usize = 16;
+
+/// Horizontal text alignment inside a canvas layer's bounding box.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TextAlign {
+    Left,
+    #[default]
+    Center,
+    Right,
+}
+
+/// Content of one [`CanvasLayer`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum CanvasLayerKind {
+    Image {
+        path: String,
+        #[serde(default)]
+        fit: FitMode,
+    },
+    Text {
+        #[serde(default)]
+        text: String,
+        #[serde(default = "default_canvas_font_size")]
+        font_size: f32,
+        #[serde(default = "default_text_color")]
+        color: Rgb,
+        #[serde(default)]
+        align: TextAlign,
+    },
+    Sensor {
+        sensor: String,
+        #[serde(default)]
+        format: Option<String>,
+        #[serde(default)]
+        unit: Option<String>,
+        #[serde(default = "default_canvas_font_size")]
+        font_size: f32,
+        #[serde(default = "default_text_color")]
+        color: Rgb,
+        #[serde(default)]
+        align: TextAlign,
+    },
+}
+
+/// One layer in a [`DisplayMode::Canvas`], positioned in upright screen pixels.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CanvasLayer {
+    #[serde(default)]
+    pub id: String,
+    pub kind: CanvasLayerKind,
+    #[serde(default)]
+    pub x: f32,
+    #[serde(default)]
+    pub y: f32,
+    #[serde(default = "default_layer_size")]
+    pub w: f32,
+    #[serde(default = "default_layer_size")]
+    pub h: f32,
+    /// Clockwise rotation in degrees around the layer's center.
+    #[serde(default)]
+    pub rotation: f32,
+    /// Opacity in `0.0..=1.0`.
+    #[serde(default = "default_opacity")]
+    pub opacity: f32,
+    #[serde(default = "default_true")]
+    pub visible: bool,
+}
+
+fn default_layer_size() -> f32 {
+    100.0
+}
+
+fn default_canvas_font_size() -> f32 {
+    24.0
+}
+
+fn default_opacity() -> f32 {
+    1.0
+}
+
+fn default_true() -> bool {
+    true
 }
 
 /// What one panel widget shows.
@@ -327,5 +421,46 @@ mod tests {
         assert_eq!(widgets[2].accent, Some(Rgb::new(0x11, 0x22, 0x33)));
         let back: DisplayMode = serde_json::from_str(&serde_json::to_string(&p).unwrap()).unwrap();
         assert_eq!(back, p);
+    }
+
+    #[test]
+    fn canvas_serde_round_trip_and_minimal_defaults() {
+        let minimal: DisplayMode = serde_json::from_str(
+            r#"{"mode":"canvas","layers":[{"kind":{"type":"text","text":"Hi"}},{"kind":{"type":"image","path":"a.png"}},{"kind":{"type":"sensor","sensor":"gpu0:temp"}}]}"#,
+        )
+        .unwrap();
+        let DisplayMode::Canvas {
+            background_color,
+            layers,
+        } = &minimal
+        else {
+            panic!("canvas")
+        };
+        assert_eq!(*background_color, Rgb::BLACK);
+        assert_eq!(layers.len(), 3);
+        assert_eq!((layers[0].opacity, layers[0].visible, layers[0].rotation), (1.0, true, 0.0));
+        assert_eq!((layers[0].w, layers[0].h), (100.0, 100.0));
+        let CanvasLayerKind::Text {
+            font_size,
+            color,
+            align,
+            ..
+        } = &layers[0].kind
+        else {
+            panic!("text")
+        };
+        assert_eq!((*font_size, *color, *align), (24.0, Rgb::WHITE, TextAlign::Center));
+        let CanvasLayerKind::Image { fit, .. } = &layers[1].kind else {
+            panic!("image")
+        };
+        assert_eq!(*fit, FitMode::Cover);
+        let CanvasLayerKind::Sensor { format, unit, .. } = &layers[2].kind else {
+            panic!("sensor")
+        };
+        assert_eq!((format.as_deref(), unit.as_deref()), (None, None));
+
+        let back: DisplayMode =
+            serde_json::from_str(&serde_json::to_string(&minimal).unwrap()).unwrap();
+        assert_eq!(back, minimal);
     }
 }
