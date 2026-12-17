@@ -1,6 +1,6 @@
 {
   "meta": {
-    "name": "Mosaic",
+    "name": "馬賽克",
     "description": "在裝置上隨機生成彩色方塊，短暫亮起後隨即淡出。",
     "category": "幻彩"
   },
@@ -16,4 +16,3 @@
     "colors": "方塊顏色"
   }
 }
-

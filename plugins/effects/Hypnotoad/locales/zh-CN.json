@@ -1,6 +1,6 @@
 {
   "meta": {
-    "name": "Hypnotoad",
+    "name": "催眠光环",
     "description": "彩虹或自定义颜色的同心旋转光环——你逃不掉。",
     "category": "幻彩"
   },
@@ -35,4 +35,3 @@
     }
   }
 }
-

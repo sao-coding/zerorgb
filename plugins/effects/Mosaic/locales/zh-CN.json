@@ -1,6 +1,6 @@
 {
   "meta": {
-    "name": "Mosaic",
+    "name": "马赛克",
     "description": "随机在设备上生成彩色色块，短暂点亮后逐渐消失。",
     "category": "幻彩"
   },
@@ -16,4 +16,3 @@
     "colors": "色块颜色"
   }
 }
-

@@ -24,7 +24,7 @@ import { useDebouncedCallback } from "@/hooks/use-debounced-callback";
 import { useSyncedDraft } from "@/hooks/use-synced-draft";
 import { DEFAULT_CORRECTION } from "@/lib/color-correction";
 import { EffectParamsPanel } from "@/components/effect-params";
-import { effectLabel } from "@/lib/effect-params";
+import { effectLabel, effectSections } from "@/lib/effect-params";
 import { effectGradient, sampleModeLeds } from "@/lib/lighting-utils";
 import { refreshDevices, send, useAppStore } from "@/store/app-store";
 import { useSelectionStore, useWorkspaceSelection, type DetailTab } from "@/store/selection-store";
@@ -617,25 +617,32 @@ function LightingModeEditor({
           <div
             role="radiogroup"
             aria-label={draft.kind === "hw" ? t("lighting.hwBuiltin") : t("lighting.effects")}
-            className={TILE_GRID}
+            className="flex flex-col gap-3"
           >
-            {gridEffects.map((e) => (
-              <ModeTile
-                key={e.id}
-                name={effectName(e)}
-                swatch={
-                  <span
-                    aria-hidden
-                    className="h-3 w-6 shrink-0 rounded-[2px]"
-                    style={{ background: effectGradient(e) }}
-                  />
-                }
-                on={e.id === activeEffectId}
-                disabled={disabled}
-                onClick={() =>
-                  draft.kind === "hw" ? updateDraft({ hwEffect: e.id }) : updateDraft({ effect: e.id, values: {} })
-                }
-              />
+            {effectSections(gridEffects, i18n.language).map((section) => (
+              <div key={section.title || "_"} className="flex flex-col gap-1.5">
+                {section.title && <span className="text-xs text-muted-foreground">{section.title}</span>}
+                <div className={TILE_GRID}>
+                  {section.effects.map((e) => (
+                    <ModeTile
+                      key={e.id}
+                      name={effectName(e)}
+                      swatch={
+                        <span
+                          aria-hidden
+                          className="h-3 w-6 shrink-0 rounded-[2px]"
+                          style={{ background: effectGradient(e) }}
+                        />
+                      }
+                      on={e.id === activeEffectId}
+                      disabled={disabled}
+                      onClick={() =>
+                        draft.kind === "hw" ? updateDraft({ hwEffect: e.id }) : updateDraft({ effect: e.id, values: {} })
+                      }
+                    />
+                  ))}
+                </div>
+              </div>
             ))}
           </div>
 

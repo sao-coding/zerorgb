@@ -47,8 +47,10 @@ export function groupParams(
   for (const spec of specs) {
     if (!isVisible(spec, specs, values)) continue;
     const title = spec.group ? localized(spec.group, lang) : "";
-    const last = groups.at(-1);
-    if (last && last.title === title) last.specs.push(spec);
+    // Merge into an earlier group with the same title so a group split across
+    // the manifest (e.g. two "Image processing" runs) shows as one section.
+    const existing = groups.find((g) => g.title === title);
+    if (existing) existing.specs.push(spec);
     else groups.push({ title, specs: [spec] });
   }
   return groups;
@@ -62,4 +64,30 @@ export function defaultValues(specs: ParamSpec[]): Record<string, ParamValue> {
 /** True when any stored value differs from its default. */
 export function isModified(specs: ParamSpec[], values: Record<string, ParamValue> | undefined): boolean {
   return specs.some((s) => JSON.stringify(valueOf(s, values)) !== JSON.stringify(s.default));
+}
+
+export interface EffectSection {
+  title: string;
+  effects: EffectDescriptor[];
+}
+
+/**
+ * Effects grouped by their localized category, in first-seen order. Effects
+ * without plugin metadata (the built-in ones) come first without a heading.
+ * Grouping keeps same-named effects apart, e.g. the community "Marquee" and
+ * the Skydimo V1 "Marquee".
+ */
+export function effectSections(effects: EffectDescriptor[], lang: string): EffectSection[] {
+  const sections: EffectSection[] = [];
+  for (const e of effects) {
+    const title = e.meta ? localized(e.meta.categories, lang) : "";
+    let section = sections.find((s) => s.title === title);
+    if (!section) {
+      section = { title, effects: [] };
+      if (title) sections.push(section);
+      else sections.unshift(section);
+    }
+    section.effects.push(e);
+  }
+  return sections;
 }
