@@ -1,7 +1,9 @@
 import { useTranslation } from "react-i18next";
 import { useTp } from "@/lib/i18n";
-import { Check, Palette, Power, Sparkles } from "lucide-react";
+import type { ReactNode } from "react";
+import { Palette, Power, Sparkles } from "lucide-react";
 import { Segmented } from "@/components/ui/segmented";
+import { ColorPicker, PRESET_COLORS } from "@/components/color-picker";
 import { ColorField } from "@/components/color-field";
 import { ValueSlider } from "@/components/value-slider";
 import { useDebouncedCallback } from "@/hooks/use-debounced-callback";
@@ -124,6 +126,18 @@ export function LightingEditor({
   const paletteCount = draft.kind === "effect" ? (fx?.color_count ?? 0) : 0;
   const paletteColor = (i: number) => draft.colors[i] ?? DEFAULT_PALETTE[i % 4];
 
+  // The built-in "static" effect is covered by the Static mode, so it is not listed again.
+  const visibleEffects = effects.filter((e) => e.id !== "static");
+  const effectTile = (e: EffectDescriptor) => (
+    <ModeTile
+      key={e.id}
+      name={effectName(e)}
+      swatch={<span aria-hidden className="h-3 w-6 shrink-0 rounded-[2px]" style={{ background: effectGradient(e) }} />}
+      on={e.id === draft.effect}
+      onClick={() => update({ effect: e.id })}
+    />
+  );
+
   return (
     <div className="flex flex-col gap-5">
       <Segmented<Kind>
@@ -148,33 +162,27 @@ export function LightingEditor({
       {draft.kind === "static" && (
         <div className="flex flex-col gap-2">
           <span className="text-sm font-medium">{t("lighting.color")}</span>
-          <ColorField
-            size="lg"
-            label={t("lighting.staticColor")}
-            value={draft.color}
-            onChange={(c) => update({ color: c })}
-            className="w-fit"
-          />
+          <ColorPicker value={draft.color} onChange={(c) => update({ color: c })} swatches={PRESET_COLORS} />
         </div>
       )}
 
       {draft.kind === "effect" && (
         <>
-          <EffectGrid
-            title={hardwareEffects.length > 0 ? t("lighting.softwareEffects") : t("lighting.effects")}
-            items={effects}
-            nameOf={effectName}
-            selected={draft.effect}
-            onSelect={(id) => update({ effect: id })}
-          />
+          <div className="flex flex-col gap-2">
+            <span className="text-sm font-medium">
+              {hardwareEffects.length > 0 ? t("lighting.softwareEffects") : t("lighting.effects")}
+            </span>
+            <div role="radiogroup" className={TILE_GRID}>
+              {visibleEffects.map(effectTile)}
+            </div>
+          </div>
           {hardwareEffects.length > 0 && (
-            <EffectGrid
-              title={t("lighting.builtin")}
-              items={hardwareEffects}
-              nameOf={effectName}
-              selected={draft.effect}
-              onSelect={(id) => update({ effect: id })}
-            />
+            <div className="flex flex-col gap-2">
+              <span className="text-sm font-medium">{t("lighting.builtin")}</span>
+              <div role="radiogroup" className={TILE_GRID}>
+                {hardwareEffects.map(effectTile)}
+              </div>
+            </div>
           )}
 
           <div className="flex flex-col gap-4 rounded-lg bg-muted/40 p-4">
@@ -231,54 +239,40 @@ export function LightingEditor({
   );
 }
 
-function EffectGrid({
-  title,
-  items,
-  nameOf,
-  selected,
-  onSelect,
+/** Responsive grid of equal-size effect tiles. */
+export const TILE_GRID = "grid grid-cols-[repeat(auto-fill,minmax(8rem,1fr))] gap-2";
+
+/** One radio tile: small swatch (gradient or icon) plus a single-line name. */
+export function ModeTile({
+  name,
+  swatch,
+  on,
+  disabled,
+  onClick,
 }: {
-  title: string;
-  items: EffectDescriptor[];
-  nameOf: (e: EffectDescriptor) => string;
-  selected: string;
-  onSelect: (id: string) => void;
+  name: string;
+  swatch: ReactNode;
+  on: boolean;
+  disabled?: boolean;
+  onClick: () => void;
 }) {
   return (
-    <div className="flex flex-col gap-2">
-      <span className="text-sm font-medium">{title}</span>
-      <div role="radiogroup" aria-label={title} className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
-        {items.map((e) => {
-          const on = e.id === selected;
-          return (
-            <button
-              key={e.id}
-              type="button"
-              role="radio"
-              aria-checked={on}
-              onClick={() => onSelect(e.id)}
-              className={cn(
-                "group flex flex-col gap-2 rounded-lg border bg-background p-2 text-left outline-none transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/20",
-                on && "border-primary ring-1 ring-primary",
-              )}
-            >
-              <span
-                className="relative block h-10 w-full overflow-hidden rounded-md"
-                style={{ background: effectGradient(e) }}
-              >
-                {on && (
-                  <span className="absolute top-1 right-1 flex size-4 items-center justify-center rounded-full bg-background text-foreground">
-                    <Check className="size-3" />
-                  </span>
-                )}
-              </span>
-              <span className="line-clamp-2 break-words text-xs font-medium" title={nameOf(e)}>
-                {nameOf(e)}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-    </div>
+    <button
+      type="button"
+      role="radio"
+      aria-checked={on}
+      disabled={disabled}
+      title={name}
+      onClick={onClick}
+      className={cn(
+        "flex h-9 min-w-0 items-center gap-2 rounded-lg border bg-background px-2.5 text-left text-xs font-medium outline-none transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 dark:bg-input/20",
+        on
+          ? "border-primary bg-primary/10 text-foreground dark:bg-primary/10"
+          : "border-border text-text-secondary hover:text-foreground",
+      )}
+    >
+      {swatch}
+      <span className={cn("min-w-0 flex-1 truncate", on && "font-semibold")}>{name}</span>
+    </button>
   );
 }

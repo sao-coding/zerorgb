@@ -125,6 +125,9 @@
     "logs": "ログ",
     "logsDescription": "ログファイルの保存場所です。デバイスやプラグインが読み込めない場合は、このフォルダーを開いて最新のログを添付して報告してください。",
     "openLogDir": "ログフォルダーを開く",
+    "appData": "設定ファイル (config.json)",
+    "appDataDescription": "アプリ設定、プロファイル、環境設定はこのフォルダーの config.json に保存されます。",
+    "openConfigDir": "フォルダーを開く",
     "httpApi": {
       "title": "ローカル API",
       "description": "このPCやネットワーク上のスクリプト、Home Assistant などから使える HTTP / WebSocket API です。",
@@ -427,8 +430,17 @@
     "pick": "色を選択（現在 {{value}}）",
     "labelled": "{{label}}：{{value}}",
     "hex": "16進カラーコード",
+    "saturationBrightness": "彩度と明度",
+    "presets": "プリセットカラー",
     "recent": "最近使用した色",
-    "use": "{{value}} を使用"
+    "use": "{{value}} を使用",
+    "saved": "マイカラー",
+    "edit": "編集",
+    "done": "完了",
+    "removeSaved": "{{value}} を削除",
+    "saveCurrent": "現在の色を保存",
+    "alreadySaved": "保存済み",
+    "savedFull": "最大 16 色"
   },
   "fans": {
     "empty": "ファンチャンネルがありません",

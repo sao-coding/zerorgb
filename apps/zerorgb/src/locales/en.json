@@ -217,6 +217,9 @@
     "logs": "Logs",
     "logsDescription": "Log files are stored here. If devices or plugins fail to load, open this folder and attach the latest log when reporting the issue.",
     "openLogDir": "Open log folder",
+    "appData": "Config file (config.json)",
+    "appDataDescription": "App settings, profiles and preferences are stored in config.json in this folder.",
+    "openConfigDir": "Open folder",
     "httpApi": {
       "title": "Local API",
       "description": "HTTP and WebSocket API for scripts, Home Assistant and other apps on this PC or your network.",
@@ -549,8 +552,17 @@
     "pick": "Choose color, current {{value}}",
     "labelled": "{{label}}: {{value}}",
     "hex": "Hex color code",
+    "saturationBrightness": "Saturation and brightness",
+    "presets": "Preset colors",
     "recent": "Recent",
-    "use": "Use {{value}}"
+    "use": "Use {{value}}",
+    "saved": "My colors",
+    "edit": "Edit",
+    "done": "Done",
+    "removeSaved": "Remove {{value}}",
+    "saveCurrent": "Save current color",
+    "alreadySaved": "Already saved",
+    "savedFull": "Up to 16 colors"
   },
   "fans": {
     "empty": "No fan channels found",

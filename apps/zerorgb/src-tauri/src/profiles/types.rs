@@ -84,6 +84,12 @@ pub struct ConfigFile {
     /// OpenRGB SDK compatible server settings.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub openrgb: Option<zerorgb_openrgb::OpenRgbConfig>,
+    /// Colours the user saved in the colour picker (`#rrggbb`, at most 16). Never exported.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub saved_colors: Vec<String>,
+    /// Recently used colours, newest first (`#rrggbb`, at most 8). Never exported.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub recent_colors: Vec<String>,
 }
 
 impl Default for ConfigFile {
@@ -98,6 +104,8 @@ impl Default for ConfigFile {
             http_api: None,
             http_token: None,
             openrgb: None,
+            saved_colors: vec![],
+            recent_colors: vec![],
         }
     }
 }

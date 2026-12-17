@@ -207,6 +207,9 @@
     "logs": "日志",
     "logsDescription": "日志文件保存位置。如果设备或插件无法加载，请打开此文件夹并在反馈问题时附上最新的日志。",
     "openLogDir": "打开日志文件夹",
+    "appData": "配置文件 (config.json)",
+    "appDataDescription": "应用设置、配置文件和偏好都存放在此文件夹的 config.json 中。",
+    "openConfigDir": "打开文件夹",
     "httpApi": {
       "title": "本地 API",
       "description": "供脚本、Home Assistant 及本机或局域网内其他应用使用的 HTTP / WebSocket API。",
@@ -537,8 +540,17 @@
     "pick": "选择颜色，当前 {{value}}",
     "labelled": "{{label}}：{{value}}",
     "hex": "十六进制色值",
+    "saturationBrightness": "饱和度与亮度",
+    "presets": "预设颜色",
     "recent": "最近使用",
-    "use": "使用 {{value}}"
+    "use": "使用 {{value}}",
+    "saved": "我的颜色",
+    "edit": "编辑",
+    "done": "完成",
+    "removeSaved": "移除 {{value}}",
+    "saveCurrent": "保存当前颜色",
+    "alreadySaved": "已保存",
+    "savedFull": "最多 16 个颜色"
   },
   "fans": {
     "empty": "当前没有风扇通道",

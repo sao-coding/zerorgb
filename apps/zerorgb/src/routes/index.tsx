@@ -1,17 +1,17 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { HexColorInput } from "react-colorful";
-import { Check, Cpu, Grid3x3, LayoutGrid, Palette, Power, Sparkles } from "lucide-react";
+import { Cpu, Grid3x3, LayoutGrid, Palette, Power, Sparkles } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useTp } from "@/lib/i18n";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Segmented, type SegmentedOption } from "@/components/ui/segmented";
 import { Slider } from "@/components/ui/slider";
 import { ColorField } from "@/components/color-field";
+import { ColorPicker, PRESET_COLORS } from "@/components/color-picker";
+import { Segmented, type SegmentedOption } from "@/components/ui/segmented";
 import { PerKeyEditor, cachedZoneColors, seedColors } from "@/components/per-key-editor";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ValueSlider } from "@/components/value-slider";
-import { MasterDetail, type MasterDetailItem } from "@/components/workspace/master-detail";
+import { ModeTile, TILE_GRID } from "@/components/lighting-editor";
+import { MasterDetail, type MasterDetailItem, type MasterDetailSubItem } from "@/components/workspace/master-detail";
 import {
   ColorCorrectionSection,
   DeviceSettingsSection,
@@ -21,12 +21,11 @@ import {
 import { useDebouncedCallback } from "@/hooks/use-debounced-callback";
 import { useSyncedDraft } from "@/hooks/use-synced-draft";
 import { DEFAULT_CORRECTION } from "@/lib/color-correction";
-import { effectGradient, hexToHsv, hsvToHex, sampleModeLeds } from "@/lib/lighting-utils";
+import { effectGradient, sampleModeLeds } from "@/lib/lighting-utils";
 import { refreshDevices, send, useAppStore } from "@/store/app-store";
 import { useSelectionStore, useWorkspaceSelection, type DetailTab } from "@/store/selection-store";
 import type { DeviceSnapshot, EffectDescriptor, LightingMode, Target, ZoneInfo } from "@/types/api";
 import { deviceIcon, deviceName } from "@/utils/device";
-import { cn } from "cn";
 import { sliderValue } from "@/lib/utils";
 
 export const Route = createFileRoute("/")({
@@ -47,8 +46,6 @@ interface LightingDraft {
 }
 
 const DEFAULT_PALETTE = ["#ff0040", "#0080ff", "#00ff80", "#ffcc00"];
-const HUE_BAR_GRADIENT =
-  "linear-gradient(90deg,#ff0000 0%,#ffff00 16.67%,#00ff00 33.33%,#00ffff 50%,#0000ff 66.67%,#ff00ff 83.33%,#ff0000 100%)";
 
 function toLightingDraft(
   mode: LightingMode | undefined,
@@ -115,6 +112,11 @@ function LightingWorkspacePage() {
   const lightingDevices = useMemo(() => devices.filter((d) => d.info.zones.length > 0), [devices]);
   const validIds = useMemo(() => lightingDevices.map((d) => d.info.id), [lightingDevices]);
   const { selected, set } = useWorkspaceSelection("lighting", validIds);
+  // Zone scope inside the selected device: "device" | "g:<group id>" | <zone id>, plus a fan inside a group.
+  const [scopeState, setScopeState] = useState({ key: "", zone: "device", fan: "all" });
+  const zoneScope = scopeState.key === selected ? scopeState.zone : "device";
+  const fanScope = scopeState.key === selected ? scopeState.fan : "all";
+  const setScope = (zone: string, fan: string) => setScopeState({ key: selected, zone, fan });
 
   const selectedDevice = useMemo(
     () => (selected === "all" ? undefined : lightingDevices.find((d) => d.info.id === selected)),
@@ -149,6 +151,47 @@ function LightingWorkspacePage() {
     return t(`effect.${mode.effect}.name`, { defaultValue: sw?.name ?? mode.effect });
   };
 
+  const scope = resolveScope(selectedDevice, zoneScope, fanScope);
+  const pluginId = selectedDevice?.info.plugin_id;
+  const groupLabel = (g: { id: string; name: string }) => tp(pluginId, `group.${g.id}`, g.name);
+  const zoneLabel = (z: ZoneInfo) => tp(pluginId, `zone.${z.id}`, z.name);
+
+  const subItemsFor = (d: DeviceSnapshot): MasterDetailSubItem[] | undefined => {
+    if (d.info.zones.length < 2) return undefined;
+    const subs: MasterDetailSubItem[] = [];
+    for (const g of scope.groups) {
+      const gKey = `g:${g.id}`;
+      subs.push({
+        key: gKey,
+        label: groupLabel(g),
+        depth: 0,
+        selected: scope.effectiveScope === gKey && scope.effectiveFan === "all",
+        onSelect: () => setScope(gKey, "all"),
+      });
+      if (scope.activeGroup?.id === g.id) {
+        for (const z of scope.groupZones) {
+          subs.push({
+            key: `z:${z.id}`,
+            label: zoneLabel(z),
+            depth: 1,
+            selected: scope.effectiveFan === z.id,
+            onSelect: () => setScope(gKey, z.id),
+          });
+        }
+      }
+    }
+    for (const z of d.info.zones.filter((x) => !x.group)) {
+      subs.push({
+        key: `z:${z.id}`,
+        label: zoneLabel(z),
+        depth: 0,
+        selected: scope.effectiveScope === z.id,
+        onSelect: () => setScope(z.id, "all"),
+      });
+    }
+    return subs;
+  };
+
   const listItems: MasterDetailItem[] = lightingDevices.map((d) => {
     const firstZone = d.info.zones[0];
     const firstMode = firstZone ? d.lighting[firstZone.id]?.mode : undefined;
@@ -159,6 +202,7 @@ function LightingWorkspacePage() {
       sublabel: describeMode(d),
       icon: deviceIcon(d),
       errorMessage: d.status.state === "error" ? d.status.message : undefined,
+      subItems: d.info.id === selected ? subItemsFor(d) : undefined,
       trailing: (
         <div className="flex h-[6px] w-[56px] gap-[1.5px]" aria-hidden>
           {leds.cells.map((c, idx) => (
@@ -169,7 +213,16 @@ function LightingWorkspacePage() {
     };
   });
 
-  const detailTitle = selectedDevice ? deviceName(tp, selectedDevice.info) : t("workspace.allDevices");
+  const scopeLabel = scope.activeZone
+    ? scope.activeGroup
+      ? `${groupLabel(scope.activeGroup)} · ${zoneLabel(scope.activeZone)}`
+      : zoneLabel(scope.activeZone)
+    : scope.activeGroup
+      ? groupLabel(scope.activeGroup)
+      : undefined;
+  const detailTitle = selectedDevice
+    ? [deviceName(tp, selectedDevice.info), scopeLabel].filter(Boolean).join(" · ")
+    : t("workspace.allDevices");
   const detailSubtitle = selectedDevice
     ? `${selectedDevice.status.state === "online" ? t("common.online") : t("common.error")} · ${selectedDevice.info.vendor}`
     : t("lighting.applyAllSubtitle", { count: lightingDevices.length });
@@ -187,7 +240,10 @@ function LightingWorkspacePage() {
       allCountText={t("overview.deviceCount", { count: lightingDevices.length })}
       items={listItems}
       selectedKey={selected}
-      onSelect={set}
+      onSelect={(key) => {
+        set(key);
+        setScopeState({ key, zone: "device", fan: "all" });
+      }}
       detailTitle={detailTitle}
       detailSubtitle={detailSubtitle}
       detailIcon={detailIcon}
@@ -208,6 +264,7 @@ function LightingWorkspacePage() {
       controls={
         <LightingControls
           key={selected}
+          scope={scope}
           selectedKey={selected}
           selectedDevice={selectedDevice}
           targetDevices={targetDevices}
@@ -232,40 +289,61 @@ function LightingWorkspacePage() {
   );
 }
 
-function LightingControls({
-  selectedKey,
-  selectedDevice,
-  targetDevices,
-  effects,
-}: {
-  selectedKey: string;
-  selectedDevice?: DeviceSnapshot;
-  targetDevices: DeviceSnapshot[];
-  effects: EffectDescriptor[];
-}) {
-  const { t } = useTranslation();
-  const tp = useTp();
-  const [zoneScope, setZoneScope] = useState<string>("device"); // "device" | "g:<group id>" | <zone id>
-  const [fanScope, setFanScope] = useState<string>("all"); // zone id within the chosen group
+interface ResolvedScope {
+  groups: { id: string; name: string }[];
+  activeGroup?: { id: string; name: string };
+  groupZones: ZoneInfo[];
+  activeZone?: ZoneInfo;
+  /** "device" | "g:<group id>" | <zone id> */
+  effectiveScope: string;
+  /** Zone id within the active group, or "all". */
+  effectiveFan: string;
+  scopeZones: ZoneInfo[];
+}
 
-  const zones = selectedDevice?.info.zones ?? [];
-  const pluginId = selectedDevice?.info.plugin_id;
+/** Resolves the zone/fan scope state against a device (falls back to the whole device when stale). */
+function resolveScope(device: DeviceSnapshot | undefined, zoneScope: string, fanScope: string): ResolvedScope {
+  const zones = device?.info.zones ?? [];
   const groups = zones.reduce<{ id: string; name: string }[]>((acc, z) => {
     const g = z.group;
     if (g && !acc.some((x) => x.id === g.id)) acc.push(g);
     return acc;
   }, []);
-  const hasGroups = groups.length > 0;
   const activeGroup = zoneScope.startsWith("g:") ? groups.find((g) => `g:${g.id}` === zoneScope) : undefined;
   const groupZones = activeGroup ? zones.filter((z) => z.group?.id === activeGroup.id) : [];
-  const activeZone = !selectedDevice
+  const activeZone = !device
     ? undefined
     : activeGroup
       ? groupZones.find((z) => z.id === fanScope)
       : zones.find((z) => z.id === zoneScope);
-  const effectiveScope = activeGroup ? zoneScope : activeZone ? activeZone.id : "device";
-  const effectiveFan = activeGroup && activeZone ? activeZone.id : "all";
-  const scopeZones: ZoneInfo[] = activeZone ? [activeZone] : activeGroup ? groupZones : zones;
+  return {
+    groups,
+    activeGroup,
+    groupZones,
+    activeZone,
+    effectiveScope: activeGroup ? zoneScope : activeZone ? activeZone.id : "device",
+    effectiveFan: activeGroup && activeZone ? activeZone.id : "all",
+    scopeZones: activeZone ? [activeZone] : activeGroup ? groupZones : zones,
+  };
+}
+
+function LightingControls({
+  selectedKey,
+  selectedDevice,
+  targetDevices,
+  effects,
+  scope,
+}: {
+  selectedKey: string;
+  selectedDevice?: DeviceSnapshot;
+  targetDevices: DeviceSnapshot[];
+  effects: EffectDescriptor[];
+  scope: ResolvedScope;
+}) {
+  const { t } = useTranslation();
+
+  const zones = selectedDevice?.info.zones ?? [];
+  const { activeGroup, activeZone, effectiveScope, effectiveFan, scopeZones } = scope;
 
   const targets: Target[] = selectedDevice
     ? activeZone || activeGroup
@@ -273,9 +351,6 @@ function LightingControls({
       : [{ type: "device", device: selectedDevice.info.id }]
     : [{ type: "all" }];
   const target = targets[0];
-
-  const groupLabel = (g: { id: string; name: string }) => tp(pluginId, `group.${g.id}`, g.name);
-  const zoneLabel = (z: ZoneInfo) => tp(pluginId, `zone.${z.id}`, z.name);
 
   // The zone the per-key editor works on: the chosen zone, or the only zone of the device.
   const ledZone: ZoneInfo | undefined = selectedDevice
@@ -319,139 +394,49 @@ function LightingControls({
     }
   }, 100);
 
-  return (
-    <div className="flex flex-col gap-4">
-      {selectedDevice && zones.length > 1 && (
-        <div className="flex flex-col gap-2 border-b border-border pb-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs font-medium text-text-secondary">{t("lighting.targetScope")}</span>
-            {!hasGroups && zones.length > 3 ? (
-              <Select
-                items={Object.fromEntries([
-                  ["device", t("lighting.wholeDevice")],
-                  ...zones.map((z): [string, string] => [z.id, zoneLabel(z)]),
-                ])}
-                value={effectiveScope}
-                onValueChange={(v) => v && setZoneScope(v)}
-              >
-                <SelectTrigger size="sm" aria-label={t("lighting.targetScope")} className="w-56 max-w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="device">{t("lighting.wholeDevice")}</SelectItem>
-                  {zones.map((z) => (
-                    <SelectItem key={z.id} value={z.id}>
-                      {zoneLabel(z)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            ) : (
-              <div className="max-w-full overflow-x-auto">
-                <Segmented<string>
-                  ariaLabel={t("lighting.targetScope")}
-                  size="sm"
-                  value={effectiveScope}
-                  onChange={(v) => {
-                    setZoneScope(v);
-                    setFanScope("all");
-                  }}
-                  options={[
-                    { value: "device", label: t("lighting.wholeDevice") },
-                    ...(hasGroups
-                      ? [
-                          ...groups.map((g) => ({ value: `g:${g.id}`, label: groupLabel(g) })),
-                          ...zones.filter((z) => !z.group).map((z) => ({ value: z.id, label: zoneLabel(z) })),
-                        ]
-                      : zones.map((z) => ({ value: z.id, label: zoneLabel(z) }))),
-                  ]}
-                />
-              </div>
-            )}
-          </div>
-          {activeGroup && groupZones.length > 1 && (
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-medium text-text-secondary">{t("lighting.fanScope")}</span>
-              {groupZones.length > 6 ? (
-                <Select
-                  items={Object.fromEntries([
-                    ["all", t("lighting.allFansInGroup")],
-                    ...groupZones.map((z): [string, string] => [z.id, zoneLabel(z)]),
-                  ])}
-                  value={effectiveFan}
-                  onValueChange={(v) => v && setFanScope(v)}
-                >
-                  <SelectTrigger size="sm" aria-label={t("lighting.fanScope")} className="w-56 max-w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">{t("lighting.allFansInGroup")}</SelectItem>
-                    {groupZones.map((z) => (
-                      <SelectItem key={z.id} value={z.id}>
-                        {zoneLabel(z)}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              ) : (
-                <div className="max-w-full overflow-x-auto">
-                  <Segmented<string>
-                    ariaLabel={t("lighting.fanScope")}
-                    size="sm"
-                    value={effectiveFan}
-                    onChange={setFanScope}
-                    options={[
-                      { value: "all", label: t("lighting.allFansInGroup") },
-                      ...groupZones.map((z) => ({ value: z.id, label: zoneLabel(z) })),
-                    ]}
-                  />
-                </div>
-              )}
-            </div>
-          )}
+  const whiteBalance = (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-xs font-medium text-text-secondary">{t("lighting.whiteBalance.temperature")}</span>
+        <div className="flex items-center gap-2">
+          {tempMixed && <span className="text-xs text-muted-foreground">{t("lighting.whiteBalance.mixed")}</span>}
+          <span className="font-mono text-xs text-foreground tabular-nums">{wbTemp} K</span>
         </div>
-      )}
-
-      <LightingModeEditor
-        key={`${selectedKey}::${effectiveScope}::${effectiveFan}`}
-        target={target}
-        targets={targets}
-        zoneModes={zoneModes}
-        effects={effects}
-        singleHwEffects={singleHwEffects}
-        singlePluginId={selectedDevice?.info.plugin_id}
-        ledZone={ledZone && (ledZone.led_info?.length ?? 0) > 0 ? ledZone : undefined}
-        realtimeWhole={Boolean(ledZone?.realtime_whole)}
-        deviceId={selectedDevice?.info.id}
-        disabled={targetDevices.length === 0}
-      />
-
-      <div className="flex flex-col gap-2 border-t border-border pt-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-xs font-medium text-text-secondary">{t("lighting.whiteBalance.temperature")}</span>
-          <div className="flex items-center gap-2">
-            {tempMixed && <span className="text-xs text-muted-foreground">{t("lighting.whiteBalance.mixed")}</span>}
-            <span className="font-mono text-xs text-foreground tabular-nums">{wbTemp} K</span>
-          </div>
-        </div>
-        <Slider
-          aria-label={t("lighting.whiteBalance.temperature")}
-          min={2700}
-          max={9000}
-          step={100}
-          disabled={targetIds.length === 0}
-          value={[wbTemp]}
-          onValueChange={(v) => {
-            const k = sliderValue(v);
-            setWbTemp(k);
-            commitWb(k);
-          }}
-        />
-        {anyUncorrectable && (
-          <p className="text-xs text-muted-foreground">{t("lighting.whiteBalance.uncorrectableHint")}</p>
-        )}
       </div>
+      <Slider
+        aria-label={t("lighting.whiteBalance.temperature")}
+        min={2700}
+        max={9000}
+        step={100}
+        disabled={targetIds.length === 0}
+        value={[wbTemp]}
+        onValueChange={(v) => {
+          const k = sliderValue(v);
+          setWbTemp(k);
+          commitWb(k);
+        }}
+      />
+      {anyUncorrectable && (
+        <p className="text-xs text-muted-foreground">{t("lighting.whiteBalance.uncorrectableHint")}</p>
+      )}
     </div>
+  );
+
+  return (
+    <LightingModeEditor
+      key={`${selectedKey}::${effectiveScope}::${effectiveFan}`}
+      target={target}
+      targets={targets}
+      zoneModes={zoneModes}
+      effects={effects}
+      singleHwEffects={singleHwEffects}
+      singlePluginId={selectedDevice?.info.plugin_id}
+      ledZone={ledZone && (ledZone.led_info?.length ?? 0) > 0 ? ledZone : undefined}
+      realtimeWhole={Boolean(ledZone?.realtime_whole)}
+      deviceId={selectedDevice?.info.id}
+      disabled={targetDevices.length === 0}
+      whiteBalance={whiteBalance}
+    />
   );
 }
 
@@ -466,6 +451,7 @@ function LightingModeEditor({
   realtimeWhole,
   deviceId,
   disabled,
+  whiteBalance,
 }: {
   target: Target;
   /** Every target the mode is sent to (one per zone when a zone group is chosen). */
@@ -480,6 +466,8 @@ function LightingModeEditor({
   realtimeWhole: boolean;
   deviceId?: string;
   disabled: boolean;
+  /** Color temperature control; shown inside the parameters card, or on its own for Off / Per-key. */
+  whiteBalance: ReactNode;
 }) {
   const { t } = useTranslation();
   const tp = useTp();
@@ -514,21 +502,28 @@ function LightingModeEditor({
     commitLighting(next);
   };
 
-  const modeOptions: SegmentedOption<LightingKind>[] = [
-    { value: "off", label: t("lighting.off"), icon: <Power /> },
-    { value: "static", label: t("lighting.static"), icon: <Palette /> },
-  ];
-  const hwOption: SegmentedOption<LightingKind>[] =
-    singleHwEffects.length > 0 ? [{ value: "hw", label: t("lighting.hwBuiltin"), icon: <Cpu /> }] : [];
-  const swOption: SegmentedOption<LightingKind> = {
-    value: "effect",
-    label: t("lighting.effect"),
-    icon: <Sparkles />,
-    disabled: effects.length === 0,
-    title: effects.length === 0 ? t("lighting.noEffects") : undefined,
+  const selectKind = (kind: LightingKind) => {
+    if (kind === "perkey") {
+      if (!ledZone || !deviceId) return;
+      // Only open the editor: nothing is written until the user presses Apply. The draft is
+      // held (settle: false) so it does not snap back to the server mode meanwhile.
+      const cur: LightingMode | undefined =
+        draft.kind === "static" ? { mode: "static", color: draft.color } : firstMode;
+      const count = ledZone.led_info?.length ?? 0;
+      const saved = cur?.mode === "direct" && cur.colors.length === count;
+      const colors = saved
+        ? seedColors(cur, count)
+        : (cachedZoneColors(deviceId, ledZone.id, count) ?? seedColors(cur, count));
+      setPerKeyRead(!saved);
+      setPerKeySeed({ mode: "direct", colors });
+      commitLighting.cancel();
+      setDraft({ ...draft, kind }, { settle: false });
+    } else if (kind === "hw" && !draft.hwEffect && singleHwEffects[0]) {
+      updateDraft({ kind, hwEffect: singleHwEffects[0].id });
+    } else {
+      updateDraft({ kind });
+    }
   };
-  modeOptions.push(swOption, ...hwOption);
-  if (ledZone) modeOptions.push({ value: "perkey", label: t("lighting.perKey"), icon: <Grid3x3 /> });
 
   const effectName = (e: EffectDescriptor) =>
     e.id.startsWith("hw:")
@@ -542,9 +537,26 @@ function LightingModeEditor({
         ? t(`effect.${e.id}.param.${param}`, { defaultValue: fallback })
         : fallback;
 
-  const hsv = hexToHsv(draft.color);
   const paletteCount = draft.kind === "effect" || draft.kind === "hw" ? (fx?.color_count ?? 0) : 0;
   const paletteColor = (i: number) => draft.colors[i] ?? DEFAULT_PALETTE[i % 4];
+  const isEffect = draft.kind === "effect" || draft.kind === "hw";
+
+  const modeOptions: SegmentedOption<LightingKind>[] = [
+    { value: "off", label: t("lighting.off"), icon: <Power /> },
+    { value: "static", label: t("lighting.static"), icon: <Palette /> },
+    {
+      value: "effect",
+      label: t("lighting.effect"),
+      icon: <Sparkles />,
+      disabled: effects.length === 0,
+      title: effects.length === 0 ? t("lighting.noEffects") : undefined,
+    },
+  ];
+  if (singleHwEffects.length > 0) modeOptions.push({ value: "hw", label: t("lighting.hwBuiltin"), icon: <Cpu /> });
+  if (ledZone) modeOptions.push({ value: "perkey", label: t("lighting.perKey"), icon: <Grid3x3 /> });
+
+  // The built-in "static" effect is covered by the Static mode, so it is not listed again.
+  const gridEffects = draft.kind === "hw" ? singleHwEffects : effects.filter((e) => e.id !== "static");
 
   return (
     <div className="flex flex-col gap-4">
@@ -555,28 +567,7 @@ function LightingModeEditor({
             ariaLabel={t("lighting.mode")}
             value={draft.kind}
             disabled={disabled}
-            onChange={(kind) => {
-              if (kind === "perkey") {
-                if (!ledZone || !deviceId) return;
-                // Only open the editor: nothing is written until the user presses Apply. The draft is
-                // held (settle: false) so it does not snap back to the server mode meanwhile.
-                const cur: LightingMode | undefined =
-                  draft.kind === "static" ? { mode: "static", color: draft.color } : firstMode;
-                const count = ledZone.led_info?.length ?? 0;
-                const saved = cur?.mode === "direct" && cur.colors.length === count;
-                const colors = saved
-                  ? seedColors(cur, count)
-                  : (cachedZoneColors(deviceId, ledZone.id, count) ?? seedColors(cur, count));
-                setPerKeyRead(!saved);
-                setPerKeySeed({ mode: "direct", colors });
-                commitLighting.cancel();
-                setDraft({ ...draft, kind }, { settle: false });
-              } else if (kind === "hw" && !draft.hwEffect && singleHwEffects[0]) {
-                updateDraft({ kind, hwEffect: singleHwEffects[0].id });
-              } else {
-                updateDraft({ kind });
-              }
-            }}
+            onChange={selectKind}
             options={modeOptions}
           />
         </div>
@@ -598,145 +589,100 @@ function LightingModeEditor({
       {draft.kind === "off" && <p className="text-xs text-muted-foreground">{t("lighting.offHint")}</p>}
 
       {draft.kind === "static" && (
-        <div className="flex flex-wrap items-center gap-4">
-          <div className="flex min-w-[220px] flex-1 flex-col gap-1.5">
-            <div className="flex items-center justify-between text-xs">
-              <span className="font-medium text-foreground">{t("lighting.hue")}</span>
-              <span className="font-mono text-muted-foreground tabular-nums">{hsv.h}°</span>
-            </div>
-            <Slider
-              aria-label={t("lighting.hue")}
-              min={0}
-              max={360}
-              step={1}
-              disabled={disabled}
-              value={[hsv.h]}
-              onValueChange={(v) => {
-                const h = sliderValue(v);
-                const s = hsv.s < 10 ? 100 : hsv.s;
-                const val = hsv.v < 15 ? 100 : hsv.v;
-                updateDraft({ color: hsvToHex(h, s, val) });
-              }}
-            />
-            <div
-              aria-hidden
-              className="h-[10px] w-full rounded-[3px] border border-border"
-              style={{ background: HUE_BAR_GRADIENT }}
-            />
-          </div>
-
-          <div className="flex items-center gap-2">
-            <ColorField
-              label={t("lighting.staticColor")}
-              value={draft.color}
-              showHex={false}
-              onChange={(c) => updateDraft({ color: c })}
-            />
-            <HexColorInput
-              prefixed
-              color={draft.color}
-              onChange={(c) => updateDraft({ color: c })}
-              disabled={disabled}
-              aria-label={t("color.hex")}
-              className="h-8 w-24 rounded-md border border-border bg-input/40 px-2 font-mono text-xs uppercase outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40"
-            />
-          </div>
-        </div>
+        <ColorPicker
+          value={draft.color}
+          onChange={(c) => updateDraft({ color: c })}
+          swatches={PRESET_COLORS}
+          disabled={disabled}
+          className="max-w-xs"
+        />
       )}
 
-      {(draft.kind === "effect" || draft.kind === "hw") && (
+      {isEffect && (
         <div className="flex flex-col gap-4">
           <div
             role="radiogroup"
             aria-label={draft.kind === "hw" ? t("lighting.hwBuiltin") : t("lighting.effects")}
-            className="flex flex-wrap gap-1.5"
+            className={TILE_GRID}
           >
-            {(draft.kind === "hw" ? singleHwEffects : effects).map((e) => {
-              const selectedId = draft.kind === "hw" ? draft.hwEffect : draft.effect;
-              const on = e.id === selectedId;
-              return (
-                <button
-                  key={e.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={on}
-                  disabled={disabled}
-                  onClick={() =>
-                    draft.kind === "hw" ? updateDraft({ hwEffect: e.id }) : updateDraft({ effect: e.id })
-                  }
-                  className={cn(
-                    "inline-flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                    on
-                      ? "border-ring bg-popover text-foreground dark:border-[#8E8E96] dark:bg-[#232327]"
-                      : "border-border bg-card text-text-secondary hover:border-border-subtle hover:text-foreground",
-                  )}
-                >
+            {gridEffects.map((e) => (
+              <ModeTile
+                key={e.id}
+                name={effectName(e)}
+                swatch={
                   <span
                     aria-hidden
-                    className="h-2.5 w-6 shrink-0 rounded-[2px]"
+                    className="h-3 w-6 shrink-0 rounded-[2px]"
                     style={{ background: effectGradient(e) }}
                   />
-                  <span>{effectName(e)}</span>
-                  {on && <Check className="size-3 shrink-0" />}
-                </button>
-              );
-            })}
+                }
+                on={e.id === activeEffectId}
+                disabled={disabled}
+                onClick={() => (draft.kind === "hw" ? updateDraft({ hwEffect: e.id }) : updateDraft({ effect: e.id }))}
+              />
+            ))}
           </div>
 
           {draft.kind === "effect" && realtimeWhole && (
             <p className="text-xs text-muted-foreground">{t("lighting.realtimeWholeHint")}</p>
           )}
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <ValueSlider
-              label={paramLabel(fx, "brightness", t("lighting.brightness"))}
-              value={draft.brightness}
-              disabled={disabled}
-              onChange={(v) => updateDraft({ brightness: v })}
-            />
-            {(fx?.uses_speed ?? true) && (
+          <div className="flex flex-col gap-4 rounded-lg bg-muted/40 p-4">
+            <div className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
               <ValueSlider
-                label={paramLabel(fx, "speed", t("lighting.speed"))}
-                value={draft.speed}
+                label={paramLabel(fx, "brightness", t("lighting.brightness"))}
+                value={draft.brightness}
                 disabled={disabled}
-                onChange={(v) => updateDraft({ speed: v })}
+                onChange={(v) => updateDraft({ brightness: v })}
               />
-            )}
-            {fx?.uses_smoothness && (
-              <ValueSlider
-                label={paramLabel(fx, "smoothness", t("lighting.smoothness"))}
-                value={draft.smoothness}
-                min={1}
-                max={16}
-                unit=""
-                disabled={disabled}
-                onChange={(v) => updateDraft({ smoothness: v })}
-              />
-            )}
-          </div>
-
-          {paletteCount > 0 && (
-            <div className="flex flex-col gap-1.5">
-              <span className="text-sm font-medium">{paramLabel(fx, "colors", t("lighting.palette"))}</span>
-              <div className="flex flex-wrap gap-1.5">
-                {Array.from({ length: paletteCount }, (_, i) => (
-                  <ColorField
-                    key={i}
-                    showHex={false}
-                    label={t("lighting.colorN", { n: i + 1 })}
-                    value={paletteColor(i)}
-                    onChange={(c) => {
-                      const colors = Array.from({ length: paletteCount }, (_c, j) => paletteColor(j));
-                      colors[i] = c;
-                      updateDraft({ colors });
-                    }}
-                  />
-                ))}
-              </div>
+              {(fx?.uses_speed ?? true) && (
+                <ValueSlider
+                  label={paramLabel(fx, "speed", t("lighting.speed"))}
+                  value={draft.speed}
+                  disabled={disabled}
+                  onChange={(v) => updateDraft({ speed: v })}
+                />
+              )}
+              {fx?.uses_smoothness && (
+                <ValueSlider
+                  label={paramLabel(fx, "smoothness", t("lighting.smoothness"))}
+                  value={draft.smoothness}
+                  min={1}
+                  max={16}
+                  unit=""
+                  disabled={disabled}
+                  onChange={(v) => updateDraft({ smoothness: v })}
+                />
+              )}
             </div>
-          )}
+
+            {paletteCount > 0 && (
+              <div className="flex flex-col gap-1.5">
+                <span className="text-sm font-medium">{paramLabel(fx, "colors", t("lighting.palette"))}</span>
+                <div className="flex flex-wrap gap-1.5">
+                  {Array.from({ length: paletteCount }, (_, i) => (
+                    <ColorField
+                      key={i}
+                      showHex={false}
+                      label={t("lighting.colorN", { n: i + 1 })}
+                      value={paletteColor(i)}
+                      onChange={(c) => {
+                        const colors = Array.from({ length: paletteCount }, (_c, j) => paletteColor(j));
+                        colors[i] = c;
+                        updateDraft({ colors });
+                      }}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="border-t border-border pt-3">{whiteBalance}</div>
+          </div>
         </div>
       )}
+
+      {!isEffect && <div className="border-t border-border pt-3">{whiteBalance}</div>}
     </div>
   );
 }

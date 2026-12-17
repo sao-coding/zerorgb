@@ -197,3 +197,14 @@ export function onAppUpdateAvailable(cb: (u: AvailableUpdate) => void): Promise<
 
 export const getLogDir = () => invoke<string>("log_dir");
 export const openLogDir = () => invoke<void>("open_log_dir");
+
+export interface AppSettings {
+  version: number;
+  saved_colors: string[];
+  recent_colors: string[];
+  [extra: string]: unknown;
+}
+export const getAppSettings = () => invoke<AppSettings>("get_app_settings");
+export const updateAppSettings = (settings: AppSettings) => invoke<AppSettings>("update_app_settings", { settings });
+export const configDirPath = () => invoke<string>("config_dir_path");
+export const openConfigDir = () => invoke<void>("open_config_dir");
