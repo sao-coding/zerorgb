@@ -386,7 +386,12 @@
         "no_update": "請先檢查更新。",
         "not_downloaded": "請先下載更新。",
         "internal": "內部錯誤。"
-      }
+      },
+      "autoDescription": "啟動後在背景自動檢查是否有新版本。",
+      "noNotes": "此版本未提供更新說明。",
+      "skipVersion": "跳過此版本",
+      "skippedNotice": "已跳過 v{{version}} 的更新通知。",
+      "clearSkipped": "清除"
     },
     "adminAutostart": {
       "title": "權限與開機啟動",
@@ -406,6 +411,25 @@
       "installingPawnio": "正在安裝 PawnIO…",
       "pawnioInstalled": "PawnIO 安裝完成，感測器偵測將自動重試。",
       "pawnioInstalledReboot": "PawnIO 安裝完成，需要重新開機後感測器才會生效。"
+    },
+    "groups": {
+      "general": "一般",
+      "data": "設定與資料",
+      "sensors": "感測器",
+      "integrations": "整合服務",
+      "about": "關於",
+      "updates": "更新"
+    },
+    "sensors": {
+      "title": "硬體感測器",
+      "description": "讀取 CPU 溫度、主機板風扇轉速與記憶體 RGB 所需的驅動程式狀態。",
+      "pawnioLabel": "PawnIO 驅動程式",
+      "pawnioReadyHint": "PawnIO 已安裝並可正常使用。",
+      "needsAdminHint": "PawnIO 已安裝，但需要系統管理員權限才能讀取 CPU 與主機板感測器。",
+      "statusReady": "已就緒",
+      "statusMissing": "未安裝",
+      "statusNeedsAdmin": "需要管理員",
+      "releases": "下載頁面"
     }
   },
   "about": {
@@ -413,7 +437,11 @@
     "version": "版本",
     "tauriVersion": "Tauri 版本",
     "license": "授權",
-    "notice": "部分裝置通訊協定程式碼衍生自 OpenRGB（GPL-2.0-or-later）。"
+    "notice": "部分裝置通訊協定程式碼衍生自 OpenRGB（GPL-2.0-or-later）。",
+    "github": "GitHub",
+    "star": "在 GitHub 上按 Star",
+    "reportBug": "回報問題",
+    "releases": "更新紀錄"
   },
   "device": {
     "notFound": "找不到裝置",
@@ -774,8 +802,10 @@
       "registryFailed": "更新開機啟動登錄檔失敗（{{detail}}）。"
     },
     "pawnio": {
-      "downloadFailed": "下載 PawnIO 安裝程式失敗（{{detail}}）。",
-      "checksumMismatch": "PawnIO 安裝程式 SHA256 驗證失敗。",
+      "releaseLookupFailed": "無法取得最新 PawnIO 版本資訊（{{detail}}），請前往 {{url}} 手動下載。",
+      "downloadFailed": "下載 PawnIO 安裝程式失敗（{{detail}}），請前往 {{url}} 手動下載。",
+      "checksumMismatch": "PawnIO 安裝程式 SHA256 驗證失敗，請前往 {{url}} 手動下載。",
+      "signatureInvalid": "PawnIO 安裝程式數位簽章驗證失敗（{{detail}}），請前往 {{url}} 手動下載。",
       "installFailed": "安裝 PawnIO 失敗（{{detail}}）。"
     },
     "profile": {

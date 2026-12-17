@@ -645,6 +645,7 @@ export interface AppUpdateInfo {
   /** False while tauri.conf.json still has the placeholder updater key. */
   configured: boolean;
   releases_url: string;
+  skipped_version: string | null;
 }
 export interface AvailableUpdate {
   version: string;

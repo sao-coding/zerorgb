@@ -276,6 +276,51 @@
       "addedLightsTitle": "追加済みライト",
       "lightEnabled": "有効",
       "saveLights": "ライト設定を保存"
+    },
+    "groups": {
+      "general": "一般",
+      "data": "設定とデータ",
+      "sensors": "センサー",
+      "integrations": "連携サービス",
+      "about": "このアプリについて",
+      "updates": "アップデート"
+    },
+    "sensors": {
+      "title": "ハードウェアセンサー",
+      "description": "CPU温度、マザーボードファン速度、メモリRGBに必要なドライバーの状態。",
+      "pawnioLabel": "PawnIO ドライバー",
+      "pawnioReadyHint": "PawnIO はインストール済みで利用可能です。",
+      "needsAdminHint": "PawnIO はインストール済みですが、CPU・マザーボードセンサーの読み取りには管理者権限が必要です。",
+      "statusReady": "準備完了",
+      "statusMissing": "未インストール",
+      "statusNeedsAdmin": "管理者権限が必要",
+      "releases": "リリースページ"
+    },
+    "appUpdate": {
+      "autoDescription": "起動後にバックグラウンドで新しいバージョンを確認します。",
+      "noNotes": "リリースノートはありません。",
+      "skipVersion": "このバージョンをスキップ",
+      "skippedNotice": "v{{version}} の更新通知はスキップされています。",
+      "clearSkipped": "解除"
+    },
+    "adminAutostart": {
+      "title": "Permissions & Startup",
+      "description": "Administrator privileges (for CPU temperature & motherboard fan sensors) and automatic launch at Windows sign-in.",
+      "statusElevated": "Administrator",
+      "statusStandard": "Standard",
+      "runAsAdmin": "Run as administrator",
+      "runAsAdminDescription": "Automatically elevate via UAC when starting ZeroRGB (required for PawnIO CPU and motherboard sensors).",
+      "relaunchHint": "ZeroRGB is currently running without administrator privileges.",
+      "relaunchNow": "Restart as administrator",
+      "autostart": "Launch at login",
+      "autostartDescription": "Start minimized to the system tray when signing in and apply the active profile.",
+      "methodRegistry": "Registry",
+      "methodTask": "Task Scheduler (Highest)",
+      "pawnioMissingHint": "PawnIO driver is not installed. CPU temperature, motherboard fan, and RAM RGB features require it.",
+      "installPawnio": "Install PawnIO",
+      "installingPawnio": "Installing PawnIO…",
+      "pawnioInstalled": "PawnIO installed. Sensor detection will refresh automatically.",
+      "pawnioInstalledReboot": "PawnIO installed. A system reboot is required before sensors become available."
     }
   },
   "about": {
@@ -283,7 +328,11 @@
     "version": "バージョン",
     "tauriVersion": "Tauri バージョン",
     "license": "ライセンス",
-    "notice": "一部のデバイス通信プロトコルのコードは OpenRGB（GPL-2.0-or-later）に由来します。"
+    "notice": "一部のデバイス通信プロトコルのコードは OpenRGB（GPL-2.0-or-later）に由来します。",
+    "github": "GitHub",
+    "star": "GitHub で Star",
+    "reportBug": "不具合を報告",
+    "releases": "変更履歴"
   },
   "device": {
     "notFound": "デバイスが見つかりません",

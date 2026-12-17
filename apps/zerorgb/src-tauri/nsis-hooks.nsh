@@ -16,7 +16,8 @@
   MessageBox MB_YESNO|MB_ICONQUESTION "Install PawnIO driver?$\r$\n$\r$\nPawnIO is required to read CPU temperature, motherboard fan speeds, and RAM RGB." IDYES +2
     Goto _pawnio_done
 
-  nsExec::ExecToStack 'powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$$p = Join-Path $$env:TEMP \"PawnIO_setup.exe\"; try { Invoke-WebRequest -Uri \"https://github.com/namazso/PawnIO.Setup/releases/download/2.2.0/PawnIO_setup.exe\" -OutFile $$p -UseBasicParsing; if ((Get-FileHash $$p -Algorithm SHA256).Hash -ne \"1F519A22E47187F70A1379A48CA604981C4FCF694F4E65B734AAA74A9FBA3032\") { exit 2 }; $$proc = Start-Process -FilePath $$p -ArgumentList \"-install\",\"-silent\" -Wait -PassThru; exit $$proc.ExitCode } catch { exit 1 } finally { Remove-Item $$p -ErrorAction SilentlyContinue }"'
+  ; Delegate download, SHA256 digest verification, WinVerifyTrust check, and -install -silent to zerorgb-app.exe.
+  nsExec::ExecToStack '"$INSTDIR\zerorgb-app.exe" --install-pawnio'
   Pop $0 ; exit code
   Pop $1 ; output
 

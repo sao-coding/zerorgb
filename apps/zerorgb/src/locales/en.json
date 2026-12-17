@@ -396,7 +396,12 @@
         "no_update": "Check for updates first.",
         "not_downloaded": "Download the update first.",
         "internal": "Internal error."
-      }
+      },
+      "autoDescription": "Check for new versions in the background after startup.",
+      "noNotes": "No release notes provided.",
+      "skipVersion": "Skip this version",
+      "skippedNotice": "Update notifications for v{{version}} are skipped.",
+      "clearSkipped": "Clear"
     },
     "adminAutostart": {
       "title": "Permissions & Startup",
@@ -416,6 +421,25 @@
       "installingPawnio": "Installing PawnIO…",
       "pawnioInstalled": "PawnIO installed. Sensor detection will refresh automatically.",
       "pawnioInstalledReboot": "PawnIO installed. A system reboot is required before sensors become available."
+    },
+    "groups": {
+      "general": "General",
+      "data": "Configuration & Data",
+      "sensors": "Sensors",
+      "integrations": "Integrations",
+      "about": "About",
+      "updates": "Updates"
+    },
+    "sensors": {
+      "title": "Hardware Sensors",
+      "description": "Kernel driver status for CPU temperature, motherboard fan speeds, and RAM RGB.",
+      "pawnioLabel": "PawnIO Driver",
+      "pawnioReadyHint": "PawnIO is installed and available.",
+      "needsAdminHint": "PawnIO is installed, but administrator privileges are required to read CPU and motherboard sensors.",
+      "statusReady": "Ready",
+      "statusMissing": "Not installed",
+      "statusNeedsAdmin": "Needs admin",
+      "releases": "Releases"
     }
   },
   "about": {
@@ -423,7 +447,11 @@
     "version": "Version",
     "tauriVersion": "Tauri version",
     "license": "License",
-    "notice": "Parts of the device protocol code are derived from OpenRGB (GPL-2.0-or-later)."
+    "notice": "Parts of the device protocol code are derived from OpenRGB (GPL-2.0-or-later).",
+    "github": "GitHub",
+    "star": "Star on GitHub",
+    "reportBug": "Report a bug",
+    "releases": "Changelog"
   },
   "device": {
     "notFound": "Device not found",
@@ -792,8 +820,10 @@
       "registryFailed": "Failed to update startup registry entry ({{detail}})."
     },
     "pawnio": {
-      "downloadFailed": "Failed to download PawnIO installer ({{detail}}).",
-      "checksumMismatch": "PawnIO installer checksum verification failed.",
+      "releaseLookupFailed": "Failed to check the latest PawnIO release ({{detail}}). You can download it manually from {{url}}.",
+      "downloadFailed": "Failed to download PawnIO installer ({{detail}}). You can download it manually from {{url}}.",
+      "checksumMismatch": "PawnIO installer SHA256 verification failed. You can download it manually from {{url}}.",
+      "signatureInvalid": "PawnIO installer signature verification failed ({{detail}}). You can download it manually from {{url}}.",
       "installFailed": "Failed to install PawnIO ({{detail}})."
     },
     "profile": {

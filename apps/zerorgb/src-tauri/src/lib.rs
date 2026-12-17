@@ -59,7 +59,10 @@ fn spawn_startup_checks(app: tauri::AppHandle) {
         if settings.auto_check_app_updates && commands::app_update::is_configured(&app) {
             match commands::app_update::check(&app).await {
                 Ok(Some(update)) => {
-                    let _ = app.emit(APP_UPDATE_AVAILABLE_EVENT, update);
+                    let skipped = app.state::<AppState>().profiles.skipped_update_version();
+                    if skipped.as_deref() != Some(update.version.as_str()) {
+                        let _ = app.emit(APP_UPDATE_AVAILABLE_EVENT, update);
+                    }
                 }
                 Ok(None) => {}
                 Err(e) => tracing::info!("app update check: {}", e.message),
@@ -75,12 +78,31 @@ pub fn run() {
         std::process::exit(zerorgb_mqtt::broker::run_child());
     }
     let _log_guard = system::init_logging();
-    tracing::info!("zerorgb {} starting", env!("CARGO_PKG_VERSION"));
+    tracing::info!(
+        "zerorgb {} starting (pid {})",
+        env!("CARGO_PKG_VERSION"),
+        std::process::id()
+    );
+    if std::env::args().any(|a| a == system::admin::INSTALL_PAWNIO_ARG) {
+        tracing::info!("running headless PawnIO installation");
+        std::process::exit(system::admin::install_pawnio_headless());
+    }
+    if let Some(parent_pid) = system::admin::parse_relaunch_from_arg() {
+        system::admin::wait_for_parent_exit(parent_pid, std::time::Duration::from_secs(10));
+    }
     let minimized = std::env::args().any(|a| a == "--minimized");
 
     let initial_profiles =
         profiles::store::ProfileStore::load(system::config_dir().map(|d| d.join("config.json")));
-    if initial_profiles.run_as_admin() && !system::admin::is_elevated() {
+    let elevated = system::admin::is_elevated();
+    tracing::info!(
+        elevated,
+        run_as_admin = initial_profiles.run_as_admin(),
+        minimized,
+        "startup privilege check"
+    );
+    if initial_profiles.run_as_admin() && !elevated {
+        tracing::info!("run_as_admin is enabled and process is not elevated; relaunching as admin");
         match system::admin::relaunch_as_admin() {
             Ok(()) => {
                 tracing::info!("relaunched as administrator, exiting unelevated process");
@@ -160,6 +182,7 @@ pub fn run() {
             commands::app_update::app_update_check,
             commands::app_update::app_update_download,
             commands::app_update::app_update_install,
+            commands::app_update::app_update_skip,
             commands::admin::get_admin_autostart_status,
             commands::admin::set_run_as_admin,
             commands::admin::set_autostart,

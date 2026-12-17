@@ -1,16 +1,14 @@
 import { useEffect, useState } from "react";
-import { Download, RefreshCw, Shield, ShieldCheck } from "lucide-react";
+import { RefreshCw, Shield, ShieldCheck } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { SectionCard } from "@/components/section-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { useSensorProblems } from "@/hooks/use-sensors";
 import {
   formatApiError,
   getAdminAutostartStatus,
-  installPawnio,
   relaunchAsAdmin,
   setAutostart,
   setRunAsAdmin,
@@ -30,9 +28,6 @@ export function AdminAutostartSection() {
   const [status, setStatus] = useState<AdminAutostartStatus>(DEFAULT_STATUS);
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [installingPawnio, setInstallingPawnio] = useState(false);
-  const sensorProblems = useSensorProblems();
-  const pawnIoMissing = sensorProblems.some((p) => p.status.state === "pawn_io_missing");
 
   useEffect(() => {
     let active = true;
@@ -79,22 +74,6 @@ export function AdminAutostartSection() {
     } catch (e) {
       notify.error(formatApiError(e, t));
       setBusy(false);
-    }
-  };
-
-  const handleInstallPawnio = async () => {
-    setInstallingPawnio(true);
-    try {
-      const res = await installPawnio();
-      notify.success(
-        res.reboot_required
-          ? t("settings.adminAutostart.pawnioInstalledReboot")
-          : t("settings.adminAutostart.pawnioInstalled"),
-      );
-    } catch (e) {
-      notify.error(formatApiError(e, t));
-    } finally {
-      setInstallingPawnio(false);
     }
   };
 
@@ -167,18 +146,6 @@ export function AdminAutostartSection() {
             onCheckedChange={(v) => void handleAutostart(v)}
           />
         </div>
-
-        {pawnIoMissing && (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-muted/40 px-3 py-2">
-            <p className="text-xs text-muted-foreground">{t("settings.adminAutostart.pawnioMissingHint")}</p>
-            <Button variant="outline" size="sm" disabled={installingPawnio} onClick={() => void handleInstallPawnio()}>
-              <Download />{" "}
-              {installingPawnio
-                ? t("settings.adminAutostart.installingPawnio")
-                : t("settings.adminAutostart.installPawnio")}
-            </Button>
-          </div>
-        )}
       </div>
     </SectionCard>
   );

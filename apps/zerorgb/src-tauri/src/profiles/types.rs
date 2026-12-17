@@ -93,6 +93,9 @@ pub struct ConfigFile {
     /// Automatically relaunch with administrator privileges on startup.
     #[serde(default, skip_serializing_if = "is_false")]
     pub run_as_admin: bool,
+    /// App update version skipped by the user.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skipped_update_version: Option<String>,
 }
 
 #[allow(
@@ -118,6 +121,7 @@ impl Default for ConfigFile {
             saved_colors: vec![],
             recent_colors: vec![],
             run_as_admin: false,
+            skipped_update_version: None,
         }
     }
 }

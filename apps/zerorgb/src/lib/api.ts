@@ -216,6 +216,7 @@ export const appUpdateInfo = () => invoke<AppUpdateInfo>("app_update_info");
 export const appUpdateCheck = () => invoke<AvailableUpdate | null>("app_update_check");
 export const appUpdateDownload = () => invoke<AvailableUpdate>("app_update_download");
 export const appUpdateInstall = () => invoke<void>("app_update_install");
+export const appUpdateSkip = (version: string | null) => invoke<void>("app_update_skip", { version });
 
 export function onStoreEvent(cb: (p: { updates: number; recommendations: number }) => void): Promise<UnlistenFn> {
   return listen<{ updates: number; recommendations: number }>(STORE_EVENT, (e) => cb(e.payload));

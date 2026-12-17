@@ -132,6 +132,14 @@ impl ProfileStore {
         c.run_as_admin = enabled;
         self.persist(&c)
     }
+    pub fn skipped_update_version(&self) -> Option<String> {
+        self.lock().skipped_update_version.clone()
+    }
+    pub fn set_skipped_update_version(&self, version: Option<String>) -> Result<()> {
+        let mut c = self.lock();
+        c.skipped_update_version = version;
+        self.persist(&c)
+    }
     /// Saved and recent picker colours.
     pub fn colors(&self) -> (Vec<String>, Vec<String>) {
         let c = self.lock();
