@@ -65,13 +65,7 @@ LED reads (the gaps of a sparse matrix).
 * The virtual matrix of a zone with per-LED `positions` is built from the positions (see
   `docs/effect-plugins.md`).
 
-## Original effects (not ported)
+## Original effect (not ported)
 
-Four more effects are bundled that are not ports: `Plasma`, `ColorfulV1`, `MarqueeV1` and
-`MusicV1`. They were written from scratch for zerorgb and are licensed AGPL-3.0-or-later (see
-`NOTICE`). `ColorfulV1`, `MarqueeV1` and `MusicV1` follow the parameter shapes and labels of the
-Skydimo V1 effects but not their code; the `range` and `colors` parameters of `ColorfulV1` are
-always shown (the Skydimo manifest hides them in one mode), because several modes use them.
-Each carries a `lib/layout.lua` that orders the lit cells along the strip (LED order for strips,
-perimeter order for frame-shaped zones, columns for plain matrices). With these, 58 effects are
-bundled.
+`Plasma` is bundled as well but is not a port: it was written from scratch for zerorgb and is
+licensed AGPL-3.0-or-later (see `NOTICE`). With it, 55 effects are bundled.
