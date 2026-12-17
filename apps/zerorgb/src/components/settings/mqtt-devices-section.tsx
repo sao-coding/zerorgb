@@ -386,8 +386,10 @@ export function MqttDevicesSection() {
           </div>
         }
       >
-        <div
-          role="status"
+        {(draft.builtin.enabled || Boolean(broker.error)) && (
+          <>
+            <div
+              role="status"
           className={`flex flex-col gap-1 rounded-lg border px-3 py-2 text-xs ${
             broker.error ? "border-destructive/40 bg-destructive/10" : "bg-muted/40"
           }`}
@@ -527,6 +529,8 @@ export function MqttDevicesSection() {
             {t("settings.mqtt.saveBroker")}
           </Button>
         </div>
+          </>
+        )}
       </SectionCard>
 
       {/* Card 2: MQTT Client Connection */}
@@ -549,8 +553,10 @@ export function MqttDevicesSection() {
           </div>
         }
       >
-        <div
-          role="status"
+        {(draft.enabled || Boolean(errorDetail)) && (
+          <>
+            <div
+              role="status"
           className={`flex flex-col gap-1 rounded-lg border px-3 py-2 text-xs ${
             errorDetail ? "border-destructive/40 bg-destructive/10" : "bg-muted/40"
           }`}
@@ -734,9 +740,12 @@ export function MqttDevicesSection() {
             {t("settings.mqtt.saveConnection")}
           </Button>
         </div>
+          </>
+        )}
       </SectionCard>
 
       {/* Card 3: MQTT Lights */}
+      {(draft.enabled || draft.builtin.enabled || draft.lights.length > 0) && (
       <SectionCard
         title={t("settings.mqtt.lightsCardTitle")}
         description={t("settings.mqtt.lightsCardDescription")}
@@ -997,6 +1006,7 @@ export function MqttDevicesSection() {
           </div>
         </div>
       </SectionCard>
+      )}
     </div>
   );
 }

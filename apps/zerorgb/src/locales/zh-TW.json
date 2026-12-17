@@ -418,7 +418,8 @@
       "sensors": "感測器",
       "integrations": "整合服務",
       "about": "關於",
-      "updates": "更新"
+      "updates": "更新",
+      "system": "系統"
     },
     "sensors": {
       "title": "硬體感測器",
@@ -430,6 +431,21 @@
       "statusMissing": "未安裝",
       "statusNeedsAdmin": "需要管理員",
       "releases": "下載頁面"
+    },
+    "categories": {
+      "general": "一般",
+      "startup": "啟動與權限",
+      "sensors": "感測器",
+      "automation": "自動化",
+      "openrgb": "SDK 伺服器 / OpenRGB",
+      "httpApi": "HTTP API",
+      "mqtt": "MQTT",
+      "updates": "更新",
+      "about": "關於"
+    },
+    "automation": {
+      "emptyTitle": "自動化規則",
+      "emptyHint": "自動切換設定檔與關閉螢幕規則將顯示於此。"
     }
   },
   "about": {

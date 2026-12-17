@@ -283,7 +283,8 @@
       "sensors": "センサー",
       "integrations": "連携サービス",
       "about": "このアプリについて",
-      "updates": "アップデート"
+      "updates": "アップデート",
+      "system": "システム"
     },
     "sensors": {
       "title": "ハードウェアセンサー",
@@ -321,6 +322,21 @@
       "installingPawnio": "Installing PawnIO…",
       "pawnioInstalled": "PawnIO installed. Sensor detection will refresh automatically.",
       "pawnioInstalledReboot": "PawnIO installed. A system reboot is required before sensors become available."
+    },
+    "categories": {
+      "general": "一般",
+      "startup": "起動と権限",
+      "sensors": "センサー",
+      "automation": "自動化",
+      "openrgb": "SDK サーバー / OpenRGB",
+      "httpApi": "HTTP API",
+      "mqtt": "MQTT",
+      "updates": "アップデート",
+      "about": "このアプリについて"
+    },
+    "automation": {
+      "emptyTitle": "自動化ルール",
+      "emptyHint": "自動プロファイル切り替えと画面オフのルールがここに表示されます。"
     }
   },
   "about": {

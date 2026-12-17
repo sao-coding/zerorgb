@@ -418,7 +418,8 @@
       "sensors": "传感器",
       "integrations": "集成服务",
       "about": "关于",
-      "updates": "更新"
+      "updates": "更新",
+      "system": "系统"
     },
     "sensors": {
       "title": "硬件传感器",
@@ -430,6 +431,21 @@
       "statusMissing": "未安装",
       "statusNeedsAdmin": "需要管理员",
       "releases": "发布页面"
+    },
+    "categories": {
+      "general": "常规",
+      "startup": "启动与权限",
+      "sensors": "传感器",
+      "automation": "自动化",
+      "openrgb": "SDK 服务器 / OpenRGB",
+      "httpApi": "HTTP API",
+      "mqtt": "MQTT",
+      "updates": "更新",
+      "about": "关于"
+    },
+    "automation": {
+      "emptyTitle": "自动化规则",
+      "emptyHint": "自动切换配置文件与关闭屏幕规则将显示于此。"
     }
   },
   "about": {

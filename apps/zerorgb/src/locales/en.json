@@ -428,7 +428,8 @@
       "sensors": "Sensors",
       "integrations": "Integrations",
       "about": "About",
-      "updates": "Updates"
+      "updates": "Updates",
+      "system": "System"
     },
     "sensors": {
       "title": "Hardware Sensors",
@@ -440,6 +441,21 @@
       "statusMissing": "Not installed",
       "statusNeedsAdmin": "Needs admin",
       "releases": "Releases"
+    },
+    "categories": {
+      "general": "General",
+      "startup": "Startup & permissions",
+      "sensors": "Sensors",
+      "automation": "Automation",
+      "openrgb": "SDK Server / OpenRGB",
+      "httpApi": "HTTP API",
+      "mqtt": "MQTT",
+      "updates": "Updates",
+      "about": "About"
+    },
+    "automation": {
+      "emptyTitle": "Automation rules",
+      "emptyHint": "Automatic profile switching and display-off rules will appear here."
     }
   },
   "about": {

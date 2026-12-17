@@ -18,7 +18,7 @@ export function SectionCard({
   /** Small inline info/badges next to the title. */
   meta?: ReactNode;
   actions?: ReactNode;
-  children: ReactNode;
+  children?: ReactNode;
   className?: string;
   bodyClassName?: string;
 }) {
@@ -26,7 +26,12 @@ export function SectionCard({
     <section
       className={cn("flex flex-col rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10", className)}
     >
-      <header className="flex items-center justify-between gap-3 border-b border-border/60 px-4 py-3">
+      <header
+        className={cn(
+          "flex items-center justify-between gap-3 px-4 py-3",
+          children && "border-b border-border/60",
+        )}
+      >
         <div className="flex min-w-0 items-center gap-2">
           {icon && <span className="text-muted-foreground [&_svg]:size-4">{icon}</span>}
           <div className="min-w-0">
@@ -39,7 +44,7 @@ export function SectionCard({
         </div>
         {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
       </header>
-      <div className={cn("flex flex-col gap-4 p-4", bodyClassName)}>{children}</div>
+      {children && <div className={cn("flex flex-col gap-4 p-4", bodyClassName)}>{children}</div>}
     </section>
   );
 }

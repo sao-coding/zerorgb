@@ -104,9 +104,11 @@ export function OpenRgbServerSection() {
         </div>
       }
     >
-      {status.state === "error" && (
-        <p className="rounded-lg bg-destructive/10 px-3 py-2 text-xs text-destructive">{status.message}</p>
-      )}
+      {(draft.enabled || status.state === "error") && (
+        <>
+          {status.state === "error" && (
+            <p className="rounded-lg bg-destructive/10 px-3 py-2 text-xs text-destructive">{status.message}</p>
+          )}
 
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="flex flex-col gap-1.5">
@@ -188,6 +190,8 @@ export function OpenRgbServerSection() {
           {t("settings.openrgb.save")}
         </Button>
       </div>
+        </>
+      )}
     </SectionCard>
   );
 }
