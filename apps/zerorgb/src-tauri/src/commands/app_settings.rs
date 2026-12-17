@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
-use crate::error::{internal, Result};
+use crate::error::{internal_key, Result};
 use crate::state::AppState;
 
 /// Wire shape of the app preferences stored in `config.json`.
@@ -16,7 +16,12 @@ pub struct AppSettings {
 }
 
 fn dir() -> Result<std::path::PathBuf> {
-    crate::system::config_dir().ok_or_else(|| internal("cannot resolve the config directory"))
+    crate::system::config_dir().ok_or_else(|| {
+        internal_key(
+            "errors.config.dirUnavailable",
+            "cannot resolve the config directory",
+        )
+    })
 }
 
 #[tauri::command]
@@ -51,12 +56,25 @@ pub fn config_dir_path() -> Result<String> {
 #[tauri::command]
 pub fn open_config_dir() -> Result<()> {
     let dir = dir()?;
-    std::fs::create_dir_all(&dir)
-        .map_err(|e| internal(format!("cannot create {}: {e}", dir.display())))?;
+    std::fs::create_dir_all(&dir).map_err(|e| {
+        internal_key(
+            "errors.settings.createDirFailed",
+            format!("cannot create {}: {e}", dir.display()),
+        )
+        .with_param("path", dir.display().to_string())
+        .with_param("detail", e.to_string())
+    })?;
     // explorer.exe returns exit code 1 even on success, so only spawn failures are errors.
     std::process::Command::new("explorer")
         .arg(&dir)
         .spawn()
-        .map_err(|e| internal(format!("cannot open {}: {e}", dir.display())))?;
+        .map_err(|e| {
+            internal_key(
+                "errors.settings.openDirFailed",
+                format!("cannot open {}: {e}", dir.display()),
+            )
+            .with_param("path", dir.display().to_string())
+            .with_param("detail", e.to_string())
+        })?;
     Ok(())
 }

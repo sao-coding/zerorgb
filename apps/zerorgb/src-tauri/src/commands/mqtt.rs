@@ -2,7 +2,7 @@ use tauri::State;
 use zerorgb_api::ApiError;
 use zerorgb_mqtt::{BrokerStatus, DiscoveredMqttLight, MqttConfig, MqttStatus};
 
-use crate::error::invalid;
+use crate::error::invalid_key;
 use crate::state::AppState;
 
 #[tauri::command]
@@ -15,7 +15,9 @@ pub fn set_mqtt_config(
     state: State<'_, AppState>,
     config: MqttConfig,
 ) -> Result<MqttConfig, ApiError> {
-    let normalized = config.normalized_and_validated().map_err(invalid)?;
+    let normalized = config
+        .normalized_and_validated()
+        .map_err(|e| invalid_key("errors.mqtt.invalidConfig", e.clone()).with_param("detail", e))?;
     state.profiles.set_mqtt_config(&normalized)?;
     if let Some(mqtt) = &state.mqtt {
         mqtt.update_config(normalized.clone());
@@ -64,7 +66,9 @@ pub fn scan_mqtt(
     if config.is_builtin() {
         config.builtin.enabled = true;
     }
-    let normalized = config.normalized_and_validated().map_err(invalid)?;
+    let normalized = config
+        .normalized_and_validated()
+        .map_err(|e| invalid_key("errors.mqtt.invalidConfig", e.clone()).with_param("detail", e))?;
     state.profiles.set_mqtt_config(&normalized)?;
     if let Some(mqtt) = &state.mqtt {
         mqtt.update_config(normalized.clone());

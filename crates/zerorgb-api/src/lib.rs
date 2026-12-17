@@ -9,7 +9,7 @@
 pub mod wire;
 
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use zerorgb_core::color_correction::ColorCorrection;
 use zerorgb_core::device::{DeviceId, DeviceInfo};
 use zerorgb_core::display::DisplayState;
@@ -269,6 +269,10 @@ pub struct StatusInfo {
 pub struct ApiError {
     pub code: ErrorCode,
     pub message: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub params: Option<BTreeMap<String, String>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -286,7 +290,38 @@ impl ApiError {
         Self {
             code,
             message: message.into(),
+            key: None,
+            params: None,
         }
+    }
+
+    pub fn with_key(code: ErrorCode, key: impl Into<String>, message: impl Into<String>) -> Self {
+        Self {
+            code,
+            message: message.into(),
+            key: Some(key.into()),
+            params: None,
+        }
+    }
+
+    #[must_use]
+    pub fn with_param(mut self, k: impl Into<String>, v: impl Into<String>) -> Self {
+        self.params
+            .get_or_insert_with(BTreeMap::new)
+            .insert(k.into(), v.into());
+        self
+    }
+
+    #[must_use]
+    pub fn with_params(
+        mut self,
+        params: impl IntoIterator<Item = (impl Into<String>, impl Into<String>)>,
+    ) -> Self {
+        let map = self.params.get_or_insert_with(BTreeMap::new);
+        for (k, v) in params {
+            map.insert(k.into(), v.into());
+        }
+        self
     }
 }
 

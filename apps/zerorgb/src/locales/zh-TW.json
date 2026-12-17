@@ -386,7 +386,66 @@
         "no_update": "請先檢查更新。",
         "not_downloaded": "請先下載更新。",
         "internal": "內部錯誤。"
-      }
+      },
+      "autoDescription": "啟動後在背景自動檢查是否有新版本。",
+      "noNotes": "此版本未提供更新說明。",
+      "skipVersion": "跳過此版本",
+      "skippedNotice": "已跳過 v{{version}} 的更新通知。",
+      "clearSkipped": "清除"
+    },
+    "adminAutostart": {
+      "title": "權限與開機啟動",
+      "description": "管理員權限（讀取 CPU 溫度與主機板風扇感測器所需）與登入 Windows 時自動啟動。",
+      "statusElevated": "系統管理員",
+      "statusStandard": "一般權限",
+      "runAsAdmin": "以系統管理員身分執行",
+      "runAsAdminDescription": "啟動 ZeroRGB 時自動透過 UAC 提權（PawnIO 讀取 CPU 與主機板感測器所需）。",
+      "relaunchHint": "ZeroRGB 目前未以系統管理員權限執行。",
+      "relaunchNow": "立即以管理員重新啟動",
+      "autostart": "開機時啟動",
+      "autostartDescription": "登入系統時自動在系統匣背景啟動並套用上次的燈效設定檔。",
+      "methodRegistry": "登錄檔啟動項",
+      "methodTask": "工作排程器（最高權限）",
+      "pawnioMissingHint": "尚未安裝 PawnIO 驅動程式，CPU 溫度、主機板風扇與記憶體 RGB 功能需要此驅動。",
+      "installPawnio": "安裝 PawnIO",
+      "installingPawnio": "正在安裝 PawnIO…",
+      "pawnioInstalled": "PawnIO 安裝完成，感測器偵測將自動重試。",
+      "pawnioInstalledReboot": "PawnIO 安裝完成，需要重新開機後感測器才會生效。"
+    },
+    "groups": {
+      "general": "一般",
+      "data": "設定與資料",
+      "sensors": "感測器",
+      "integrations": "整合服務",
+      "about": "關於",
+      "updates": "更新",
+      "system": "系統"
+    },
+    "sensors": {
+      "title": "硬體感測器",
+      "description": "讀取 CPU 溫度、主機板風扇轉速與記憶體 RGB 所需的驅動程式狀態。",
+      "pawnioLabel": "PawnIO 驅動程式",
+      "pawnioReadyHint": "PawnIO 已安裝並可正常使用。",
+      "needsAdminHint": "PawnIO 已安裝，但需要系統管理員權限才能讀取 CPU 與主機板感測器。",
+      "statusReady": "已就緒",
+      "statusMissing": "未安裝",
+      "statusNeedsAdmin": "需要管理員",
+      "releases": "下載頁面"
+    },
+    "categories": {
+      "general": "一般",
+      "startup": "啟動與權限",
+      "sensors": "感測器",
+      "automation": "自動化",
+      "openrgb": "SDK 伺服器 / OpenRGB",
+      "httpApi": "HTTP API",
+      "mqtt": "MQTT",
+      "updates": "更新",
+      "about": "關於"
+    },
+    "automation": {
+      "emptyTitle": "自動化規則",
+      "emptyHint": "自動切換設定檔與關閉螢幕規則將顯示於此。"
     }
   },
   "about": {
@@ -394,7 +453,11 @@
     "version": "版本",
     "tauriVersion": "Tauri 版本",
     "license": "授權",
-    "notice": "部分裝置通訊協定程式碼衍生自 OpenRGB（GPL-2.0-or-later）。"
+    "notice": "部分裝置通訊協定程式碼衍生自 OpenRGB（GPL-2.0-or-later）。",
+    "github": "GitHub",
+    "star": "在 GitHub 上按 Star",
+    "reportBug": "回報問題",
+    "releases": "更新紀錄"
   },
   "device": {
     "notFound": "找不到裝置",
@@ -735,5 +798,71 @@
     "resetAll": "全部還原預設",
     "save": "儲存並重新初始化",
     "saving": "儲存中…"
+  },
+  "errors": {
+    "code": {
+      "not_found": "找不到目標：{{detail}}",
+      "invalid_argument": "參數無效：{{detail}}",
+      "unsupported": "不支援的操作：{{detail}}",
+      "permission_denied": "權限不足：{{detail}}",
+      "internal": "內部錯誤：{{detail}}"
+    },
+    "admin": {
+      "uacCancelled": "已取消系統管理員提權。",
+      "relaunchFailed": "無法以系統管理員重新啟動（{{detail}}）。"
+    },
+    "autostart": {
+      "requiresAdmin": "開啟管理員開機啟動前，請先以系統管理員身分重新啟動。",
+      "taskCreateFailed": "建立開機啟動排程工作失敗（{{detail}}）。",
+      "taskDeleteFailed": "移除開機啟動排程工作失敗（{{detail}}）。",
+      "registryFailed": "更新開機啟動登錄檔失敗（{{detail}}）。"
+    },
+    "pawnio": {
+      "releaseLookupFailed": "無法取得最新 PawnIO 版本資訊（{{detail}}），請前往 {{url}} 手動下載。",
+      "downloadFailed": "下載 PawnIO 安裝程式失敗（{{detail}}），請前往 {{url}} 手動下載。",
+      "checksumMismatch": "PawnIO 安裝程式 SHA256 驗證失敗，請前往 {{url}} 手動下載。",
+      "signatureInvalid": "PawnIO 安裝程式數位簽章驗證失敗（{{detail}}），請前往 {{url}} 手動下載。",
+      "installFailed": "安裝 PawnIO 失敗（{{detail}}）。"
+    },
+    "profile": {
+      "notFound": "找不到設定檔（{{id}}）。",
+      "emptyName": "設定檔名稱不可為空。",
+      "invalidFormat": "設定檔格式無效（{{detail}}）。"
+    },
+    "config": {
+      "invalidFormat": "設定檔格式無效（{{detail}}）。",
+      "dirUnavailable": "無法取得設定目錄路徑。",
+      "ioFailed": "設定檔讀寫失敗（{{detail}}）。"
+    },
+    "settings": {
+      "logDirUnavailable": "無法取得記錄檔目錄路徑。",
+      "openDirFailed": "無法開啟資料夾 {{path}}（{{detail}}）。",
+      "createDirFailed": "無法建立資料夾 {{path}}（{{detail}}）。",
+      "invalidLanguage": "無效的語言代碼：{{tag}}。",
+      "regionPickerFailed": "無法開啟區域選取器（{{detail}}）。"
+    },
+    "runtime": {
+      "unavailable": "背景服務尚未啟動。",
+      "shutDown": "背景服務已關閉。",
+      "unexpectedResponse": "背景服務回傳了非預期的回應。",
+      "effectRegistryUnavailable": "無法存取燈效註冊表。"
+    },
+    "display": {
+      "notFound": "找不到螢幕（{{device}}#{{display}}）。",
+      "renderFailed": "無法產生螢幕預覽（{{detail}}）。"
+    },
+    "device": {
+      "notFound": "找不到裝置（{{id}}）。",
+      "readColorsFailed": "讀取燈區顏色失敗（{{detail}}）。"
+    },
+    "mqtt": {
+      "invalidConfig": "MQTT 設定無效（{{detail}}）。"
+    },
+    "http": {
+      "invalidConfig": "HTTP API 設定無效（{{detail}}）。"
+    },
+    "openrgb": {
+      "invalidConfig": "OpenRGB 伺服器設定無效（{{detail}}）。"
+    }
   }
 }
