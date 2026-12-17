@@ -1,0 +1,18 @@
+{
+  "meta": {
+    "name": "呼吸圆环",
+    "description": "圆形光环平滑扩展与收缩，模拟呼吸节律。",
+    "category": "幻彩"
+  },
+  "params": {
+    "groups": {
+      "animation": "动画",
+      "color": "颜色"
+    },
+    "speed": "速度",
+    "thickness": "厚度",
+    "random": "随机颜色",
+    "color": "颜色"
+  }
+}
+

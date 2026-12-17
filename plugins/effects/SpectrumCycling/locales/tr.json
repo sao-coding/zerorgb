@@ -1,0 +1,16 @@
+{
+  "meta": {
+    "name": "Spektrum Döngüsü",
+    "description": "Tüm LED'ler tam renk tonları spektrumu boyunca birlikte döngü yapar ve tüm bölgede her zaman tekdüze, düz bir renk korunur.",
+    "category": "Renkli"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animasyon",
+      "color": "Renk"
+    },
+    "speed": "Hız",
+    "saturation": "Doygunluk"
+  }
+}
+

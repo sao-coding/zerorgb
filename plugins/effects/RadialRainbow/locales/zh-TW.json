@@ -1,0 +1,24 @@
+{
+  "meta": {
+    "name": "徑向彩虹",
+    "description": "同心彩虹圓環或方塊從中心點向外放射，營造出隧道般的深度效果。",
+    "category": "幻彩"
+  },
+  "params": {
+    "groups": {
+      "animation": "動畫",
+      "pattern": "圖樣",
+      "center": "中心位置"
+    },
+    "speed": "速度",
+    "frequency": "頻率",
+    "shape": "形狀",
+    "cx": "X 位置",
+    "cy": "Y 位置",
+    "shapeOptions": {
+      "circles": "圓形",
+      "squares": "方形"
+    }
+  }
+}
+

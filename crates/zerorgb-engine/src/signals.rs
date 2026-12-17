@@ -1,4 +1,4 @@
-//! Signals: live inputs (audio spectrum, later screen color, foreground app, ...) that effects
+//! Signals: live inputs (audio spectrum, screen color, later foreground app, ...) that effects
 //! can read while rendering.
 //!
 //! * [`Signals`] is the plain-data snapshot handed to effects through `RenderContext`.
@@ -13,30 +13,59 @@ use std::sync::Arc;
 use parking_lot::{Mutex, RwLock};
 
 pub mod audio;
+pub mod screen;
 
 pub use audio::{AudioSpectrum, Smoother, BANDS, BINS, MAX_SMOOTHNESS};
+pub use screen::{region_preset_rect, ColorSmoother, ScreenGrid, GRID_CELLS, GRID_COLS, GRID_ROWS};
 
 /// Identifies one kind of signal. Add a variant per new signal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SignalKind {
     AudioSpectrum,
+    /// Average colors of the primary display on a coarse grid.
+    ScreenGrid,
 }
 
 /// Snapshot of every signal. A signal nobody subscribes to stays at its zero value.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct Signals {
     pub audio: AudioSpectrum,
+    pub screen: ScreenGrid,
+}
+
+/// Choices for the capture sources, set by the active effect (last writer wins). `None` = default.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SourceSettings {
+    /// Audio output device id to capture (loopback); default output when `None`.
+    pub audio_device: Option<String>,
+    /// Monitor id (DXGI device name) to capture; primary when `None`.
+    pub display: Option<String>,
+    /// `[x, y, w, h]` in pixels of that monitor; whole monitor when `None`.
+    pub region: Option<[u32; 4]>,
+    /// Named region (see [`region_preset_rect`]); resolved against the captured monitor's actual
+    /// size and taking precedence over `region`.
+    pub region_preset: Option<String>,
 }
 
 /// Write side of the hub, handed to a running source.
 #[derive(Clone)]
 pub struct SignalWriter {
     shared: Arc<RwLock<Signals>>,
+    settings: Arc<RwLock<SourceSettings>>,
 }
 
 impl SignalWriter {
     pub fn set_audio(&self, v: AudioSpectrum) {
         self.shared.write().audio = v;
+    }
+
+    pub fn set_screen(&self, v: &ScreenGrid) {
+        self.shared.write().screen = *v;
+    }
+
+    /// The current [`SourceSettings`].
+    pub fn settings(&self) -> SourceSettings {
+        self.settings.read().clone()
     }
 }
 
@@ -57,6 +86,7 @@ struct Entry {
 
 struct Inner {
     shared: Arc<RwLock<Signals>>,
+    settings: Arc<RwLock<SourceSettings>>,
     sources: HashMap<SignalKind, Entry>,
 }
 
@@ -83,6 +113,7 @@ impl SignalHub {
         Self {
             inner: Arc::new(Inner {
                 shared: Arc::default(),
+                settings: Arc::default(),
                 sources,
             }),
         }
@@ -113,6 +144,16 @@ impl SignalHub {
         *self.inner.shared.read()
     }
 
+    /// Replace the capture-source choices; running sources pick them up on their next tick.
+    pub fn set_settings(&self, s: SourceSettings) {
+        *self.inner.settings.write() = s;
+    }
+
+    /// Current capture-source choices.
+    pub fn settings(&self) -> SourceSettings {
+        self.inner.settings.read().clone()
+    }
+
     /// Number of live subscriptions to `kind`.
     pub fn subscribers(&self, kind: SignalKind) -> usize {
         self.inner
@@ -124,6 +165,7 @@ impl SignalHub {
     fn writer(&self) -> SignalWriter {
         SignalWriter {
             shared: Arc::clone(&self.inner.shared),
+            settings: Arc::clone(&self.inner.settings),
         }
     }
 }
@@ -147,6 +189,7 @@ impl Drop for Subscription {
             drop(st.1.take());
             entry.source.reset(&SignalWriter {
                 shared: Arc::clone(&self.inner.shared),
+                settings: Arc::clone(&self.inner.settings),
             });
         }
     }

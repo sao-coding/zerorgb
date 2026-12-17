@@ -1,0 +1,214 @@
+{
+  "id": "ScreenMirror",
+  "version": "1.0.1",
+  "name": "meta.name",
+  "publisher": "Skydimo",
+  "description": "meta.description",
+  "repository": "https://github.com/Skydimo-Team/OpenRGBEffectsPlugin",
+  "license": "GPL-2.0-or-later",
+  "type": "effect",
+  "language": "lua",
+  "entry": "main.lua",
+  "category": "meta.category",
+  "icon": "Monitor",
+  "permissions": [
+    "screen:capture",
+    "log"
+  ],
+  "replaces": [
+    "screen_mirror"
+  ],
+  "params": [
+    {
+      "key": "brightness",
+      "label": "params.brightness",
+      "group": "params.groups.image",
+      "kind": "slider",
+      "default": 1,
+      "min": 0,
+      "max": 3
+    },
+    {
+      "key": "saturation",
+      "label": "params.saturation",
+      "group": "params.groups.image",
+      "kind": "slider",
+      "default": 1,
+      "min": 0,
+      "max": 3
+    },
+    {
+      "key": "smoothness",
+      "label": "params.smoothness",
+      "group": "params.groups.processing",
+      "kind": "slider",
+      "default": 80,
+      "min": 0,
+      "max": 100
+    },
+    {
+      "key": "gamma",
+      "label": "params.gamma",
+      "group": "params.groups.processing",
+      "kind": "slider",
+      "default": 1,
+      "min": 0.1,
+      "max": 4
+    },
+    {
+      "key": "colorTemperature",
+      "label": "params.colorTemperature",
+      "group": "params.groups.processing",
+      "kind": "slider",
+      "default": 6500,
+      "min": 2000,
+      "max": 10000,
+      "step": 100
+    },
+    {
+      "key": "redCalibration",
+      "label": "params.redCalibration",
+      "group": "params.groups.colorCalibration",
+      "kind": "slider",
+      "default": 1,
+      "min": 0,
+      "max": 2,
+      "step": 0.01
+    },
+    {
+      "key": "greenCalibration",
+      "label": "params.greenCalibration",
+      "group": "params.groups.colorCalibration",
+      "kind": "slider",
+      "default": 1,
+      "min": 0,
+      "max": 2,
+      "step": 0.01
+    },
+    {
+      "key": "blueCalibration",
+      "label": "params.blueCalibration",
+      "group": "params.groups.colorCalibration",
+      "kind": "slider",
+      "default": 1,
+      "min": 0,
+      "max": 2,
+      "step": 0.01
+    },
+    {
+      "key": "blur",
+      "label": "params.blur",
+      "group": "params.groups.processing",
+      "kind": "slider",
+      "default": 0,
+      "min": 0,
+      "max": 10
+    },
+    {
+      "key": "autoCrop",
+      "label": "params.autoCrop",
+      "kind": "toggle",
+      "default": false
+    },
+    {
+      "key": "bbThreshold",
+      "label": "params.bbThreshold",
+      "group": "params.groups.blackBars",
+      "kind": "slider",
+      "default": 5,
+      "min": 0,
+      "max": 100,
+      "dependency": {
+        "key": "autoCrop",
+        "behavior": "hide",
+        "equals": true
+      }
+    },
+    {
+      "key": "bbMode",
+      "label": "params.bbMode",
+      "group": "params.groups.blackBars",
+      "kind": "select",
+      "default": 0,
+      "options": [
+        {
+          "label": "params.mode_default",
+          "value": 0
+        },
+        {
+          "label": "params.mode_classic",
+          "value": 1
+        },
+        {
+          "label": "params.mode_osd",
+          "value": 2
+        },
+        {
+          "label": "params.mode_letterbox",
+          "value": 3
+        }
+      ],
+      "dependency": {
+        "key": "autoCrop",
+        "behavior": "hide",
+        "equals": true
+      }
+    },
+    {
+      "key": "bbBorderFrameCnt",
+      "label": "params.bbBorderFrameCnt",
+      "group": "params.groups.blackBars",
+      "kind": "slider",
+      "default": 50,
+      "min": 0,
+      "max": 200,
+      "dependency": {
+        "key": "autoCrop",
+        "behavior": "hide",
+        "equals": true
+      }
+    },
+    {
+      "key": "bbUnknownFrameCnt",
+      "label": "params.bbUnknownFrameCnt",
+      "group": "params.groups.blackBars",
+      "kind": "slider",
+      "default": 600,
+      "min": 0,
+      "max": 2000,
+      "dependency": {
+        "key": "autoCrop",
+        "behavior": "hide",
+        "equals": true
+      }
+    },
+    {
+      "key": "bbMaxInconsistentCnt",
+      "label": "params.bbMaxInconsistentCnt",
+      "group": "params.groups.blackBars",
+      "kind": "slider",
+      "default": 10,
+      "min": 0,
+      "max": 50,
+      "dependency": {
+        "key": "autoCrop",
+        "behavior": "hide",
+        "equals": true
+      }
+    },
+    {
+      "key": "bbBlurRemoveCnt",
+      "label": "params.bbBlurRemoveCnt",
+      "group": "params.groups.blackBars",
+      "kind": "slider",
+      "default": 1,
+      "min": 0,
+      "max": 10,
+      "dependency": {
+        "key": "autoCrop",
+        "behavior": "hide",
+        "equals": true
+      }
+    }
+  ]
+}

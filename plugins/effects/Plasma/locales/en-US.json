@@ -1,0 +1,13 @@
+{
+  "meta": {
+    "name": "Hypnotic Plasma",
+    "description": "A smooth field of overlapping colour waves that flows across the whole zone.",
+    "category": "Plasma"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animation"
+    },
+    "speed": "Speed"
+  }
+}

@@ -120,7 +120,8 @@
     "permission": {
       "hid": "與 HID 裝置通訊（鍵盤、控制器、USB 燈光）",
       "usb": "對已佔用的介面進行原始 USB bulk / interrupt 存取",
-      "i2c": "在符合的匯流排上傳送 I2C 交易（例如顯示卡的 RGB 控制器）"
+      "i2c": "在符合的匯流排上傳送 I2C 交易（例如顯示卡的 RGB 控制器）",
+      "serial": "與廠商 / 產品 ID 相符的 USB 序列埠（COM）通訊，例如螢幕背光燈條"
     },
     "store": {
       "refresh": "重新整理索引",
@@ -423,6 +424,10 @@
     "editInFans": "在風扇頁編輯",
     "editInDisplays": "在螢幕頁編輯",
     "colorCorrection": "色彩校正",
+    "flip": "鏡像排列",
+    "flipHint": "適用於反向安裝的裝置，對所有效果的矩陣與逐燈排列生效。",
+    "flipHorizontal": "水平翻轉",
+    "flipVertical": "垂直翻轉",
     "whiteOutput": "白色實際輸出",
     "colorCorrectionHint": "只影響這台裝置，硬體內建效果不會被校正。",
     "displaySpec": "規格",
@@ -434,6 +439,30 @@
     "copyId": "複製裝置 ID"
   },
   "lighting": {
+    "restoreDefaults": "還原預設值",
+    "rangeMin": "最小",
+    "rangeMax": "最大",
+    "sourcePrimary": "主螢幕",
+    "sourceDefaultOutput": "預設輸出裝置",
+    "addColor": "新增顏色",
+    "removeColor": "移除顏色 {{n}}",
+    "rect": {
+      "x": "X",
+      "y": "Y",
+      "w": "寬",
+      "h": "高",
+      "select": "框選區域",
+      "pickHint": "拖曳框選範圍，放開滑鼠或按 Enter 確認，按 Esc 取消。",
+      "preset": {
+        "full": "全螢幕",
+        "cinema": "21:9",
+        "scope": "2.39:1（寬銀幕）",
+        "wide": "16:9",
+        "standard": "4:3",
+        "film": "16:9 畫面內的 21:9 電影",
+        "custom": "自訂"
+      }
+    },
     "mode": "燈光模式",
     "off": "關閉",
     "static": "靜態",
@@ -532,6 +561,12 @@
       "name": "音量表",
       "param": {
         "speed": "峰值衰減",
+        "smoothness": "平滑度"
+      }
+    },
+    "screen_mirror": {
+      "name": "螢幕映射",
+      "param": {
         "smoothness": "平滑度"
       }
     }

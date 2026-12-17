@@ -1,0 +1,22 @@
+{
+  "meta": {
+    "name": "Bubbles",
+    "description": "Randomly spawns colored bubble rings that expand outward and fade with a screen-blend glow effect.",
+    "category": "Colorful"
+  },
+  "params": {
+    "groups": {
+      "appearance": "Appearance",
+      "animation": "Animation",
+      "density": "Density"
+    },
+    "background": "Background",
+    "colors": "Bubble Colors",
+    "max_bubbles": "Max Bubbles",
+    "rarity": "Rarity",
+    "max_expansion": "Max Expansion",
+    "thickness": "Thickness",
+    "speed": "Speed"
+  }
+}
+

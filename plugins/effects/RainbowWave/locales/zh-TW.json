@@ -1,0 +1,16 @@
+{
+  "meta": {
+    "name": "彩虹波浪",
+    "description": "完整的彩虹光譜會以可調整的速度與頻率，持續在 LED 上滑動。",
+    "category": "幻彩"
+  },
+  "params": {
+    "groups": {
+      "animation": "動畫",
+      "pattern": "樣式"
+    },
+    "speed": "速度",
+    "frequency": "頻率"
+  }
+}
+

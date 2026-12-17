@@ -131,7 +131,7 @@ pub fn spec() -> Value {
                 "Command": { "type": "object", "required": ["cmd"], "description": "Tagged by `cmd`.",
                     "properties": { "cmd": { "type": "string", "enum": [
                         "set_lighting", "set_fan_policy", "set_display", "set_device_settings",
-                        "set_color_correction", "clear_overrides", "rescan", "reload_plugins"] } },
+                        "set_color_correction", "set_zone_flip", "clear_overrides", "rescan", "reload_plugins"] } },
                     "additionalProperties": true },
                 "LightingAllBody": { "type": "object", "required": ["mode"], "properties": {
                     "mode": schema_ref("LightingMode"), "ttl_secs": { "type": "integer", "minimum": 0, "nullable": true } } },

@@ -1,0 +1,24 @@
+{
+  "meta": {
+    "name": "径向彩虹",
+    "description": "彩虹同心圆或方块从中心向外辐射，形成隧道般的视觉效果。",
+    "category": "幻彩"
+  },
+  "params": {
+    "groups": {
+      "animation": "动画",
+      "pattern": "图案",
+      "center": "中心位置"
+    },
+    "speed": "速度",
+    "frequency": "频率",
+    "shape": "形状",
+    "cx": "X 位置",
+    "cy": "Y 位置",
+    "shapeOptions": {
+      "circles": "圆形",
+      "squares": "方形"
+    }
+  }
+}
+

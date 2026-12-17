@@ -1,0 +1,30 @@
+{
+  "meta": {
+    "name": "Ses Sinüsü",
+    "description": "Genliği ses spektrumuna göre şekillenen, ayarlanabilir parlama, kalınlık ve renk modlarına sahip kaydırmalı bir sinüs dalgası.",
+    "category": "Müzik"
+  },
+  "params": {
+    "groups": {
+      "wave": "Dalga",
+      "response": "Tepki",
+      "color": "Renk"
+    },
+    "speed": "Kaydırma Hızı",
+    "repeat": "Tekrar",
+    "thickness": "Kalınlık",
+    "glow": "Parlama",
+    "oscillation": "Salınım",
+    "smoothness": "Pürüzsüzlük",
+    "colorMode": "Renk Modu",
+    "colorModeOptions": {
+      "spectrumCycle": "Spektrum Döngüsü",
+      "static": "Sabit"
+    },
+    "colorChangeSpeed": "Döngü Hızı",
+    "useAlbumArt": "Albüm Kapağı Renkleri",
+    "backgroundColor": "Arka Plan",
+    "waveColor": "Dalga Rengi"
+  }
+}
+

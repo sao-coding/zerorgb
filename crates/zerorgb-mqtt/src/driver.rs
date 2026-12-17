@@ -50,6 +50,7 @@ impl MqttLightDriver {
                     .effects
                     .iter()
                     .map(|e| EffectDescriptor {
+                        meta: None,
                         uses_smoothness: false,
                         id: format!("{HARDWARE_EFFECT_PREFIX}{e}"),
                         name: e.clone(),
@@ -61,6 +62,7 @@ impl MqttLightDriver {
                 realtime_whole: false,
                 led_info: Vec::new(),
                 group: None,
+                positions: None,
             }],
             fans: Vec::new(),
             sensors: Vec::new(),

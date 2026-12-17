@@ -1,0 +1,22 @@
+{
+  "meta": {
+    "name": "时钟",
+    "description": "将当前时间映射到 LED 位置，在灯带上独立点亮时、分、秒指示灯。",
+    "category": "其他"
+  },
+  "params": {
+    "groups": {
+      "clock": "时钟",
+      "colors": "颜色"
+    },
+    "clockMode": "时钟模式",
+    "clockModeOptions": {
+      "12hour": "12 小时制",
+      "24hour": "24 小时制"
+    },
+    "hourColor": "时针颜色",
+    "minuteColor": "分针颜色",
+    "secondColor": "秒针颜色"
+  }
+}
+

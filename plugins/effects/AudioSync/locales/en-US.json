@@ -1,0 +1,37 @@
+{
+  "meta": {
+    "name": "Audio Sync",
+    "description": "Tracks the dominant audio frequency in real time, converts it to a hue, and spreads the color across the device in one of five roll modes.",
+    "category": "Music"
+  },
+  "params": {
+    "groups": {
+      "color": "Color",
+      "display": "Display",
+      "response": "Response",
+      "edgeBeat": "Edge Beat"
+    },
+    "hueShift": "Hue Shift",
+    "fadeSpeed": "Fade Speed",
+    "saturationMode": "Saturation Mode",
+    "satModeNormal": "Normal",
+    "satModeHighAmp": "Saturate High Amplitudes",
+    "satModeBW": "Black & White",
+    "rollMode": "Roll Mode",
+    "rollLinear": "Linear Horizontal",
+    "rollNone": "No Roll",
+    "rollRadial": "Radial",
+    "rollWave": "Wave",
+    "rollVertical": "Linear Vertical",
+    "smoothness": "Smoothness",
+    "bandpassRange": "Band-Pass Filter",
+    "useAlbumArt": "Album Art Colors",
+    "silentColor": "Silent Fallback Color",
+    "silentColorValue": "Silent Color",
+    "edgeBeat": "Edge Beat",
+    "edgeBeatHue": "Edge Hue",
+    "edgeBeatSaturation": "Edge Saturation",
+    "edgeBeatSensitivity": "Edge Sensitivity"
+  }
+}
+

@@ -1,0 +1,17 @@
+{
+  "meta": {
+    "name": "Sequence",
+    "description": "Cycles through a list of colors, holding each one for a set interval with a smooth fade transition between them.",
+    "category": "Colorful"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animation",
+      "color": "Color"
+    },
+    "speed": "Speed",
+    "fadeTime": "Fade Time",
+    "colors": "Colors"
+  }
+}
+

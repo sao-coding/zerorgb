@@ -1,0 +1,22 @@
+{
+  "meta": {
+    "name": "Swirl Circles",
+    "description": "Two diametrically opposite circles orbit the center of the device and blend their glows with screen-mode compositing.",
+    "category": "Colorful"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animation",
+      "appearance": "Appearance",
+      "color": "Color"
+    },
+    "speed": "Speed",
+    "glow": "Glow",
+    "radius": "Radius",
+    "reverse": "Reverse",
+    "random": "Random Colors",
+    "color1": "Color 1",
+    "color2": "Color 2"
+  }
+}
+

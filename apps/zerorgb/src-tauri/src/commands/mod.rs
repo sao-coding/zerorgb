@@ -6,5 +6,6 @@ pub mod logs;
 pub mod mqtt;
 pub mod openrgb;
 pub mod profiles;
+pub mod region;
 pub mod runtime;
 pub mod store;

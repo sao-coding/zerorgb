@@ -1,0 +1,20 @@
+{
+  "meta": {
+    "name": "Rain",
+    "description": "Simulates falling rain with droplets in randomized columns, each having a bright head and a gradually fading tail.",
+    "category": "Colorful"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animation",
+      "color": "Color"
+    },
+    "speed": "Speed",
+    "drops": "Drops",
+    "drop_size": "Drop Size",
+    "random": "Random Colors",
+    "only_first": "Only First Color",
+    "colors": "User Colors"
+  }
+}
+

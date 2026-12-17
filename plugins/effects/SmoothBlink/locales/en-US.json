@@ -1,0 +1,29 @@
+{
+  "meta": {
+    "name": "Smooth Blink",
+    "description": "Generates a breathing pulse sequence with configurable pulse count, duration, and interval, in solid-fill or radial circle mode.",
+    "category": "Colorful"
+  },
+  "params": {
+    "groups": {
+      "timing": "Timing",
+      "appearance": "Appearance",
+      "color": "Color"
+    },
+    "interval": "Interval (s)",
+    "pulses": "Pulses",
+    "pulse_duration": "Pulse Duration (s)",
+    "strength": "Strength (%)",
+    "rendering": "Rendering",
+    "renderingOptions": {
+      "solid": "Solid",
+      "circle": "Circle"
+    },
+    "cx": "X Position",
+    "cy": "Y Position",
+    "random": "Random Colors",
+    "color1": "Pulse Color",
+    "color2": "Base Color"
+  }
+}
+

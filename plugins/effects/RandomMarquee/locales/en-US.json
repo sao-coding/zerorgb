@@ -1,0 +1,17 @@
+{
+  "meta": {
+    "name": "Random Marquee",
+    "description": "A scrolling marquee that randomly changes its direction, speed, and segment spacing on each cycle.",
+    "category": "Colorful"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animation",
+      "color": "Color"
+    },
+    "speed": "Speed",
+    "random": "Random Colors",
+    "color": "Color"
+  }
+}
+

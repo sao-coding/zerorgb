@@ -1,0 +1,24 @@
+{
+  "meta": {
+    "name": "Radial Rainbow",
+    "description": "Concentric rainbow rings or squares radiate outward from a center point, creating a tunnel-like depth effect.",
+    "category": "Colorful"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animation",
+      "pattern": "Pattern",
+      "center": "Center Position"
+    },
+    "speed": "Speed",
+    "frequency": "Frequency",
+    "shape": "Shape",
+    "cx": "X Position",
+    "cy": "Y Position",
+    "shapeOptions": {
+      "circles": "Circles",
+      "squares": "Squares"
+    }
+  }
+}
+

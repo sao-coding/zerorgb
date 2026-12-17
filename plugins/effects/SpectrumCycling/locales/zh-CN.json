@@ -1,0 +1,16 @@
+{
+  "meta": {
+    "name": "光谱循环",
+    "description": "所有 LED 同步循环遍历完整色相谱，始终以整体纯色呈现。",
+    "category": "幻彩"
+  },
+  "params": {
+    "groups": {
+      "animation": "动画",
+      "color": "颜色"
+    },
+    "speed": "速度",
+    "saturation": "饱和度"
+  }
+}
+

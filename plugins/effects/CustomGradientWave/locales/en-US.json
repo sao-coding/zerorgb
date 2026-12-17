@@ -1,0 +1,43 @@
+{
+  "meta": {
+    "name": "Custom Gradient Wave",
+    "description": "A scrolling gradient wave with selectable direction, spread, and palette—use a preset or define custom colors.",
+    "category": "Colorful"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animation",
+      "palette": "Palette",
+      "geometry": "Geometry"
+    },
+    "speed": "Speed",
+    "preset": "Preset",
+    "colors": "Custom Colors",
+    "direction": "Direction",
+    "height": "Height",
+    "width": "Width",
+    "spread": "Spread",
+    "presetOptions": {
+      "unicornVomit": "Unicorn Vomit",
+      "borealis": "Borealis",
+      "ocean": "Ocean",
+      "pinkBlue": "Pink/Blue",
+      "pinkGold": "Pink/Gold",
+      "pulse": "Pulse",
+      "purpleOrange": "Purple/Orange",
+      "lightBluePurple": "LightBlue/Purple",
+      "policeBeacon": "Police Beacon",
+      "seabed": "Seabed",
+      "sunset": "Sunset",
+      "vaporwave": "Vaporwave",
+      "custom": "Custom"
+    },
+    "directionOptions": {
+      "horizontal": "Horizontal",
+      "vertical": "Vertical",
+      "radialOut": "Radial out",
+      "radialIn": "Radial in"
+    }
+  }
+}
+

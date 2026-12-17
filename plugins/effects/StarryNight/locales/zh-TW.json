@@ -1,0 +1,22 @@
+{
+  "meta": {
+    "name": "星夜",
+    "description": "隨機 LED 會像星星般亮起——各自先淡入、停留片刻，再淡出——映襯在可調亮度的背景之上。",
+    "category": "幻彩"
+  },
+  "params": {
+    "groups": {
+      "appearance": "外觀",
+      "animation": "動畫"
+    },
+    "background": "背景顏色",
+    "bg_brightness": "背景亮度",
+    "random": "隨機顏色",
+    "colors": "星星顏色",
+    "density": "星星密度",
+    "fade_in_speed": "淡入時間",
+    "fade_out_speed": "淡出時間",
+    "star_on_time": "星星亮起時間"
+  }
+}
+

@@ -1,0 +1,18 @@
+{
+  "meta": {
+    "name": "移动窗格",
+    "description": "设备被均分为多个彩色光区，以交替方向滑动，形成同步对称运动。",
+    "category": "幻彩"
+  },
+  "params": {
+    "groups": {
+      "animation": "动画",
+      "color": "颜色"
+    },
+    "speed": "速度",
+    "divisions": "分区数",
+    "reverse": "反转",
+    "colors": "颜色"
+  }
+}
+

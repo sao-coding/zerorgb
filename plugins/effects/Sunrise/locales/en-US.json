@@ -1,0 +1,23 @@
+{
+  "meta": {
+    "name": "Sunrise",
+    "description": "A four-stop radial gradient that expands and brightens over time, simulating a sunrise or sunset, with loop or single-run options.",
+    "category": "Other"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animation",
+      "effect": "Effect",
+      "color": "Color"
+    },
+    "speed": "Speed",
+    "intensity": "Intensity",
+    "intensity_speed": "Intensity Speed",
+    "radius": "Radius",
+    "grow_speed": "Grow Speed",
+    "run_once": "Run Only Once",
+    "motion": "Motion",
+    "colors": "Colors"
+  }
+}
+

@@ -1,0 +1,29 @@
+{
+  "id": "SingleColor",
+  "version": "1.0.0",
+  "name": "meta.name",
+  "publisher": "Skydimo",
+  "description": "meta.description",
+  "repository": "https://github.com/Skydimo-Team/OpenRGBEffectsPlugin",
+  "license": "GPL-2.0-or-later",
+  "type": "effect",
+  "language": "lua",
+  "entry": "main.lua",
+  "category": "meta.category",
+  "icon": "Palette",
+  "permissions": [
+    "log"
+  ],
+  "replaces": [
+    "static"
+  ],
+  "params": [
+    {
+      "key": "color",
+      "label": "params.color",
+      "group": "params.groups.color",
+      "kind": "color",
+      "default": "#FFFFFF"
+    }
+  ]
+}

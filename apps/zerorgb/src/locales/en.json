@@ -126,7 +126,8 @@
     "permission": {
       "hid": "talk to HID devices (keyboards, controllers, USB lighting)",
       "usb": "raw USB bulk / interrupt access to the claimed interface",
-      "i2c": "send I2C transactions on the matched bus (for example a GPU's RGB controller)"
+      "i2c": "send I2C transactions on the matched bus (for example a GPU's RGB controller)",
+      "serial": "talk to USB-serial (COM) ports with the matched vendor / product id, for example a monitor backlight strip"
     },
     "store": {
       "refresh": "Refresh index",
@@ -433,6 +434,10 @@
     "editInFans": "Edit in Fans",
     "editInDisplays": "Edit in Displays",
     "colorCorrection": "Color correction",
+    "flip": "Mirror layout",
+    "flipHint": "For devices mounted the other way round. Applies to matrix and per-LED layouts of every effect.",
+    "flipHorizontal": "Flip horizontally",
+    "flipVertical": "Flip vertically",
     "whiteOutput": "White output",
     "colorCorrectionHint": "Applies only to this device; built-in hardware effects are not corrected.",
     "displaySpec": "Spec",
@@ -444,6 +449,30 @@
     "copyId": "Copy device ID"
   },
   "lighting": {
+    "restoreDefaults": "Restore defaults",
+    "rangeMin": "min",
+    "rangeMax": "max",
+    "sourcePrimary": "Primary monitor",
+    "sourceDefaultOutput": "Default output device",
+    "addColor": "Add color",
+    "removeColor": "Remove color {{n}}",
+    "rect": {
+      "x": "X",
+      "y": "Y",
+      "w": "Width",
+      "h": "Height",
+      "select": "Select area",
+      "pickHint": "Drag to select an area. Enter or release to confirm, Esc to cancel.",
+      "preset": {
+        "full": "Full screen",
+        "cinema": "21:9",
+        "scope": "2.39:1 (scope)",
+        "wide": "16:9",
+        "standard": "4:3",
+        "film": "21:9 film inside 16:9 picture",
+        "custom": "Custom"
+      }
+    },
     "mode": "Lighting mode",
     "off": "Off",
     "static": "Static",
@@ -544,6 +573,12 @@
       "name": "VU Meter",
       "param": {
         "speed": "Peak decay",
+        "smoothness": "Smoothness"
+      }
+    },
+    "screen_mirror": {
+      "name": "Screen Mirror",
+      "param": {
         "smoothness": "Smoothness"
       }
     }

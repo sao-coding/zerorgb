@@ -1,0 +1,21 @@
+{
+  "meta": {
+    "name": "ZigZag",
+    "description": "Traces a snake path column by column through the LED matrix, with a cubic brightness falloff tail in rainbow or custom color.",
+    "category": "Colorful"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animation",
+      "color": "Color"
+    },
+    "speed": "Speed",
+    "color_mode": "Color Mode",
+    "color": "Color",
+    "colorModeOptions": {
+      "rainbow": "Rainbow",
+      "custom": "Custom"
+    }
+  }
+}
+

@@ -1,0 +1,25 @@
+{
+  "meta": {
+    "name": "彩虹",
+    "description": "将完整色谱调色板滚动遍历所有 LED，内置多种预设与自定义调色板选项。",
+    "category": "幻彩"
+  },
+  "params": {
+    "groups": {
+      "animation": "动画",
+      "palette": "调色板"
+    },
+    "speed": "速度",
+    "preset": "调色板预设",
+    "colors": "自定义颜色",
+    "presetOptions": {
+      "custom": "自定义",
+      "rainbow": "彩虹",
+      "sunset": "日落",
+      "ocean": "海洋",
+      "synthwave": "合成波"
+    }
+  }
+}
+
+

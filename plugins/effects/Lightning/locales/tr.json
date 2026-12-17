@@ -1,0 +1,23 @@
+{
+  "meta": {
+    "name": "Yıldırım",
+    "description": "Hızla sönümlenen parlak flaşları rastgele tetikler; tam şerit veya LED başına modunda yıldırımı taklit eder.",
+    "category": "Renkli"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animasyon",
+      "color": "Renk"
+    },
+    "speed": "Hız",
+    "decay": "Sönüm",
+    "mode": "Mod",
+    "random": "Rastgele Renkler",
+    "color": "Renk",
+    "modeOptions": {
+      "wholeStrip": "Tüm şerit",
+      "perLed": "LED başına"
+    }
+  }
+}
+

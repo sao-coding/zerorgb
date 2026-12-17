@@ -1,0 +1,22 @@
+{
+  "meta": {
+    "name": "气泡",
+    "description": "随机生成彩色气泡环向外扩散并逐渐消失，具有滤色模式发光效果。",
+    "category": "幻彩"
+  },
+  "params": {
+    "groups": {
+      "appearance": "外观",
+      "animation": "动画",
+      "density": "密度"
+    },
+    "background": "背景色",
+    "colors": "气泡颜色",
+    "max_bubbles": "最大气泡数",
+    "rarity": "稀有度",
+    "max_expansion": "最大扩展",
+    "thickness": "厚度",
+    "speed": "速度"
+  }
+}
+

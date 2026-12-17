@@ -1,0 +1,18 @@
+{
+  "meta": {
+    "name": "光束扫视",
+    "description": "遮阳板状光头来回扫动，移动中在两色之间融合，每次换向时前后颜色互换。",
+    "category": "幻彩"
+  },
+  "params": {
+    "groups": {
+      "animation": "动画",
+      "color": "颜色"
+    },
+    "speed": "速度",
+    "width": "宽度",
+    "random": "随机颜色",
+    "colors": "颜色"
+  }
+}
+

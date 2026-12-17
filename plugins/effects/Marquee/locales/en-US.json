@@ -1,0 +1,18 @@
+{
+  "meta": {
+    "name": "Marquee",
+    "description": "A single-color scrolling marquee with configurable spacing between lit segments.",
+    "category": "Colorful"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animation",
+      "color": "Color"
+    },
+    "speed": "Speed",
+    "spacing": "Spacing",
+    "random": "Random Colors",
+    "color": "Color"
+  }
+}
+

@@ -10,6 +10,7 @@ pub fn rule_matches(rule: &MatchEntry, info: &TransportInfo) -> bool {
         TransportInfo::Hid(_) => Transport::Hid,
         TransportInfo::Usb(_) => Transport::Usb,
         TransportInfo::I2c(_) => Transport::I2c,
+        TransportInfo::Serial(_) => Transport::Serial,
     };
     if kind != rule.transport || info.vendor_id() != rule.vid {
         return false;
@@ -38,6 +39,8 @@ pub fn rule_matches(rule: &MatchEntry, info: &TransportInfo) -> bool {
                 && rule.port.is_none_or(|p| p == b.port)
                 && rule.address.is_some()
         }
+        // A port reports only vid / pid; the plugin's `probe` confirms the device.
+        TransportInfo::Serial(_) => true,
     }
 }
 

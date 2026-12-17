@@ -1,6 +1,6 @@
 # Signals
 
-A signal is a live input that effects can read while rendering (today: the audio spectrum; later screen color, foreground app, sensors). Code lives in `crates/zerorgb-engine/src/signals.rs`; sources are registered by the runtime (`crates/zerorgb-runtime/src/audio.rs`).
+A signal is a live input that effects can read while rendering (today: the audio spectrum and the screen colors; later foreground app, sensors). Code lives in `crates/zerorgb-engine/src/signals.rs`; sources are registered by the runtime (`crates/zerorgb-runtime/src/audio.rs`).
 
 Rule: a signal is produced only while something subscribes to it. The first subscriber starts the source (thread, device); dropping the last `Subscription` joins the thread, releases the device and resets the value to zero. With no signal-using effect active, nothing runs.
 
@@ -38,6 +38,33 @@ Smoothing is per effect, not per hub. Audio effects take a `smoothness` param (1
 
 - `music`: spectrum bars. `speed` is sensitivity (input gain), `colors` is a low-to-high gradient across the LEDs.
 - `vu_meter`: level bar mirrored from the center of a strip, with a peak marker that falls slowly. `speed` is the peak decay rate, `colors` is a gradient from center (or bottom) to edge (or top), `reverse` makes the bar grow from the edges inward. On `ZoneKind::Matrix` zones it draws one bar per column, bottom to top, each column fed by the spectrum band at that position (`RenderContext::matrix`). Other zones are linear.
+
+## ScreenGrid
+
+Contract of `Signals::screen` (`signals/screen.rs`): a `64 x 36` grid (`GRID_COLS` x `GRID_ROWS`) of
+sRGB average colors of the primary display, row-major, row 0 at the top. All black while nothing
+captures or no source exists (non-Windows). `ScreenGrid::region(x0, y0, x1, y1)` averages a
+normalized screen rectangle, weighting cells by coverage.
+
+Source (`zerorgb-runtime/src/screen.rs`, Windows): DXGI Desktop Duplication of the primary output
+(the one at the desktop origin). The capture thread runs only while subscribed and at most 60 times
+a second. Full frames never leave the GPU: each frame is copied into a texture with a mip chain, the
+GPU box-filters it to the largest level that still has at least one pixel per cell (120 x 67 on a
+1080p or 4K screen), and only that level is read back and averaged into the 64 x 36 grid. A lost
+duplication (display mode change, UAC / secure desktop, fullscreen switch, GPU reset: `ACCESS_LOST`
+or any other error) is recreated with a backoff of 0.25 s doubling up to 5 s; the last grid stays
+for one second, then the signal reads black until capture is back. `cargo run -p zerorgb-runtime
+--example screen_probe` prints the signal for five seconds.
+
+### Built-in screen effect
+
+- `screen_mirror`: ambient lighting. A zone that declares `positions` (see `docs/plugin-api.md`)
+  shows on each LED the average of a screen region next to it: its nearest screen edge picks the
+  side, the region reaches 12 % of the screen inward from that edge and spans the spacing to the
+  nearest neighbouring LED along the edge, centered on the LED. A zone without `positions` shows
+  the whole-screen average on every LED. `smoothness` (1..16, default 8) is the same per-effect
+  rolling average as for audio, here over the LED colors (`ColorSmoother`); `brightness` scales
+  the result. There is no saturation boost and no black-bar detection yet.
 
 ### Future effect plugins
 

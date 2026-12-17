@@ -1,0 +1,23 @@
+{
+  "meta": {
+    "name": "Lightning",
+    "description": "Randomly triggers bright flashes that quickly decay, simulating lightning in whole-strip or per-LED mode.",
+    "category": "Colorful"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animation",
+      "color": "Color"
+    },
+    "speed": "Speed",
+    "decay": "Decay",
+    "mode": "Mode",
+    "random": "Random Colors",
+    "color": "Color",
+    "modeOptions": {
+      "wholeStrip": "Whole strip",
+      "perLed": "Per LED"
+    }
+  }
+}
+

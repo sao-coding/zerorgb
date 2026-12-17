@@ -1,0 +1,22 @@
+zerorgb bundled effect plugins
+
+The effects in this directory are ported from the Skydimo effect plugins
+(https://github.com/Skydimo-Team/OpenRGBEffectsPlugin, themselves based on the OpenRGB Effects
+Plugin), licensed GPL-2.0-or-later. They are used here under the GPL-2.0-or-later terms, and
+zerorgb itself is AGPL-3.0-or-later (compatible through the "or later" clause of the GPL-2.0+
+licence; the combined work is distributed under the AGPL-3.0-or-later).
+
+Upstream commit ported: 3ab72f0beac41b5dfb0127b1913822b759267e19 (2026-05-12).
+ScreenMirror follows the installed Skydimo plugin (version 1.0.1) where it differs from that
+commit. The native screen_mirror.dll of the installed plugin is not used.
+
+Each effect directory keeps its upstream manifest (publisher, repository, license
+"GPL-2.0-or-later") and sources; every edit made for zerorgb is listed in PORTING.md. The
+licence text is in LICENSE.
+
+Original effect (not ported)
+---------------------------
+
+Plasma (Hypnotic Plasma) is original work written for zerorgb and licensed AGPL-3.0-or-later,
+like the rest of zerorgb. It is not derived from the hypnotic_plasma plugin that ships with
+Skydimo. Its manifest says `"license": "AGPL-3.0-or-later"`.

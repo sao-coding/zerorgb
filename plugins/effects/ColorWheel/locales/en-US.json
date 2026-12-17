@@ -1,0 +1,22 @@
+{
+  "meta": {
+    "name": "Color Wheel",
+    "description": "Renders a rotating full-spectrum color wheel radiating from a configurable center point.",
+    "category": "Colorful"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animation",
+      "center": "Center Position"
+    },
+    "speed": "Speed",
+    "cx": "X Position",
+    "cy": "Y Position",
+    "direction": "Direction",
+    "directionOptions": {
+      "clockwise": "Clockwise",
+      "counterClockwise": "Counter-clockwise"
+    }
+  }
+}
+

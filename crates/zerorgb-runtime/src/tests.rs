@@ -225,6 +225,7 @@ impl DriverFactory for FakeFactory {
                     led_count: leds,
                     kind: ZoneKind::Linear,
                     hardware_effects: vec![EffectDescriptor {
+                        meta: None,
                         uses_smoothness: false,
                         id: "hw:rainbow".into(),
                         name: "Rainbow".into(),
@@ -235,6 +236,7 @@ impl DriverFactory for FakeFactory {
                     realtime_whole: false,
                     led_info: Vec::new(),
                     group: None,
+                    positions: None,
                 }],
                 fans: vec![FanChannelInfo {
                     id: "fan1".into(),
@@ -279,6 +281,7 @@ fn single_plan(primary: &TransportInfo) -> ClaimPlan {
             info: primary.clone(),
             usb_interface: 0,
             i2c_address: 0,
+            serial: Default::default(),
         }],
     }
 }
@@ -335,6 +338,7 @@ impl DriverFactory for PairFactory {
             info: rx.clone(),
             usb_interface: 0,
             i2c_address: 0,
+            serial: Default::default(),
         });
         Some(plan)
     }
@@ -373,6 +377,7 @@ impl DriverFactory for PairFactory {
                 realtime_whole: false,
                 led_info: Vec::new(),
                 group: None,
+                positions: None,
             }],
             fans: vec![],
             sensors: vec![],
@@ -414,6 +419,7 @@ fn start_usb(tag: &str, with_rx: bool) -> UsbHarness {
         enable_usb: false,
         enable_gpu_i2c: false,
         enable_smbus_ram: false,
+        enable_serial: false,
         enable_virtual_demo: false,
     };
     let rt = Runtime::start_with(
@@ -494,6 +500,7 @@ fn start_full(
         enable_usb: false,
         enable_gpu_i2c: false,
         enable_smbus_ram: false,
+        enable_serial: false,
         enable_virtual_demo: false,
     };
     let rt = Runtime::start_with(
@@ -1792,6 +1799,7 @@ fn demo_plugin_settings_and_displays_end_to_end() {
         enable_usb: false,
         enable_gpu_i2c: false,
         enable_smbus_ram: false,
+        enable_serial: false,
         enable_virtual_demo: false,
     };
     let rt = Runtime::start_with(
@@ -1979,6 +1987,7 @@ impl DriverFactory for ScreensFactory {
                 info: s.clone(),
                 usb_interface: 0,
                 i2c_address: 0,
+                serial: Default::default(),
             });
         }
         Some(plan)
@@ -2061,6 +2070,7 @@ fn start_screens(tag: &str, screens: &[&str]) -> ScreensHarness {
         enable_usb: false,
         enable_gpu_i2c: false,
         enable_smbus_ram: false,
+        enable_serial: false,
         enable_virtual_demo: false,
     };
     let factory = ScreensFactory {
@@ -2120,6 +2130,7 @@ fn plan_with_repeated_companion_role_is_sane() {
         info: i.clone(),
         usb_interface: 0,
         i2c_address: 0,
+        serial: Default::default(),
     };
     let plan = |eps: Vec<PlannedEndpoint>| ClaimPlan { endpoints: eps };
     // A `multiple` role repeats.
@@ -2604,6 +2615,7 @@ fn smbus_ram_driver_lifecycle_and_suspend_resume() {
         enable_usb: false,
         enable_gpu_i2c: false,
         enable_smbus_ram: false,
+        enable_serial: false,
         enable_virtual_demo: false,
     };
     let rt = Runtime::start_with_smbus(config, vec![backend as Arc<dyn SmbusBackend>]).unwrap();
@@ -2752,6 +2764,7 @@ fn fan_curve_bound_to_system_sensor_and_stale_fallback() {
         enable_usb: false,
         enable_gpu_i2c: false,
         enable_smbus_ram: false,
+        enable_serial: false,
         enable_virtual_demo: false,
     };
     let temp = Arc::new(Mutex::new(Some(75.0f32)));
@@ -2861,6 +2874,7 @@ fn gauge_display_sends_frames_only_when_the_integer_changes() {
         enable_usb: false,
         enable_gpu_i2c: false,
         enable_smbus_ram: false,
+        enable_serial: false,
         enable_virtual_demo: false,
     };
     let temp = Arc::new(Mutex::new(Some(45.0f32)));
@@ -3040,6 +3054,7 @@ fn panel_display_reads_several_sensors_and_resends_only_on_change() {
         enable_usb: false,
         enable_gpu_i2c: false,
         enable_smbus_ram: false,
+        enable_serial: false,
         enable_virtual_demo: false,
     };
     let values = Arc::new(Mutex::new((45.0f32, 20.0f32)));
@@ -3144,6 +3159,7 @@ fn external_driver_lifecycle_and_reload_preservation() {
             realtime_whole: false,
             led_info: Vec::new(),
             group: None,
+            positions: None,
         }],
         fans: vec![],
         sensors: vec![],
@@ -3283,5 +3299,110 @@ fn audio_signal_runs_only_while_a_music_zone_is_active() {
     wait_until("subscribed", Duration::from_secs(5), || subs() == 1);
     set(static_color(RED));
     wait_until("unsubscribed", Duration::from_secs(5), || subs() == 0);
+    h.rt.shutdown();
+}
+
+/// A Skydimo strip and an unrelated device behind the same CH340 ids: the plugin's `probe`
+/// claims the first and declines the second, whose port is released and not probed again soon.
+#[test]
+fn serial_port_is_probed_declined_and_removed_with_the_device() {
+    use zerorgb_transport::VirtualSerialBackend;
+    let plugins = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins");
+    let loaded = zerorgb_plugin_host::load_plugins(&[plugins]);
+    let skydimo: Vec<_> = loaded
+        .factories
+        .iter()
+        .filter(|f| f.id() == "community.skydimo-serial")
+        .cloned()
+        .collect();
+    assert_eq!(skydimo.len(), 1, "plugin must load");
+    let backend = Arc::new(VirtualSerialBackend::new());
+    let strip = backend.add_port("strip", 0x1A86, 0x7523);
+    strip.respond_to(b"Moni-A", b"SK0134\r\n");
+    let other = backend.add_port("other", 0x1A86, 0x7523);
+    other.respond_to(b"Moni-A", b"HELLO\r\n");
+    let config = RuntimeConfig {
+        plugin_dirs: vec![],
+        state_path: temp_state_path("serial"),
+        enable_hidapi: false,
+        enable_usb: false,
+        enable_gpu_i2c: false,
+        enable_smbus_ram: false,
+        enable_serial: false,
+        enable_virtual_demo: false,
+    };
+    let rt = Runtime::start_with_serial(
+        config,
+        vec![backend.clone() as Arc<dyn zerorgb_core::transport::SerialBackend>],
+        skydimo,
+        vec![],
+    )
+    .unwrap();
+    wait_until("skydimo device", Duration::from_secs(5), || {
+        devices(&rt).len() == 1
+    });
+    let d = devices(&rt);
+    assert_eq!(d[0].info.name, "Skydimo SK0134");
+    assert_eq!(d[0].info.zones[0].led_count, 71);
+    assert!(d[0].info.zones[0].positions.is_some());
+    assert!(strip.is_open());
+    // The foreign port was asked once, then released.
+    wait_until("foreign port released", Duration::from_secs(5), || {
+        other.writes().len() == 1 && !other.is_open()
+    });
+    rt.execute(Command::Rescan, Origin::Cli).unwrap();
+    std::thread::sleep(Duration::from_millis(400));
+    assert_eq!(
+        other.writes().len(),
+        1,
+        "declined ports are not probed again at once"
+    );
+    // Unplugging the strip removes the device and releases the port.
+    strip.unplug();
+    rt.execute(Command::Rescan, Origin::Cli).unwrap();
+    wait_until("device removed", Duration::from_secs(5), || {
+        devices(&rt).is_empty()
+    });
+    wait_until("strip port released", Duration::from_secs(5), || {
+        !strip.is_open()
+    });
+    rt.shutdown();
+}
+
+#[test]
+fn plugin_effect_ids_are_accepted_and_render() {
+    let h = start(temp_state_path("fx"), &["a"]);
+    wait_until("device", Duration::from_secs(5), || {
+        devices(&h.rt).len() == 1
+    });
+    h.rt.inner.reload_effects();
+    let set = |effect: &str| {
+        h.rt.execute(
+            Command::SetLighting {
+                target: zone_target("a"),
+                mode: LightingMode::Effect {
+                    effect: effect.into(),
+                    params: Default::default(),
+                },
+                ttl_secs: None,
+            },
+            Origin::Cli,
+        )
+    };
+    assert!(set("fx.NoSuchEffect").is_err());
+    set("fx.Comet").unwrap();
+    wait_until("non-black frame", Duration::from_secs(5), || {
+        h.log
+            .lock()
+            .last
+            .get("z1")
+            .is_some_and(|f| f.iter().any(|c| *c != Rgb::BLACK))
+    });
+    // The effect list offers it and hides the built-in it replaces.
+    let Ok(Response::Effects(list)) = h.rt.query(Query::Effects) else {
+        panic!("effects");
+    };
+    assert!(list.iter().any(|e| e.id == "fx.Comet"));
+    assert!(!list.iter().any(|e| e.id == "comet"));
     h.rt.shutdown();
 }

@@ -14,6 +14,8 @@ import { ModeTile, TILE_GRID } from "@/components/lighting-editor";
 import { MasterDetail, type MasterDetailItem, type MasterDetailSubItem } from "@/components/workspace/master-detail";
 import {
   ColorCorrectionSection,
+  FlipSection,
+  hasMirrorableZone,
   DeviceSettingsSection,
   HardwareInfoSection,
   LightingZonesSection,
@@ -21,10 +23,12 @@ import {
 import { useDebouncedCallback } from "@/hooks/use-debounced-callback";
 import { useSyncedDraft } from "@/hooks/use-synced-draft";
 import { DEFAULT_CORRECTION } from "@/lib/color-correction";
+import { EffectParamsPanel } from "@/components/effect-params";
+import { effectLabel, effectSections } from "@/lib/effect-params";
 import { effectGradient, sampleModeLeds } from "@/lib/lighting-utils";
 import { refreshDevices, send, useAppStore } from "@/store/app-store";
 import { useSelectionStore, useWorkspaceSelection, type DetailTab } from "@/store/selection-store";
-import type { DeviceSnapshot, EffectDescriptor, LightingMode, Target, ZoneInfo } from "@/types/api";
+import type { DeviceSnapshot, EffectDescriptor, LightingMode, ParamValue, Target, ZoneInfo } from "@/types/api";
 import { deviceIcon, deviceName } from "@/utils/device";
 import { sliderValue } from "@/lib/utils";
 
@@ -43,6 +47,8 @@ interface LightingDraft {
   smoothness: number;
   brightness: number;
   colors: string[];
+  /** Generic parameters of a plugin effect. */
+  values: Record<string, ParamValue>;
 }
 
 const DEFAULT_PALETTE = ["#ff0040", "#0080ff", "#00ff80", "#ffcc00"];
@@ -62,6 +68,7 @@ function toLightingDraft(
     smoothness: 8,
     brightness: 100,
     colors: [],
+    values: {},
   };
   if (mode?.mode === "static") return { ...d, kind: "static", color: mode.color };
   if (mode?.mode === "direct" && hasPerKey) return { ...d, kind: "perkey" };
@@ -76,6 +83,7 @@ function toLightingDraft(
       smoothness: mode.params?.smoothness ?? 8,
       brightness: mode.params?.brightness ?? 100,
       colors: mode.params?.colors ?? [],
+      values: mode.params?.values ?? {},
     };
   }
   return d;
@@ -96,12 +104,13 @@ function toLightingMode(d: LightingDraft, colorCount: number): LightingMode {
       brightness: d.brightness,
       colors: colorCount > 0 ? colors : [],
       reverse: false,
+      ...(d.kind === "effect" && Object.keys(d.values).length > 0 ? { values: d.values } : {}),
     },
   };
 }
 
 function LightingWorkspacePage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const tp = useTp();
 
   const devices = useAppStore((s) => s.devices);
@@ -148,7 +157,9 @@ function LightingWorkspacePage() {
       return tp(d.info.plugin_id, `effect.${mode.effect}.name`, hw?.name ?? mode.effect);
     }
     const sw = effects.find((e) => e.id === mode.effect);
-    return t(`effect.${mode.effect}.name`, { defaultValue: sw?.name ?? mode.effect });
+    return sw?.meta
+      ? effectLabel(sw, i18n.language)
+      : t(`effect.${mode.effect}.name`, { defaultValue: sw?.name ?? mode.effect });
   };
 
   const scope = resolveScope(selectedDevice, zoneScope, fanScope);
@@ -280,6 +291,7 @@ function LightingWorkspacePage() {
               device={selectedDevice}
               uncorrectable={selectedDevice.info.zones.some((z) => selectedDevice.lighting[z.id]?.uncorrectable)}
             />
+            {hasMirrorableZone(selectedDevice) && <FlipSection device={selectedDevice} />}
             <DeviceSettingsSection device={selectedDevice} />
             <HardwareInfoSection device={selectedDevice} />
           </>
@@ -469,7 +481,7 @@ function LightingModeEditor({
   /** Color temperature control; shown inside the parameters card, or on its own for Off / Per-key. */
   whiteBalance: ReactNode;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const tp = useTp();
 
   const firstMode = zoneModes[0];
@@ -526,9 +538,11 @@ function LightingModeEditor({
   };
 
   const effectName = (e: EffectDescriptor) =>
-    e.id.startsWith("hw:")
-      ? tp(singlePluginId, `effect.${e.id}.name`, e.name)
-      : t(`effect.${e.id}.name`, { defaultValue: e.name });
+    e.meta
+      ? effectLabel(e, i18n.language)
+      : e.id.startsWith("hw:")
+        ? tp(singlePluginId, `effect.${e.id}.name`, e.name)
+        : t(`effect.${e.id}.name`, { defaultValue: e.name });
 
   const paramLabel = (e: EffectDescriptor | undefined, param: string, fallback: string) =>
     e?.id.startsWith("hw:")
@@ -603,23 +617,34 @@ function LightingModeEditor({
           <div
             role="radiogroup"
             aria-label={draft.kind === "hw" ? t("lighting.hwBuiltin") : t("lighting.effects")}
-            className={TILE_GRID}
+            className="flex flex-col gap-3"
           >
-            {gridEffects.map((e) => (
-              <ModeTile
-                key={e.id}
-                name={effectName(e)}
-                swatch={
-                  <span
-                    aria-hidden
-                    className="h-3 w-6 shrink-0 rounded-[2px]"
-                    style={{ background: effectGradient(e) }}
-                  />
-                }
-                on={e.id === activeEffectId}
-                disabled={disabled}
-                onClick={() => (draft.kind === "hw" ? updateDraft({ hwEffect: e.id }) : updateDraft({ effect: e.id }))}
-              />
+            {effectSections(gridEffects, i18n.language).map((section) => (
+              <div key={section.title || "_"} className="flex flex-col gap-1.5">
+                {section.title && <span className="text-xs text-muted-foreground">{section.title}</span>}
+                <div className={TILE_GRID}>
+                  {section.effects.map((e) => (
+                    <ModeTile
+                      key={e.id}
+                      name={effectName(e)}
+                      swatch={
+                        <span
+                          aria-hidden
+                          className="h-3 w-6 shrink-0 rounded-[2px]"
+                          style={{ background: effectGradient(e) }}
+                        />
+                      }
+                      on={e.id === activeEffectId}
+                      disabled={disabled}
+                      onClick={() =>
+                        draft.kind === "hw"
+                          ? updateDraft({ hwEffect: e.id })
+                          : updateDraft({ effect: e.id, values: {} })
+                      }
+                    />
+                  ))}
+                </div>
+              </div>
             ))}
           </div>
 
@@ -655,6 +680,15 @@ function LightingModeEditor({
                 />
               )}
             </div>
+
+            {fx?.meta && (
+              <EffectParamsPanel
+                key={fx.id}
+                specs={fx.meta.params}
+                values={draft.values}
+                onChange={(values) => updateDraft({ values })}
+              />
+            )}
 
             {paletteCount > 0 && (
               <div className="flex flex-col gap-1.5">

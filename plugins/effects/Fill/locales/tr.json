@@ -1,0 +1,17 @@
+{
+  "meta": {
+    "name": "Doldur",
+    "description": "Aygıtı bir uçtan düz bir renkle aşamalı olarak doldurur, ardından döngüye geçmeden önce tüm bölgeyi soldurur.",
+    "category": "Renkli"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animasyon",
+      "color": "Renk"
+    },
+    "speed": "Hız",
+    "random": "Rastgele Renkler",
+    "color": "Renk"
+  }
+}
+

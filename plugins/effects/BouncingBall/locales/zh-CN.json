@@ -1,0 +1,20 @@
+{
+  "meta": {
+    "name": "弹跳球",
+    "description": "模拟受重力与水平速度影响的小球在 LED 矩阵上弹跳运动。",
+    "category": "幻彩"
+  },
+  "params": {
+    "groups": {
+      "ball": "球体",
+      "physics": "物理",
+      "color": "颜色"
+    },
+    "radius": "球体半径",
+    "gravity": "重力",
+    "horizontalVelocity": "水平速度",
+    "spectrumVelocity": "光谱速度",
+    "dropHeight": "下落高度 %"
+  }
+}
+

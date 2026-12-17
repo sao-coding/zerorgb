@@ -1,0 +1,17 @@
+{
+  "meta": {
+    "name": "随机跑马灯",
+    "description": "每次循环均随机改变滚动方向、速度与段间距的跑马灯。",
+    "category": "幻彩"
+  },
+  "params": {
+    "groups": {
+      "animation": "动画",
+      "color": "颜色"
+    },
+    "speed": "速度",
+    "random": "随机颜色",
+    "color": "颜色"
+  }
+}
+

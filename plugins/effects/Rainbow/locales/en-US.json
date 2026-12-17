@@ -1,0 +1,25 @@
+{
+  "meta": {
+    "name": "Rainbow",
+    "description": "Scrolls a full-spectrum color palette across all LEDs, with built-in palette presets or custom colors.",
+    "category": "Colorful"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animation",
+      "palette": "Palette"
+    },
+    "speed": "Speed",
+    "preset": "Palette Preset",
+    "colors": "Custom Colors",
+    "presetOptions": {
+      "custom": "Custom",
+      "rainbow": "Rainbow",
+      "sunset": "Sunset",
+      "ocean": "Ocean",
+      "synthwave": "Synthwave"
+    }
+  }
+}
+
+

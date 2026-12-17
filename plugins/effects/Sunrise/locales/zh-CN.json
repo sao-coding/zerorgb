@@ -1,0 +1,23 @@
+{
+  "meta": {
+    "name": "日出",
+    "description": "四色径向渐变随时间扩展并增亮，模拟日出或日落过程，支持循环或单次播放。",
+    "category": "其他"
+  },
+  "params": {
+    "groups": {
+      "animation": "动画",
+      "effect": "效果",
+      "color": "颜色"
+    },
+    "speed": "速度",
+    "intensity": "强度",
+    "intensity_speed": "强度速度",
+    "radius": "半径",
+    "grow_speed": "增长速度",
+    "run_once": "仅运行一次",
+    "motion": "运动",
+    "colors": "颜色列表"
+  }
+}
+

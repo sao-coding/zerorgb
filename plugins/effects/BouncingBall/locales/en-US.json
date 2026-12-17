@@ -1,0 +1,20 @@
+{
+  "meta": {
+    "name": "Bouncing Ball",
+    "description": "Simulates a ball with physics-based gravity and horizontal velocity bouncing across the LED matrix.",
+    "category": "Colorful"
+  },
+  "params": {
+    "groups": {
+      "ball": "Ball",
+      "physics": "Physics",
+      "color": "Color"
+    },
+    "radius": "Ball Radius",
+    "gravity": "Gravity",
+    "horizontalVelocity": "Horizontal Velocity",
+    "spectrumVelocity": "Spectrum Velocity",
+    "dropHeight": "Drop Height %"
+  }
+}
+

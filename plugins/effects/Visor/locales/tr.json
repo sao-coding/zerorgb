@@ -1,0 +1,18 @@
+{
+  "meta": {
+    "name": "Vizör",
+    "description": "Vizör biçimli bir ışık başlığı ileri geri süzülür; hareket ederken iki renk arasında geçiş yapar ve her yön değişiminde önde gelen rengi değiştirir.",
+    "category": "Renkli"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animasyon",
+      "color": "Renk"
+    },
+    "speed": "Hız",
+    "width": "Genişlik",
+    "random": "Rastgele Renkler",
+    "colors": "Renkler"
+  }
+}
+

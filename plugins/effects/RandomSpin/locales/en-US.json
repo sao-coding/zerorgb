@@ -1,0 +1,16 @@
+{
+  "meta": {
+    "name": "Random Spin",
+    "description": "A two-color gradient scrolling across the LEDs that randomly alternates between spinning—at a random speed and direction—and briefly pausing.",
+    "category": "Colorful"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animation",
+      "color": "Color"
+    },
+    "speed": "Speed",
+    "colors": "Colors"
+  }
+}
+

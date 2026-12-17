@@ -60,6 +60,9 @@ struct ZoneDesc {
     led_info: Vec<LedInfoDesc>,
     #[serde(default)]
     group: Option<ZoneGroupDesc>,
+    /// `{ {x, y}, ... }`, one per LED, normalized 0..=1 (x right, y down).
+    #[serde(default)]
+    positions: Option<Vec<[f32; 2]>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -435,6 +438,7 @@ fn build_info(
                 ));
             }
             hardware_effects.push(EffectDescriptor {
+                meta: None,
                 uses_smoothness: false,
                 name: fx
                     .name
@@ -465,6 +469,31 @@ fn build_info(
                     z.id
                 ),
             ));
+        }
+        if let Some(p) = &z.positions {
+            if p.len() != z.leds as usize {
+                return Err(bad(
+                    plugin,
+                    format!(
+                        "probe: zone {:?}: positions has {} entries, leds is {}",
+                        z.id,
+                        p.len(),
+                        z.leds
+                    ),
+                ));
+            }
+            if p.iter()
+                .flatten()
+                .any(|v| !v.is_finite() || !(0.0..=1.0).contains(v))
+            {
+                return Err(bad(
+                    plugin,
+                    format!(
+                        "probe: zone {:?}: positions must be finite numbers within 0..=1",
+                        z.id
+                    ),
+                ));
+            }
         }
         let group = match z.group {
             None => None,
@@ -500,6 +529,7 @@ fn build_info(
             realtime_whole: z.realtime_whole,
             led_info,
             group,
+            positions: z.positions,
         });
     }
 

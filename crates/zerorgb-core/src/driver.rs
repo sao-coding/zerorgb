@@ -128,6 +128,8 @@ pub struct PlannedEndpoint {
     pub usb_interface: u8,
     /// 7-bit slave address to bind for I2C endpoints (ignored otherwise).
     pub i2c_address: u8,
+    /// Line settings to open serial endpoints with (ignored otherwise).
+    pub serial: crate::transport::SerialSettings,
 }
 
 /// Everything a driver needs opened. `endpoints[0]` is always the primary.

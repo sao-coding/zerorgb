@@ -1,0 +1,18 @@
+{
+  "meta": {
+    "name": "Moving Panes",
+    "description": "Divides the device into equally-sized color panes that slide in alternating directions, creating a synchronized symmetrical motion.",
+    "category": "Colorful"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animation",
+      "color": "Color"
+    },
+    "speed": "Speed",
+    "divisions": "Divisions",
+    "reverse": "Reverse",
+    "colors": "Colors"
+  }
+}
+

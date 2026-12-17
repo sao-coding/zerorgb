@@ -1,0 +1,29 @@
+{
+  "meta": {
+    "name": "平滑闪烁",
+    "description": "生成呼吸脉冲序列，支持配置脉冲次数、时长与间隔，并提供纯色与径向圆形两种渲染模式。",
+    "category": "幻彩"
+  },
+  "params": {
+    "groups": {
+      "timing": "时序",
+      "appearance": "外观",
+      "color": "颜色"
+    },
+    "interval": "间隔 (秒)",
+    "pulses": "脉冲次数",
+    "pulse_duration": "脉冲时长 (秒)",
+    "strength": "强度 (%)",
+    "rendering": "渲染模式",
+    "renderingOptions": {
+      "solid": "纯色",
+      "circle": "圆形"
+    },
+    "cx": "X 位置",
+    "cy": "Y 位置",
+    "random": "随机颜色",
+    "color1": "脉冲颜色",
+    "color2": "底色"
+  }
+}
+

@@ -1,0 +1,36 @@
+{
+  "meta": {
+    "name": "Зеркалирование экрана",
+    "description": "В реальном времени захватывает экран и сопоставляет цвета с зонами LED, с настройками яркости, насыщенности, гаммы и обнаружения чёрных полос.",
+    "category": "Синхрон с экраном"
+  },
+  "params": {
+    "groups": {
+      "image": "Изображение",
+      "processing": "Обработка изображения",
+      "colorCalibration": "Калибровка цвета",
+      "blackBars": "Обнаружение чёрных полос"
+    },
+    "smoothness": "Плавность",
+    "brightness": "Усиление яркости",
+    "saturation": "Усиление насыщенности",
+    "gamma": "Гамма",
+    "colorTemperature": "Цветовая температура (K)",
+    "redCalibration": "Яркость красного",
+    "greenCalibration": "Яркость зелёного",
+    "blueCalibration": "Яркость синего",
+    "blur": "Размытие",
+    "autoCrop": "Обрезка чёрных полос",
+    "bbThreshold": "Порог (%)",
+    "bbMode": "Режим обнаружения",
+    "mode_default": "По умолчанию",
+    "mode_classic": "Классический",
+    "mode_osd": "OSD",
+    "mode_letterbox": "Letterbox",
+    "bbBorderFrameCnt": "Кадры стабильного переключения",
+    "bbUnknownFrameCnt": "Кадры неизвестного переключения",
+    "bbMaxInconsistentCnt": "Максимум несогласованных кадров",
+    "bbBlurRemoveCnt": "Безопасная граница размытия"
+  }
+}
+

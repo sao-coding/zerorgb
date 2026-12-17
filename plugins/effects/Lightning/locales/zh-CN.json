@@ -1,0 +1,23 @@
+{
+  "meta": {
+    "name": "闪电",
+    "description": "随机触发迅速衰减的强光闪烁，模拟雷电效果，支持整条灯带或逐灯珠两种模式。",
+    "category": "幻彩"
+  },
+  "params": {
+    "groups": {
+      "animation": "动画",
+      "color": "颜色"
+    },
+    "speed": "速度",
+    "decay": "衰减",
+    "mode": "模式",
+    "random": "随机颜色",
+    "color": "颜色",
+    "modeOptions": {
+      "wholeStrip": "整条灯带",
+      "perLed": "逐灯珠"
+    }
+  }
+}
+

@@ -1,0 +1,16 @@
+{
+  "meta": {
+    "name": "彩虹波浪",
+    "description": "完整彩虹色谱以可配置的速度和频率连续滑过所有 LED。",
+    "category": "幻彩"
+  },
+  "params": {
+    "groups": {
+      "animation": "动画",
+      "pattern": "图案"
+    },
+    "speed": "速度",
+    "frequency": "频率"
+  }
+}
+

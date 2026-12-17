@@ -1,0 +1,16 @@
+{
+  "meta": {
+    "name": "光譜循環",
+    "description": "所有 LED 會同步循環整個色相光譜，並始終讓整個區域維持一致的純色。",
+    "category": "幻彩"
+  },
+  "params": {
+    "groups": {
+      "animation": "動畫",
+      "color": "顏色"
+    },
+    "speed": "速度",
+    "saturation": "飽和度"
+  }
+}
+

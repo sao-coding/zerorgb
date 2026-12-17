@@ -1,0 +1,18 @@
+{
+  "meta": {
+    "name": "Motion Point",
+    "description": "A single bright point oscillates back and forth across the LEDs against a configurable background color.",
+    "category": "Colorful"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animation",
+      "color": "Color"
+    },
+    "speed": "Speed",
+    "random": "Random Color",
+    "color": "Point Color",
+    "background": "Background Color"
+  }
+}
+

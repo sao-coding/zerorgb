@@ -1,7 +1,7 @@
 //! Transport contracts. Implemented by `zerorgb-transport` (hidapi, nusb and virtual backends).
 //! Plugins never see these traits directly; the plugin host wraps them with permission checks.
 //!
-//! Three transport kinds exist:
+//! Four transport kinds exist:
 //! - **HID** ([`HidDevice`]): report-based, shared access, no driver install needed.
 //! - **USB bulk** ([`UsbDevice`]): raw bulk/interrupt endpoints on an interface that is bound to
 //!   WinUSB (vendor software such as L-Connect installs that binding). Access is exclusive:
@@ -10,6 +10,10 @@
 //!   RGB port of an NVIDIA GPU through NvAPI. Enumeration lists *buses*, never addresses (there
 //!   is no bus scan); the driver's manifest names the one slave address it may talk to, and the
 //!   opened handle is bound to exactly that address.
+//! - **Serial** ([`SerialDevice`]): a USB-serial (virtual COM) port such as a CH340 / FTDI
+//!   adapter. Exclusive access. Many unrelated devices share the same USB-serial chip, so a
+//!   vid/pid match alone does not identify one: the plugin's `probe` must confirm the device and
+//!   may decline it, which releases the port again.
 
 use crate::Result;
 use serde::{Deserialize, Serialize};
@@ -167,6 +171,63 @@ pub trait I2cBackend: Send + Sync {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Serial
+// ---------------------------------------------------------------------------------------------
+
+/// Enumeration result for one USB-serial port. Only ports that report a USB vid/pid are listed.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct SerialPortInfo {
+    /// Port name, unique, e.g. `"COM10"` or `"/dev/ttyUSB0"`. Virtual ports use `"virtual-serial:<name>"`.
+    pub path: String,
+    pub vendor_id: u16,
+    pub product_id: u16,
+    pub serial_number: Option<String>,
+    pub manufacturer: Option<String>,
+    pub product: Option<String>,
+}
+
+/// Line settings a driver asks for when the port is opened (from the plugin manifest).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct SerialSettings {
+    pub baud_rate: u32,
+    /// Write timeout, and the read timeout used when a read does not name one.
+    pub timeout_ms: u32,
+}
+
+impl Default for SerialSettings {
+    fn default() -> Self {
+        Self {
+            baud_rate: 115_200,
+            timeout_ms: 100,
+        }
+    }
+}
+
+/// An opened serial port, 8 data bits, no parity, one stop bit.
+pub trait SerialDevice: Send {
+    fn info(&self) -> &SerialPortInfo;
+    /// Write all of `data`.
+    fn write(&mut self, data: &[u8]) -> Result<()>;
+    /// Read up to `buf.len()` bytes, waiting at most `timeout_ms` for the first one. Returns
+    /// `Ok(0)` on timeout (same convention as [`HidDevice::read_timeout`]).
+    fn read(&mut self, buf: &mut [u8], timeout_ms: u32) -> Result<usize>;
+    /// Discard bytes received but not read yet.
+    fn clear_input(&mut self) -> Result<()>;
+}
+
+pub trait SerialBackend: Send + Sync {
+    fn name(&self) -> &str;
+    /// List USB-serial ports. Must not open them.
+    fn enumerate(&self) -> Result<Vec<SerialPortInfo>>;
+    /// Open the port. Fails with `PermissionDenied` when another program holds it.
+    fn open(
+        &self,
+        info: &SerialPortInfo,
+        settings: SerialSettings,
+    ) -> Result<Box<dyn SerialDevice>>;
+}
+
+// ---------------------------------------------------------------------------------------------
 // Transport-neutral views used by the driver contract
 // ---------------------------------------------------------------------------------------------
 
@@ -177,6 +238,7 @@ pub enum TransportInfo {
     Hid(HidDeviceInfo),
     Usb(UsbDeviceInfo),
     I2c(I2cBusInfo),
+    Serial(SerialPortInfo),
 }
 
 impl TransportInfo {
@@ -186,6 +248,7 @@ impl TransportInfo {
             TransportInfo::Hid(h) => &h.path,
             TransportInfo::Usb(u) => &u.path,
             TransportInfo::I2c(i) => &i.path,
+            TransportInfo::Serial(s) => &s.path,
         }
     }
     pub fn vendor_id(&self) -> u16 {
@@ -193,6 +256,7 @@ impl TransportInfo {
             TransportInfo::Hid(h) => h.vendor_id,
             TransportInfo::Usb(u) => u.vendor_id,
             TransportInfo::I2c(i) => i.vendor_id,
+            TransportInfo::Serial(s) => s.vendor_id,
         }
     }
     pub fn product_id(&self) -> u16 {
@@ -200,6 +264,7 @@ impl TransportInfo {
             TransportInfo::Hid(h) => h.product_id,
             TransportInfo::Usb(u) => u.product_id,
             TransportInfo::I2c(i) => i.product_id,
+            TransportInfo::Serial(s) => s.product_id,
         }
     }
     pub fn serial_number(&self) -> Option<&str> {
@@ -207,6 +272,7 @@ impl TransportInfo {
             TransportInfo::Hid(h) => h.serial_number.as_deref(),
             TransportInfo::Usb(u) => u.serial_number.as_deref(),
             TransportInfo::I2c(_) => None,
+            TransportInfo::Serial(s) => s.serial_number.as_deref(),
         }
     }
     /// Product / owner name reported by the backend.
@@ -215,6 +281,7 @@ impl TransportInfo {
             TransportInfo::Hid(h) => h.product.as_deref(),
             TransportInfo::Usb(u) => u.product.as_deref(),
             TransportInfo::I2c(i) => i.product.as_deref(),
+            TransportInfo::Serial(s) => s.product.as_deref(),
         }
     }
 }
@@ -224,6 +291,7 @@ pub enum TransportHandle {
     Hid(Box<dyn HidDevice>),
     Usb(Box<dyn UsbDevice>),
     I2c(Box<dyn I2cDevice>),
+    Serial(Box<dyn SerialDevice>),
 }
 
 impl std::fmt::Debug for TransportHandle {
@@ -237,6 +305,7 @@ impl std::fmt::Debug for TransportHandle {
                 d.info().path,
                 d.address()
             ),
+            TransportHandle::Serial(d) => write!(f, "TransportHandle::Serial({})", d.info().path),
         }
     }
 }

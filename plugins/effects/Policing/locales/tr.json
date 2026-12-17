@@ -1,0 +1,18 @@
+{
+  "meta": {
+    "name": "Polis Işığı",
+    "description": "Bir ışık huzmesi ileri geri tarar; her geçişin sonunda yönünü değiştirmeden önce tüm bölgeyi bir kez yanıp söndürür.",
+    "category": "Renkli"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animasyon",
+      "color": "Renk"
+    },
+    "speed": "Hız",
+    "width": "Genişlik",
+    "random": "Rastgele Renkler",
+    "color": "Renk"
+  }
+}
+

@@ -258,6 +258,7 @@ impl KingstonFuryDriver {
         let hardware_effects: Vec<EffectDescriptor> = HW_EFFECTS
             .iter()
             .map(|e| EffectDescriptor {
+                meta: None,
                 uses_smoothness: false,
                 id: e.id.to_owned(),
                 name: e.name.to_owned(),
@@ -278,6 +279,7 @@ impl KingstonFuryDriver {
                 realtime_whole: false,
                 led_info: Vec::new(),
                 group: None,
+                positions: None,
             })
             .collect();
         let reg_cache = vec![HashMap::new(); slots.len()];

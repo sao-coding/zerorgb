@@ -1,6 +1,6 @@
 [package]
 name = "zerorgb-transport"
-description = "Transport backends for zerorgb: HID (hidapi), USB bulk (nusb) and GPU I2C (NvAPI), plus virtual ones for tests/demo"
+description = "Transport backends for zerorgb: HID (hidapi), USB bulk (nusb), USB-serial (serialport) and GPU I2C (NvAPI), plus virtual ones for tests/demo"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -12,6 +12,7 @@ zerorgb-core.workspace = true
 zerorgb-nvapi-i2c.workspace = true
 hidapi.workspace = true
 nusb.workspace = true
+serialport.workspace = true
 parking_lot.workspace = true
 serde.workspace = true
 tracing.workspace = true

@@ -1,0 +1,22 @@
+{
+  "meta": {
+    "name": "Comet",
+    "description": "A comet with an exponentially fading trail travels across the LEDs in rainbow or custom color.",
+    "category": "Colorful"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animation",
+      "color": "Color"
+    },
+    "speed": "Speed",
+    "comet_size": "Comet Size",
+    "color_mode": "Color Mode",
+    "color": "Comet Color",
+    "colorModeOptions": {
+      "rainbow": "Rainbow",
+      "custom": "Custom"
+    }
+  }
+}
+

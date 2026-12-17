@@ -1,0 +1,27 @@
+{
+  "meta": {
+    "name": "Spiral",
+    "description": "Draws a rotating spiral from polar angle and radial distance, in rainbow or single-color mode with adjustable tightness.",
+    "category": "Colorful"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animation",
+      "color": "Color"
+    },
+    "speed": "Speed",
+    "shape": "Spiral shape",
+    "direction": "Direction",
+    "colorMode": "Color mode",
+    "color": "Color",
+    "directionOptions": {
+      "counterClockwise": "Counter-clockwise",
+      "clockwise": "Clockwise"
+    },
+    "colorModeOptions": {
+      "rainbow": "Rainbow",
+      "singleColor": "Single color"
+    }
+  }
+}
+

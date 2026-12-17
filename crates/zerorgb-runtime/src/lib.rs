@@ -26,6 +26,7 @@
 
 pub mod audio;
 mod display;
+mod screen;
 pub use display::preview_live_jpeg;
 pub mod sensors;
 mod state;
@@ -51,8 +52,9 @@ use zerorgb_core::device::{DeviceId, DeviceInfo, HARDWARE_EFFECT_PREFIX};
 use zerorgb_core::fan::FanPolicy;
 use zerorgb_core::lighting::LightingMode;
 use zerorgb_core::transport::{
-    HidBackend, HidDevice, HidDeviceInfo, I2cBackend, I2cBusInfo, I2cDevice, TransportHandle,
-    TransportInfo, UsbBackend, UsbDevice, UsbDeviceInfo,
+    HidBackend, HidDevice, HidDeviceInfo, I2cBackend, I2cBusInfo, I2cDevice, SerialBackend,
+    SerialDevice, SerialPortInfo, TransportHandle, TransportInfo, UsbBackend, UsbDevice,
+    UsbDeviceInfo,
 };
 use zerorgb_core::{ClaimPlan, DeviceDriver, DriverFactory, Error, OpenedEndpoint};
 use zerorgb_transport::SmbusBackend;
@@ -83,6 +85,9 @@ pub struct RuntimeConfig {
     pub enable_usb: bool,
     /// Enumerate GPU I2C buses via NvAPI (needed by plugins with the `i2c` permission).
     pub enable_gpu_i2c: bool,
+    /// Enumerate USB-serial ports (needed by plugins with the `serial` permission). Ports are
+    /// only listed here; one is opened only when a plugin's rule matched its vid/pid.
+    pub enable_serial: bool,
     /// Enumerate motherboard SMBus via PawnIO for DDR4/DDR5 RAM RGB control (requires admin + PawnIO).
     pub enable_smbus_ram: bool,
     /// Add the virtual demo device (0x1209:0x0001) — for development without hardware.
@@ -122,6 +127,7 @@ impl RuntimeConfig {
             enable_hidapi: true,
             enable_usb: true,
             enable_gpu_i2c: std::env::var("ZERORGB_GPU_I2C").map_or(true, |v| v != "0"),
+            enable_serial: std::env::var("ZERORGB_SERIAL").map_or(true, |v| v != "0"),
             enable_smbus_ram: std::env::var("ZERORGB_SMBUS_RAM").map_or(true, |v| v != "0"),
             enable_virtual_demo: std::env::var("ZERORGB_DEMO").is_ok_and(|v| v == "1"),
         }
@@ -227,6 +233,26 @@ impl UsbDevice for TrackedUsb {
     }
 }
 
+struct TrackedSerial {
+    inner: Box<dyn SerialDevice>,
+    dead: Arc<AtomicBool>,
+}
+
+impl SerialDevice for TrackedSerial {
+    fn info(&self) -> &SerialPortInfo {
+        self.inner.info()
+    }
+    fn write(&mut self, data: &[u8]) -> zerorgb_core::Result<()> {
+        track_disconnect(&self.dead, self.inner.write(data))
+    }
+    fn read(&mut self, buf: &mut [u8], timeout_ms: u32) -> zerorgb_core::Result<usize> {
+        track_disconnect(&self.dead, self.inner.read(buf, timeout_ms))
+    }
+    fn clear_input(&mut self) -> zerorgb_core::Result<()> {
+        track_disconnect(&self.dead, self.inner.clear_input())
+    }
+}
+
 struct TrackedI2c {
     inner: Box<dyn I2cDevice>,
     dead: Arc<AtomicBool>,
@@ -296,6 +322,7 @@ struct Inner {
     hid_backends: Vec<Arc<dyn HidBackend>>,
     usb_backends: Vec<Arc<dyn UsbBackend>>,
     i2c_backends: Vec<Arc<dyn I2cBackend>>,
+    serial_backends: Vec<Arc<dyn SerialBackend>>,
     smbus_backends: Vec<Arc<dyn SmbusBackend>>,
     factories: RwLock<Vec<Arc<dyn DriverFactory>>>,
     plugins: RwLock<Vec<PluginSummary>>,
@@ -311,6 +338,21 @@ struct Inner {
     sensors: Arc<sensors::SensorHub>,
     /// Live signals for effects; sources run only while an effect subscribes.
     signals: zerorgb_engine::signals::SignalHub,
+    /// Plugin effects (Skydimo-style scripts); empty unless started with `Runtime::start`.
+    effects: worker::EffectProviders,
+}
+
+impl Inner {
+    /// (Re)load the effect plugins: the ones built into the app, then those in the plugin dirs.
+    fn reload_effects(&self) {
+        let reg = zerorgb_plugin_host::effect::load_effects(&self.config.plugin_dirs);
+        for (name, e) in &reg.errors {
+            tracing::warn!("effect plugin {name}: {e}");
+        }
+        tracing::info!("{} effect plugin(s) loaded", reg.plugins.len());
+        let provider: Arc<dyn zerorgb_engine::effects::EffectProvider> = Arc::new(reg);
+        *self.effects.write() = vec![provider];
+    }
 }
 
 pub struct Runtime {
@@ -354,6 +396,10 @@ impl Runtime {
         if config.enable_gpu_i2c {
             i2c_backends.push(Arc::new(zerorgb_transport::NvapiI2cBackend::new()));
         }
+        let mut serial_backends: Vec<Arc<dyn SerialBackend>> = Vec::new();
+        if config.enable_serial {
+            serial_backends.push(Arc::new(zerorgb_transport::SerialPortBackend::new()));
+        }
         let mut smbus_backends: Vec<Arc<dyn SmbusBackend>> = Vec::new();
         if config.enable_smbus_ram {
             smbus_backends.push(Arc::new(zerorgb_transport::PawnioSmbusBackend::new()));
@@ -363,6 +409,7 @@ impl Runtime {
             backends,
             usb_backends,
             i2c_backends,
+            serial_backends,
             smbus_backends,
             factories,
             summaries,
@@ -384,6 +431,7 @@ impl Runtime {
             config,
             backends,
             usb_backends,
+            Vec::new(),
             Vec::new(),
             Vec::new(),
             factories,
@@ -409,6 +457,7 @@ impl Runtime {
             usb_backends,
             Vec::new(),
             Vec::new(),
+            Vec::new(),
             factories,
             plugin_summaries,
             None,
@@ -431,6 +480,28 @@ impl Runtime {
             usb_backends,
             i2c_backends,
             Vec::new(),
+            Vec::new(),
+            factories,
+            plugin_summaries,
+            None,
+            Vec::new(),
+        )
+    }
+
+    /// [`Runtime::start_with`] plus USB-serial backends.
+    pub fn start_with_serial(
+        config: RuntimeConfig,
+        serial_backends: Vec<Arc<dyn SerialBackend>>,
+        factories: Vec<Arc<dyn DriverFactory>>,
+        plugin_summaries: Vec<PluginSummary>,
+    ) -> anyhow::Result<Arc<Runtime>> {
+        Self::start_inner(
+            config,
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+            serial_backends,
+            Vec::new(),
             factories,
             plugin_summaries,
             None,
@@ -448,6 +519,7 @@ impl Runtime {
             Vec::new(),
             Vec::new(),
             Vec::new(),
+            Vec::new(),
             smbus_backends,
             Vec::new(),
             Vec::new(),
@@ -461,6 +533,7 @@ impl Runtime {
         hid_backends: Vec<Arc<dyn HidBackend>>,
         usb_backends: Vec<Arc<dyn UsbBackend>>,
         i2c_backends: Vec<Arc<dyn I2cBackend>>,
+        serial_backends: Vec<Arc<dyn SerialBackend>>,
         smbus_backends: Vec<Arc<dyn SmbusBackend>>,
         factories: Vec<Arc<dyn DriverFactory>>,
         plugin_summaries: Vec<PluginSummary>,
@@ -475,6 +548,7 @@ impl Runtime {
             hid_backends,
             usb_backends,
             i2c_backends,
+            serial_backends,
             smbus_backends,
             factories: RwLock::new(factories),
             plugins: RwLock::new(plugin_summaries),
@@ -493,7 +567,11 @@ impl Runtime {
                 sensors::DEFAULT_POLL_INTERVAL,
             )),
             signals: audio::default_hub(),
+            effects: worker::EffectProviders::default(),
         });
+        if inner.loader.is_some() {
+            inner.reload_effects();
+        }
         let mgr_inner = Arc::clone(&inner);
         let handle = std::thread::Builder::new()
             .name("zerorgb-manager".into())
@@ -787,6 +865,7 @@ fn validate_mode(
     mode: &LightingMode,
     devices: &BTreeMap<DeviceId, DeviceEntry>,
     zones: &[(DeviceId, String)],
+    providers: &[Arc<dyn zerorgb_engine::effects::EffectProvider>],
 ) -> Result<(), ApiError> {
     if let LightingMode::Effect { effect, .. } = mode {
         if effect.starts_with(HARDWARE_EFFECT_PREFIX) {
@@ -801,6 +880,14 @@ fn validate_mode(
                     )));
                 }
             }
+            return Ok(());
+        }
+    }
+    if let LightingMode::Effect { effect, .. } = mode {
+        if providers
+            .iter()
+            .any(|p| p.effects().iter().any(|e| &e.id == effect))
+        {
             return Ok(());
         }
     }
@@ -917,7 +1004,8 @@ impl ControlPlane for Runtime {
             } => {
                 let devices = inner.devices.read();
                 let zones = Inner::resolve_zones(&devices, &target)?;
-                validate_mode(&mode, &devices, &zones)?;
+                let providers = inner.effects.read().clone();
+                validate_mode(&mode, &devices, &zones, &providers)?;
                 let mut state = inner.state.lock();
                 let mut ids = Vec::new();
                 for (dev, zone) in zones {
@@ -1020,6 +1108,15 @@ impl ControlPlane for Runtime {
                 state.set_color_correction(&device, correction, now);
                 inner.push_and_emit(&devices, &state, &[device]);
             }
+            Command::SetZoneFlip { device, flip } => {
+                let devices = inner.devices.read();
+                if !devices.contains_key(&device) {
+                    return Err(not_found(format!("no such device: {device}")));
+                }
+                let mut state = inner.state.lock();
+                state.set_flip(&device, flip, now);
+                inner.push_and_emit(&devices, &state, &[device]);
+            }
             Command::ClearOverrides { target } => {
                 let devices = inner.devices.read();
                 Inner::resolve_zones(&devices, &target)?;
@@ -1054,13 +1151,20 @@ impl ControlPlane for Runtime {
                         .collect(),
                 )
             }
-            Query::Effects => Response::Effects(
-                catch_unwind(zerorgb_engine::effects::builtin_effects).map_err(|_| {
-                    ApiError::new(ErrorCode::Internal, "effect registry unavailable")
-                })?,
-            ),
+            Query::Effects => {
+                let providers = inner.effects.read().clone();
+                Response::Effects(
+                    catch_unwind(AssertUnwindSafe(|| {
+                        zerorgb_engine::effects::list_effects(&providers)
+                    }))
+                    .map_err(|_| {
+                        ApiError::new(ErrorCode::Internal, "effect registry unavailable")
+                    })?,
+                )
+            }
             Query::Sensors => Response::Sensors(inner.sensors.list()),
             Query::SensorStatus => Response::SensorStatus(inner.sensors.statuses()),
+            Query::Sources => Response::Sources(audio::list_sources()),
             Query::Plugins => Response::Plugins(inner.plugins.read().clone()),
             Query::Status => Response::Status(StatusInfo {
                 version: env!("CARGO_PKG_VERSION").to_owned(),
@@ -1100,7 +1204,7 @@ struct Manager {
     /// Paths whose open failed with `PermissionDenied` and were already reported (log + alert).
     /// Cleared when the endpoint opens or disappears.
     denied: HashSet<String>,
-    /// Per enumeration source (HID backends, then USB, then I2C backends).
+    /// Per enumeration source (HID backends, then USB, I2C, serial backends).
     enumerate_failing: Vec<bool>,
     next_generation: std::sync::atomic::AtomicU64,
     /// Paths listed by the last scan; a difference is a USB change (re-plan debounce).
@@ -1126,8 +1230,14 @@ struct Manager {
     smbus_epoch: Arc<std::sync::atomic::AtomicU64>,
 }
 
-/// Identity of one planned endpoint: (role, path, USB interface, I2C address).
-type PlanKey = (String, String, u8, u8);
+/// Identity of one planned endpoint: (role, path, USB interface, I2C address, serial settings).
+type PlanKey = (
+    String,
+    String,
+    u8,
+    u8,
+    zerorgb_core::transport::SerialSettings,
+);
 
 fn plan_key(plan: &ClaimPlan) -> Vec<PlanKey> {
     plan.endpoints
@@ -1138,6 +1248,7 @@ fn plan_key(plan: &ClaimPlan) -> Vec<PlanKey> {
                 e.info.path().to_owned(),
                 e.usb_interface,
                 e.i2c_address,
+                e.serial,
             )
         })
         .collect()
@@ -1149,7 +1260,10 @@ fn guarded<T>(f: impl FnOnce() -> zerorgb_core::Result<T>) -> zerorgb_core::Resu
 
 impl Manager {
     fn new(inner: Arc<Inner>) -> Self {
-        let n = inner.hid_backends.len() + inner.usb_backends.len() + inner.i2c_backends.len();
+        let n = inner.hid_backends.len()
+            + inner.usb_backends.len()
+            + inner.i2c_backends.len()
+            + inner.serial_backends.len();
         Self {
             inner,
             backoff: HashMap::new(),
@@ -1348,16 +1462,19 @@ impl Manager {
         self.smbus_scanned = false;
         self.smbus_denied = false;
         let (factories, summaries) = loader();
+        self.inner.reload_effects();
         tracing::info!("reloaded {} plugin(s)", summaries.len());
         *self.inner.factories.write() = factories;
         *self.inner.plugins.write() = summaries;
         self.backoff.clear();
     }
 
-    /// Enumerate every source: HID backends first (indices `0..H`), then USB, then I2C backends.
+    /// Enumerate every source: HID backends first (indices `0..H`), then USB, I2C, serial backends.
     fn enumerate_all(&mut self) -> Vec<Option<Vec<TransportInfo>>> {
         let inner = Arc::clone(&self.inner);
         let hid_count = inner.hid_backends.len();
+        let usb_end = hid_count + inner.usb_backends.len();
+        let i2c_end = usb_end + inner.i2c_backends.len();
         let mut present = Vec::with_capacity(self.enumerate_failing.len());
         for i in 0..self.enumerate_failing.len() {
             let (name, result) = if i < hid_count {
@@ -1367,19 +1484,26 @@ impl Manager {
                     guarded(|| b.enumerate())
                         .map(|l| l.into_iter().map(TransportInfo::Hid).collect::<Vec<_>>()),
                 )
-            } else if i < hid_count + inner.usb_backends.len() {
+            } else if i < usb_end {
                 let b = &inner.usb_backends[i - hid_count];
                 (
                     b.name(),
                     guarded(|| b.enumerate())
                         .map(|l| l.into_iter().map(TransportInfo::Usb).collect::<Vec<_>>()),
                 )
-            } else {
-                let b = &inner.i2c_backends[i - hid_count - inner.usb_backends.len()];
+            } else if i < i2c_end {
+                let b = &inner.i2c_backends[i - usb_end];
                 (
                     b.name(),
                     guarded(|| b.enumerate())
                         .map(|l| l.into_iter().map(TransportInfo::I2c).collect::<Vec<_>>()),
+                )
+            } else {
+                let b = &inner.serial_backends[i - i2c_end];
+                (
+                    b.name(),
+                    guarded(|| b.enumerate())
+                        .map(|l| l.into_iter().map(TransportInfo::Serial).collect::<Vec<_>>()),
                 )
             };
             match result {
@@ -1760,6 +1884,7 @@ impl Manager {
         let inner = Arc::clone(&self.inner);
         let hid_count = inner.hid_backends.len();
         let usb_end = hid_count + inner.usb_backends.len();
+        let i2c_end = usb_end + inner.i2c_backends.len();
         let mut opened = Vec::with_capacity(plan.endpoints.len());
         for planned in &plan.endpoints {
             let path = planned.info.path().to_owned();
@@ -1780,11 +1905,18 @@ impl Manager {
                     guarded(|| b.open(info, planned.usb_interface))
                         .map(|d| TransportHandle::Usb(Box::new(TrackedUsb { inner: d, dead })))
                 }
-                TransportInfo::I2c(info) if si >= usb_end => {
+                TransportInfo::I2c(info) if (usb_end..i2c_end).contains(&si) => {
                     let b = &inner.i2c_backends[si - usb_end];
                     let dead = Arc::clone(&dead);
                     guarded(|| b.open(info, planned.i2c_address))
                         .map(|d| TransportHandle::I2c(Box::new(TrackedI2c { inner: d, dead })))
+                }
+                TransportInfo::Serial(info) if si >= i2c_end => {
+                    let b = &inner.serial_backends[si - i2c_end];
+                    let dead = Arc::clone(&dead);
+                    guarded(|| b.open(info, planned.serial)).map(|d| {
+                        TransportHandle::Serial(Box::new(TrackedSerial { inner: d, dead }))
+                    })
                 }
                 _ => Err(Error::Other(
                     "endpoint kind does not match its backend".into(),
@@ -1816,12 +1948,23 @@ impl Manager {
             attempts: 0,
             next: Instant::now(),
         });
-        let delay = CREATE_BACKOFF_BASE
-            .saturating_mul(1u32 << b.attempts.min(10))
-            .min(CREATE_BACKOFF_MAX);
+        // A plugin that declined the device in `probe` (not its hardware, e.g. another gadget
+        // behind the same USB-serial chip) is asked again only rarely, and without noise.
+        let declined = matches!(err, Error::Unsupported(_));
+        let delay = if declined {
+            CREATE_BACKOFF_MAX
+        } else {
+            CREATE_BACKOFF_BASE
+                .saturating_mul(1u32 << b.attempts.min(10))
+                .min(CREATE_BACKOFF_MAX)
+        };
         b.attempts += 1;
         b.next = Instant::now() + delay;
         let (attempts, secs) = (b.attempts, delay.as_secs());
+        if declined {
+            tracing::debug!("{plugin}: {primary} declined ({err}); asking again in {secs}s");
+            return;
+        }
         if matches!(err, Error::PermissionDenied(_)) {
             if self.denied.insert(failing.to_owned()) {
                 tracing::warn!("{plugin}: cannot open {failing} ({err}); retrying every so often");
@@ -1871,6 +2014,7 @@ impl Manager {
             generation: self.next_generation.fetch_add(1, Ordering::Relaxed),
             sensors: Arc::clone(&inner.sensors),
             signals: inner.signals.clone(),
+            effects: Arc::clone(&inner.effects),
         };
         let generation = ctx.generation;
         let id = &info.id;

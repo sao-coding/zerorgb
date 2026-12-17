@@ -1,0 +1,19 @@
+{
+  "meta": {
+    "name": "波浪",
+    "description": "雙色正弦波同時在 LED 上滾動並振盪振幅，形成流動的波浪動態。",
+    "category": "幻彩"
+  },
+  "params": {
+    "groups": {
+      "wave": "波浪",
+      "color": "顏色"
+    },
+    "wave_frequency": "波浪頻率",
+    "wave_speed": "波浪速度",
+    "oscillation_speed": "振盪速度",
+    "random": "隨機顏色",
+    "colors": "波浪顏色"
+  }
+}
+

@@ -370,6 +370,7 @@ fn apply_mode_handles_off_static_hw_effects_and_declines_software() {
             &LightingMode::Effect {
                 effect: "hw:breathing".into(),
                 params: EffectParams {
+                    values: Default::default(),
                     smoothness: 8,
                     speed: 40,
                     brightness: 50,
@@ -394,6 +395,7 @@ fn apply_mode_handles_off_static_hw_effects_and_declines_software() {
             &LightingMode::Effect {
                 effect: "hw:typing_heatmap".into(),
                 params: EffectParams {
+                    values: Default::default(),
                     smoothness: 8,
                     speed: 90,
                     brightness: 60,
@@ -717,6 +719,7 @@ fn shutdown_restores_last_hw_or_initial_or_fallback() {
         &LightingMode::Effect {
             effect: "hw:breathing".into(),
             params: EffectParams {
+                values: Default::default(),
                 smoothness: 8,
                 speed: 20,
                 brightness: 100,

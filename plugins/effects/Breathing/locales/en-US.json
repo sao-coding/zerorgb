@@ -1,0 +1,17 @@
+{
+  "meta": {
+    "name": "Breathing",
+    "description": "Fades the entire zone in and out through a sequence of user-selected colors.",
+    "category": "Colorful"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animation",
+      "color": "Color"
+    },
+    "speed": "Speed",
+    "random": "Random Colors",
+    "colors": "Colors"
+  }
+}
+

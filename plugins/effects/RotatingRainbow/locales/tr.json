@@ -1,0 +1,16 @@
+{
+  "meta": {
+    "name": "Dönen Gökkuşağı",
+    "description": "Aygıtın merkezi etrafında dönen bir gökkuşağı yayı; dönüş hızı ve renk döngüsü hızı ayrı ayrı ayarlanabilir.",
+    "category": "Renkli"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animasyon"
+    },
+    "speed": "Dönüş Hızı",
+    "colorSpeed": "Renk Hızı",
+    "reverse": "Ters Çevir"
+  }
+}
+

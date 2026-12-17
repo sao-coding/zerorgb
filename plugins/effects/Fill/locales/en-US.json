@@ -1,0 +1,17 @@
+{
+  "meta": {
+    "name": "Fill",
+    "description": "Progressively fills the device from one end with a solid color, then fades the entire zone out before repeating.",
+    "category": "Colorful"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animation",
+      "color": "Color"
+    },
+    "speed": "Speed",
+    "random": "Random Colors",
+    "color": "Color"
+  }
+}
+

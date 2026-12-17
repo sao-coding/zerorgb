@@ -67,6 +67,7 @@ pub enum Transport {
     Hid,
     Usb,
     I2c,
+    Serial,
 }
 
 /// Product id of a match rule: exact, or `"*"`.

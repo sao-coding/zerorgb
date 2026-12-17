@@ -1,0 +1,27 @@
+id = "community.skydimo-serial"
+name = "Skydimo (USB-serial monitor backlight)"
+version = "0.1.0"
+api = "1"
+license = "AGPL-3.0-or-later"
+# Protocol and model table ported from the MIT-licensed Skydimo controller, see NOTICE.
+protocol_provenance = "permissive:skydimo-controller (MIT)"
+# Needs the `serial` transport (zerorgb 0.3.0).
+min_app_version = "0.3.0"
+entry = "main.luau"
+# Pure protocol helpers (identify parsing, frame encoding, model layouts, LED positions).
+modules = ["protocol"]
+permissions = ["serial"]
+# A full frame is 6 + 3 * LEDs bytes at 115200 baud; the longest strips (1024 LEDs, ~270 ms)
+# need more than the default budget. `render` stays well below it on normal monitor strips.
+call_budget_ms = 500
+
+# The CH340 USB-serial bridge in Skydimo strips. Many unrelated devices use the same chip, so
+# this only selects candidates: `probe` sends the identify command and declines every port
+# that does not answer like a Skydimo controller, which releases the port again.
+[[match]]
+display_name = "Skydimo"
+transport = "serial"
+vid = 0x1A86
+pid = 0x7523
+baud_rate = 115200
+timeout_ms = 100

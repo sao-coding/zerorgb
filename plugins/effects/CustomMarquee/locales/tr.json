@@ -1,0 +1,16 @@
+{
+  "meta": {
+    "name": "Özel Marquee",
+    "description": "Yapılandırılabilir parça uzunluklarında kullanıcı tanımlı renkler arasında döngü yapan kaydırmalı bir marquee.",
+    "category": "Renkli"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animasyon",
+      "color": "Renk"
+    },
+    "speed": "Hız",
+    "colors": "Renkler"
+  }
+}
+

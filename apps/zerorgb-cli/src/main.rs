@@ -446,6 +446,7 @@ Hardware effects (run by the device itself):
                     LightingMode::Effect {
                         effect,
                         params: EffectParams {
+                            values: Default::default(),
                             smoothness: 8,
                             speed: a.speed.unwrap_or(d.speed),
                             brightness: a.brightness.unwrap_or(d.brightness),
@@ -1215,6 +1216,7 @@ mod tests {
             displays: HashMap::new(),
             settings: DeviceSettings::new(),
             color_correction: Default::default(),
+            flip: Default::default(),
         }
     }
 
@@ -1266,6 +1268,7 @@ mod tests {
         use zerorgb_core::ZoneInfo;
         let mut d = dev("p/one");
         let fx = EffectDescriptor {
+            meta: None,
             uses_smoothness: false,
             id: "hw:rainbow".into(),
             name: "Rainbow".into(),
@@ -1283,6 +1286,7 @@ mod tests {
                 realtime_whole: false,
                 led_info: Vec::new(),
                 group: None,
+                positions: None,
             },
             ZoneInfo {
                 id: "plain".into(),
@@ -1294,12 +1298,14 @@ mod tests {
                 realtime_whole: false,
                 led_info: Vec::new(),
                 group: None,
+                positions: None,
             },
         ];
         let hw = hardware_effects(&[d]);
         assert_eq!(hw.len(), 1);
         assert_eq!(hw[0].0, "p/one#ring");
         let builtin = vec![EffectDescriptor {
+            meta: None,
             uses_smoothness: false,
             id: "static".into(),
             name: "Static".into(),
