@@ -2,6 +2,6 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "Minimal permissions for the main window",
-  "windows": ["main"],
+  "windows": ["main", "region-picker"],
   "permissions": ["core:default", "core:event:default", "dialog:default", "fs:allow-read-text-file", "fs:allow-write-text-file"]
 }

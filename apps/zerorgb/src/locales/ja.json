@@ -335,7 +335,7 @@
     "sourceDefaultOutput": "既定の出力デバイス",
     "addColor": "色を追加",
     "removeColor": "色 {{n}} を削除",
-    "rect": { "x": "X", "y": "Y", "w": "幅", "h": "高さ" },
+    "rect": { "x": "X", "y": "Y", "w": "幅", "h": "高さ", "select": "範囲を選択", "pickHint": "ドラッグして範囲を選択します。Enter またはマウスを離すと確定、Esc でキャンセル。" },
     "mode": "ライティングモード",
     "off": "オフ",
     "static": "固定色",

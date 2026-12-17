@@ -177,7 +177,6 @@ export function LightingEditor({
 
       {draft.kind === "effect" && (
         <>
-<<<<<<< HEAD
           <div className="flex flex-col gap-2">
             <span className="text-sm font-medium">
               {hardwareEffects.length > 0 ? t("lighting.softwareEffects") : t("lighting.effects")}
@@ -193,23 +192,6 @@ export function LightingEditor({
                 {hardwareEffects.map(effectTile)}
               </div>
             </div>
-=======
-          <EffectGrid
-            title={hardwareEffects.length > 0 ? t("lighting.softwareEffects") : t("lighting.effects")}
-            items={effects}
-            nameOf={effectName}
-            selected={draft.effect}
-            onSelect={(id) => update({ effect: id, values: {} })}
-          />
-          {hardwareEffects.length > 0 && (
-            <EffectGrid
-              title={t("lighting.builtin")}
-              items={hardwareEffects}
-              nameOf={effectName}
-              selected={draft.effect}
-              onSelect={(id) => update({ effect: id, values: {} })}
-            />
->>>>>>> de507f5 (feat(ui): generic effect parameters, capture sources and device layout flip)
           )}
 
           <div className="flex flex-col gap-4 rounded-lg bg-muted/40 p-4">

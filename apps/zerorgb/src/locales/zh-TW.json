@@ -446,7 +446,7 @@
     "sourceDefaultOutput": "預設輸出裝置",
     "addColor": "新增顏色",
     "removeColor": "移除顏色 {{n}}",
-    "rect": { "x": "X", "y": "Y", "w": "寬", "h": "高" },
+    "rect": { "x": "X", "y": "Y", "w": "寬", "h": "高", "select": "框選區域", "pickHint": "拖曳框選範圍，放開滑鼠或按 Enter 確認，按 Esc 取消。" },
     "mode": "燈光模式",
     "off": "關閉",
     "static": "靜態",

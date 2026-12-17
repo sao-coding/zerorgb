@@ -82,6 +82,7 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
             system::open_window(app);
         }))
+        .manage(commands::region::PickerState::default())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
@@ -132,6 +133,9 @@ pub fn run() {
             commands::app_settings::update_app_settings,
             commands::app_settings::config_dir_path,
             commands::app_settings::open_config_dir,
+            commands::region::pick_region,
+            commands::region::region_pick_monitor,
+            commands::region::finish_region_pick,
             commands::logs::log_dir,
             commands::logs::open_log_dir,
             commands::app_update::app_update_info,

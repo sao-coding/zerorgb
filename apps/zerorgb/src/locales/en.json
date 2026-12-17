@@ -456,7 +456,7 @@
     "sourceDefaultOutput": "Default output device",
     "addColor": "Add color",
     "removeColor": "Remove color {{n}}",
-    "rect": { "x": "X", "y": "Y", "w": "Width", "h": "Height" },
+    "rect": { "x": "X", "y": "Y", "w": "Width", "h": "Height", "select": "Select area", "pickHint": "Drag to select an area. Enter or release to confirm, Esc to cancel." },
     "mode": "Lighting mode",
     "off": "Off",
     "static": "Static",

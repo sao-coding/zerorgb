@@ -35,6 +35,7 @@ import type {
   Response,
   SensorSourceStatus,
   SourceList,
+  DisplayOption,
   SystemSensorInfo,
   ZerorgbEvent,
 } from "@/types/api";
@@ -214,3 +215,8 @@ export const getAppSettings = () => invoke<AppSettings>("get_app_settings");
 export const updateAppSettings = (settings: AppSettings) => invoke<AppSettings>("update_app_settings", { settings });
 export const configDirPath = () => invoke<string>("config_dir_path");
 export const openConfigDir = () => invoke<void>("open_config_dir");
+
+/** Opens the region picker overlay over `display`; resolves to `[x, y, w, h]` relative to it, or null if cancelled. */
+export function pickRegion(display: DisplayOption): Promise<[number, number, number, number] | null> {
+  return invoke("pick_region", { x: display.x, y: display.y, width: display.width, height: display.height });
+}

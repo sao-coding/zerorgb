@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from "react";
-import { Plus, RotateCcw, X } from "lucide-react";
+import { Crop, Plus, RotateCcw, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -7,7 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import { ColorField } from "@/components/color-field";
 import { ValueSlider } from "@/components/value-slider";
-import { fetchSources } from "@/lib/api";
+import { fetchSources, pickRegion } from "@/lib/api";
 import { defaultValues, groupParams, isModified, localized, valueOf } from "@/lib/effect-params";
 import type { ParamSpec, ParamValue, SourceList } from "@/types/api";
 
@@ -43,7 +43,7 @@ export function EffectParamsPanel({
 }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
-  const needsSources = specs.some((s) => s.kind === "display" || s.kind === "audio_source");
+  const needsSources = specs.some((s) => s.kind === "display" || s.kind === "audio_source" || s.kind === "rect");
   const [sources, setSources] = useState<SourceList>(NO_SOURCES);
   useEffect(() => {
     if (!needsSources) return;
@@ -58,6 +58,9 @@ export function EffectParamsPanel({
 
   const set = (key: string, value: ParamValue) => onChange({ ...values, [key]: value });
   const groups = groupParams(specs, values, lang);
+  const displaySpec = specs.find((s) => s.kind === "display");
+  const chosenDisplay = displaySpec ? valueOf(displaySpec, values) : null;
+  const displayId = typeof chosenDisplay === "string" ? chosenDisplay : null;
 
   return (
     <div className="flex flex-col gap-4">
@@ -85,6 +88,7 @@ export function EffectParamsPanel({
                 lang={lang}
                 value={valueOf(s, values)}
                 sources={sources}
+                displayId={displayId}
                 onChange={(v) => set(s.key, v)}
               />
             ))}
@@ -101,6 +105,7 @@ function ParamControl({
   lang,
   value,
   sources,
+  displayId,
   onChange,
 }: {
   spec: ParamSpec;
@@ -108,6 +113,8 @@ function ParamControl({
   lang: string;
   value: ParamValue;
   sources: SourceList;
+  /** Monitor chosen by the `display` parameter (null = primary). */
+  displayId: string | null;
   onChange: (v: ParamValue) => void;
 }) {
   const { t } = useTranslation();
@@ -222,13 +229,31 @@ function ParamControl({
       );
     }
     case "rect": {
+      const target = sources.displays.find((d) => d.id === displayId) ?? sources.displays.find((d) => d.primary);
       const rect = (typeof value === "object" && value !== null && !Array.isArray(value) ? value : {}) as Record<
         string,
         ParamValue
       >;
       return (
         <div className="flex flex-col gap-2 sm:col-span-2">
-          <span className="text-sm font-medium">{label}</span>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-sm font-medium">{label}</span>
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-7 px-2 text-xs"
+              disabled={target === undefined}
+              onClick={() => {
+                if (!target) return;
+                void pickRegion(target).then((r) => {
+                  if (r) onChange({ x: r[0], y: r[1], w: r[2], h: r[3] });
+                });
+              }}
+            >
+              <Crop className="size-3.5" />
+              {t("lighting.rect.select")}
+            </Button>
+          </div>
           <div className="grid grid-cols-4 gap-2">
             {(["x", "y", "w", "h"] as const).map((k) => (
               <label key={k} className="flex flex-col gap-1 text-xs text-muted-foreground">
