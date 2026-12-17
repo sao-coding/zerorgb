@@ -1,15 +1,5 @@
 import { Link, Outlet, createFileRoute, useMatchRoute, useRouterState } from "@tanstack/react-router";
-import {
-  Cable,
-  Cpu,
-  Download,
-  Globe,
-  Info,
-  Radio,
-  ShieldCheck,
-  SlidersHorizontal,
-  Sparkles,
-} from "lucide-react";
+import { Cable, Cpu, Download, Globe, Info, Radio, ShieldCheck, SlidersHorizontal, Sparkles } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { PageHeader } from "@/components/layout/page-header";
 import { PAGE_MAX_W } from "@/lib/layout";

@@ -27,10 +27,7 @@ export function SectionCard({
       className={cn("flex flex-col rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10", className)}
     >
       <header
-        className={cn(
-          "flex items-center justify-between gap-3 px-4 py-3",
-          children && "border-b border-border/60",
-        )}
+        className={cn("flex items-center justify-between gap-3 px-4 py-3", children && "border-b border-border/60")}
       >
         <div className="flex min-w-0 items-center gap-2">
           {icon && <span className="text-muted-foreground [&_svg]:size-4">{icon}</span>}

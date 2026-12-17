@@ -390,145 +390,147 @@ export function MqttDevicesSection() {
           <>
             <div
               role="status"
-          className={`flex flex-col gap-1 rounded-lg border px-3 py-2 text-xs ${
-            broker.error ? "border-destructive/40 bg-destructive/10" : "bg-muted/40"
-          }`}
-        >
-          <div className="flex items-center gap-2 font-medium">
-            {broker.error && <span className="size-2 rounded-full bg-destructive" />}
-            {!broker.error && broker.listening && <span className="size-2 rounded-full bg-emerald-500" />}
-            {!broker.error && !broker.listening && <span className="size-2 rounded-full bg-muted-foreground/50" />}
-            <span>
-              {broker.error ??
-                (broker.listening
-                  ? t("settings.mqtt.brokerListeningOn", { addr: brokerAddr })
-                  : t("settings.mqtt.brokerStoppedHint"))}
-            </span>
-          </div>
-        </div>
-
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="mqtt-builtin-port">{t("settings.mqtt.port")}</Label>
-            <Input
-              id="mqtt-builtin-port"
-              type="number"
-              min={1}
-              max={65535}
-              className="tabular-nums"
-              value={draft.builtin.port}
-              onChange={(e) =>
-                setDraft((d) => ({
-                  ...d,
-                  builtin: { ...d.builtin, port: Math.max(1, Math.min(65535, Number(e.target.value) || 1883)) },
-                }))
-              }
-            />
-          </div>
-          <div className="flex flex-col justify-end gap-1">
-            <div className="flex items-center justify-between gap-2">
-              <Label htmlFor="mqtt-builtin-lan">{t("settings.mqtt.builtinLan")}</Label>
-              <Switch
-                id="mqtt-builtin-lan"
-                checked={draft.builtin.lan}
-                onCheckedChange={(lan) => setDraft((d) => ({ ...d, builtin: { ...d.builtin, lan } }))}
-              />
+              className={`flex flex-col gap-1 rounded-lg border px-3 py-2 text-xs ${
+                broker.error ? "border-destructive/40 bg-destructive/10" : "bg-muted/40"
+              }`}
+            >
+              <div className="flex items-center gap-2 font-medium">
+                {broker.error && <span className="size-2 rounded-full bg-destructive" />}
+                {!broker.error && broker.listening && <span className="size-2 rounded-full bg-emerald-500" />}
+                {!broker.error && !broker.listening && <span className="size-2 rounded-full bg-muted-foreground/50" />}
+                <span>
+                  {broker.error ??
+                    (broker.listening
+                      ? t("settings.mqtt.brokerListeningOn", { addr: brokerAddr })
+                      : t("settings.mqtt.brokerStoppedHint"))}
+                </span>
+              </div>
             </div>
-            {draft.builtin.lan && (
-              <p className="text-xs text-muted-foreground">{t("settings.mqtt.builtinLanWarning")}</p>
-            )}
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="mqtt-builtin-user">{t("settings.mqtt.username")}</Label>
-            <div className="flex gap-2">
-              <Input
-                id="mqtt-builtin-user"
-                value={draft.builtin.username}
-                onChange={(e) => setDraft((d) => ({ ...d, builtin: { ...d.builtin, username: e.target.value } }))}
-              />
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="mqtt-builtin-port">{t("settings.mqtt.port")}</Label>
+                <Input
+                  id="mqtt-builtin-port"
+                  type="number"
+                  min={1}
+                  max={65535}
+                  className="tabular-nums"
+                  value={draft.builtin.port}
+                  onChange={(e) =>
+                    setDraft((d) => ({
+                      ...d,
+                      builtin: { ...d.builtin, port: Math.max(1, Math.min(65535, Number(e.target.value) || 1883)) },
+                    }))
+                  }
+                />
+              </div>
+              <div className="flex flex-col justify-end gap-1">
+                <div className="flex items-center justify-between gap-2">
+                  <Label htmlFor="mqtt-builtin-lan">{t("settings.mqtt.builtinLan")}</Label>
+                  <Switch
+                    id="mqtt-builtin-lan"
+                    checked={draft.builtin.lan}
+                    onCheckedChange={(lan) => setDraft((d) => ({ ...d, builtin: { ...d.builtin, lan } }))}
+                  />
+                </div>
+                {draft.builtin.lan && (
+                  <p className="text-xs text-muted-foreground">{t("settings.mqtt.builtinLanWarning")}</p>
+                )}
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="mqtt-builtin-user">{t("settings.mqtt.username")}</Label>
+                <div className="flex gap-2">
+                  <Input
+                    id="mqtt-builtin-user"
+                    value={draft.builtin.username}
+                    onChange={(e) => setDraft((d) => ({ ...d, builtin: { ...d.builtin, username: e.target.value } }))}
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    aria-label={t("settings.mqtt.copy")}
+                    onClick={() => void copySecret(draft.builtin.username)}
+                  >
+                    <Copy />
+                  </Button>
+                </div>
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="mqtt-builtin-pass">{t("settings.mqtt.password")}</Label>
+                <div className="flex gap-2">
+                  <Input
+                    id="mqtt-builtin-pass"
+                    readOnly
+                    className="font-mono"
+                    placeholder={t("settings.mqtt.builtinPasswordPending")}
+                    value={draft.builtin.password ?? ""}
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    aria-label={t("settings.mqtt.copy")}
+                    disabled={!draft.builtin.password}
+                    onClick={() => void copySecret(draft.builtin.password ?? "")}
+                  >
+                    <Copy />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    aria-label={t("settings.mqtt.regenerate")}
+                    title={t("settings.mqtt.regenerate")}
+                    disabled={saving}
+                    onClick={() => void saveConfig({ ...draft, builtin: { ...draft.builtin, password: "" } })}
+                  >
+                    <RefreshCw />
+                  </Button>
+                </div>
+                <p className="text-xs text-muted-foreground">{t("settings.mqtt.builtinPasswordHint")}</p>
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <h4 className="text-sm font-medium">
+                {t("settings.mqtt.builtinClients", { count: broker.clients.length })}
+              </h4>
+              {broker.clients.length === 0 ? (
+                <p className="text-xs text-muted-foreground">{t("settings.mqtt.builtinNoClients")}</p>
+              ) : (
+                <ul className="divide-y rounded-lg border text-xs">
+                  {broker.clients.map((c) => (
+                    <li
+                      key={`${c.client_id}-${c.remote_addr}`}
+                      className="flex items-center justify-between gap-2 px-3 py-1.5"
+                    >
+                      <span className="truncate font-mono">{c.client_id || "—"}</span>
+                      <span className="tabular-nums text-muted-foreground">
+                        {c.remote_addr} ·{" "}
+                        {t("settings.mqtt.builtinClientSince", {
+                          time: new Date(c.connected_at * 1000).toLocaleTimeString(),
+                        })}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            <div className="flex justify-end">
               <Button
                 type="button"
+                size="sm"
                 variant="outline"
-                size="icon"
-                aria-label={t("settings.mqtt.copy")}
-                onClick={() => void copySecret(draft.builtin.username)}
+                disabled={!loaded || saving}
+                onClick={() => void saveConfig(draft)}
               >
-                <Copy />
+                {saving && <Loader2 className="animate-spin" />}
+                {t("settings.mqtt.saveBroker")}
               </Button>
             </div>
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="mqtt-builtin-pass">{t("settings.mqtt.password")}</Label>
-            <div className="flex gap-2">
-              <Input
-                id="mqtt-builtin-pass"
-                readOnly
-                className="font-mono"
-                placeholder={t("settings.mqtt.builtinPasswordPending")}
-                value={draft.builtin.password ?? ""}
-              />
-              <Button
-                type="button"
-                variant="outline"
-                size="icon"
-                aria-label={t("settings.mqtt.copy")}
-                disabled={!draft.builtin.password}
-                onClick={() => void copySecret(draft.builtin.password ?? "")}
-              >
-                <Copy />
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="icon"
-                aria-label={t("settings.mqtt.regenerate")}
-                title={t("settings.mqtt.regenerate")}
-                disabled={saving}
-                onClick={() => void saveConfig({ ...draft, builtin: { ...draft.builtin, password: "" } })}
-              >
-                <RefreshCw />
-              </Button>
-            </div>
-            <p className="text-xs text-muted-foreground">{t("settings.mqtt.builtinPasswordHint")}</p>
-          </div>
-        </div>
-
-        <div className="flex flex-col gap-1.5">
-          <h4 className="text-sm font-medium">{t("settings.mqtt.builtinClients", { count: broker.clients.length })}</h4>
-          {broker.clients.length === 0 ? (
-            <p className="text-xs text-muted-foreground">{t("settings.mqtt.builtinNoClients")}</p>
-          ) : (
-            <ul className="divide-y rounded-lg border text-xs">
-              {broker.clients.map((c) => (
-                <li
-                  key={`${c.client_id}-${c.remote_addr}`}
-                  className="flex items-center justify-between gap-2 px-3 py-1.5"
-                >
-                  <span className="truncate font-mono">{c.client_id || "—"}</span>
-                  <span className="tabular-nums text-muted-foreground">
-                    {c.remote_addr} ·{" "}
-                    {t("settings.mqtt.builtinClientSince", {
-                      time: new Date(c.connected_at * 1000).toLocaleTimeString(),
-                    })}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-
-        <div className="flex justify-end">
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={!loaded || saving}
-            onClick={() => void saveConfig(draft)}
-          >
-            {saving && <Loader2 className="animate-spin" />}
-            {t("settings.mqtt.saveBroker")}
-          </Button>
-        </div>
           </>
         )}
       </SectionCard>
@@ -557,455 +559,455 @@ export function MqttDevicesSection() {
           <>
             <div
               role="status"
-          className={`flex flex-col gap-1 rounded-lg border px-3 py-2 text-xs ${
-            errorDetail ? "border-destructive/40 bg-destructive/10" : "bg-muted/40"
-          }`}
-        >
-          <div className="flex items-center gap-2 font-medium">
-            {status.state === "connected" && <span className="size-2 rounded-full bg-emerald-500" />}
-            {status.state === "connecting" && <Loader2 className="size-3.5 animate-spin text-amber-500" />}
-            {status.state === "error" && <span className="size-2 rounded-full bg-destructive" />}
-            {status.state === "disconnected" && <span className="size-2 rounded-full bg-muted-foreground/50" />}
-            <span>
-              {status.state === "connected" && t("settings.mqtt.statusConnectedTo", { target })}
-              {status.state === "connecting" &&
-                t("settings.mqtt.statusConnectingTo", { target, attempt: status.attempt })}
-              {status.state === "error" &&
-                (errorKind === "auth"
-                  ? t("settings.mqtt.statusAuthError")
-                  : t("settings.mqtt.statusCannotReach", { target }))}
-              {status.state === "disconnected" && t("settings.mqtt.statusDisconnectedLine")}
-            </span>
-          </div>
-          {errorDetail && (
-            <>
-              {errorKind && errorKind !== "other" && (
-                <p className="text-destructive">{t(`settings.mqtt.err_${errorKind}`)}</p>
+              className={`flex flex-col gap-1 rounded-lg border px-3 py-2 text-xs ${
+                errorDetail ? "border-destructive/40 bg-destructive/10" : "bg-muted/40"
+              }`}
+            >
+              <div className="flex items-center gap-2 font-medium">
+                {status.state === "connected" && <span className="size-2 rounded-full bg-emerald-500" />}
+                {status.state === "connecting" && <Loader2 className="size-3.5 animate-spin text-amber-500" />}
+                {status.state === "error" && <span className="size-2 rounded-full bg-destructive" />}
+                {status.state === "disconnected" && <span className="size-2 rounded-full bg-muted-foreground/50" />}
+                <span>
+                  {status.state === "connected" && t("settings.mqtt.statusConnectedTo", { target })}
+                  {status.state === "connecting" &&
+                    t("settings.mqtt.statusConnectingTo", { target, attempt: status.attempt })}
+                  {status.state === "error" &&
+                    (errorKind === "auth"
+                      ? t("settings.mqtt.statusAuthError")
+                      : t("settings.mqtt.statusCannotReach", { target }))}
+                  {status.state === "disconnected" && t("settings.mqtt.statusDisconnectedLine")}
+                </span>
+              </div>
+              {errorDetail && (
+                <>
+                  {errorKind && errorKind !== "other" && (
+                    <p className="text-destructive">{t(`settings.mqtt.err_${errorKind}`)}</p>
+                  )}
+                  <p className="break-all font-mono text-[11px] text-muted-foreground">
+                    {t("settings.mqtt.lastError")}: {errorDetail}
+                  </p>
+                </>
               )}
-              <p className="break-all font-mono text-[11px] text-muted-foreground">
-                {t("settings.mqtt.lastError")}: {errorDetail}
-              </p>
-            </>
-          )}
-        </div>
+            </div>
 
-        <div className="flex flex-col gap-1.5">
-          <Label>{t("settings.mqtt.connectTo")}</Label>
-          <Segmented<MqttMode>
-            ariaLabel={t("settings.mqtt.connectTo")}
-            value={draft.mode}
-            disabled={!loaded}
-            onChange={(mode) => setDraft((d) => ({ ...d, mode }))}
-            options={[
-              {
-                value: "built_in",
-                label: t("settings.mqtt.modeBuiltIn"),
-                disabled: !draft.builtin.enabled,
-                title: !draft.builtin.enabled ? t("settings.mqtt.builtinDisabledHint") : undefined,
-              },
-              { value: "external", label: t("settings.mqtt.modeExternal") },
-            ]}
-          />
-          {!draft.builtin.enabled && (
-            <p className="text-xs text-muted-foreground">{t("settings.mqtt.builtinDisabledHint")}</p>
-          )}
-        </div>
+            <div className="flex flex-col gap-1.5">
+              <Label>{t("settings.mqtt.connectTo")}</Label>
+              <Segmented<MqttMode>
+                ariaLabel={t("settings.mqtt.connectTo")}
+                value={draft.mode}
+                disabled={!loaded}
+                onChange={(mode) => setDraft((d) => ({ ...d, mode }))}
+                options={[
+                  {
+                    value: "built_in",
+                    label: t("settings.mqtt.modeBuiltIn"),
+                    disabled: !draft.builtin.enabled,
+                    title: !draft.builtin.enabled ? t("settings.mqtt.builtinDisabledHint") : undefined,
+                  },
+                  { value: "external", label: t("settings.mqtt.modeExternal") },
+                ]}
+              />
+              {!draft.builtin.enabled && (
+                <p className="text-xs text-muted-foreground">{t("settings.mqtt.builtinDisabledHint")}</p>
+              )}
+            </div>
 
-        <div className="grid gap-3 sm:grid-cols-2">
-          {draft.mode === "external" && (
-            <>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {draft.mode === "external" && (
+                <>
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="mqtt-host">{t("settings.mqtt.host")}</Label>
+                    <Input
+                      id="mqtt-host"
+                      placeholder="192.168.1.10"
+                      value={draft.host}
+                      onChange={(e) => setDraft((d) => ({ ...d, host: e.target.value }))}
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="mqtt-port">{t("settings.mqtt.port")}</Label>
+                    <Input
+                      id="mqtt-port"
+                      type="number"
+                      min={1}
+                      max={65535}
+                      className="tabular-nums"
+                      value={draft.port}
+                      onChange={(e) =>
+                        setDraft((d) => ({
+                          ...d,
+                          port: Math.max(1, Math.min(65535, Number(e.target.value) || 1883)),
+                        }))
+                      }
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="mqtt-username">{t("settings.mqtt.username")}</Label>
+                    <Input
+                      id="mqtt-username"
+                      placeholder={t("settings.mqtt.optional")}
+                      value={draft.username ?? ""}
+                      onChange={(e) => setDraft((d) => ({ ...d, username: e.target.value }))}
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="mqtt-password">{t("settings.mqtt.password")}</Label>
+                    <Input
+                      id="mqtt-password"
+                      type="password"
+                      placeholder={t("settings.mqtt.optional")}
+                      value={draft.password ?? ""}
+                      onChange={(e) => setDraft((d) => ({ ...d, password: e.target.value }))}
+                    />
+                  </div>
+                </>
+              )}
               <div className="flex flex-col gap-1.5">
-                <Label htmlFor="mqtt-host">{t("settings.mqtt.host")}</Label>
+                <Label htmlFor="mqtt-client-id">{t("settings.mqtt.clientId")}</Label>
                 <Input
-                  id="mqtt-host"
-                  placeholder="192.168.1.10"
-                  value={draft.host}
-                  onChange={(e) => setDraft((d) => ({ ...d, host: e.target.value }))}
+                  id="mqtt-client-id"
+                  value={draft.client_id}
+                  onChange={(e) => setDraft((d) => ({ ...d, client_id: e.target.value }))}
                 />
               </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="mqtt-port">{t("settings.mqtt.port")}</Label>
-                <Input
-                  id="mqtt-port"
-                  type="number"
-                  min={1}
-                  max={65535}
-                  className="tabular-nums"
-                  value={draft.port}
-                  onChange={(e) =>
-                    setDraft((d) => ({
-                      ...d,
-                      port: Math.max(1, Math.min(65535, Number(e.target.value) || 1883)),
-                    }))
-                  }
-                />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="mqtt-username">{t("settings.mqtt.username")}</Label>
-                <Input
-                  id="mqtt-username"
-                  placeholder={t("settings.mqtt.optional")}
-                  value={draft.username ?? ""}
-                  onChange={(e) => setDraft((d) => ({ ...d, username: e.target.value }))}
-                />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="mqtt-password">{t("settings.mqtt.password")}</Label>
-                <Input
-                  id="mqtt-password"
-                  type="password"
-                  placeholder={t("settings.mqtt.optional")}
-                  value={draft.password ?? ""}
-                  onChange={(e) => setDraft((d) => ({ ...d, password: e.target.value }))}
-                />
-              </div>
-            </>
-          )}
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="mqtt-client-id">{t("settings.mqtt.clientId")}</Label>
-            <Input
-              id="mqtt-client-id"
-              value={draft.client_id}
-              onChange={(e) => setDraft((d) => ({ ...d, client_id: e.target.value }))}
-            />
-          </div>
-          {draft.mode === "external" && (
-            <div className="flex flex-col justify-end gap-2">
-              <div className="flex items-center justify-between gap-2">
-                <Label htmlFor="mqtt-tls">{t("settings.mqtt.tls")}</Label>
-                <Switch
-                  id="mqtt-tls"
-                  checked={draft.tls}
-                  onCheckedChange={(checked) => setDraft((d) => ({ ...d, tls: checked }))}
-                />
-              </div>
-              {draft.tls && (
-                <div className="flex items-center justify-between gap-2">
-                  <Label htmlFor="mqtt-self-signed" className="text-xs font-normal text-muted-foreground">
-                    {t("settings.mqtt.allowSelfSigned")}
-                  </Label>
-                  <Switch
-                    id="mqtt-self-signed"
-                    checked={draft.tls_allow_self_signed}
-                    onCheckedChange={(checked) => setDraft((d) => ({ ...d, tls_allow_self_signed: checked }))}
-                  />
+              {draft.mode === "external" && (
+                <div className="flex flex-col justify-end gap-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <Label htmlFor="mqtt-tls">{t("settings.mqtt.tls")}</Label>
+                    <Switch
+                      id="mqtt-tls"
+                      checked={draft.tls}
+                      onCheckedChange={(checked) => setDraft((d) => ({ ...d, tls: checked }))}
+                    />
+                  </div>
+                  {draft.tls && (
+                    <div className="flex items-center justify-between gap-2">
+                      <Label htmlFor="mqtt-self-signed" className="text-xs font-normal text-muted-foreground">
+                        {t("settings.mqtt.allowSelfSigned")}
+                      </Label>
+                      <Switch
+                        id="mqtt-self-signed"
+                        checked={draft.tls_allow_self_signed}
+                        onCheckedChange={(checked) => setDraft((d) => ({ ...d, tls_allow_self_signed: checked }))}
+                      />
+                    </div>
+                  )}
                 </div>
               )}
             </div>
-          )}
-        </div>
 
-        <div className="grid gap-3 sm:grid-cols-3">
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="mqtt-z2m-base">{t("settings.mqtt.z2mBase")}</Label>
-            <Input
-              id="mqtt-z2m-base"
-              value={draft.zigbee2mqtt_base_topic}
-              onChange={(e) => setDraft((d) => ({ ...d, zigbee2mqtt_base_topic: e.target.value }))}
-            />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="mqtt-wled-prefix">{t("settings.mqtt.wledPrefix")}</Label>
-            <Input
-              id="mqtt-wled-prefix"
-              value={draft.wled_topic_prefix}
-              onChange={(e) => setDraft((d) => ({ ...d, wled_topic_prefix: e.target.value }))}
-            />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="mqtt-disc-prefix">{t("settings.mqtt.discoveryPrefix")}</Label>
-            <Input
-              id="mqtt-disc-prefix"
-              value={draft.discovery_prefix}
-              onChange={(e) => setDraft((d) => ({ ...d, discovery_prefix: e.target.value }))}
-            />
-          </div>
-        </div>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="mqtt-z2m-base">{t("settings.mqtt.z2mBase")}</Label>
+                <Input
+                  id="mqtt-z2m-base"
+                  value={draft.zigbee2mqtt_base_topic}
+                  onChange={(e) => setDraft((d) => ({ ...d, zigbee2mqtt_base_topic: e.target.value }))}
+                />
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="mqtt-wled-prefix">{t("settings.mqtt.wledPrefix")}</Label>
+                <Input
+                  id="mqtt-wled-prefix"
+                  value={draft.wled_topic_prefix}
+                  onChange={(e) => setDraft((d) => ({ ...d, wled_topic_prefix: e.target.value }))}
+                />
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="mqtt-disc-prefix">{t("settings.mqtt.discoveryPrefix")}</Label>
+                <Input
+                  id="mqtt-disc-prefix"
+                  value={draft.discovery_prefix}
+                  onChange={(e) => setDraft((d) => ({ ...d, discovery_prefix: e.target.value }))}
+                />
+              </div>
+            </div>
 
-        <div className="flex flex-wrap justify-end gap-2 pt-1">
-          {draft.mode === "external" && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={!loaded || testing || !draft.host.trim()}
-              onClick={() => void handleTest()}
-            >
-              {testing && <Loader2 className="animate-spin" />}
-              {t("settings.mqtt.testConnection")}
-            </Button>
-          )}
-          <Button type="button" size="sm" disabled={!loaded || saving} onClick={() => void saveConfig(draft)}>
-            {saving && <Loader2 className="animate-spin" />}
-            {t("settings.mqtt.saveConnection")}
-          </Button>
-        </div>
+            <div className="flex flex-wrap justify-end gap-2 pt-1">
+              {draft.mode === "external" && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={!loaded || testing || !draft.host.trim()}
+                  onClick={() => void handleTest()}
+                >
+                  {testing && <Loader2 className="animate-spin" />}
+                  {t("settings.mqtt.testConnection")}
+                </Button>
+              )}
+              <Button type="button" size="sm" disabled={!loaded || saving} onClick={() => void saveConfig(draft)}>
+                {saving && <Loader2 className="animate-spin" />}
+                {t("settings.mqtt.saveConnection")}
+              </Button>
+            </div>
           </>
         )}
       </SectionCard>
 
       {/* Card 3: MQTT Lights */}
       {(draft.enabled || draft.builtin.enabled || draft.lights.length > 0) && (
-      <SectionCard
-        title={t("settings.mqtt.lightsCardTitle")}
-        description={t("settings.mqtt.lightsCardDescription")}
-        icon={<Lightbulb />}
-        actions={
-          <div className="flex items-center gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={!loaded || scan.running}
-              onClick={() => void handleScan()}
-            >
-              {scan.running ? <Loader2 className="animate-spin" /> : <Search />}
-              {scan.running ? t("settings.mqtt.scanning") : t("settings.mqtt.scan")}
-            </Button>
-            <Button type="button" variant="outline" size="sm" onClick={addBlankLight}>
-              <Plus /> {t("settings.mqtt.addLight")}
-            </Button>
-          </div>
-        }
-      >
-        {!isConnected && (
-          <p className="rounded-lg border border-border/60 bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-            {t("settings.mqtt.lightsDisabledHint")}
-          </p>
-        )}
-
-        <div className="flex flex-col gap-3">
-          <div>
-            <h4 className="text-sm font-medium">{t("settings.mqtt.discoveredTitle")}</h4>
-            <p className="text-xs text-muted-foreground">{t("settings.mqtt.discoveredDescription")}</p>
-          </div>
-
-          {(scan.running || scan.done) && (
-            <p className="text-xs text-muted-foreground" role="status">
-              {scan.running
-                ? t("settings.mqtt.scanRunning", { target })
-                : t("settings.mqtt.scanFound", { count: discovered.length })}
-            </p>
-          )}
-
-          {discovered.length === 0 ? (
-            scan.done && !scan.running ? (
-              <div className="flex flex-col gap-1 rounded-lg border border-dashed p-3 text-xs">
-                <p className="font-medium">{t("settings.mqtt.scanNone")}</p>
-                {!isConnected ? (
-                  <p className="text-muted-foreground">{t("settings.mqtt.scanNoneNotConnected")}</p>
-                ) : (
-                  <>
-                    <p className="text-muted-foreground">
-                      {t("settings.mqtt.scanNoneHint", { target, prefix: draft.discovery_prefix })}
-                    </p>
-                    <ul className="list-disc pl-4 font-mono text-[11px] text-muted-foreground">
-                      {scan.topics.map((topic) => (
-                        <li key={topic}>{topic}</li>
-                      ))}
-                    </ul>
-                  </>
-                )}
-              </div>
-            ) : (
-              <p className="text-xs text-muted-foreground">{t("settings.mqtt.noDiscovered")}</p>
-            )
-          ) : (
-            <div className="flex flex-col gap-2">
-              {discovered.map((item) => {
-                const effectiveTopic = topicOverrides[item.origin] ?? item.command_topic;
-                const alreadyAdded = draft.lights.some((l) => l.command_topic.trim() === effectiveTopic.trim());
-                return (
-                  <div
-                    key={`${item.source}-${item.origin}-${item.command_topic}`}
-                    className="flex flex-col gap-2 rounded-lg border p-2.5 sm:flex-row sm:items-center sm:justify-between"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-sm font-medium">{item.name}</span>
-                        <Badge variant="outline">{sourceLabels[item.source]}</Badge>
-                      </div>
-                      <p className="truncate text-xs text-muted-foreground">{item.origin}</p>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <Input
-                        className="h-7 w-52 text-xs"
-                        aria-label={t("settings.mqtt.commandTopic")}
-                        value={effectiveTopic}
-                        onChange={(e) => setTopicOverrides((m) => ({ ...m, [item.origin]: e.target.value }))}
-                      />
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant={alreadyAdded ? "secondary" : "outline"}
-                        disabled={alreadyAdded || !effectiveTopic.trim()}
-                        onClick={() => addDiscoveredLight(item)}
-                      >
-                        {alreadyAdded ? t("settings.mqtt.added") : t("settings.mqtt.addDiscovered")}
-                      </Button>
-                    </div>
-                  </div>
-                );
-              })}
+        <SectionCard
+          title={t("settings.mqtt.lightsCardTitle")}
+          description={t("settings.mqtt.lightsCardDescription")}
+          icon={<Lightbulb />}
+          actions={
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={!loaded || scan.running}
+                onClick={() => void handleScan()}
+              >
+                {scan.running ? <Loader2 className="animate-spin" /> : <Search />}
+                {scan.running ? t("settings.mqtt.scanning") : t("settings.mqtt.scan")}
+              </Button>
+              <Button type="button" variant="outline" size="sm" onClick={addBlankLight}>
+                <Plus /> {t("settings.mqtt.addLight")}
+              </Button>
             </div>
-          )}
-        </div>
-
-        <Separator />
-
-        <div className="flex flex-col gap-3">
-          <div>
-            <h4 className="text-sm font-medium">{t("settings.mqtt.addedLightsTitle")}</h4>
-            <p className="text-xs text-muted-foreground">{t("settings.mqtt.lightsDescription")}</p>
-          </div>
-
-          {draft.lights.length === 0 ? (
-            <p className="rounded-lg border border-dashed p-4 text-center text-xs text-muted-foreground">
-              {t("settings.mqtt.noLights")}
+          }
+        >
+          {!isConnected && (
+            <p className="rounded-lg border border-border/60 bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+              {t("settings.mqtt.lightsDisabledHint")}
             </p>
-          ) : (
-            <div className="flex flex-col gap-3">
-              {draft.lights.map((light, idx) => (
-                <div
-                  key={light.id || idx}
-                  className={`flex flex-col gap-3 rounded-lg border p-3 ${!isConnected || !light.enabled ? "opacity-75" : ""}`}
-                >
-                  <div className="grid gap-2 sm:grid-cols-[auto_1fr_12rem_5.5rem_auto] sm:items-end">
-                    <div className="flex flex-col items-start gap-1 pb-1">
-                      <Label htmlFor={`light-enabled-${idx}`} className="text-xs">
-                        {t("settings.mqtt.lightEnabled")}
-                      </Label>
-                      <Switch
-                        id={`light-enabled-${idx}`}
-                        disabled={!isConnected || saving}
-                        checked={light.enabled}
-                        onCheckedChange={(checked) => toggleLightEnabled(idx, checked)}
-                      />
-                    </div>
-                    <div className="flex flex-col gap-1">
-                      <Label htmlFor={`light-name-${idx}`} className="text-xs">
-                        {t("settings.mqtt.lightName")}
-                      </Label>
-                      <Input
-                        id={`light-name-${idx}`}
-                        disabled={!isConnected}
-                        placeholder={t("settings.mqtt.lightNamePlaceholder")}
-                        value={light.name}
-                        onChange={(e) => updateLight(idx, { name: e.target.value })}
-                      />
-                    </div>
-                    <div className="flex flex-col gap-1">
-                      <Label htmlFor={`light-preset-${idx}`} className="text-xs">
-                        {t("settings.mqtt.lightPreset")}
-                      </Label>
-                      <Select
-                        disabled={!isConnected}
-                        items={presetLabels}
-                        value={light.preset}
-                        onValueChange={(v) => v && updateLight(idx, { preset: v })}
-                      >
-                        <SelectTrigger id={`light-preset-${idx}`} className="w-full">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {(Object.keys(presetLabels) as MqttLightPreset[]).map((k) => (
-                            <SelectItem key={k} value={k}>
-                              {presetLabels[k]}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="flex flex-col gap-1">
-                      <Label htmlFor={`light-hz-${idx}`} className="text-xs">
-                        {t("settings.mqtt.maxHz")}
-                      </Label>
-                      <Input
-                        id={`light-hz-${idx}`}
-                        type="number"
-                        min={1}
-                        max={60}
-                        disabled={!isConnected}
-                        className="tabular-nums"
-                        value={light.max_hz}
-                        onChange={(e) =>
-                          updateLight(idx, {
-                            max_hz: Math.max(1, Math.min(60, Number(e.target.value) || 10)),
-                          })
-                        }
-                      />
-                    </div>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      aria-label={t("settings.mqtt.removeLight")}
-                      onClick={() => removeLight(idx)}
-                    >
-                      <Trash2 className="size-4" />
-                    </Button>
-                  </div>
+          )}
 
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    <div className="flex flex-col gap-1">
-                      <Label htmlFor={`light-cmd-${idx}`} className="text-xs">
-                        {t("settings.mqtt.commandTopic")}
-                      </Label>
-                      <Input
-                        id={`light-cmd-${idx}`}
-                        disabled={!isConnected}
-                        placeholder={
-                          light.preset === "wled"
-                            ? "wled/desk/api"
-                            : light.preset === "tasmota"
-                              ? "cmnd/tasmota_rgb/Color"
-                              : "zigbee2mqtt/desk_bulb/set"
-                        }
-                        value={light.command_topic}
-                        onChange={(e) => updateLight(idx, { command_topic: e.target.value })}
-                      />
-                    </div>
-                    <div className="flex flex-col gap-1">
-                      <Label htmlFor={`light-state-${idx}`} className="text-xs">
-                        {t("settings.mqtt.stateTopic")}
-                      </Label>
-                      <Input
-                        id={`light-state-${idx}`}
-                        disabled={!isConnected}
-                        placeholder={t("settings.mqtt.optional")}
-                        value={light.state_topic ?? ""}
-                        onChange={(e) => updateLight(idx, { state_topic: e.target.value })}
-                      />
-                    </div>
-                  </div>
+          <div className="flex flex-col gap-3">
+            <div>
+              <h4 className="text-sm font-medium">{t("settings.mqtt.discoveredTitle")}</h4>
+              <p className="text-xs text-muted-foreground">{t("settings.mqtt.discoveredDescription")}</p>
+            </div>
 
-                  {light.preset === "generic_template" && (
-                    <div className="flex flex-col gap-1">
-                      <Label htmlFor={`light-tpl-${idx}`} className="text-xs">
-                        {t("settings.mqtt.payloadTemplate")}
-                      </Label>
-                      <Input
-                        id={`light-tpl-${idx}`}
-                        disabled={!isConnected}
-                        placeholder={DEFAULT_TEMPLATE}
-                        value={light.payload_template ?? ""}
-                        onChange={(e) => updateLight(idx, { payload_template: e.target.value })}
-                      />
-                    </div>
+            {(scan.running || scan.done) && (
+              <p className="text-xs text-muted-foreground" role="status">
+                {scan.running
+                  ? t("settings.mqtt.scanRunning", { target })
+                  : t("settings.mqtt.scanFound", { count: discovered.length })}
+              </p>
+            )}
+
+            {discovered.length === 0 ? (
+              scan.done && !scan.running ? (
+                <div className="flex flex-col gap-1 rounded-lg border border-dashed p-3 text-xs">
+                  <p className="font-medium">{t("settings.mqtt.scanNone")}</p>
+                  {!isConnected ? (
+                    <p className="text-muted-foreground">{t("settings.mqtt.scanNoneNotConnected")}</p>
+                  ) : (
+                    <>
+                      <p className="text-muted-foreground">
+                        {t("settings.mqtt.scanNoneHint", { target, prefix: draft.discovery_prefix })}
+                      </p>
+                      <ul className="list-disc pl-4 font-mono text-[11px] text-muted-foreground">
+                        {scan.topics.map((topic) => (
+                          <li key={topic}>{topic}</li>
+                        ))}
+                      </ul>
+                    </>
                   )}
                 </div>
-              ))}
-            </div>
-          )}
-
-          <div className="flex justify-end">
-            <Button type="button" size="sm" disabled={!loaded || saving} onClick={() => void saveConfig(draft)}>
-              {saving && <Loader2 className="animate-spin" />}
-              {t("settings.mqtt.saveLights")}
-            </Button>
+              ) : (
+                <p className="text-xs text-muted-foreground">{t("settings.mqtt.noDiscovered")}</p>
+              )
+            ) : (
+              <div className="flex flex-col gap-2">
+                {discovered.map((item) => {
+                  const effectiveTopic = topicOverrides[item.origin] ?? item.command_topic;
+                  const alreadyAdded = draft.lights.some((l) => l.command_topic.trim() === effectiveTopic.trim());
+                  return (
+                    <div
+                      key={`${item.source}-${item.origin}-${item.command_topic}`}
+                      className="flex flex-col gap-2 rounded-lg border p-2.5 sm:flex-row sm:items-center sm:justify-between"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-sm font-medium">{item.name}</span>
+                          <Badge variant="outline">{sourceLabels[item.source]}</Badge>
+                        </div>
+                        <p className="truncate text-xs text-muted-foreground">{item.origin}</p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Input
+                          className="h-7 w-52 text-xs"
+                          aria-label={t("settings.mqtt.commandTopic")}
+                          value={effectiveTopic}
+                          onChange={(e) => setTopicOverrides((m) => ({ ...m, [item.origin]: e.target.value }))}
+                        />
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant={alreadyAdded ? "secondary" : "outline"}
+                          disabled={alreadyAdded || !effectiveTopic.trim()}
+                          onClick={() => addDiscoveredLight(item)}
+                        >
+                          {alreadyAdded ? t("settings.mqtt.added") : t("settings.mqtt.addDiscovered")}
+                        </Button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
-        </div>
-      </SectionCard>
+
+          <Separator />
+
+          <div className="flex flex-col gap-3">
+            <div>
+              <h4 className="text-sm font-medium">{t("settings.mqtt.addedLightsTitle")}</h4>
+              <p className="text-xs text-muted-foreground">{t("settings.mqtt.lightsDescription")}</p>
+            </div>
+
+            {draft.lights.length === 0 ? (
+              <p className="rounded-lg border border-dashed p-4 text-center text-xs text-muted-foreground">
+                {t("settings.mqtt.noLights")}
+              </p>
+            ) : (
+              <div className="flex flex-col gap-3">
+                {draft.lights.map((light, idx) => (
+                  <div
+                    key={light.id || idx}
+                    className={`flex flex-col gap-3 rounded-lg border p-3 ${!isConnected || !light.enabled ? "opacity-75" : ""}`}
+                  >
+                    <div className="grid gap-2 sm:grid-cols-[auto_1fr_12rem_5.5rem_auto] sm:items-end">
+                      <div className="flex flex-col items-start gap-1 pb-1">
+                        <Label htmlFor={`light-enabled-${idx}`} className="text-xs">
+                          {t("settings.mqtt.lightEnabled")}
+                        </Label>
+                        <Switch
+                          id={`light-enabled-${idx}`}
+                          disabled={!isConnected || saving}
+                          checked={light.enabled}
+                          onCheckedChange={(checked) => toggleLightEnabled(idx, checked)}
+                        />
+                      </div>
+                      <div className="flex flex-col gap-1">
+                        <Label htmlFor={`light-name-${idx}`} className="text-xs">
+                          {t("settings.mqtt.lightName")}
+                        </Label>
+                        <Input
+                          id={`light-name-${idx}`}
+                          disabled={!isConnected}
+                          placeholder={t("settings.mqtt.lightNamePlaceholder")}
+                          value={light.name}
+                          onChange={(e) => updateLight(idx, { name: e.target.value })}
+                        />
+                      </div>
+                      <div className="flex flex-col gap-1">
+                        <Label htmlFor={`light-preset-${idx}`} className="text-xs">
+                          {t("settings.mqtt.lightPreset")}
+                        </Label>
+                        <Select
+                          disabled={!isConnected}
+                          items={presetLabels}
+                          value={light.preset}
+                          onValueChange={(v) => v && updateLight(idx, { preset: v })}
+                        >
+                          <SelectTrigger id={`light-preset-${idx}`} className="w-full">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {(Object.keys(presetLabels) as MqttLightPreset[]).map((k) => (
+                              <SelectItem key={k} value={k}>
+                                {presetLabels[k]}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div className="flex flex-col gap-1">
+                        <Label htmlFor={`light-hz-${idx}`} className="text-xs">
+                          {t("settings.mqtt.maxHz")}
+                        </Label>
+                        <Input
+                          id={`light-hz-${idx}`}
+                          type="number"
+                          min={1}
+                          max={60}
+                          disabled={!isConnected}
+                          className="tabular-nums"
+                          value={light.max_hz}
+                          onChange={(e) =>
+                            updateLight(idx, {
+                              max_hz: Math.max(1, Math.min(60, Number(e.target.value) || 10)),
+                            })
+                          }
+                        />
+                      </div>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        aria-label={t("settings.mqtt.removeLight")}
+                        onClick={() => removeLight(idx)}
+                      >
+                        <Trash2 className="size-4" />
+                      </Button>
+                    </div>
+
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      <div className="flex flex-col gap-1">
+                        <Label htmlFor={`light-cmd-${idx}`} className="text-xs">
+                          {t("settings.mqtt.commandTopic")}
+                        </Label>
+                        <Input
+                          id={`light-cmd-${idx}`}
+                          disabled={!isConnected}
+                          placeholder={
+                            light.preset === "wled"
+                              ? "wled/desk/api"
+                              : light.preset === "tasmota"
+                                ? "cmnd/tasmota_rgb/Color"
+                                : "zigbee2mqtt/desk_bulb/set"
+                          }
+                          value={light.command_topic}
+                          onChange={(e) => updateLight(idx, { command_topic: e.target.value })}
+                        />
+                      </div>
+                      <div className="flex flex-col gap-1">
+                        <Label htmlFor={`light-state-${idx}`} className="text-xs">
+                          {t("settings.mqtt.stateTopic")}
+                        </Label>
+                        <Input
+                          id={`light-state-${idx}`}
+                          disabled={!isConnected}
+                          placeholder={t("settings.mqtt.optional")}
+                          value={light.state_topic ?? ""}
+                          onChange={(e) => updateLight(idx, { state_topic: e.target.value })}
+                        />
+                      </div>
+                    </div>
+
+                    {light.preset === "generic_template" && (
+                      <div className="flex flex-col gap-1">
+                        <Label htmlFor={`light-tpl-${idx}`} className="text-xs">
+                          {t("settings.mqtt.payloadTemplate")}
+                        </Label>
+                        <Input
+                          id={`light-tpl-${idx}`}
+                          disabled={!isConnected}
+                          placeholder={DEFAULT_TEMPLATE}
+                          value={light.payload_template ?? ""}
+                          onChange={(e) => updateLight(idx, { payload_template: e.target.value })}
+                        />
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="flex justify-end">
+              <Button type="button" size="sm" disabled={!loaded || saving} onClick={() => void saveConfig(draft)}>
+                {saving && <Loader2 className="animate-spin" />}
+                {t("settings.mqtt.saveLights")}
+              </Button>
+            </div>
+          </div>
+        </SectionCard>
       )}
     </div>
   );

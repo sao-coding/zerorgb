@@ -135,101 +135,106 @@ export function HttpApiSection() {
             <p className="rounded-lg bg-destructive/10 px-3 py-2 text-xs text-destructive">{status.message}</p>
           )}
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="http-api-port">{t("settings.httpApi.port")}</Label>
-          <Input
-            id="http-api-port"
-            type="number"
-            min={1}
-            max={65535}
-            className="tabular-nums"
-            value={draft.port}
-            onChange={(e) =>
-              setDraft((d) => ({ ...d, port: Math.max(1, Math.min(65535, Number(e.target.value) || 6743)) }))
-            }
-          />
-        </div>
-        <div className="flex flex-col justify-end gap-1">
-          <div className="flex items-center justify-between gap-2">
-            <Label htmlFor="http-api-lan">{t("settings.httpApi.allowLan")}</Label>
-            <Switch
-              id="http-api-lan"
-              checked={draft.allow_lan}
-              onCheckedChange={(allow_lan) => setDraft((d) => ({ ...d, allow_lan }))}
-            />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="http-api-port">{t("settings.httpApi.port")}</Label>
+              <Input
+                id="http-api-port"
+                type="number"
+                min={1}
+                max={65535}
+                className="tabular-nums"
+                value={draft.port}
+                onChange={(e) =>
+                  setDraft((d) => ({ ...d, port: Math.max(1, Math.min(65535, Number(e.target.value) || 6743)) }))
+                }
+              />
+            </div>
+            <div className="flex flex-col justify-end gap-1">
+              <div className="flex items-center justify-between gap-2">
+                <Label htmlFor="http-api-lan">{t("settings.httpApi.allowLan")}</Label>
+                <Switch
+                  id="http-api-lan"
+                  checked={draft.allow_lan}
+                  onCheckedChange={(allow_lan) => setDraft((d) => ({ ...d, allow_lan }))}
+                />
+              </div>
+              <p className="text-xs text-muted-foreground">{t("settings.httpApi.allowLanHint")}</p>
+            </div>
           </div>
-          <p className="text-xs text-muted-foreground">{t("settings.httpApi.allowLanHint")}</p>
-        </div>
-      </div>
 
-      {draft.allow_lan && (
-        <p className="flex items-start gap-2 rounded-lg bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-400">
-          <TriangleAlert className="mt-px size-3.5 shrink-0" />
-          {t("settings.httpApi.lanWarning")}
-        </p>
-      )}
+          {draft.allow_lan && (
+            <p className="flex items-start gap-2 rounded-lg bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-400">
+              <TriangleAlert className="mt-px size-3.5 shrink-0" />
+              {t("settings.httpApi.lanWarning")}
+            </p>
+          )}
 
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="http-api-token">{t("settings.httpApi.token")}</Label>
-        {token ? (
-          <div className="flex items-center gap-2">
-            <Input
-              id="http-api-token"
-              readOnly
-              type={reveal ? "text" : "password"}
-              className="font-mono text-xs"
-              value={token}
-            />
-            <Button
-              variant="outline"
-              size="icon"
-              aria-label={reveal ? t("settings.httpApi.hide") : t("settings.httpApi.show")}
-              onClick={() => setReveal((r) => !r)}
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="http-api-token">{t("settings.httpApi.token")}</Label>
+            {token ? (
+              <div className="flex items-center gap-2">
+                <Input
+                  id="http-api-token"
+                  readOnly
+                  type={reveal ? "text" : "password"}
+                  className="font-mono text-xs"
+                  value={token}
+                />
+                <Button
+                  variant="outline"
+                  size="icon"
+                  aria-label={reveal ? t("settings.httpApi.hide") : t("settings.httpApi.show")}
+                  onClick={() => setReveal((r) => !r)}
+                >
+                  {reveal ? <EyeOff /> : <Eye />}
+                </Button>
+                <Button
+                  variant="outline"
+                  size="icon"
+                  aria-label={t("settings.httpApi.copy")}
+                  onClick={() => void copy()}
+                >
+                  <Copy />
+                </Button>
+                <Button variant="outline" size="sm" onClick={() => setConfirmRegen(true)}>
+                  <RefreshCw /> {t("settings.httpApi.regenerate")}
+                </Button>
+              </div>
+            ) : (
+              <p className="text-xs text-muted-foreground">{t("settings.httpApi.tokenEmpty")}</p>
+            )}
+            <p className="text-xs text-muted-foreground">{t("settings.httpApi.tokenHint")}</p>
+          </div>
+
+          <div className="flex items-center justify-between gap-3">
+            <a
+              href={DOCS_URL}
+              target="_blank"
+              rel="noreferrer"
+              className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
             >
-              {reveal ? <EyeOff /> : <Eye />}
-            </Button>
-            <Button variant="outline" size="icon" aria-label={t("settings.httpApi.copy")} onClick={() => void copy()}>
-              <Copy />
-            </Button>
-            <Button variant="outline" size="sm" onClick={() => setConfirmRegen(true)}>
-              <RefreshCw /> {t("settings.httpApi.regenerate")}
+              {t("settings.httpApi.docs")}
+            </a>
+            <Button size="sm" disabled={!loaded || busy || !dirty} onClick={() => void save(draft)}>
+              {t("settings.httpApi.save")}
             </Button>
           </div>
-        ) : (
-          <p className="text-xs text-muted-foreground">{t("settings.httpApi.tokenEmpty")}</p>
-        )}
-        <p className="text-xs text-muted-foreground">{t("settings.httpApi.tokenHint")}</p>
-      </div>
 
-      <div className="flex items-center justify-between gap-3">
-        <a
-          href={DOCS_URL}
-          target="_blank"
-          rel="noreferrer"
-          className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
-        >
-          {t("settings.httpApi.docs")}
-        </a>
-        <Button size="sm" disabled={!loaded || busy || !dirty} onClick={() => void save(draft)}>
-          {t("settings.httpApi.save")}
-        </Button>
-      </div>
-
-      <AlertDialog open={confirmRegen} onOpenChange={setConfirmRegen}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t("settings.httpApi.regenerateTitle")}</AlertDialogTitle>
-            <AlertDialogDescription>{t("settings.httpApi.regenerateBody")}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t("settings.httpApi.cancel")}</AlertDialogCancel>
-            <AlertDialogAction onClick={() => void regenerate()}>
-              {t("settings.httpApi.regenerateConfirm")}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+          <AlertDialog open={confirmRegen} onOpenChange={setConfirmRegen}>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>{t("settings.httpApi.regenerateTitle")}</AlertDialogTitle>
+                <AlertDialogDescription>{t("settings.httpApi.regenerateBody")}</AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>{t("settings.httpApi.cancel")}</AlertDialogCancel>
+                <AlertDialogAction onClick={() => void regenerate()}>
+                  {t("settings.httpApi.regenerateConfirm")}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
         </>
       )}
     </SectionCard>

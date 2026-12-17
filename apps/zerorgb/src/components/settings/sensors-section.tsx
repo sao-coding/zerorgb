@@ -64,16 +64,9 @@ export function SensorsSection() {
         </div>
         <div className="flex items-center gap-2">
           {pawnIoMissing && (
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={installing}
-              onClick={() => void handleInstall()}
-            >
+            <Button variant="outline" size="sm" disabled={installing} onClick={() => void handleInstall()}>
               <Download />{" "}
-              {installing
-                ? t("settings.adminAutostart.installingPawnio")
-                : t("settings.adminAutostart.installPawnio")}
+              {installing ? t("settings.adminAutostart.installingPawnio") : t("settings.adminAutostart.installPawnio")}
             </Button>
           )}
           <a

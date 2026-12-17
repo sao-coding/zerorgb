@@ -6,13 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import {
-  formatApiError,
-  getAdminAutostartStatus,
-  relaunchAsAdmin,
-  setAutostart,
-  setRunAsAdmin,
-} from "@/lib/api";
+import { formatApiError, getAdminAutostartStatus, relaunchAsAdmin, setAutostart, setRunAsAdmin } from "@/lib/api";
 import { notify } from "@/lib/notify";
 import type { AdminAutostartStatus } from "@/types/api";
 
