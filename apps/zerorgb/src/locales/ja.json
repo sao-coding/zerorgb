@@ -335,7 +335,7 @@
     "sourceDefaultOutput": "既定の出力デバイス",
     "addColor": "色を追加",
     "removeColor": "色 {{n}} を削除",
-    "rect": { "x": "X", "y": "Y", "w": "幅", "h": "高さ", "select": "範囲を選択", "pickHint": "ドラッグして範囲を選択します。Enter またはマウスを離すと確定、Esc でキャンセル。" },
+    "rect": { "x": "X", "y": "Y", "w": "幅", "h": "高さ", "select": "範囲を選択", "pickHint": "ドラッグして範囲を選択します。Enter またはマウスを離すと確定、Esc でキャンセル。", "preset": { "full": "全画面", "cinema": "21:9", "scope": "2.39:1（スコープ）", "wide": "16:9", "standard": "4:3", "film": "16:9 映像内の 21:9 映画", "custom": "カスタム" } },
     "mode": "ライティングモード",
     "off": "オフ",
     "static": "固定色",

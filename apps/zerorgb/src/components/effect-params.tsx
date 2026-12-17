@@ -8,12 +8,23 @@ import { Switch } from "@/components/ui/switch";
 import { ColorField } from "@/components/color-field";
 import { ValueSlider } from "@/components/value-slider";
 import { fetchSources, pickRegion } from "@/lib/api";
+import { presetRect, REGION_PRESETS, type RegionPreset } from "@/lib/region";
 import { defaultValues, groupParams, isModified, localized, valueOf } from "@/lib/effect-params";
 import type { ParamSpec, ParamValue, SourceList } from "@/types/api";
 
 type Values = Record<string, ParamValue>;
 
 const NO_SOURCES: SourceList = { displays: [], audio_devices: [] };
+/** Locale key (`lighting.rect.preset.*`) of each capture-region preset. */
+const PRESET_KEYS: Record<RegionPreset, string> = {
+  full: "full",
+  "21:9": "cinema",
+  "2.39:1": "scope",
+  "16:9": "wide",
+  "4:3": "standard",
+  "16:9-21:9": "film",
+  custom: "custom",
+};
 /** Select value standing for "no explicit device" (the primary monitor / default output). */
 const AUTO = "__auto__";
 
@@ -234,10 +245,37 @@ function ParamControl({
         string,
         ParamValue
       >;
+      const num = (k: string) => (typeof rect[k] === "number" ? rect[k] : 0);
+      const preset: RegionPreset =
+        typeof rect.preset === "string" && (REGION_PRESETS as string[]).includes(rect.preset)
+          ? (rect.preset as RegionPreset)
+          : num("w") > 0
+            ? "custom"
+            : "full";
+      // A preset shows the pixels it resolves to on the chosen monitor (the capture resolves it too).
+      const resolved = target ? presetRect(preset, target.width, target.height) : null;
+      const shown: Record<string, number> = resolved
+        ? { x: resolved[0], y: resolved[1], w: resolved[2], h: resolved[3] }
+        : preset === "full"
+          ? { x: 0, y: 0, w: target?.width ?? 0, h: target?.height ?? 0 }
+          : { x: num("x"), y: num("y"), w: num("w"), h: num("h") };
+      const presetItems = Object.fromEntries(REGION_PRESETS.map((p) => [p, t(`lighting.rect.preset.${PRESET_KEYS[p]}`)]));
       return (
         <div className="flex flex-col gap-2 sm:col-span-2">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-sm font-medium">{label}</span>
+          <ChoiceField
+            id={`${id}-preset`}
+            label={label}
+            items={presetItems}
+            value={preset}
+            onChange={(p) => {
+              const next = p as RegionPreset;
+              const r = target ? presetRect(next, target.width, target.height) : null;
+              if (next === "custom") onChange({ preset: next, x: shown.x, y: shown.y, w: shown.w, h: shown.h });
+              else if (r) onChange({ preset: next, x: r[0], y: r[1], w: r[2], h: r[3] });
+              else onChange({ preset: next, x: 0, y: 0, w: 0, h: 0 });
+            }}
+          />
+          <div className="flex items-center justify-end gap-2">
             <Button
               variant="outline"
               size="sm"
@@ -246,7 +284,7 @@ function ParamControl({
               onClick={() => {
                 if (!target) return;
                 void pickRegion(target).then((r) => {
-                  if (r) onChange({ x: r[0], y: r[1], w: r[2], h: r[3] });
+                  if (r) onChange({ preset: "custom", x: r[0], y: r[1], w: r[2], h: r[3] });
                 });
               }}
             >
@@ -262,10 +300,10 @@ function ParamControl({
                   type="number"
                   min={0}
                   inputMode="numeric"
-                  value={typeof rect[k] === "number" ? rect[k] : 0}
+                  value={shown[k]}
                   onChange={(e) => {
                     const n = Math.max(0, Math.round(Number(e.target.value) || 0));
-                    onChange({ x: 0, y: 0, w: 0, h: 0, ...rect, [k]: n });
+                    onChange({ ...shown, preset: "custom", [k]: n });
                   }}
                 />
               </label>

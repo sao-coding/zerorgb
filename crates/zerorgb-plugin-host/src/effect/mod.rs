@@ -520,7 +520,7 @@ fn screen_source_specs() -> Vec<ParamSpec> {
                 ("zh-CN", "捕获范围 (像素，0 = 整个屏幕)"),
                 ("ja", "キャプチャ範囲 (px、0 = 全画面)"),
             ]),
-            serde_json::json!({"x": 0, "y": 0, "w": 0, "h": 0}),
+            serde_json::json!({"preset": "full", "x": 0, "y": 0, "w": 0, "h": 0}),
         ),
     ]
 }

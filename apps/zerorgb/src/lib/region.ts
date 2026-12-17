@@ -25,3 +25,43 @@ export function toMonitorRect(a: Point, b: Point, view: Size, monitor: Size): [n
   const h = Math.min(monitor.height - y, Math.round((y1 - y0) * sy));
   return [x, y, Math.max(0, w), Math.max(0, h)];
 }
+
+export type RegionPreset = "full" | "21:9" | "2.39:1" | "16:9" | "4:3" | "16:9-21:9" | "custom";
+/** Presets in the order the select lists them. */
+export const REGION_PRESETS: RegionPreset[] = ["full", "21:9", "2.39:1", "16:9", "4:3", "16:9-21:9", "custom"];
+
+const RATIO_21_9 = 64 / 27;
+const RATIO_SCOPE = 2.39;
+
+const even = (v: number, max: number) => Math.min(Math.max(Math.round(v / 2) * 2, 0), max - (max % 2));
+
+/** Largest `ratio` rectangle centred in a w x h area at (x0, y0); sizes are even. */
+function centered(x0: number, y0: number, w: number, h: number, ratio: number): [number, number, number, number] {
+  const [rw, rh] = w / h > ratio ? [even(h * ratio, w), h - (h % 2)] : [w - (w % 2), even(w / ratio, h)];
+  return [x0 + Math.floor((w - rw) / 2), y0 + Math.floor((h - rh) / 2), rw, rh];
+}
+
+/**
+ * `[x, y, w, h]` of a preset on a monitor of `width` x `height` physical pixels, or null for
+ * "full" / "custom". Mirrors `region_preset_rect` in zerorgb-engine, which resolves it at capture
+ * time.
+ */
+export function presetRect(preset: string, width: number, height: number): [number, number, number, number] | null {
+  if (width < 2 || height < 2) return null;
+  switch (preset) {
+    case "21:9":
+      return centered(0, 0, width, height, RATIO_21_9);
+    case "2.39:1":
+      return centered(0, 0, width, height, RATIO_SCOPE);
+    case "16:9":
+      return centered(0, 0, width, height, 16 / 9);
+    case "4:3":
+      return centered(0, 0, width, height, 4 / 3);
+    case "16:9-21:9": {
+      const [x, y, w, h] = centered(0, 0, width, height, 16 / 9);
+      return centered(x, y, w, h, RATIO_21_9);
+    }
+    default:
+      return null;
+  }
+}

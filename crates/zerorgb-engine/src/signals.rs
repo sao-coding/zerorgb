@@ -16,7 +16,7 @@ pub mod audio;
 pub mod screen;
 
 pub use audio::{AudioSpectrum, Smoother, BANDS, BINS, MAX_SMOOTHNESS};
-pub use screen::{ColorSmoother, ScreenGrid, GRID_CELLS, GRID_COLS, GRID_ROWS};
+pub use screen::{region_preset_rect, ColorSmoother, ScreenGrid, GRID_CELLS, GRID_COLS, GRID_ROWS};
 
 /// Identifies one kind of signal. Add a variant per new signal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -42,6 +42,9 @@ pub struct SourceSettings {
     pub display: Option<String>,
     /// `[x, y, w, h]` in pixels of that monitor; whole monitor when `None`.
     pub region: Option<[u32; 4]>,
+    /// Named region (see [`region_preset_rect`]); resolved against the captured monitor's actual
+    /// size and taking precedence over `region`.
+    pub region_preset: Option<String>,
 }
 
 /// Write side of the hub, handed to a running source.

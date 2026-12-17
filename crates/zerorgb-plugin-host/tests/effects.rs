@@ -175,6 +175,31 @@ fn plasma_moves_and_fills_the_zone() {
 }
 
 #[test]
+fn screen_region_presets_reach_the_capture_settings() {
+    let reg = registry();
+    let settings = |region: serde_json::Value| {
+        let fx = reg
+            .get("fx.ScreenMirror")
+            .unwrap()
+            .instantiate(&params_with(&[("region", region)]))
+            .unwrap();
+        fx.source_settings().unwrap()
+    };
+    let s = settings(serde_json::json!({"preset": "16:9-21:9", "x": 5, "y": 5, "w": 9, "h": 9}));
+    assert_eq!(s.region_preset.as_deref(), Some("16:9-21:9"));
+    let s = settings(serde_json::json!({"preset": "custom", "x": 10, "y": 20, "w": 300, "h": 200}));
+    assert_eq!(
+        (s.region, s.region_preset),
+        (Some([10, 20, 300, 200]), None)
+    );
+    let s = settings(serde_json::json!({"preset": "full", "x": 10, "y": 20, "w": 300, "h": 200}));
+    assert_eq!((s.region, s.region_preset), (None, None));
+    // Rectangles stored before presets existed stay custom.
+    let s = settings(serde_json::json!({"x": 1, "y": 2, "w": 30, "h": 20}));
+    assert_eq!(s.region, Some([1, 2, 30, 20]));
+}
+
+#[test]
 fn comet_breathing_rainbow_wave_draw_and_are_deterministic() {
     let reg = registry();
     let sig = Signals::default();

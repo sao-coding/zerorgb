@@ -206,6 +206,50 @@ impl ColorSmoother {
         }
     }
 }
+/// Cinema 21:9 (64:27), as used by ultrawide monitors and most "21:9" films.
+const RATIO_21_9: f64 = 64.0 / 27.0;
+/// Anamorphic scope, 2.39:1.
+const RATIO_SCOPE: f64 = 2.39;
+
+/// Nearest even number (video areas are even-sized), at most `max` rounded down to even.
+fn even(v: f64, max: u32) -> u32 {
+    let n = ((v / 2.0).round() * 2.0).max(0.0) as u32;
+    n.min(max & !1)
+}
+
+/// Largest `ratio` (w / h) rectangle centred in the `w` x `h` area at (`x0`, `y0`); sizes are even.
+fn centered(x0: u32, y0: u32, w: u32, h: u32, ratio: f64) -> [u32; 4] {
+    let (rw, rh) = if f64::from(w) / f64::from(h) > ratio {
+        (even(f64::from(h) * ratio, w), h & !1)
+    } else {
+        (w & !1, even(f64::from(w) / ratio, h))
+    };
+    [x0 + (w - rw) / 2, y0 + (h - rh) / 2, rw, rh]
+}
+
+/// Capture rectangle `[x, y, w, h]` (pixels, even sizes, centred) of a named preset on a monitor
+/// of `width` x `height` pixels. `None` for `"full"`, `"custom"` and unknown names (use the
+/// stored rectangle, or the whole monitor).
+///
+/// Presets: `"21:9"`, `"2.39:1"`, `"16:9"`, `"4:3"` (the largest centred area of that ratio) and
+/// `"16:9-21:9"` (a 21:9 film letterboxed inside a centred 16:9 picture).
+#[must_use]
+pub fn region_preset_rect(preset: &str, width: u32, height: u32) -> Option<[u32; 4]> {
+    if width < 2 || height < 2 {
+        return None;
+    }
+    match preset {
+        "21:9" => Some(centered(0, 0, width, height, RATIO_21_9)),
+        "2.39:1" => Some(centered(0, 0, width, height, RATIO_SCOPE)),
+        "16:9" => Some(centered(0, 0, width, height, 16.0 / 9.0)),
+        "4:3" => Some(centered(0, 0, width, height, 4.0 / 3.0)),
+        "16:9-21:9" => {
+            let [x, y, w, h] = centered(0, 0, width, height, 16.0 / 9.0);
+            Some(centered(x, y, w, h, RATIO_21_9))
+        }
+        _ => None,
+    }
+}
 
 #[cfg(test)]
 mod tests {
@@ -335,5 +379,40 @@ mod tests {
         s.push(&[Rgb::new(50, 0, 0), Rgb::new(50, 0, 0)], &mut two);
         assert_eq!(two[0], Rgb::new(50, 0, 0));
         assert_eq!(ColorSmoother::new(0).window, 1);
+    }
+
+    #[test]
+    fn region_presets_match_the_known_monitor_areas() {
+        use super::region_preset_rect as r;
+        // 16:9 monitors.
+        assert_eq!(r("21:9", 1920, 1080), Some([0, 135, 1920, 810]));
+        assert_eq!(r("16:9", 1920, 1080), Some([0, 0, 1920, 1080]));
+        assert_eq!(r("4:3", 1920, 1080), Some([240, 0, 1440, 1080]));
+        assert_eq!(r("16:9-21:9", 1920, 1080), r("21:9", 1920, 1080));
+        assert_eq!(r("21:9", 2560, 1440), Some([0, 180, 2560, 1080]));
+        assert_eq!(r("2.39:1", 2560, 1440), Some([0, 184, 2560, 1072]));
+        // 21:9 monitor: pillarboxed 16:9 and the film inside it.
+        assert_eq!(r("16:9", 3440, 1440), Some([440, 0, 2560, 1440]));
+        assert_eq!(r("16:9-21:9", 3440, 1440), Some([440, 180, 2560, 1080]));
+        assert_eq!(r("4:3", 3440, 1440), Some([760, 0, 1920, 1440]));
+        assert_eq!(r("21:9", 3440, 1440), Some([13, 0, 3414, 1440]));
+        // Not presets.
+        for p in ["full", "custom", "", "nope"] {
+            assert_eq!(r(p, 1920, 1080), None);
+        }
+        // Everything is even and inside the monitor.
+        for (w, h) in [
+            (1920, 1080),
+            (2560, 1440),
+            (3440, 1440),
+            (3840, 2160),
+            (1366, 768),
+        ] {
+            for p in ["21:9", "2.39:1", "16:9", "4:3", "16:9-21:9"] {
+                let [x, y, rw, rh] = r(p, w, h).unwrap();
+                assert!(rw % 2 == 0 && rh % 2 == 0, "{p} {w}x{h}");
+                assert!(x + rw <= w && y + rh <= h, "{p} {w}x{h}");
+            }
+        }
     }
 }

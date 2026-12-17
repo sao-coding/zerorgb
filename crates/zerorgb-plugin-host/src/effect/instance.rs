@@ -260,6 +260,15 @@ fn source_settings(specs: &[ParamSpec], values: &ParamValues) -> Option<SourceSe
             ParamKind::Rect => {
                 any = true;
                 if let Some(o) = v.and_then(|v| v.as_object()) {
+                    // A named preset is resolved against the monitor when capturing.
+                    let preset = o.get("preset").and_then(|p| p.as_str()).unwrap_or("custom");
+                    if zerorgb_engine::signals::region_preset_rect(preset, 1920, 1080).is_some() {
+                        s.region_preset = Some(preset.to_owned());
+                        continue;
+                    }
+                    if preset == "full" {
+                        continue;
+                    }
                     let g = |k: &str| {
                         o.get(k)
                             .and_then(serde_json::Value::as_f64)

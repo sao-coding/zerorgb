@@ -158,6 +158,8 @@ mod imp {
         reduce: Option<Reducer>,
         /// Capture rectangle `[x, y, w, h]` in pixels (`None` = whole monitor).
         region: Option<[u32; 4]>,
+        /// Named region, resolved against the frame size on every frame (wins over `region`).
+        region_preset: Option<String>,
     }
 
     /// Mip-chain texture the desktop frame is copied into, plus the small staging texture the
@@ -335,6 +337,7 @@ mod imp {
                 Ok(Self {
                     display: display.map(str::to_owned),
                     region: None,
+                    region_preset: None,
                     device,
                     context,
                     dup,
@@ -359,6 +362,7 @@ mod imp {
                     return Ended::Failed("monitor changed".into());
                 }
                 self.region = settings.region;
+                self.region_preset = settings.region_preset;
                 // SAFETY: `dup` is a live duplication; the out-pointers are locals.
                 let acquired = unsafe {
                     let mut info = DXGI_OUTDUPL_FRAME_INFO::default();
@@ -408,7 +412,10 @@ mod imp {
                 return Err(format!("unsupported desktop format {:?}", desc.Format));
             }
             // Capture rectangle clamped to the frame; empty or outside = whole frame.
-            let (x0, y0, w, h) = match self.region {
+            let preset = self.region_preset.as_deref().and_then(|p| {
+                zerorgb_engine::signals::region_preset_rect(p, desc.Width, desc.Height)
+            });
+            let (x0, y0, w, h) = match preset.or(self.region) {
                 Some([x, y, w, h]) if x < desc.Width && y < desc.Height && w > 0 && h > 0 => {
                     (x, y, w.min(desc.Width - x), h.min(desc.Height - y))
                 }

@@ -456,7 +456,7 @@
     "sourceDefaultOutput": "Default output device",
     "addColor": "Add color",
     "removeColor": "Remove color {{n}}",
-    "rect": { "x": "X", "y": "Y", "w": "Width", "h": "Height", "select": "Select area", "pickHint": "Drag to select an area. Enter or release to confirm, Esc to cancel." },
+    "rect": { "x": "X", "y": "Y", "w": "Width", "h": "Height", "select": "Select area", "pickHint": "Drag to select an area. Enter or release to confirm, Esc to cancel.", "preset": { "full": "Full screen", "cinema": "21:9", "scope": "2.39:1 (scope)", "wide": "16:9", "standard": "4:3", "film": "21:9 film inside 16:9 picture", "custom": "Custom" } },
     "mode": "Lighting mode",
     "off": "Off",
     "static": "Static",
