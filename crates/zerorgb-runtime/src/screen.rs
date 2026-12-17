@@ -32,10 +32,18 @@ pub fn register(sources: &mut Vec<(SignalKind, Box<dyn SignalSource>)>) {
 #[allow(clippy::borrow_as_ptr)]
 mod imp {
     use crossbeam_channel::{Receiver, RecvTimeoutError, Sender};
+    use std::collections::HashMap;
+    use std::mem::size_of;
     use std::thread::JoinHandle;
     use std::time::{Duration, Instant};
     use windows::core::Interface;
-    use windows::Win32::Foundation::HMODULE;
+    use windows::Win32::Devices::Display::{
+        DisplayConfigGetDeviceInfo, GetDisplayConfigBufferSizes, QueryDisplayConfig,
+        DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME, DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME,
+        DISPLAYCONFIG_MODE_INFO, DISPLAYCONFIG_PATH_INFO, DISPLAYCONFIG_SOURCE_DEVICE_NAME,
+        DISPLAYCONFIG_TARGET_DEVICE_NAME, QDC_ONLY_ACTIVE_PATHS,
+    };
+    use windows::Win32::Foundation::{ERROR_SUCCESS, HMODULE};
     use windows::Win32::Graphics::Direct3D::{D3D_DRIVER_TYPE_UNKNOWN, D3D_FEATURE_LEVEL_11_0};
     use windows::Win32::Graphics::Direct3D11::{
         D3D11CreateDevice, ID3D11Device, ID3D11DeviceContext, ID3D11ShaderResourceView,
@@ -210,7 +218,63 @@ mod imp {
         desc.DesktopCoordinates.left == 0 && desc.DesktopCoordinates.top == 0
     }
 
+    /// EDID friendly names by GDI device name (`\\.\DISPLAY1`), from the display configuration.
+    fn friendly_names() -> HashMap<String, String> {
+        let mut out = HashMap::new();
+        // SAFETY: the buffers are sized by GetDisplayConfigBufferSizes and the request packets
+        // are zero-initialised structs with their header type and size set.
+        unsafe {
+            let (mut paths, mut modes) = (0u32, 0u32);
+            if GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &mut paths, &mut modes)
+                != ERROR_SUCCESS
+            {
+                return out;
+            }
+            let mut path_buf = vec![DISPLAYCONFIG_PATH_INFO::default(); paths as usize];
+            let mut mode_buf = vec![DISPLAYCONFIG_MODE_INFO::default(); modes as usize];
+            if QueryDisplayConfig(
+                QDC_ONLY_ACTIVE_PATHS,
+                &mut paths,
+                path_buf.as_mut_ptr(),
+                &mut modes,
+                mode_buf.as_mut_ptr(),
+                None,
+            ) != ERROR_SUCCESS
+            {
+                return out;
+            }
+            for p in &path_buf[..paths as usize] {
+                let mut src = DISPLAYCONFIG_SOURCE_DEVICE_NAME::default();
+                src.header.r#type = DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME;
+                src.header.size = size_of::<DISPLAYCONFIG_SOURCE_DEVICE_NAME>() as u32;
+                src.header.adapterId = p.sourceInfo.adapterId;
+                src.header.id = p.sourceInfo.id;
+                if DisplayConfigGetDeviceInfo(&mut src.header) != 0 {
+                    continue;
+                }
+                let mut tgt = DISPLAYCONFIG_TARGET_DEVICE_NAME::default();
+                tgt.header.r#type = DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME;
+                tgt.header.size = size_of::<DISPLAYCONFIG_TARGET_DEVICE_NAME>() as u32;
+                tgt.header.adapterId = p.targetInfo.adapterId;
+                tgt.header.id = p.targetInfo.id;
+                if DisplayConfigGetDeviceInfo(&mut tgt.header) != 0 {
+                    continue;
+                }
+                let utf16 = |s: &[u16]| {
+                    let n = s.iter().position(|c| *c == 0).unwrap_or(s.len());
+                    String::from_utf16_lossy(&s[..n]).trim().to_owned()
+                };
+                let name = utf16(&tgt.monitorFriendlyDeviceName);
+                if !name.is_empty() {
+                    out.insert(utf16(&src.viewGdiDeviceName), name);
+                }
+            }
+        }
+        out
+    }
+
     pub fn list_displays() -> Vec<zerorgb_api::DisplayOption> {
+        let friendly = friendly_names();
         let mut list: Vec<zerorgb_api::DisplayOption> = outputs()
             .unwrap_or_default()
             .iter()
@@ -218,17 +282,20 @@ mod imp {
                 let id = device_name(d);
                 let width = (d.DesktopCoordinates.right - d.DesktopCoordinates.left).max(0) as u32;
                 let height = (d.DesktopCoordinates.bottom - d.DesktopCoordinates.top).max(0) as u32;
+                let label = friendly.get(&id).cloned().unwrap_or_else(|| {
+                    id.trim_start_matches('\\')
+                        .trim_start_matches('.')
+                        .trim_start_matches('\\')
+                        .to_owned()
+                });
                 zerorgb_api::DisplayOption {
-                    name: format!(
-                        "{} ({width}x{height})",
-                        id.trim_start_matches('\\')
-                            .trim_start_matches('.')
-                            .trim_start_matches('\\')
-                    ),
+                    name: format!("{label} ({width}\u{d7}{height})"),
                     id,
                     width,
                     height,
                     primary: is_primary(d),
+                    x: d.DesktopCoordinates.left,
+                    y: d.DesktopCoordinates.top,
                 }
             })
             .collect();

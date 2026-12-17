@@ -69,6 +69,9 @@ export interface DisplayOption {
   width: number;
   height: number;
   primary: boolean;
+  /** Top-left corner on the virtual desktop (physical pixels). */
+  x: number;
+  y: number;
 }
 export interface AudioDeviceOption {
   id: string;

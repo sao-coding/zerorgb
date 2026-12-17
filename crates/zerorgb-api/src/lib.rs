@@ -123,6 +123,11 @@ pub struct DisplayOption {
     pub width: u32,
     pub height: u32,
     pub primary: bool,
+    /// Top-left corner on the virtual desktop, physical pixels.
+    #[serde(default)]
+    pub x: i32,
+    #[serde(default)]
+    pub y: i32,
 }
 
 /// An audio output device whose loopback the audio source can capture.
