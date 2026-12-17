@@ -117,6 +117,37 @@ fn every_effect_loads_and_ticks_without_lua_errors() {
 }
 
 #[test]
+fn effect_names_and_labels_are_localized() {
+    let reg = registry();
+    let meta = |id: &str| {
+        reg.get(&format!("fx.{id}"))
+            .unwrap()
+            .descriptor
+            .meta
+            .clone()
+            .unwrap()
+    };
+    let comet = meta("Comet");
+    assert_eq!(comet.names["zh-TW"], "彗星");
+    assert_eq!(comet.names["zh-CN"], "彗星");
+    assert_eq!(comet.names["en"], "Comet");
+    assert_eq!(comet.params[0].label["zh-TW"], "速度");
+    assert_eq!(comet.params[0].group.as_ref().unwrap()["zh-TW"], "動畫");
+    assert_eq!(comet.params[2].options[0].label["zh-TW"], "彩虹");
+    // Every effect has a Traditional Chinese name, description and category.
+    for p in &reg.plugins {
+        let m = p.descriptor.meta.as_ref().unwrap();
+        for (what, map) in [
+            ("name", &m.names),
+            ("description", &m.descriptions),
+            ("category", &m.categories),
+        ] {
+            assert!(map.contains_key("zh-TW"), "{} lacks a zh-TW {what}", p.id);
+        }
+    }
+}
+
+#[test]
 fn comet_breathing_rainbow_wave_draw_and_are_deterministic() {
     let reg = registry();
     let sig = Signals::default();

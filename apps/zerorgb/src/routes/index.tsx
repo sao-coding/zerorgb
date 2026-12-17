@@ -23,10 +23,12 @@ import {
 import { useDebouncedCallback } from "@/hooks/use-debounced-callback";
 import { useSyncedDraft } from "@/hooks/use-synced-draft";
 import { DEFAULT_CORRECTION } from "@/lib/color-correction";
+import { EffectParamsPanel } from "@/components/effect-params";
+import { effectLabel } from "@/lib/effect-params";
 import { effectGradient, sampleModeLeds } from "@/lib/lighting-utils";
 import { refreshDevices, send, useAppStore } from "@/store/app-store";
 import { useSelectionStore, useWorkspaceSelection, type DetailTab } from "@/store/selection-store";
-import type { DeviceSnapshot, EffectDescriptor, LightingMode, Target, ZoneInfo } from "@/types/api";
+import type { DeviceSnapshot, EffectDescriptor, LightingMode, ParamValue, Target, ZoneInfo } from "@/types/api";
 import { deviceIcon, deviceName } from "@/utils/device";
 import { sliderValue } from "@/lib/utils";
 
@@ -45,6 +47,8 @@ interface LightingDraft {
   smoothness: number;
   brightness: number;
   colors: string[];
+  /** Generic parameters of a plugin effect. */
+  values: Record<string, ParamValue>;
 }
 
 const DEFAULT_PALETTE = ["#ff0040", "#0080ff", "#00ff80", "#ffcc00"];
@@ -64,6 +68,7 @@ function toLightingDraft(
     smoothness: 8,
     brightness: 100,
     colors: [],
+    values: {},
   };
   if (mode?.mode === "static") return { ...d, kind: "static", color: mode.color };
   if (mode?.mode === "direct" && hasPerKey) return { ...d, kind: "perkey" };
@@ -78,6 +83,7 @@ function toLightingDraft(
       smoothness: mode.params?.smoothness ?? 8,
       brightness: mode.params?.brightness ?? 100,
       colors: mode.params?.colors ?? [],
+      values: mode.params?.values ?? {},
     };
   }
   return d;
@@ -98,12 +104,13 @@ function toLightingMode(d: LightingDraft, colorCount: number): LightingMode {
       brightness: d.brightness,
       colors: colorCount > 0 ? colors : [],
       reverse: false,
+      ...(d.kind === "effect" && Object.keys(d.values).length > 0 ? { values: d.values } : {}),
     },
   };
 }
 
 function LightingWorkspacePage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const tp = useTp();
 
   const devices = useAppStore((s) => s.devices);
@@ -150,7 +157,9 @@ function LightingWorkspacePage() {
       return tp(d.info.plugin_id, `effect.${mode.effect}.name`, hw?.name ?? mode.effect);
     }
     const sw = effects.find((e) => e.id === mode.effect);
-    return t(`effect.${mode.effect}.name`, { defaultValue: sw?.name ?? mode.effect });
+    return sw?.meta
+      ? effectLabel(sw, i18n.language)
+      : t(`effect.${mode.effect}.name`, { defaultValue: sw?.name ?? mode.effect });
   };
 
   const scope = resolveScope(selectedDevice, zoneScope, fanScope);
@@ -472,7 +481,7 @@ function LightingModeEditor({
   /** Color temperature control; shown inside the parameters card, or on its own for Off / Per-key. */
   whiteBalance: ReactNode;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const tp = useTp();
 
   const firstMode = zoneModes[0];
@@ -529,9 +538,11 @@ function LightingModeEditor({
   };
 
   const effectName = (e: EffectDescriptor) =>
-    e.id.startsWith("hw:")
-      ? tp(singlePluginId, `effect.${e.id}.name`, e.name)
-      : t(`effect.${e.id}.name`, { defaultValue: e.name });
+    e.meta
+      ? effectLabel(e, i18n.language)
+      : e.id.startsWith("hw:")
+        ? tp(singlePluginId, `effect.${e.id}.name`, e.name)
+        : t(`effect.${e.id}.name`, { defaultValue: e.name });
 
   const paramLabel = (e: EffectDescriptor | undefined, param: string, fallback: string) =>
     e?.id.startsWith("hw:")
@@ -621,7 +632,9 @@ function LightingModeEditor({
                 }
                 on={e.id === activeEffectId}
                 disabled={disabled}
-                onClick={() => (draft.kind === "hw" ? updateDraft({ hwEffect: e.id }) : updateDraft({ effect: e.id }))}
+                onClick={() =>
+                  draft.kind === "hw" ? updateDraft({ hwEffect: e.id }) : updateDraft({ effect: e.id, values: {} })
+                }
               />
             ))}
           </div>
@@ -658,6 +671,15 @@ function LightingModeEditor({
                 />
               )}
             </div>
+
+            {fx?.meta && (
+              <EffectParamsPanel
+                key={fx.id}
+                specs={fx.meta.params}
+                values={draft.values}
+                onChange={(values) => updateDraft({ values })}
+              />
+            )}
 
             {paletteCount > 0 && (
               <div className="flex flex-col gap-1.5">

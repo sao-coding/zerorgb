@@ -1,3 +1,4 @@
+import { effectLabel } from "@/lib/effect-params";
 import { useTranslation } from "react-i18next";
 import { useTp } from "@/lib/i18n";
 import { Badge } from "@/components/ui/badge";
@@ -7,7 +8,7 @@ import { useAppStore } from "@/store/app-store";
 import type { DeviceSnapshot, LightingMode } from "@/types/api";
 
 export function LightingZonesSection({ device }: { device: DeviceSnapshot }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const tp = useTp();
   const effects = useAppStore((s) => s.effects);
   const zones = device.info.zones;
@@ -21,8 +22,9 @@ export function LightingZonesSection({ device }: { device: DeviceSnapshot }) {
     const isHw = mode.effect.startsWith("hw:");
     const hw = hwEffects.find((e) => e.id === mode.effect);
     const sw = effects.find((e) => e.id === mode.effect);
-    return isHw
-      ? tp(device.info.plugin_id, `effect.${mode.effect}.name`, hw?.name ?? mode.effect)
+    if (isHw) return tp(device.info.plugin_id, `effect.${mode.effect}.name`, hw?.name ?? mode.effect);
+    return sw?.meta
+      ? effectLabel(sw, i18n.language)
       : t(`effect.${mode.effect}.name`, { defaultValue: sw?.name ?? mode.effect });
   };
 
