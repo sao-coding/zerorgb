@@ -90,6 +90,17 @@ pub struct ConfigFile {
     /// Recently used colours, newest first (`#rrggbb`, at most 8). Never exported.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub recent_colors: Vec<String>,
+    /// Automatically relaunch with administrator privileges on startup.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub run_as_admin: bool,
+}
+
+#[allow(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde skip_serializing_if requires &T"
+)]
+fn is_false(b: &bool) -> bool {
+    !*b
 }
 
 impl Default for ConfigFile {
@@ -106,6 +117,7 @@ impl Default for ConfigFile {
             openrgb: None,
             saved_colors: vec![],
             recent_colors: vec![],
+            run_as_admin: false,
         }
     }
 }

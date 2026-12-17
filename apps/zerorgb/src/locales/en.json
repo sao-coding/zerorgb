@@ -397,6 +397,25 @@
         "not_downloaded": "Download the update first.",
         "internal": "Internal error."
       }
+    },
+    "adminAutostart": {
+      "title": "Permissions & Startup",
+      "description": "Administrator privileges (for CPU temperature & motherboard fan sensors) and automatic launch at Windows sign-in.",
+      "statusElevated": "Administrator",
+      "statusStandard": "Standard",
+      "runAsAdmin": "Run as administrator",
+      "runAsAdminDescription": "Automatically elevate via UAC when starting ZeroRGB (required for PawnIO CPU and motherboard sensors).",
+      "relaunchHint": "ZeroRGB is currently running without administrator privileges.",
+      "relaunchNow": "Restart as administrator",
+      "autostart": "Launch at login",
+      "autostartDescription": "Start minimized to the system tray when signing in and apply the active profile.",
+      "methodRegistry": "Registry",
+      "methodTask": "Task Scheduler (Highest)",
+      "pawnioMissingHint": "PawnIO driver is not installed. CPU temperature, motherboard fan, and RAM RGB features require it.",
+      "installPawnio": "Install PawnIO",
+      "installingPawnio": "Installing PawnIO…",
+      "pawnioInstalled": "PawnIO installed. Sensor detection will refresh automatically.",
+      "pawnioInstalledReboot": "PawnIO installed. A system reboot is required before sensors become available."
     }
   },
   "about": {
@@ -753,5 +772,69 @@
     "resetAll": "Reset all to defaults",
     "save": "Save and reinitialize",
     "saving": "Saving…"
+  },
+  "errors": {
+    "code": {
+      "not_found": "Not found: {{detail}}",
+      "invalid_argument": "Invalid argument: {{detail}}",
+      "unsupported": "Unsupported operation: {{detail}}",
+      "permission_denied": "Permission denied: {{detail}}",
+      "internal": "Internal error: {{detail}}"
+    },
+    "admin": {
+      "uacCancelled": "Administrator elevation was cancelled.",
+      "relaunchFailed": "Failed to relaunch as administrator ({{detail}})."
+    },
+    "autostart": {
+      "requiresAdmin": "Please restart as administrator before enabling elevated autostart.",
+      "taskCreateFailed": "Failed to create autostart scheduled task ({{detail}}).",
+      "taskDeleteFailed": "Failed to remove autostart scheduled task ({{detail}}).",
+      "registryFailed": "Failed to update startup registry entry ({{detail}})."
+    },
+    "pawnio": {
+      "downloadFailed": "Failed to download PawnIO installer ({{detail}}).",
+      "checksumMismatch": "PawnIO installer checksum verification failed.",
+      "installFailed": "Failed to install PawnIO ({{detail}})."
+    },
+    "profile": {
+      "notFound": "Profile not found ({{id}}).",
+      "emptyName": "Profile name cannot be empty.",
+      "invalidFormat": "Invalid profile file ({{detail}})."
+    },
+    "config": {
+      "invalidFormat": "Invalid configuration file ({{detail}}).",
+      "dirUnavailable": "Cannot resolve the configuration directory.",
+      "ioFailed": "Configuration file operation failed ({{detail}})."
+    },
+    "settings": {
+      "logDirUnavailable": "Cannot resolve the log directory.",
+      "openDirFailed": "Cannot open folder {{path}} ({{detail}}).",
+      "createDirFailed": "Cannot create folder {{path}} ({{detail}}).",
+      "invalidLanguage": "Invalid language tag: {{tag}}.",
+      "regionPickerFailed": "Cannot open the region picker ({{detail}})."
+    },
+    "runtime": {
+      "unavailable": "Runtime is not running.",
+      "shutDown": "Runtime is shut down.",
+      "unexpectedResponse": "Unexpected response from runtime.",
+      "effectRegistryUnavailable": "Effect registry is unavailable."
+    },
+    "display": {
+      "notFound": "Display not found ({{device}}#{{display}}).",
+      "renderFailed": "Failed to render display preview ({{detail}})."
+    },
+    "device": {
+      "notFound": "Device not found ({{id}}).",
+      "readColorsFailed": "Failed to read zone colors ({{detail}})."
+    },
+    "mqtt": {
+      "invalidConfig": "Invalid MQTT configuration ({{detail}})."
+    },
+    "http": {
+      "invalidConfig": "Invalid HTTP API configuration ({{detail}})."
+    },
+    "openrgb": {
+      "invalidConfig": "Invalid OpenRGB server configuration ({{detail}})."
+    }
   }
 }

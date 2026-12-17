@@ -408,6 +408,19 @@ export type ErrorCode = "not_found" | "invalid_argument" | "unsupported" | "perm
 export interface ApiError {
   code: ErrorCode;
   message: string;
+  key?: string;
+  params?: Record<string, string>;
+}
+
+export type AutostartMethod = "none" | "registry" | "scheduled_task";
+export interface AdminAutostartStatus {
+  is_elevated: boolean;
+  run_as_admin: boolean;
+  autostart_enabled: boolean;
+  autostart_method: AutostartMethod;
+}
+export interface InstallPawnioResult {
+  reboot_required: boolean;
 }
 
 // ---- profiles (情境) ----

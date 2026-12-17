@@ -1,6 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import type { TFunction } from "i18next";
+import i18n from "@/lib/i18n";
 import type {
+  AdminAutostartStatus,
   ApiError,
   Command,
   DeviceSnapshot,
@@ -9,6 +12,7 @@ import type {
   HttpApiConfig,
   HttpApiInfo,
   HttpApiStatus,
+  InstallPawnioResult,
   DisplayMode,
   EffectDescriptor,
   FitMode,
@@ -46,9 +50,30 @@ export const MQTT_STATUS_EVENT = "zerorgb://mqtt-status";
 export const MQTT_DISCOVERED_EVENT = "zerorgb://mqtt-discovered";
 export const MQTT_BROKER_EVENT = "zerorgb://mqtt-broker";
 
+export function formatApiError(err: unknown, translate: TFunction = i18n.t.bind(i18n)): string {
+  if (err && typeof err === "object" && "message" in err) {
+    const api = err as Partial<ApiError>;
+    const message = typeof api.message === "string" ? api.message : "";
+    if (typeof api.key === "string" && api.key.length > 0) {
+      const translated = translate(api.key, {
+        ...api.params,
+        detail: api.params?.detail ?? message,
+        defaultValue: "",
+      });
+      if (translated && translated !== api.key) return translated;
+    }
+    if (typeof api.code === "string" && api.code.length > 0) {
+      const codeKey = `errors.code.${api.code}`;
+      const translated = translate(codeKey, { detail: message, defaultValue: "" });
+      if (translated && translated !== codeKey) return translated;
+    }
+    return message;
+  }
+  return String(err);
+}
+
 export function errorMessage(e: unknown): string {
-  if (e && typeof e === "object" && "message" in e) return (e as ApiError).message;
-  return String(e);
+  return formatApiError(e);
 }
 
 export const query = (q: Query) => invoke<Response>("query", { q });
@@ -220,3 +245,9 @@ export const openConfigDir = () => invoke<void>("open_config_dir");
 export function pickRegion(display: DisplayOption): Promise<[number, number, number, number] | null> {
   return invoke("pick_region", { x: display.x, y: display.y, width: display.width, height: display.height });
 }
+
+export const getAdminAutostartStatus = () => invoke<AdminAutostartStatus>("get_admin_autostart_status");
+export const setRunAsAdmin = (enabled: boolean) => invoke<AdminAutostartStatus>("set_run_as_admin", { enabled });
+export const setAutostart = (enabled: boolean) => invoke<AdminAutostartStatus>("set_autostart", { enabled });
+export const relaunchAsAdmin = () => invoke<void>("relaunch_as_admin");
+export const installPawnio = () => invoke<InstallPawnioResult>("install_pawnio");

@@ -387,6 +387,25 @@
         "not_downloaded": "请先下载更新。",
         "internal": "内部错误。"
       }
+    },
+    "adminAutostart": {
+      "title": "权限与开机启动",
+      "description": "管理员权限（读取 CPU 温度与主板风扇传感器所需）以及登录 Windows 时自动启动。",
+      "statusElevated": "系统管理员",
+      "statusStandard": "普通权限",
+      "runAsAdmin": "以管理员身份运行",
+      "runAsAdminDescription": "启动 ZeroRGB 时自动通过 UAC 提权（PawnIO 读取 CPU 和主板传感器所需）。",
+      "relaunchHint": "ZeroRGB 当前未以管理员权限运行。",
+      "relaunchNow": "立即以管理员重启",
+      "autostart": "开机时启动",
+      "autostartDescription": "登录系统时自动在托盘后台启动并应用上次的灯效配置文件。",
+      "methodRegistry": "注册表启动项",
+      "methodTask": "任务计划程序（最高权限）",
+      "pawnioMissingHint": "尚未安装 PawnIO 驱动，CPU 温度、主板风扇与内存 RGB 功能需要该驱动。",
+      "installPawnio": "安装 PawnIO",
+      "installingPawnio": "正在安装 PawnIO…",
+      "pawnioInstalled": "PawnIO 安装完成，传感器检测将自动重试。",
+      "pawnioInstalledReboot": "PawnIO 安装完成，需要重启电脑后传感器才会生效。"
     }
   },
   "about": {
@@ -735,5 +754,69 @@
     "resetAll": "全部恢复默认",
     "save": "保存并重新初始化",
     "saving": "保存中…"
+  },
+  "errors": {
+    "code": {
+      "not_found": "未找到目标：{{detail}}",
+      "invalid_argument": "参数无效：{{detail}}",
+      "unsupported": "不支持的操作：{{detail}}",
+      "permission_denied": "权限不足：{{detail}}",
+      "internal": "内部错误：{{detail}}"
+    },
+    "admin": {
+      "uacCancelled": "已取消管理员提权。",
+      "relaunchFailed": "无法以管理员身份重启（{{detail}}）。"
+    },
+    "autostart": {
+      "requiresAdmin": "开启管理员开机启动前，请先以管理员身份重启。",
+      "taskCreateFailed": "创建开机启动计划任务失败（{{detail}}）。",
+      "taskDeleteFailed": "移除开机启动计划任务失败（{{detail}}）。",
+      "registryFailed": "更新开机启动注册表失败（{{detail}}）。"
+    },
+    "pawnio": {
+      "downloadFailed": "下载 PawnIO 安装程序失败（{{detail}}）。",
+      "checksumMismatch": "PawnIO 安装程序 SHA256 校验失败。",
+      "installFailed": "安装 PawnIO 失败（{{detail}}）。"
+    },
+    "profile": {
+      "notFound": "找不到配置文件（{{id}}）。",
+      "emptyName": "配置文件名称不能为空。",
+      "invalidFormat": "配置文件格式无效（{{detail}}）。"
+    },
+    "config": {
+      "invalidFormat": "配置文件格式无效（{{detail}}）。",
+      "dirUnavailable": "无法解析配置目录路径。",
+      "ioFailed": "配置文件读写失败（{{detail}}）。"
+    },
+    "settings": {
+      "logDirUnavailable": "无法解析日志目录路径。",
+      "openDirFailed": "无法打开文件夹 {{path}}（{{detail}}）。",
+      "createDirFailed": "无法创建文件夹 {{path}}（{{detail}}）。",
+      "invalidLanguage": "无效的语言代码：{{tag}}。",
+      "regionPickerFailed": "无法打开区域选择器（{{detail}}）。"
+    },
+    "runtime": {
+      "unavailable": "后台服务尚未启动。",
+      "shutDown": "后台服务已关闭。",
+      "unexpectedResponse": "后台服务返回了意外的响应。",
+      "effectRegistryUnavailable": "无法访问灯效注册表。"
+    },
+    "display": {
+      "notFound": "找不到屏幕（{{device}}#{{display}}）。",
+      "renderFailed": "无法生成屏幕预览（{{detail}}）。"
+    },
+    "device": {
+      "notFound": "找不到设备（{{id}}）。",
+      "readColorsFailed": "读取灯区颜色失败（{{detail}}）。"
+    },
+    "mqtt": {
+      "invalidConfig": "MQTT 配置无效（{{detail}}）。"
+    },
+    "http": {
+      "invalidConfig": "HTTP API 配置无效（{{detail}}）。"
+    },
+    "openrgb": {
+      "invalidConfig": "OpenRGB 服务器配置无效（{{detail}}）。"
+    }
   }
 }

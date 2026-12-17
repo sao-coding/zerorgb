@@ -9,7 +9,7 @@ use tauri::{
 };
 use tokio::sync::oneshot;
 
-use crate::error::{internal, Result};
+use crate::error::{internal_key, Result};
 
 /// Window label of the overlay; the frontend renders the picker instead of the app in it.
 pub const PICKER_WINDOW: &str = "region-picker";
@@ -83,7 +83,11 @@ pub async fn pick_region(
             if let Some(m) = &main {
                 let _ = m.unminimize();
             }
-            return Err(internal(format!("cannot open the region picker: {e}")));
+            return Err(internal_key(
+                "errors.settings.regionPickerFailed",
+                format!("cannot open the region picker: {e}"),
+            )
+            .with_param("detail", e.to_string()));
         }
     };
     let handle = app.clone();

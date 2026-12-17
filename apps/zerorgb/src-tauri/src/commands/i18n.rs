@@ -1,7 +1,7 @@
 use tauri::{AppHandle, State};
 use zerorgb_api::{ApiError, ControlPlane, Query, Response};
 
-use crate::error::invalid;
+use crate::error::invalid_key;
 use crate::i18n::{self, Catalog, PluginDir};
 use crate::state::AppState;
 use crate::system;
@@ -35,7 +35,11 @@ pub fn i18n_set_locale(
     tag: String,
 ) -> Result<(), ApiError> {
     if !i18n::valid_tag(&tag) {
-        return Err(invalid(format!("invalid language tag: {tag:?}")));
+        return Err(invalid_key(
+            "errors.settings.invalidLanguage",
+            format!("invalid language tag: {tag:?}"),
+        )
+        .with_param("tag", tag));
     }
     system::set_tray_language(&app, Some(&tag));
     state.profiles.set_locale(Some(tag))
@@ -45,7 +49,11 @@ pub fn i18n_set_locale(
 #[tauri::command]
 pub fn i18n_apply_tray(app: AppHandle, tag: String) -> Result<(), ApiError> {
     if !i18n::valid_tag(&tag) {
-        return Err(invalid(format!("invalid language tag: {tag:?}")));
+        return Err(invalid_key(
+            "errors.settings.invalidLanguage",
+            format!("invalid language tag: {tag:?}"),
+        )
+        .with_param("tag", tag));
     }
     system::set_tray_language(&app, Some(&tag));
     Ok(())
