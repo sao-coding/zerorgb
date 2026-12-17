@@ -204,12 +204,11 @@ impl AutoProfileManager {
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
             let rules = guard.rules.clone();
-            guard.state.on_foreground(
-                exe,
-                &rules,
-                manual_active.as_deref(),
-                |id| app_state.profiles.get(id).is_ok(),
-            )
+            guard
+                .state
+                .on_foreground(exe, &rules, manual_active.as_deref(), |id| {
+                    app_state.profiles.get(id).is_ok()
+                })
         };
         match action {
             SwitchAction::None => {}
