@@ -464,7 +464,10 @@ impl Runner {
             } => {
                 let rotation = spec.rotation;
                 let params = CanvasParams::new(*background_color, layers.clone());
-                let slots = params.as_ref().map(CanvasParams::sensors).unwrap_or_default();
+                let slots = params
+                    .as_ref()
+                    .map(CanvasParams::sensors)
+                    .unwrap_or_default();
                 self.apply_live(display, &info, spec.clone(), slots, || {
                     CanvasRenderer::new(&info, params?, rotation).map(Renderer::Canvas)
                 });
@@ -478,9 +481,9 @@ impl Runner {
             DisplayMode::Color { color } => {
                 zerorgb_display::render_solid(&info, *color).map(single)
             }
-            DisplayMode::Gauge { .. }
-            | DisplayMode::Panel { .. }
-            | DisplayMode::Canvas { .. } => unreachable!("handled above"),
+            DisplayMode::Gauge { .. } | DisplayMode::Panel { .. } | DisplayMode::Canvas { .. } => {
+                unreachable!("handled above")
+            }
             DisplayMode::Media { path, fit } => zerorgb_display::render_media_with(
                 &info,
                 Path::new(path),

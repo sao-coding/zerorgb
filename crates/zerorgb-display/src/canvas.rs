@@ -2,8 +2,14 @@
 //! composited bottom-to-top with `tiny-skia` and `ab_glyph` text.
 
 use crate::font;
-use crate::gauge::{color, finish_frame, upright_jpeg, upright_size, FrameCache, GaugeKey, GAUGE_CACHE_CAP, MAX_BACKGROUND_FRAMES};
-use crate::{check_args, fit_rgba_image, open_rgba_source, RenderError, Result, DEFAULT_GIF_DELAY, MIN_GIF_DELAY};
+use crate::gauge::{
+    color, finish_frame, upright_jpeg, upright_size, FrameCache, GaugeKey, GAUGE_CACHE_CAP,
+    MAX_BACKGROUND_FRAMES,
+};
+use crate::{
+    check_args, fit_rgba_image, open_rgba_source, RenderError, Result, DEFAULT_GIF_DELAY,
+    MIN_GIF_DELAY,
+};
 use image::imageops::FilterType;
 use image::RgbaImage;
 use std::path::Path;
@@ -42,7 +48,9 @@ impl CanvasParams {
                 || !layer.rotation.is_finite()
                 || !layer.opacity.is_finite()
             {
-                return Err(RenderError::Invalid("canvas layer has non-finite geometry".into()));
+                return Err(RenderError::Invalid(
+                    "canvas layer has non-finite geometry".into(),
+                ));
             }
         }
         Ok(Self {
@@ -143,7 +151,8 @@ impl CanvasRenderer {
         size: (u32, u32),
         still_only: bool,
     ) -> Result<Self> {
-        let interval = Duration::from_secs_f64(1.0 / f64::from(info.max_fps.clamp(1, MAX_CANVAS_FPS)));
+        let interval =
+            Duration::from_secs_f64(1.0 / f64::from(info.max_fps.clamp(1, MAX_CANVAS_FPS)));
         let mut sensors = Vec::new();
         let mut layers = Vec::new();
 
@@ -159,7 +168,8 @@ impl CanvasRenderer {
                     if trimmed.is_empty() {
                         continue;
                     }
-                    let frames = load_image_layer(Path::new(trimmed), (lw, lh), *fit, interval, still_only)?;
+                    let frames =
+                        load_image_layer(Path::new(trimmed), (lw, lh), *fit, interval, still_only)?;
                     PreparedKind::Image(frames)
                 }
                 CanvasLayerKind::Text {
@@ -279,7 +289,10 @@ pub fn render_canvas(
     rotation: u16,
     readings: &[Option<(f32, SensorUnit)>],
 ) -> Result<EncodedImage> {
-    let slots = readings.iter().map(|r| GaugeKey::from_reading(*r)).collect();
+    let slots = readings
+        .iter()
+        .map(|r| GaugeKey::from_reading(*r))
+        .collect();
     CanvasRenderer::new(info, params.clone(), rotation)?.render_uncached(&CanvasKey::new(slots), 0)
 }
 
@@ -322,7 +335,9 @@ fn draw_layer(pm: &mut Pixmap, layer: &PreparedLayer, key: &CanvasKey, frame_idx
             color: c,
             align,
         } => {
-            draw_text_layer(pm, text, layer.w, layer.h, *font_size, *c, *align, paint, transform);
+            draw_text_layer(
+                pm, text, layer.w, layer.h, *font_size, *c, *align, paint, transform,
+            );
         }
         PreparedKind::Sensor {
             slot,
@@ -336,7 +351,9 @@ fn draw_layer(pm: &mut Pixmap, layer: &PreparedLayer, key: &CanvasKey, frame_idx
                 .and_then(|s| key.slots.get(s).copied())
                 .unwrap_or(GaugeKey::NONE);
             let text = format_sensor_text(reading, format.as_deref(), unit.as_deref());
-            draw_text_layer(pm, &text, layer.w, layer.h, *font_size, *c, *align, paint, transform);
+            draw_text_layer(
+                pm, &text, layer.w, layer.h, *font_size, *c, *align, paint, transform,
+            );
         }
     }
 }
@@ -399,8 +416,8 @@ fn format_sensor_text(key: GaugeKey, format: Option<&str>, unit_override: Option
 
 fn rgba_to_pixmap(img: &RgbaImage) -> Result<Pixmap> {
     let (w, h) = img.dimensions();
-    let mut pm = Pixmap::new(w, h)
-        .ok_or_else(|| RenderError::Invalid("layer has no size".into()))?;
+    let mut pm =
+        Pixmap::new(w, h).ok_or_else(|| RenderError::Invalid("layer has no size".into()))?;
     let data = pm.data_mut();
     for (i, px) in img.pixels().enumerate() {
         let [r, g, b, a] = px.0;
@@ -501,7 +518,10 @@ fn load_image_layer(
     })
 }
 
-fn build_timeline(layers: &[PreparedLayer], interval: Duration) -> (Vec<Duration>, Vec<Vec<usize>>) {
+fn build_timeline(
+    layers: &[PreparedLayer],
+    interval: Duration,
+) -> (Vec<Duration>, Vec<Vec<usize>>) {
     let animated: Vec<(usize, &ImageLayerFrames)> = layers
         .iter()
         .enumerate()
@@ -572,10 +592,8 @@ mod tests {
     struct TestDir(std::path::PathBuf);
     impl TestDir {
         fn new(name: &str) -> Self {
-            let dir = std::env::temp_dir().join(format!(
-                "zerorgb_canvas_test_{name}_{}",
-                std::process::id()
-            ));
+            let dir = std::env::temp_dir()
+                .join(format!("zerorgb_canvas_test_{name}_{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&dir);
             std::fs::create_dir_all(&dir).unwrap();
             Self(dir)
@@ -617,8 +635,12 @@ mod tests {
         let red_path = dir.path().join("red.png");
         let blue_path = dir.path().join("blue.png");
 
-        RgbaImage::from_pixel(20, 20, Rgba([255, 0, 0, 255])).save(&red_path).unwrap();
-        RgbaImage::from_pixel(20, 20, Rgba([0, 0, 255, 255])).save(&blue_path).unwrap();
+        RgbaImage::from_pixel(20, 20, Rgba([255, 0, 0, 255]))
+            .save(&red_path)
+            .unwrap();
+        RgbaImage::from_pixel(20, 20, Rgba([0, 0, 255, 255]))
+            .save(&blue_path)
+            .unwrap();
 
         let info = test_info(40, 40);
         let params = CanvasParams::new(
@@ -669,7 +691,9 @@ mod tests {
     fn out_of_bounds_layers_clip_cleanly() {
         let dir = TestDir::new("oob");
         let green_path = dir.path().join("green.png");
-        RgbaImage::from_pixel(20, 20, Rgba([0, 255, 0, 255])).save(&green_path).unwrap();
+        RgbaImage::from_pixel(20, 20, Rgba([0, 255, 0, 255]))
+            .save(&green_path)
+            .unwrap();
 
         let info = test_info(30, 30);
         let params = CanvasParams::new(

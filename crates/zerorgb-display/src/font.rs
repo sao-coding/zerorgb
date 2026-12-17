@@ -130,7 +130,18 @@ pub fn draw_text_centered(
     color: Color,
     bold: bool,
 ) {
-    draw_text_aligned(pm, text, cx, cy, 0.0, 0.0, px, color, bold, TextAlign::Center);
+    draw_text_aligned(
+        pm,
+        text,
+        cx,
+        cy,
+        0.0,
+        0.0,
+        px,
+        color,
+        bold,
+        TextAlign::Center,
+    );
 }
 
 /// Draw `text` vertically centered inside `(x, y, w, h)` and horizontally aligned per `align`.

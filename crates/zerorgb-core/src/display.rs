@@ -438,7 +438,10 @@ mod tests {
         };
         assert_eq!(*background_color, Rgb::BLACK);
         assert_eq!(layers.len(), 3);
-        assert_eq!((layers[0].opacity, layers[0].visible, layers[0].rotation), (1.0, true, 0.0));
+        assert_eq!(
+            (layers[0].opacity, layers[0].visible, layers[0].rotation),
+            (1.0, true, 0.0)
+        );
         assert_eq!((layers[0].w, layers[0].h), (100.0, 100.0));
         let CanvasLayerKind::Text {
             font_size,
@@ -449,7 +452,10 @@ mod tests {
         else {
             panic!("text")
         };
-        assert_eq!((*font_size, *color, *align), (24.0, Rgb::WHITE, TextAlign::Center));
+        assert_eq!(
+            (*font_size, *color, *align),
+            (24.0, Rgb::WHITE, TextAlign::Center)
+        );
         let CanvasLayerKind::Image { fit, .. } = &layers[1].kind else {
             panic!("image")
         };

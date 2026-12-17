@@ -91,7 +91,13 @@ function makeDefaultLayer(kind: "image" | "text" | "sensor", w: number, h: numbe
     const lh = Math.max(36, Math.round(h * 0.16));
     return {
       id,
-      kind: { type: "text", text: "Hello", font_size: Math.max(16, Math.round(lh * 0.65)), color: "#ffffff", align: "center" },
+      kind: {
+        type: "text",
+        text: "Hello",
+        font_size: Math.max(16, Math.round(lh * 0.65)),
+        color: "#ffffff",
+        align: "center",
+      },
       x: Math.round((w - lw) / 2),
       y: Math.round((h - lh) / 2),
       w: lw,
@@ -223,10 +229,7 @@ export function CanvasEditor({
     rotation,
   );
 
-  const selectedLayer = useMemo(
-    () => localLayers.find((l) => l.id === selectedId) ?? null,
-    [localLayers, selectedId],
-  );
+  const selectedLayer = useMemo(() => localLayers.find((l) => l.id === selectedId) ?? null, [localLayers, selectedId]);
 
   const addLayer = (kind: "image" | "text" | "sensor") => {
     if (disabled || localLayers.length >= CANVAS_MAX_LAYERS) return;
@@ -302,9 +305,7 @@ export function CanvasEditor({
           ny = Math.round(d.origY + (d.origH - nextH));
           nh = nextH;
         }
-        setLocalLayers((prev) =>
-          prev.map((l) => (l.id === d.id ? { ...l, x: nx, y: ny, w: nw, h: nh } : l)),
-        );
+        setLocalLayers((prev) => prev.map((l) => (l.id === d.id ? { ...l, x: nx, y: ny, w: nw, h: nh } : l)));
       }
     };
     const onPointerUp = () => {
@@ -359,11 +360,7 @@ export function CanvasEditor({
       {/* Top toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2.5">
         <div className="flex flex-wrap items-center gap-3">
-          <ColorField
-            label={t("displays.canvas.backgroundColor")}
-            value={localBg}
-            onChange={setLocalBg}
-          />
+          <ColorField label={t("displays.canvas.backgroundColor")} value={localBg} onChange={setLocalBg} />
           <span className="font-mono text-xs text-muted-foreground">
             {size.width} × {size.height}
           </span>
@@ -526,10 +523,7 @@ export function CanvasEditor({
           <div
             ref={stageRef}
             onPointerDown={() => setSelectedId(null)}
-            className={cn(
-              "relative select-none overflow-hidden border border-border-subtle",
-              !round && "rounded-md",
-            )}
+            className={cn("relative select-none overflow-hidden border border-border-subtle", !round && "rounded-md")}
             style={{
               width: size.width / size.height > 1.6 ? "min(560px, 100%)" : "min(340px, 100%)",
               aspectRatio: `${size.width} / ${size.height}`,
@@ -565,10 +559,7 @@ export function CanvasEditor({
                     <div
                       key={layer.id}
                       onPointerDown={(e) => startMove(e, layer)}
-                      className={cn(
-                        "absolute cursor-move",
-                        isSelected && "ring-1 ring-cyan-400",
-                      )}
+                      className={cn("absolute cursor-move", isSelected && "ring-1 ring-cyan-400")}
                       style={{
                         left: layer.x * scale,
                         top: layer.y * scale,
@@ -592,12 +583,7 @@ export function CanvasEditor({
                         >
                           {layer.kind.type === "text"
                             ? layer.kind.text
-                            : formatSensorPreview(
-                                layer.kind.sensor,
-                                layer.kind.format,
-                                layer.kind.unit,
-                                sensors,
-                              )}
+                            : formatSensorPreview(layer.kind.sensor, layer.kind.format, layer.kind.unit, sensors)}
                         </div>
                       )}
 
@@ -636,9 +622,7 @@ export function CanvasEditor({
         {/* Right: Layer properties */}
         <div className="flex flex-col gap-2.5">
           {!selectedLayer ? (
-            <p className="py-6 text-center text-xs text-muted-foreground">
-              {t("displays.canvas.selectLayerHint")}
-            </p>
+            <p className="py-6 text-center text-xs text-muted-foreground">{t("displays.canvas.selectLayerHint")}</p>
           ) : (
             <>
               <div className="grid grid-cols-2 gap-2">
@@ -671,7 +655,9 @@ export function CanvasEditor({
                     className="h-7 font-mono text-xs"
                     value={Math.round(selectedLayer.w)}
                     onChange={(e) =>
-                      updateLayer(selectedLayer.id, { w: Math.max(MIN_LAYER_SIZE, Number(e.target.value) || MIN_LAYER_SIZE) })
+                      updateLayer(selectedLayer.id, {
+                        w: Math.max(MIN_LAYER_SIZE, Number(e.target.value) || MIN_LAYER_SIZE),
+                      })
                     }
                   />
                 </div>
@@ -684,7 +670,9 @@ export function CanvasEditor({
                     className="h-7 font-mono text-xs"
                     value={Math.round(selectedLayer.h)}
                     onChange={(e) =>
-                      updateLayer(selectedLayer.id, { h: Math.max(MIN_LAYER_SIZE, Number(e.target.value) || MIN_LAYER_SIZE) })
+                      updateLayer(selectedLayer.id, {
+                        h: Math.max(MIN_LAYER_SIZE, Number(e.target.value) || MIN_LAYER_SIZE),
+                      })
                     }
                   />
                 </div>
@@ -767,9 +755,7 @@ export function CanvasEditor({
                         label={t("displays.canvas.textColor")}
                         value={selectedLayer.kind.color ?? "#ffffff"}
                         onChange={(color) =>
-                          updateLayerKind(selectedLayer.id, (k) =>
-                            k.type === "text" ? { ...k, color } : k,
-                          )
+                          updateLayerKind(selectedLayer.id, (k) => (k.type === "text" ? { ...k, color } : k))
                         }
                       />
                     </div>
@@ -778,9 +764,7 @@ export function CanvasEditor({
                     ariaLabel={t("displays.canvas.align")}
                     value={selectedLayer.kind.align ?? "center"}
                     onChange={(align) =>
-                      updateLayerKind(selectedLayer.id, (k) =>
-                        k.type === "text" ? { ...k, align } : k,
-                      )
+                      updateLayerKind(selectedLayer.id, (k) => (k.type === "text" ? { ...k, align } : k))
                     }
                     options={[
                       { value: "left", label: "", icon: <AlignLeft /> },
@@ -798,9 +782,7 @@ export function CanvasEditor({
                     <SensorField
                       value={selectedLayer.kind.sensor}
                       onChange={(sensor) =>
-                        updateLayerKind(selectedLayer.id, (k) =>
-                          k.type === "sensor" ? { ...k, sensor } : k,
-                        )
+                        updateLayerKind(selectedLayer.id, (k) => (k.type === "sensor" ? { ...k, sensor } : k))
                       }
                       sensors={sensors}
                       label={t("displays.sensor")}
@@ -857,9 +839,7 @@ export function CanvasEditor({
                         label={t("displays.canvas.textColor")}
                         value={selectedLayer.kind.color ?? "#ffffff"}
                         onChange={(color) =>
-                          updateLayerKind(selectedLayer.id, (k) =>
-                            k.type === "sensor" ? { ...k, color } : k,
-                          )
+                          updateLayerKind(selectedLayer.id, (k) => (k.type === "sensor" ? { ...k, color } : k))
                         }
                       />
                     </div>
@@ -868,9 +848,7 @@ export function CanvasEditor({
                     ariaLabel={t("displays.canvas.align")}
                     value={selectedLayer.kind.align ?? "center"}
                     onChange={(align) =>
-                      updateLayerKind(selectedLayer.id, (k) =>
-                        k.type === "sensor" ? { ...k, align } : k,
-                      )
+                      updateLayerKind(selectedLayer.id, (k) => (k.type === "sensor" ? { ...k, align } : k))
                     }
                     options={[
                       { value: "left", label: "", icon: <AlignLeft /> },
