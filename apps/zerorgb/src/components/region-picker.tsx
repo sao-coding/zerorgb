@@ -46,7 +46,6 @@ export function RegionPicker() {
     });
   }, []);
 
-
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") finish(null);

@@ -446,7 +446,23 @@
     "sourceDefaultOutput": "默认输出设备",
     "addColor": "添加颜色",
     "removeColor": "移除颜色 {{n}}",
-    "rect": { "x": "X", "y": "Y", "w": "宽", "h": "高", "select": "框选区域", "pickHint": "拖动框选范围，松开鼠标或按 Enter 确认，按 Esc 取消。", "preset": { "full": "全屏幕", "cinema": "21:9", "scope": "2.39:1（宽银幕）", "wide": "16:9", "standard": "4:3", "film": "16:9 画面内的 21:9 电影", "custom": "自定义" } },
+    "rect": {
+      "x": "X",
+      "y": "Y",
+      "w": "宽",
+      "h": "高",
+      "select": "框选区域",
+      "pickHint": "拖动框选范围，松开鼠标或按 Enter 确认，按 Esc 取消。",
+      "preset": {
+        "full": "全屏幕",
+        "cinema": "21:9",
+        "scope": "2.39:1（宽银幕）",
+        "wide": "16:9",
+        "standard": "4:3",
+        "film": "16:9 画面内的 21:9 电影",
+        "custom": "自定义"
+      }
+    },
     "mode": "灯光模式",
     "off": "关闭",
     "static": "静态",

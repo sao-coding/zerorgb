@@ -259,7 +259,9 @@ function ParamControl({
         : preset === "full"
           ? { x: 0, y: 0, w: target?.width ?? 0, h: target?.height ?? 0 }
           : { x: num("x"), y: num("y"), w: num("w"), h: num("h") };
-      const presetItems = Object.fromEntries(REGION_PRESETS.map((p) => [p, t(`lighting.rect.preset.${PRESET_KEYS[p]}`)]));
+      const presetItems = Object.fromEntries(
+        REGION_PRESETS.map((p) => [p, t(`lighting.rect.preset.${PRESET_KEYS[p]}`)]),
+      );
       return (
         <div className="flex flex-col gap-2 sm:col-span-2">
           <ChoiceField

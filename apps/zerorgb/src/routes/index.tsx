@@ -637,7 +637,9 @@ function LightingModeEditor({
                       on={e.id === activeEffectId}
                       disabled={disabled}
                       onClick={() =>
-                        draft.kind === "hw" ? updateDraft({ hwEffect: e.id }) : updateDraft({ effect: e.id, values: {} })
+                        draft.kind === "hw"
+                          ? updateDraft({ hwEffect: e.id })
+                          : updateDraft({ effect: e.id, values: {} })
                       }
                     />
                   ))}

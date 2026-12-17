@@ -27,7 +27,5 @@ const root = document.querySelector("#root");
 if (!root) throw new Error("missing #root element");
 
 void initI18n().finally(() => {
-  createRoot(root).render(
-    <StrictMode>{isPicker ? <RegionPicker /> : <RouterProvider router={router} />}</StrictMode>,
-  );
+  createRoot(root).render(<StrictMode>{isPicker ? <RegionPicker /> : <RouterProvider router={router} />}</StrictMode>);
 });
