@@ -1,9 +1,10 @@
 //! App preferences kept in `config.json` (saved and recent picker colours) and the config folder.
 
 use serde::{Deserialize, Serialize};
-use tauri::State;
+use tauri::{AppHandle, State};
 
 use crate::error::{internal, Result};
+use crate::profiles::types::AutoProfileRule;
 use crate::state::AppState;
 
 /// Wire shape of the app preferences stored in `config.json`.
@@ -59,4 +60,44 @@ pub fn open_config_dir() -> Result<()> {
         .spawn()
         .map_err(|e| internal(format!("cannot open {}: {e}", dir.display())))?;
     Ok(())
+}
+
+/// Auto-profile rules and display-off lighting configuration.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AutoProfileConfig {
+    pub rules: Vec<AutoProfileRule>,
+    pub off_on_display_sleep: bool,
+}
+
+#[tauri::command]
+pub fn get_auto_profile_config(state: State<'_, AppState>) -> AutoProfileConfig {
+    let (rules, off_on_display_sleep) = state.profiles.auto_profile_config();
+    AutoProfileConfig {
+        rules,
+        off_on_display_sleep,
+    }
+}
+
+#[tauri::command]
+pub fn set_auto_profile_config(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    config: AutoProfileConfig,
+) -> Result<AutoProfileConfig> {
+    let (rules, off_on_display_sleep) = state
+        .profiles
+        .set_auto_profile_config(&config.rules, config.off_on_display_sleep)?;
+    if state.runtime.is_some() {
+        state.auto_profile.sync_rules(&app, rules.clone());
+        crate::system::power::set_display_off_enabled(off_on_display_sleep);
+    }
+    Ok(AutoProfileConfig {
+        rules,
+        off_on_display_sleep,
+    })
+}
+
+#[tauri::command]
+pub fn list_running_processes() -> Vec<String> {
+    crate::system::auto_profile::list_running_processes()
 }

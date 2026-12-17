@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type {
   ApiError,
+  AutoProfileConfig,
   Command,
   DeviceSnapshot,
   BrokerStatus,
@@ -213,6 +214,10 @@ export interface AppSettings {
 }
 export const getAppSettings = () => invoke<AppSettings>("get_app_settings");
 export const updateAppSettings = (settings: AppSettings) => invoke<AppSettings>("update_app_settings", { settings });
+export const getAutoProfileConfig = () => invoke<AutoProfileConfig>("get_auto_profile_config");
+export const setAutoProfileConfig = (config: AutoProfileConfig) =>
+  invoke<AutoProfileConfig>("set_auto_profile_config", { config });
+export const listRunningProcesses = () => invoke<string[]>("list_running_processes");
 export const configDirPath = () => invoke<string>("config_dir_path");
 export const openConfigDir = () => invoke<void>("open_config_dir");
 
