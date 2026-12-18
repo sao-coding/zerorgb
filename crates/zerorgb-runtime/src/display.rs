@@ -41,6 +41,75 @@ use zerorgb_display::{
 const SENSOR_MAX_AGE: Duration = Duration::from_secs(5);
 /// How often a gauge looks at the sensor hub.
 const GAUGE_POLL: Duration = Duration::from_secs(1);
+/// Duration of smooth ease-out transitions when a live sensor value changes.
+pub const VALUE_TRANSITION_DURATION: Duration = Duration::from_millis(500);
+
+fn ease_out_cubic(t: f32) -> f32 {
+    let u = 1.0 - t.clamp(0.0, 1.0);
+    1.0 - u * u * u
+}
+
+/// Smoothly interpolates one sensor slot toward its latest target reading.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct SlotTween {
+    current: f32,
+    from: f32,
+    to: f32,
+    started_at: Option<Instant>,
+    unit: SensorUnit,
+}
+
+impl SlotTween {
+    fn sample(
+        slot: &mut Option<Self>,
+        reading: Option<(f32, SensorUnit)>,
+        now: Instant,
+    ) -> (Option<(f32, SensorUnit)>, bool) {
+        let Some((target, unit)) = reading.filter(|(v, _)| v.is_finite()) else {
+            *slot = None;
+            return (None, false);
+        };
+        let Some(tw) = slot.as_mut() else {
+            *slot = Some(Self {
+                current: target,
+                from: target,
+                to: target,
+                started_at: None,
+                unit,
+            });
+            return (Some((target, unit)), false);
+        };
+
+        let same_bucket = GaugeKey::from_reading(Some((target, unit)))
+            == GaugeKey::from_reading(Some((tw.to, tw.unit)));
+        tw.unit = unit;
+        if tw.started_at.is_none() && same_bucket {
+            // Sub-integer jitter that rounds to the same displayed value needs no transition.
+            tw.current = target;
+            tw.to = target;
+            return (Some((tw.current, tw.unit)), false);
+        }
+        if (target - tw.to).abs() > f32::EPSILON {
+            tw.from = tw.current;
+            tw.to = target;
+            tw.started_at = Some(now);
+        }
+
+        let Some(start) = tw.started_at else {
+            return (Some((tw.current, tw.unit)), false);
+        };
+        let elapsed = now.saturating_duration_since(start);
+        if elapsed >= VALUE_TRANSITION_DURATION {
+            tw.current = tw.to;
+            tw.started_at = None;
+            (Some((tw.current, tw.unit)), false)
+        } else {
+            let t = elapsed.as_secs_f32() / VALUE_TRANSITION_DURATION.as_secs_f32();
+            tw.current = tw.from + (tw.to - tw.from) * ease_out_cubic(t);
+            (Some((tw.current, tw.unit)), true)
+        }
+    }
+}
 
 /// What a screen should show: the user's mode plus rotation (brightness is handled by the worker).
 #[derive(Debug, Clone, PartialEq)]
@@ -155,6 +224,10 @@ struct Play {
 struct Live {
     /// Sensor keys, one per gauge / panel slot.
     sensors: Vec<String>,
+    /// Per-slot value transition state.
+    tweens: Vec<Option<SlotTween>>,
+    /// Display's `max_fps` (clamped >= 1) used to pace intermediate transition frames.
+    max_fps: u32,
     /// Key into `Runner::gauges`.
     renderer: String,
     /// What was published last, and when.
@@ -337,14 +410,18 @@ impl Runner {
             return;
         };
         let snapshot = self.sensors.snapshot();
+        let mut any_animating = false;
         let slots = live
             .sensors
             .iter()
-            .map(|s| {
+            .zip(live.tweens.iter_mut())
+            .map(|(s, tween)| {
                 let reading = snapshot
                     .fresh(s, SENSOR_MAX_AGE, now)
                     .and_then(|v| snapshot.readings.get(s).map(|r| (v, r.unit)));
-                GaugeKey::from_reading(reading)
+                let (interpolated, animating) = SlotTween::sample(tween, reading, now);
+                any_animating |= animating;
+                GaugeKey::from_reading(interpolated)
             })
             .collect();
         let key = LiveKey {
@@ -361,7 +438,13 @@ impl Runner {
             play.next_idx = (idx + 1) % frames;
             play.due = Some(now + renderer.frame_delay(idx));
         } else {
-            let step = play.keepalive.map_or(GAUGE_POLL, |k| k.min(GAUGE_POLL));
+            let idle_step = play.keepalive.map_or(GAUGE_POLL, |k| k.min(GAUGE_POLL));
+            let step = if any_animating {
+                let anim_step = Duration::from_secs_f64(1.0 / f64::from(live.max_fps.max(1)));
+                anim_step.min(idle_step)
+            } else {
+                idle_step
+            };
             play.due = Some(now + step);
             if live.last.as_ref().is_some_and(|(k, _)| *k == key) && !keepalive_due {
                 return;
@@ -574,6 +657,8 @@ impl Runner {
                 due: Some(Instant::now()),
                 keepalive,
                 live: Some(Live {
+                    tweens: vec![None; sensors.len()],
+                    max_fps: info.max_fps.max(1),
                     sensors,
                     renderer,
                     last: None,
@@ -707,5 +792,87 @@ pub fn preview_live_jpeg(
             zerorgb_display::preview_canvas_jpeg(info, &params, rotation, &key, max_edge).map(Some)
         }
         _ => Ok(None),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ease_out_cubic_is_monotonic_and_bounded() {
+        assert!((ease_out_cubic(0.0) - 0.0).abs() < 1e-6);
+        assert!((ease_out_cubic(1.0) - 1.0).abs() < 1e-6);
+        assert!((ease_out_cubic(-0.5) - 0.0).abs() < 1e-6);
+        assert!((ease_out_cubic(1.5) - 1.0).abs() < 1e-6);
+        let mid = ease_out_cubic(0.5);
+        // Ease-out reaches > 0.5 at midpoint (1 - 0.5^3 = 0.875)
+        assert!((mid - 0.875).abs() < 1e-6);
+        assert!(ease_out_cubic(0.25) < mid && mid < ease_out_cubic(0.75));
+    }
+
+    #[test]
+    fn slot_tween_interpolates_with_ease_out_and_settles() {
+        let t0 = Instant::now();
+        let mut slot = None;
+
+        // First sample initializes immediately without animating.
+        let (r0, anim0) = SlotTween::sample(&mut slot, Some((20.0, SensorUnit::Celsius)), t0);
+        assert!(!anim0);
+        assert_eq!(r0, Some((20.0, SensorUnit::Celsius)));
+
+        // Target jumps to 60 at t1.
+        let t1 = t0 + Duration::from_secs(1);
+        let (r1, anim1) = SlotTween::sample(&mut slot, Some((60.0, SensorUnit::Celsius)), t1);
+        assert!(anim1);
+        assert_eq!(r1, Some((20.0, SensorUnit::Celsius)));
+
+        // Halfway through VALUE_TRANSITION_DURATION (250ms): 20 + 40 * 0.875 = 55.0.
+        let t_mid = t1 + VALUE_TRANSITION_DURATION / 2;
+        let (r_mid, anim_mid) =
+            SlotTween::sample(&mut slot, Some((60.0, SensorUnit::Celsius)), t_mid);
+        assert!(anim_mid);
+        let v_mid = r_mid.unwrap().0;
+        assert!((v_mid - 55.0).abs() < 1e-3, "got {v_mid}");
+
+        // After VALUE_TRANSITION_DURATION: settles at 60.0 and stops animating.
+        let t_end = t1 + VALUE_TRANSITION_DURATION;
+        let (r_end, anim_end) =
+            SlotTween::sample(&mut slot, Some((60.0, SensorUnit::Celsius)), t_end);
+        assert!(!anim_end);
+        assert_eq!(r_end, Some((60.0, SensorUnit::Celsius)));
+    }
+
+    #[test]
+    fn slot_tween_skips_animation_when_steady_or_subinteger_jitter() {
+        let t0 = Instant::now();
+        let mut slot = None;
+
+        let (_, anim0) = SlotTween::sample(&mut slot, Some((42.0, SensorUnit::Percent)), t0);
+        assert!(!anim0);
+
+        // Steady value stays idle.
+        let (r1, anim1) = SlotTween::sample(
+            &mut slot,
+            Some((42.0, SensorUnit::Percent)),
+            t0 + Duration::from_secs(1),
+        );
+        assert!(!anim1);
+        assert_eq!(
+            GaugeKey::from_reading(r1),
+            GaugeKey::from_reading(Some((42.0, SensorUnit::Percent)))
+        );
+
+        // Sub-integer jitter that still rounds to 42 stays idle.
+        let (r2, anim2) = SlotTween::sample(
+            &mut slot,
+            Some((42.3, SensorUnit::Percent)),
+            t0 + Duration::from_secs(2),
+        );
+        assert!(!anim2);
+        assert_eq!(
+            GaugeKey::from_reading(r2),
+            GaugeKey::from_reading(Some((42.0, SensorUnit::Percent)))
+        );
     }
 }
