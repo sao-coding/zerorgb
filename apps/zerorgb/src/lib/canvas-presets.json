@@ -1,0 +1,568 @@
+[
+  {
+    "id": "wide-rings",
+    "category": "wide",
+    "nameKey": "displays.canvas.presets.wideRings",
+    "background_color": "#0b0d12",
+    "layers": [
+      {
+        "x": 0.02,
+        "y": 0.08,
+        "w": 0.18,
+        "h": 0.84,
+        "kind": {
+          "type": "ring",
+          "source": { "sensor": "system:cpu.temp", "min": 0, "max": 100, "decimals": 0 },
+          "style": "full",
+          "label": "CPU",
+          "fill": { "type": "gradient", "from": "#00e5ff", "to": "#3b82f6" },
+          "track": "#1e293b",
+          "thickness": 0.16,
+          "text": { "font": "sans", "bold": true, "color": "#ffffff" }
+        }
+      },
+      {
+        "x": 0.21,
+        "y": 0.08,
+        "w": 0.18,
+        "h": 0.84,
+        "kind": {
+          "type": "ring",
+          "source": { "sensor": "system:cpu.load", "min": 0, "max": 100, "decimals": 0 },
+          "style": "arc",
+          "label": "CPU",
+          "fill": { "type": "gradient", "from": "#22c55e", "to": "#00e5ff" },
+          "track": "#1e293b",
+          "thickness": 0.16,
+          "text": { "font": "sans", "bold": true, "color": "#ffffff" }
+        }
+      },
+      {
+        "x": 0.41,
+        "y": 0.22,
+        "w": 0.18,
+        "h": 0.56,
+        "kind": {
+          "type": "clock",
+          "format": "hh_mm",
+          "text": { "font": "mono", "bold": true, "color": "#ffffff" }
+        }
+      },
+      {
+        "x": 0.61,
+        "y": 0.08,
+        "w": 0.18,
+        "h": 0.84,
+        "kind": {
+          "type": "ring",
+          "source": { "sensor": "gpu0:load", "min": 0, "max": 100, "decimals": 0 },
+          "style": "arc",
+          "label": "GPU",
+          "fill": { "type": "gradient", "from": "#a855f7", "to": "#ec4899" },
+          "track": "#1e293b",
+          "thickness": 0.16,
+          "text": { "font": "sans", "bold": true, "color": "#ffffff" }
+        }
+      },
+      {
+        "x": 0.8,
+        "y": 0.08,
+        "w": 0.18,
+        "h": 0.84,
+        "kind": {
+          "type": "ring",
+          "source": { "sensor": "gpu0:temp", "min": 0, "max": 100, "decimals": 0 },
+          "style": "full",
+          "label": "GPU",
+          "fill": { "type": "gradient", "from": "#f59e0b", "to": "#ef4444" },
+          "track": "#1e293b",
+          "thickness": 0.16,
+          "text": { "font": "sans", "bold": true, "color": "#ffffff" }
+        }
+      }
+    ]
+  },
+  {
+    "id": "wide-clock-bars",
+    "category": "wide",
+    "nameKey": "displays.canvas.presets.wideClockBars",
+    "background_color": "#0b0d12",
+    "layers": [
+      {
+        "x": 0.03,
+        "y": 0.14,
+        "w": 0.34,
+        "h": 0.52,
+        "kind": {
+          "type": "clock",
+          "format": "hh_mm_ss",
+          "text": { "font": "mono", "bold": true, "color": "#ffffff" }
+        }
+      },
+      {
+        "x": 0.03,
+        "y": 0.68,
+        "w": 0.34,
+        "h": 0.2,
+        "kind": {
+          "type": "date",
+          "format": "long",
+          "text": { "font": "sans", "bold": false, "color": "#94a3b8" }
+        }
+      },
+      {
+        "x": 0.41,
+        "y": 0.18,
+        "w": 0.55,
+        "h": 0.24,
+        "kind": {
+          "type": "bar",
+          "source": { "sensor": "system:ram.load", "min": 0, "max": 100, "decimals": 0 },
+          "style": "inline",
+          "label": "RAM",
+          "fill": { "type": "gradient", "from": "#00e5ff", "to": "#3b82f6" },
+          "track": "#1e293b",
+          "text": { "font": "sans", "bold": true, "color": "#ffffff" }
+        }
+      },
+      {
+        "x": 0.41,
+        "y": 0.56,
+        "w": 0.55,
+        "h": 0.24,
+        "kind": {
+          "type": "bar",
+          "source": { "sensor": "system:cpu.load", "min": 0, "max": 100, "decimals": 0 },
+          "style": "inline",
+          "label": "CPU",
+          "fill": { "type": "gradient", "from": "#22c55e", "to": "#eab308" },
+          "track": "#1e293b",
+          "text": { "font": "sans", "bold": true, "color": "#ffffff" }
+        }
+      }
+    ]
+  },
+  {
+    "id": "wide-stacked-bars",
+    "category": "wide",
+    "nameKey": "displays.canvas.presets.wideStackedBars",
+    "background_color": "#0b0d12",
+    "layers": [
+      {
+        "x": 0.04,
+        "y": 0.12,
+        "w": 0.44,
+        "h": 0.34,
+        "kind": {
+          "type": "bar",
+          "source": { "sensor": "system:cpu.temp", "min": 0, "max": 100, "decimals": 0 },
+          "style": "stacked",
+          "label": "CPU TEMP",
+          "fill": { "type": "gradient", "from": "#38bdf8", "to": "#6366f1" },
+          "track": "#1e293b",
+          "text": { "font": "sans", "bold": true, "color": "#ffffff" }
+        }
+      },
+      {
+        "x": 0.04,
+        "y": 0.54,
+        "w": 0.44,
+        "h": 0.34,
+        "kind": {
+          "type": "bar",
+          "source": { "sensor": "system:cpu.load", "min": 0, "max": 100, "decimals": 0 },
+          "style": "stacked",
+          "label": "CPU LOAD",
+          "fill": { "type": "gradient", "from": "#22c55e", "to": "#00e5ff" },
+          "track": "#1e293b",
+          "text": { "font": "sans", "bold": true, "color": "#ffffff" }
+        }
+      },
+      {
+        "x": 0.52,
+        "y": 0.12,
+        "w": 0.44,
+        "h": 0.34,
+        "kind": {
+          "type": "bar",
+          "source": { "sensor": "gpu0:temp", "min": 0, "max": 100, "decimals": 0 },
+          "style": "stacked",
+          "label": "GPU TEMP",
+          "fill": { "type": "gradient", "from": "#f59e0b", "to": "#ef4444" },
+          "track": "#1e293b",
+          "text": { "font": "sans", "bold": true, "color": "#ffffff" }
+        }
+      },
+      {
+        "x": 0.52,
+        "y": 0.54,
+        "w": 0.44,
+        "h": 0.34,
+        "kind": {
+          "type": "bar",
+          "source": { "sensor": "gpu0:load", "min": 0, "max": 100, "decimals": 0 },
+          "style": "stacked",
+          "label": "GPU LOAD",
+          "fill": { "type": "gradient", "from": "#a855f7", "to": "#ec4899" },
+          "track": "#1e293b",
+          "text": { "font": "sans", "bold": true, "color": "#ffffff" }
+        }
+      }
+    ]
+  },
+  {
+    "id": "wide-values-rings",
+    "category": "wide",
+    "nameKey": "displays.canvas.presets.wideValuesRings",
+    "background_color": "#0b0d12",
+    "layers": [
+      {
+        "x": 0.03,
+        "y": 0.14,
+        "w": 0.22,
+        "h": 0.72,
+        "kind": {
+          "type": "value",
+          "source": { "sensor": "gpu0:temp", "min": 0, "max": 100, "decimals": 0 },
+          "label": "GPU",
+          "accent": "#ff9900",
+          "text": { "font": "sans", "bold": true, "color": "#ffffff" }
+        }
+      },
+      {
+        "x": 0.27,
+        "y": 0.08,
+        "w": 0.2,
+        "h": 0.84,
+        "kind": {
+          "type": "ring",
+          "source": { "sensor": "system:cpu.load", "min": 0, "max": 100, "decimals": 0 },
+          "style": "full",
+          "label": "CPU",
+          "fill": { "type": "gradient", "from": "#00e5ff", "to": "#3b82f6" },
+          "track": "#1e293b",
+          "thickness": 0.16,
+          "text": { "font": "sans", "bold": true, "color": "#ffffff" }
+        }
+      },
+      {
+        "x": 0.53,
+        "y": 0.08,
+        "w": 0.2,
+        "h": 0.84,
+        "kind": {
+          "type": "ring",
+          "source": { "sensor": "gpu0:load", "min": 0, "max": 100, "decimals": 0 },
+          "style": "full",
+          "label": "GPU",
+          "fill": { "type": "gradient", "from": "#a855f7", "to": "#ec4899" },
+          "track": "#1e293b",
+          "thickness": 0.16,
+          "text": { "font": "sans", "bold": true, "color": "#ffffff" }
+        }
+      },
+      {
+        "x": 0.75,
+        "y": 0.14,
+        "w": 0.22,
+        "h": 0.72,
+        "kind": {
+          "type": "value",
+          "source": { "sensor": "system:ram.load", "min": 0, "max": 100, "decimals": 0 },
+          "label": "RAM",
+          "accent": "#22c55e",
+          "text": { "font": "sans", "bold": true, "color": "#ffffff" }
+        }
+      }
+    ]
+  },
+  {
+    "id": "square-ring-bars",
+    "category": "square",
+    "nameKey": "displays.canvas.presets.squareRingBars",
+    "background_color": "#0b0d12",
+    "layers": [
+      {
+        "x": 0.18,
+        "y": 0.05,
+        "w": 0.64,
+        "h": 0.52,
+        "kind": {
+          "type": "ring",
+          "source": { "sensor": "gpu0:temp", "min": 0, "max": 100, "decimals": 0 },
+          "style": "arc",
+          "label": "GPU",
+          "fill": { "type": "gradient", "from": "#00e5ff", "to": "#3b82f6" },
+          "track": "#1e293b",
+          "thickness": 0.16,
+          "text": { "font": "sans", "bold": true, "color": "#ffffff" }
+        }
+      },
+      {
+        "x": 0.08,
+        "y": 0.6,
+        "w": 0.84,
+        "h": 0.16,
+        "kind": {
+          "type": "bar",
+          "source": { "sensor": "system:cpu.load", "min": 0, "max": 100, "decimals": 0 },
+          "style": "stacked",
+          "label": "CPU",
+          "fill": { "type": "solid", "color": "#22c55e" },
+          "track": "#1e293b",
+          "text": { "font": "sans", "bold": true, "color": "#ffffff" }
+        }
+      },
+      {
+        "x": 0.08,
+        "y": 0.79,
+        "w": 0.84,
+        "h": 0.16,
+        "kind": {
+          "type": "bar",
+          "source": { "sensor": "system:ram.load", "min": 0, "max": 100, "decimals": 0 },
+          "style": "stacked",
+          "label": "RAM",
+          "fill": { "type": "solid", "color": "#a855f7" },
+          "track": "#1e293b",
+          "text": { "font": "sans", "bold": true, "color": "#ffffff" }
+        }
+      }
+    ]
+  },
+  {
+    "id": "square-clock-stats",
+    "category": "square",
+    "nameKey": "displays.canvas.presets.squareClockStats",
+    "background_color": "#0b0d12",
+    "layers": [
+      {
+        "x": 0.1,
+        "y": 0.08,
+        "w": 0.8,
+        "h": 0.28,
+        "kind": {
+          "type": "clock",
+          "format": "hh_mm",
+          "text": { "font": "mono", "bold": true, "color": "#ffffff" }
+        }
+      },
+      {
+        "x": 0.15,
+        "y": 0.36,
+        "w": 0.7,
+        "h": 0.12,
+        "kind": {
+          "type": "date",
+          "format": "iso",
+          "text": { "font": "sans", "bold": false, "color": "#94a3b8" }
+        }
+      },
+      {
+        "x": 0.06,
+        "y": 0.54,
+        "w": 0.42,
+        "h": 0.38,
+        "kind": {
+          "type": "value",
+          "source": { "sensor": "gpu0:temp", "min": 0, "max": 100, "decimals": 0 },
+          "label": "GPU",
+          "accent": "#ff9900",
+          "text": { "font": "sans", "bold": true, "color": "#ffffff" }
+        }
+      },
+      {
+        "x": 0.52,
+        "y": 0.54,
+        "w": 0.42,
+        "h": 0.38,
+        "kind": {
+          "type": "value",
+          "source": { "sensor": "system:cpu.load", "min": 0, "max": 100, "decimals": 0 },
+          "label": "CPU",
+          "accent": "#00e5ff",
+          "text": { "font": "sans", "bold": true, "color": "#ffffff" }
+        }
+      }
+    ]
+  },
+  {
+    "id": "square-bars",
+    "category": "square",
+    "nameKey": "displays.canvas.presets.squareBars",
+    "background_color": "#0b0d12",
+    "layers": [
+      {
+        "x": 0.1,
+        "y": 0.06,
+        "w": 0.8,
+        "h": 0.22,
+        "kind": {
+          "type": "clock",
+          "format": "hh_mm",
+          "text": { "font": "sans", "bold": true, "color": "#ffffff" }
+        }
+      },
+      {
+        "x": 0.08,
+        "y": 0.32,
+        "w": 0.84,
+        "h": 0.19,
+        "kind": {
+          "type": "bar",
+          "source": { "sensor": "gpu0:temp", "min": 0, "max": 100, "decimals": 0 },
+          "style": "stacked",
+          "label": "GPU",
+          "fill": { "type": "gradient", "from": "#f59e0b", "to": "#ef4444" },
+          "track": "#1e293b",
+          "text": { "font": "sans", "bold": true, "color": "#ffffff" }
+        }
+      },
+      {
+        "x": 0.08,
+        "y": 0.54,
+        "w": 0.84,
+        "h": 0.19,
+        "kind": {
+          "type": "bar",
+          "source": { "sensor": "system:cpu.load", "min": 0, "max": 100, "decimals": 0 },
+          "style": "stacked",
+          "label": "CPU",
+          "fill": { "type": "gradient", "from": "#00e5ff", "to": "#3b82f6" },
+          "track": "#1e293b",
+          "text": { "font": "sans", "bold": true, "color": "#ffffff" }
+        }
+      },
+      {
+        "x": 0.08,
+        "y": 0.76,
+        "w": 0.84,
+        "h": 0.19,
+        "kind": {
+          "type": "bar",
+          "source": { "sensor": "system:ram.load", "min": 0, "max": 100, "decimals": 0 },
+          "style": "stacked",
+          "label": "RAM",
+          "fill": { "type": "gradient", "from": "#22c55e", "to": "#00e5ff" },
+          "track": "#1e293b",
+          "text": { "font": "sans", "bold": true, "color": "#ffffff" }
+        }
+      }
+    ]
+  },
+  {
+    "id": "round-ring-clock",
+    "category": "round",
+    "nameKey": "displays.canvas.presets.roundRingClock",
+    "background_color": "#0b0d12",
+    "layers": [
+      {
+        "x": 0.1,
+        "y": 0.07,
+        "w": 0.8,
+        "h": 0.64,
+        "kind": {
+          "type": "ring",
+          "source": { "sensor": "system:cpu.load", "min": 0, "max": 100, "decimals": 0 },
+          "style": "arc",
+          "label": "CPU",
+          "fill": { "type": "gradient", "from": "#00e5ff", "to": "#22c55e" },
+          "track": "#1e293b",
+          "thickness": 0.16,
+          "text": { "font": "sans", "bold": true, "color": "#ffffff" }
+        }
+      },
+      {
+        "x": 0.2,
+        "y": 0.71,
+        "w": 0.6,
+        "h": 0.18,
+        "kind": {
+          "type": "clock",
+          "format": "hh_mm",
+          "text": { "font": "mono", "bold": true, "color": "#e2e8f0" }
+        }
+      }
+    ]
+  },
+  {
+    "id": "round-temp-ring",
+    "category": "round",
+    "nameKey": "displays.canvas.presets.roundTempRing",
+    "background_color": "#0b0d12",
+    "layers": [
+      {
+        "x": 0.12,
+        "y": 0.08,
+        "w": 0.76,
+        "h": 0.66,
+        "kind": {
+          "type": "ring",
+          "source": { "sensor": "gpu0:temp", "min": 0, "max": 100, "decimals": 0 },
+          "style": "full",
+          "label": "GPU",
+          "fill": { "type": "gradient", "from": "#f59e0b", "to": "#ef4444" },
+          "track": "#1e293b",
+          "thickness": 0.18,
+          "text": { "font": "sans", "bold": true, "color": "#ffffff" }
+        }
+      },
+      {
+        "x": 0.22,
+        "y": 0.76,
+        "w": 0.56,
+        "h": 0.12,
+        "kind": {
+          "type": "date",
+          "format": "dots",
+          "text": { "font": "sans", "bold": false, "color": "#94a3b8" }
+        }
+      }
+    ]
+  },
+  {
+    "id": "round-dual-value",
+    "category": "round",
+    "nameKey": "displays.canvas.presets.roundDualValue",
+    "background_color": "#0b0d12",
+    "layers": [
+      {
+        "x": 0.2,
+        "y": 0.14,
+        "w": 0.6,
+        "h": 0.2,
+        "kind": {
+          "type": "clock",
+          "format": "hh_mm",
+          "text": { "font": "mono", "bold": true, "color": "#ffffff" }
+        }
+      },
+      {
+        "x": 0.12,
+        "y": 0.4,
+        "w": 0.36,
+        "h": 0.36,
+        "kind": {
+          "type": "value",
+          "source": { "sensor": "system:cpu.load", "min": 0, "max": 100, "decimals": 0 },
+          "label": "CPU",
+          "accent": "#00e5ff",
+          "text": { "font": "sans", "bold": true, "color": "#ffffff" }
+        }
+      },
+      {
+        "x": 0.52,
+        "y": 0.4,
+        "w": 0.36,
+        "h": 0.36,
+        "kind": {
+          "type": "value",
+          "source": { "sensor": "gpu0:temp", "min": 0, "max": 100, "decimals": 0 },
+          "label": "GPU",
+          "accent": "#ff9900",
+          "text": { "font": "sans", "bold": true, "color": "#ffffff" }
+        }
+      }
+    ]
+  }
+]

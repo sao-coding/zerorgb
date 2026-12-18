@@ -961,7 +961,7 @@ pub(crate) fn draw_ring_custom(
     );
     let txt = value_text(key);
     let v_px = font::fit_px_family(&txt, r * 0.34, inner_w, c.font, c.bold);
-    font::draw_text_centered_family(
+    font::draw_text_tabular_centered(
         pm,
         &txt,
         cx,

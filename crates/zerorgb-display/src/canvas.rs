@@ -781,7 +781,7 @@ fn draw_bar_widget(
                 true,
                 TextAlign::Left,
             );
-            font::draw_text_aligned_family(
+            font::draw_text_tabular_aligned(
                 pm,
                 &val_str,
                 w * 0.45,
@@ -845,7 +845,7 @@ fn draw_bar_widget(
                     1.0,
                 );
             }
-            font::draw_text_aligned_family(
+            font::draw_text_tabular_aligned(
                 pm,
                 &val_str,
                 w - pad - val_w,
@@ -885,7 +885,7 @@ fn draw_value_widget(
     );
     let num = key.formatted_number();
     let val_color = accent.unwrap_or(text.color);
-    font::draw_text_centered_family(
+    font::draw_text_tabular_centered(
         pm,
         &num,
         cx,
@@ -938,7 +938,7 @@ fn draw_clock_widget(
         }
     };
     let px = font::fit_px_family(&s, h * 0.62, w * 0.92, text.font, text.bold);
-    font::draw_text_centered_family(
+    font::draw_text_tabular_centered(
         pm,
         &s,
         w / 2.0,
@@ -962,7 +962,7 @@ fn draw_date_widget(pm: &mut Pixmap, date: u32, format: DateFormat, text: &TextS
         DateFormat::Long => format!("{} {y:04}-{m:02}-{d:02}", WEEKDAYS[wd]),
     };
     let px = font::fit_px_family(&s, h * 0.56, w * 0.92, text.font, text.bold);
-    font::draw_text_centered_family(
+    font::draw_text_tabular_centered(
         pm,
         &s,
         w / 2.0,

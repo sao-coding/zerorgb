@@ -129,8 +129,22 @@ struct Laid {
     bounds: (f32, f32, f32, f32),
 }
 
-fn layout(primary: &FontVec, fallback: Option<&FontVec>, text: &str, px: f32) -> Laid {
+fn layout(
+    primary: &FontVec,
+    fallback: Option<&FontVec>,
+    text: &str,
+    px: f32,
+    tabular: bool,
+) -> Laid {
     let scale = PxScale::from(px.max(1.0));
+    let digit_adv = if tabular {
+        let s = primary.as_scaled(scale);
+        ('0'..='9')
+            .map(|d| s.h_advance(primary.glyph_id(d)))
+            .fold(0.0f32, f32::max)
+    } else {
+        0.0
+    };
     let mut pen = 0.0f32;
     let mut prev: Option<(&FontVec, ab_glyph::GlyphId)> = None;
     let mut glyphs = Vec::new();
@@ -163,8 +177,28 @@ fn layout(primary: &FontVec, fallback: Option<&FontVec>, text: &str, px: f32) ->
             continue;
         };
         let scaled = active_font.as_scaled(scale);
+        if tabular && c.is_ascii_digit() && std::ptr::eq(active_font, primary) {
+            let adv = scaled.h_advance(id);
+            let x_off = (digit_adv - adv) / 2.0;
+            let g = id.with_scale_and_position(scaled.scale(), point(pen + x_off, 0.0));
+            pen += digit_adv;
+            prev = None;
+            if let Some(o) = active_font.outline_glyph(g) {
+                let r = o.px_bounds();
+                b = (
+                    b.0.min(r.min.x),
+                    b.1.min(r.min.y),
+                    b.2.max(r.max.x),
+                    b.3.max(r.max.y),
+                );
+                glyphs.push(o);
+            }
+            continue;
+        }
         if let Some((prev_font, prev_id)) = prev {
-            if std::ptr::eq(prev_font, active_font) {
+            if std::ptr::eq(prev_font, active_font)
+                && !(tabular && prev_id == primary.glyph_id(':'))
+            {
                 pen += scaled.kern(prev_id, id);
             }
         }
@@ -217,8 +251,20 @@ pub fn text_width_family(text: &str, px: f32, family: FontFamily, bold: bool) ->
     match fonts() {
         Some(f) => {
             let (p, fb) = pick_fonts_family(f, family, bold);
-            let l = layout(p, fb, text, px);
+            let l = layout(p, fb, text, px, false);
             (l.bounds.2 - l.bounds.0).max(0.0)
+        }
+        None => text_units(text) * px * 0.7 / GLYPH_H,
+    }
+}
+
+/// Advance width of `text` with fixed-width (tabular) digits.
+#[cfg(test)]
+pub fn text_advance_tabular(text: &str, px: f32, family: FontFamily, bold: bool) -> f32 {
+    match fonts() {
+        Some(f) => {
+            let (p, fb) = pick_fonts_family(f, family, bold);
+            layout(p, fb, text, px, true).advance
         }
         None => text_units(text) * px * 0.7 / GLYPH_H,
     }
@@ -277,7 +323,7 @@ pub fn draw_text_centered_family(
     family: FontFamily,
     bold: bool,
 ) {
-    draw_text_aligned_family(
+    draw_text_aligned_inner(
         pm,
         text,
         cx,
@@ -289,7 +335,54 @@ pub fn draw_text_centered_family(
         family,
         bold,
         TextAlign::Center,
+        false,
     );
+}
+
+/// Draw `text` centered on (`cx`, `cy`) with fixed-width (tabular) digits so numbers never shift.
+#[allow(clippy::too_many_arguments)]
+pub fn draw_text_tabular_centered(
+    pm: &mut Pixmap,
+    text: &str,
+    cx: f32,
+    cy: f32,
+    px: f32,
+    color: Color,
+    family: FontFamily,
+    bold: bool,
+) {
+    draw_text_aligned_inner(
+        pm,
+        text,
+        cx,
+        cy,
+        0.0,
+        0.0,
+        px,
+        color,
+        family,
+        bold,
+        TextAlign::Center,
+        true,
+    );
+}
+
+/// Draw `text` aligned inside `(x, y, w, h)` with fixed-width (tabular) digits.
+#[allow(clippy::too_many_arguments)]
+pub fn draw_text_tabular_aligned(
+    pm: &mut Pixmap,
+    text: &str,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    px: f32,
+    color: Color,
+    family: FontFamily,
+    bold: bool,
+    align: TextAlign,
+) {
+    draw_text_aligned_inner(pm, text, x, y, w, h, px, color, family, bold, align, true);
 }
 
 /// Draw `text` vertically centered inside `(x, y, w, h)` and horizontally aligned per `align`.
@@ -335,6 +428,24 @@ pub fn draw_text_aligned_family(
     bold: bool,
     align: TextAlign,
 ) {
+    draw_text_aligned_inner(pm, text, x, y, w, h, px, color, family, bold, align, false);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_text_aligned_inner(
+    pm: &mut Pixmap,
+    text: &str,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    px: f32,
+    color: Color,
+    family: FontFamily,
+    bold: bool,
+    align: TextAlign,
+    tabular: bool,
+) {
     if text.is_empty() {
         return;
     }
@@ -352,11 +463,19 @@ pub fn draw_text_aligned_family(
         return;
     };
     let (p, fb) = pick_fonts_family(f, family, bold);
-    let l = layout(p, fb, text, px);
-    let dx = match align {
-        TextAlign::Left => x - l.bounds.0,
-        TextAlign::Center => (x + w / 2.0) - f32::midpoint(l.bounds.0, l.bounds.2),
-        TextAlign::Right => (x + w) - l.bounds.2,
+    let l = layout(p, fb, text, px, tabular);
+    let dx = if tabular {
+        match align {
+            TextAlign::Left => x,
+            TextAlign::Center => (x + w / 2.0) - l.advance / 2.0,
+            TextAlign::Right => (x + w) - l.advance,
+        }
+    } else {
+        match align {
+            TextAlign::Left => x - l.bounds.0,
+            TextAlign::Center => (x + w / 2.0) - f32::midpoint(l.bounds.0, l.bounds.2),
+            TextAlign::Right => (x + w) - l.bounds.2,
+        }
     };
     let dy = cy - f32::midpoint(l.bounds.1, l.bounds.3);
     let (pw, ph) = (pm.width() as i32, pm.height() as i32);
@@ -463,5 +582,49 @@ mod tests {
                 assert!(ok, "missing glyph for {ch:?}");
             }
         }
+    }
+
+    #[test]
+    fn tabular_digits_have_fixed_advance_and_center() {
+        let w_clock_1 = text_advance_tabular("11:11:11", 48.0, FontFamily::Sans, true);
+        let w_clock_0 = text_advance_tabular("00:00:00", 48.0, FontFamily::Sans, true);
+        assert!(
+            (w_clock_1 - w_clock_0).abs() <= 2.0,
+            "clock tabular advance mismatch: {w_clock_1} vs {w_clock_0}"
+        );
+
+        let w_val_1 = text_advance_tabular("11", 48.0, FontFamily::Sans, true);
+        let w_val_8 = text_advance_tabular("88", 48.0, FontFamily::Sans, true);
+        assert!(
+            (w_val_1 - w_val_8).abs() <= 2.0,
+            "value tabular advance mismatch: {w_val_1} vs {w_val_8}"
+        );
+
+        let center_x = |s: &str| -> f32 {
+            let mut pm = Pixmap::new(300, 100).unwrap();
+            draw_text_tabular_centered(
+                &mut pm,
+                s,
+                150.0,
+                50.0,
+                48.0,
+                Color::WHITE,
+                FontFamily::Sans,
+                true,
+            );
+            let d = pm.data();
+            let (mut x0, mut x1) = (300i32, 0i32);
+            for y in 0..100 {
+                for x in 0..300 {
+                    if d[(y * 300 + x) * 4 + 3] > 0 {
+                        x0 = x0.min(x as i32);
+                        x1 = x1.max(x as i32);
+                    }
+                }
+            }
+            (x0 + x1) as f32 / 2.0
+        };
+        assert!((center_x("11:11:11") - center_x("00:00:00")).abs() <= 2.0);
+        assert!((center_x("11") - center_x("88")).abs() <= 2.0);
     }
 }

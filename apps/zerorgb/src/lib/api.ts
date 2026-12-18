@@ -2,7 +2,10 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type {
   ApiError,
+  CanvasLayer,
   Command,
+  SavedCanvasDesign,
+  SavedCanvasSummary,
   DeviceSnapshot,
   BrokerStatus,
   DiscoveredMqttLight,
@@ -220,3 +223,19 @@ export const openConfigDir = () => invoke<void>("open_config_dir");
 export function pickRegion(display: DisplayOption): Promise<[number, number, number, number] | null> {
   return invoke("pick_region", { x: display.x, y: display.y, width: display.width, height: display.height });
 }
+
+export const listCanvases = () => invoke<SavedCanvasSummary[]>("list_canvases");
+export const saveCanvas = (design: SavedCanvasDesign) => invoke<SavedCanvasSummary>("save_canvas", { design });
+export const renameCanvas = (id: string, name: string) => invoke<SavedCanvasSummary>("rename_canvas", { id, name });
+export const duplicateCanvas = (id: string, newId: string, newName: string, updatedAt: number) =>
+  invoke<SavedCanvasSummary>("duplicate_canvas", {
+    id,
+    newId,
+    newName,
+    updatedAt,
+  });
+export const deleteCanvas = (id: string) => invoke<void>("delete_canvas", { id });
+export const applyCanvasToScreen = (device: string, display: string, id: string) =>
+  invoke<void>("apply_canvas_to_screen", { device, display, id });
+export const previewWidgetSample = (layer: CanvasLayer, width: number, height: number) =>
+  invoke<string>("preview_widget_sample", { layer, width, height });

@@ -27,6 +27,7 @@ import {
   DISPLAY_FITS,
   DisplayStagePreview,
   DisplayThumbnail,
+  effectiveSize,
   FitGlyph,
   MediaPicker,
   syncDraftToDisplays,
@@ -285,7 +286,46 @@ function DisplayControls({ targetItems }: { targetItems: DisplayItem[] }) {
           backgroundColor={draft.canvasBackgroundColor}
           layers={draft.canvasLayers}
           disabled={count === 0}
+          sameSizeCount={(() => {
+            const targetSize = effectiveSize(previewInfo, previewRotation);
+            const devs = useAppStore.getState().devices;
+            let n = 0;
+            for (const dev of devs) {
+              for (const disp of dev.info.displays ?? []) {
+                const rot = dev.displays?.[disp.id]?.state.rotation ?? 0;
+                const s = effectiveSize(disp, rot);
+                if (s.width === targetSize.width && s.height === targetSize.height) n++;
+              }
+            }
+            return n;
+          })()}
           onApply={(bg, layers) => update({ canvasBackgroundColor: bg, canvasLayers: layers })}
+          onApplySameSize={(bg, layers) => {
+            const targetSize = effectiveSize(previewInfo, previewRotation);
+            const devs = useAppStore.getState().devices;
+            for (const dev of devs) {
+              for (const disp of dev.info.displays ?? []) {
+                const cur = dev.displays?.[disp.id]?.state;
+                const rot = cur?.rotation ?? 0;
+                const s = effectiveSize(disp, rot);
+                if (s.width === targetSize.width && s.height === targetSize.height) {
+                  void send(
+                    {
+                      cmd: "set_display",
+                      device: dev.info.id,
+                      display: disp.id,
+                      state: {
+                        mode: { mode: "canvas", background_color: bg, layers },
+                        brightness: cur?.brightness ?? 80,
+                        rotation: rot,
+                      },
+                    },
+                    dev.info.id,
+                  );
+                }
+              }
+            }
+          }}
         />
       )}
 
