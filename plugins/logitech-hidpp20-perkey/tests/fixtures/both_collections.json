@@ -1,0 +1,175 @@
+{
+  "description": "Both collections of the receiver's HID++ interface (interface 2, usage page 0xFF00): Col01 (usage 1, short reports, refuses long writes on Windows) and Col02 (usage 2, long reports, answers of the real PRO X TKL). The usage = 2 rule matches only Col02.",
+  "endpoints": [
+    {
+      "transport": "hid",
+      "name": "col01",
+      "vid": "0x046D",
+      "pid": "0xC547",
+      "usage_page": "0xFF00",
+      "usage": 1,
+      "interface": 2,
+      "serial": "",
+      "product": "USB Receiver",
+      "responses": []
+    },
+    {
+      "transport": "hid",
+      "name": "col02",
+      "vid": "0x046D",
+      "pid": "0xC547",
+      "usage_page": "0xFF00",
+      "usage": 2,
+      "interface": 2,
+      "serial": "",
+      "product": "USB Receiver",
+      "responses": [
+        {
+          "on": "write",
+          "prefix": "1101000d0001",
+          "reply": "1101000d01000000000000000000000000000000"
+        },
+        {
+          "on": "write",
+          "prefix": "1101000d0005",
+          "reply": "1101000d03000000000000000000000000000000"
+        },
+        {
+          "on": "write",
+          "prefix": "1101000d4522",
+          "reply": "1101000d00000000000000000000000000000000"
+        },
+        {
+          "on": "write",
+          "prefix": "1101000d8071",
+          "reply": "1101000d08000000000000000000000000000000"
+        },
+        {
+          "on": "write",
+          "prefix": "1101000d8081",
+          "reply": "1101000d09000000000000000000000000000000"
+        },
+        {
+          "on": "write",
+          "prefix": "1101000d8100",
+          "reply": "1101000d11000000000000000000000000000000"
+        },
+        {
+          "on": "write",
+          "prefix": "1101000d8101",
+          "reply": "1101000d00000000000000000000000000000000"
+        },
+        {
+          "on": "write",
+          "prefix": "1101030d",
+          "reply": "1101030d09000000000000000000000000000000"
+        },
+        {
+          "on": "write",
+          "prefix": "1101031d00",
+          "reply": "1101031d50524f205820544b4c00000000000000"
+        },
+        {
+          "on": "write",
+          "prefix": "1101080dffff00",
+          "reply": "1101080dff000100220004040000000000000000"
+        },
+        {
+          "on": "write",
+          "prefix": "1101080d00ff",
+          "reply": "1101080d00000001060000000000000000000000"
+        },
+        {
+          "on": "write",
+          "prefix": "1101080d00000000",
+          "reply": "1101080d00000000000000000000000000000000"
+        },
+        {
+          "on": "write",
+          "prefix": "1101080d00010000",
+          "reply": "1101080d00010001000000000000000000000000"
+        },
+        {
+          "on": "write",
+          "prefix": "1101080d00020000",
+          "reply": "1101080d0002000a000000000000000000000000"
+        },
+        {
+          "on": "write",
+          "prefix": "1101080d00030000",
+          "reply": "1101080d00030015000000000000000000000000"
+        },
+        {
+          "on": "write",
+          "prefix": "1101080d00040000",
+          "reply": "1101080d00040016000000000000000000000000"
+        },
+        {
+          "on": "write",
+          "prefix": "1101080d00050000",
+          "reply": "1101080d00050017000000000000000000000000"
+        },
+        {
+          "on": "write",
+          "prefix": "1101080dff00010001",
+          "reply": "1101080dff00010000ffffffffffffff00000000"
+        },
+        {
+          "on": "write",
+          "prefix": "1101090d000000",
+          "reply": "1101090d0000feffffffffffffffffff0000feff"
+        },
+        {
+          "on": "write",
+          "prefix": "1101090d000100",
+          "reply": "1101090d000100000000400f0000000000000000"
+        },
+        {
+          "on": "write",
+          "prefix": "1101090d000200",
+          "reply": "1101090d00020000000000000000000000000000"
+        },
+        {
+          "on": "write",
+          "prefix": "1101085d",
+          "reply": "1101085d00000000000000000000000000000000"
+        },
+        {
+          "on": "write",
+          "prefix": "1101088d",
+          "reply": "1101088d00000000000000000000000000000000"
+        },
+        {
+          "on": "write",
+          "prefix": "1101081d",
+          "reply": "1101081d00000000000000000000000000000000"
+        },
+        {
+          "on": "write",
+          "prefix": "1101111d",
+          "reply": "1101111d00000000000000000000000000000000"
+        },
+        {
+          "on": "write",
+          "prefix": "1101091d",
+          "reply": "1101091d00000000000000000000000000000000"
+        },
+        {
+          "on": "write",
+          "prefix": "1101095d",
+          "reply": "1101095d00000000000000000000000000000000"
+        },
+        {
+          "on": "write",
+          "prefix": "1101096d",
+          "reply": "1101096d00000000000000000000000000000000"
+        },
+        {
+          "on": "write",
+          "prefix": "1101097d",
+          "reply": "1101097d00000000000000000000000000000000"
+        }
+      ]
+    }
+  ]
+}

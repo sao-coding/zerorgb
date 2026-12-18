@@ -1,0 +1,19 @@
+{
+  "description": "Synthetic IT8297 info report (not a capture): D_LED1 calibration GRB, D_LED2 unset, LED-count classes 0, no LampArray.",
+  "endpoints": [
+    {
+      "transport": "hid",
+      "name": "fusion2",
+      "vid": "0x048D",
+      "pid": "0x8297",
+      "usage_page": "0xFF89",
+      "usage": "0xCC",
+      "interface": 0,
+      "serial": "GBFUSION2TEST",
+      "product": "IT8297BX-GBX570",
+      "feature_responses": {
+        "0xCC": "cc010000020500010000000049543832393742582d47425835373000000000000000000000000000000000000200010000000000020100007856341200000000"
+      }
+    }
+  ]
+}

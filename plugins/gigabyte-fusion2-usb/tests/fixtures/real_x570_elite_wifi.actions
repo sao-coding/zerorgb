@@ -1,0 +1,4 @@
+static:dled1:#ff0000
+static:led1:#00ff00
+render:dled2:#102030
+shutdown

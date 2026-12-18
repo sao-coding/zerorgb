@@ -1,0 +1,7 @@
+static:dled1:#ff8000
+static:led1:#0000ff
+off:dled2
+effect:dled1:hw:breathing:50
+effect:led2:hw:color_cycle:100
+effect:dled2:hw:double_flash:0
+shutdown

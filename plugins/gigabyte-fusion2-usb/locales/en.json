@@ -1,0 +1,61 @@
+{
+  "_meta": {
+    "name": "English"
+  },
+  "plugin": {
+    "name": "Gigabyte RGB Fusion 2 (USB mainboard lighting)"
+  },
+  "effect": {
+    "hw:breathing": {
+      "name": "Breathing"
+    },
+    "hw:flashing": {
+      "name": "Flashing"
+    },
+    "hw:double_flash": {
+      "name": "Double Flash"
+    },
+    "hw:color_cycle": {
+      "name": "Color Cycle"
+    },
+    "hw:random": {
+      "name": "Random"
+    }
+  },
+  "zone": {
+    "dled1": "D_LED1 (5V ARGB)",
+    "dled2": "D_LED2 (5V ARGB)"
+  },
+  "setting": {
+    "layout": {
+      "label": "Board layout",
+      "description": "Names and number of the on-board LEDs. The board model cannot be read over USB.",
+      "option": {
+        "generic": "Generic IT8297 / IT5702",
+        "x570_aorus_elite": "X570 AORUS ELITE / ELITE WIFI / PRO"
+      }
+    },
+    "dled1_leds": {
+      "label": "D_LED1 LED count",
+      "description": "Number of LEDs plugged into D_LED1 (the board cannot detect it)."
+    },
+    "dled2_leds": {
+      "label": "D_LED2 LED count",
+      "description": "Number of LEDs plugged into D_LED2 (the board cannot detect it)."
+    },
+    "dled1_order": {
+      "label": "D_LED1 colour order",
+      "description": "Change this only if red and green (or blue) come out swapped.",
+      "option": {
+        "auto": "Auto (from the board)"
+      }
+    },
+    "dled2_order": {
+      "label": "D_LED2 colour order",
+      "description": "Change this only if red and green (or blue) come out swapped.",
+      "option": {
+        "auto": "Auto (from the board)"
+      }
+    }
+  }
+}

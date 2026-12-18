@@ -1,0 +1,30 @@
+{
+  "description": "Real X570 AORUS ELITE WIFI (048D:8297) with both HID collections it shows on Windows on usage page 0xFF89: Col01 (usage 0x10, no 0xCC feature report) and Col02 (usage 0xCC, the controller). The usage = 0xCC rule matches only Col02.",
+  "endpoints": [
+    {
+      "transport": "hid",
+      "name": "col01",
+      "vid": "0x048D",
+      "pid": "0x8297",
+      "usage_page": "0xFF89",
+      "usage": "0x10",
+      "interface": 0,
+      "serial": "",
+      "product": "ITE Device(8595)"
+    },
+    {
+      "transport": "hid",
+      "name": "col02",
+      "vid": "0x048D",
+      "pid": "0x8297",
+      "usage_page": "0xFF89",
+      "usage": "0xCC",
+      "interface": 0,
+      "serial": "",
+      "product": "ITE Device(8595)",
+      "feature_responses": {
+        "0xCC": "00010001010006003300000049543832393742582d47425835373000000000000000000000000000000000000200010002000100000102000001978200000000"
+      }
+    }
+  ]
+}
