@@ -171,7 +171,7 @@ export function FanCurveEditor({
             textAnchor="middle"
             className="fill-foreground text-[10px] font-medium"
           >
-            {points[active].temp_c}°C · {points[active].percent}%
+            {points[active].temp_c}℃ · {points[active].percent}%
           </text>
         )}
       </svg>

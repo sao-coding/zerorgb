@@ -791,5 +791,10 @@ mod tests {
         // Second fetch hits cache
         let _ = renderer.frame_at(&key, 0).unwrap();
         assert_eq!(renderer.renders(), 2);
+
+        let key = GaugeKey::from_reading(Some((67.0, SensorUnit::Celsius)));
+        let formatted = format_sensor_text(key, None, None);
+        assert_eq!(formatted, "67℃");
+        assert!(!formatted.contains("°C"));
     }
 }

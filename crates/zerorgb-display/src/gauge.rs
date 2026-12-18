@@ -171,7 +171,7 @@ impl GaugeKey {
 
     pub(crate) fn unit_text(self) -> &'static str {
         match self.unit {
-            1 => "°C",
+            1 => "℃",
             2 => "RPM",
             3 => "%",
             4 => "W",
@@ -1070,7 +1070,9 @@ mod tests {
             auto_sublabel(GaugeKey::from_reading(Some((1.0, SensorUnit::Rpm)))),
             "RPM"
         );
-        assert_eq!(value_text(GaugeKey::from_reading(rd(67.2))), "67°C");
+        assert_eq!(value_text(GaugeKey::from_reading(rd(67.2))), "67℃");
+        assert!(!value_text(GaugeKey::from_reading(rd(67.2))).contains("°C"));
+        assert!(!GaugeKey::from_reading(rd(67.2)).unit_text().contains("°C"));
         assert_eq!(
             value_text(GaugeKey::from_reading(Some((980.0, SensorUnit::Rpm)))),
             "980"

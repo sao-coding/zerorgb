@@ -13,6 +13,8 @@ use zerorgb_core::display::TextAlign;
 struct Fonts {
     bold: FontVec,
     regular: FontVec,
+    cjk_bold: Option<FontVec>,
+    cjk_regular: Option<FontVec>,
 }
 
 const BOLD: &[&str] = &[
@@ -33,6 +35,22 @@ const REGULAR: &[&str] = &[
     "/System/Library/Fonts/Supplemental/Arial.ttf",
     "/Library/Fonts/Arial.ttf",
 ];
+const CJK_BOLD: &[&str] = &[
+    r"C:\Windows\Fonts\msjhbd.ttc",
+    r"C:\Windows\Fonts\msyhbd.ttc",
+    r"C:\Windows\Fonts\simhei.ttf",
+    "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc",
+    "/usr/share/fonts/noto-cjk/NotoSansCJK-Bold.ttc",
+    "/System/Library/Fonts/PingFang.ttc",
+];
+const CJK_REGULAR: &[&str] = &[
+    r"C:\Windows\Fonts\msjh.ttc",
+    r"C:\Windows\Fonts\msyh.ttc",
+    r"C:\Windows\Fonts\simhei.ttf",
+    "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+    "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
+    "/System/Library/Fonts/PingFang.ttc",
+];
 
 fn load(paths: &[&str]) -> Option<FontVec> {
     paths
@@ -46,7 +64,14 @@ fn fonts() -> Option<&'static Fonts> {
         .get_or_init(|| {
             let bold = load(BOLD).or_else(|| load(REGULAR))?;
             let regular = load(REGULAR).or_else(|| load(BOLD))?;
-            Some(Fonts { bold, regular })
+            let cjk_bold = load(CJK_BOLD).or_else(|| load(CJK_REGULAR));
+            let cjk_regular = load(CJK_REGULAR).or_else(|| load(CJK_BOLD));
+            Some(Fonts {
+                bold,
+                regular,
+                cjk_bold,
+                cjk_regular,
+            })
         })
         .as_ref()
 }
@@ -58,26 +83,55 @@ pub fn has_system_font() -> bool {
 
 struct Laid {
     glyphs: Vec<OutlinedGlyph>,
+    vectors: Vec<(char, f32)>,
     advance: f32,
     /// Ink bounds `(min_x, min_y, max_x, max_y)` relative to the pen origin on the baseline.
     bounds: (f32, f32, f32, f32),
 }
 
-fn layout(font: &FontVec, text: &str, px: f32) -> Laid {
-    let scaled = font.as_scaled(PxScale::from(px.max(1.0)));
+fn layout(primary: &FontVec, fallback: Option<&FontVec>, text: &str, px: f32) -> Laid {
+    let scale = PxScale::from(px.max(1.0));
     let mut pen = 0.0f32;
-    let mut prev = None;
+    let mut prev: Option<(&FontVec, ab_glyph::GlyphId)> = None;
     let mut glyphs = Vec::new();
+    let mut vectors = Vec::new();
     let mut b = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
     for c in text.chars() {
-        let id = scaled.glyph_id(c);
-        if let Some(p) = prev {
-            pen += scaled.kern(p, id);
+        let primary_id = primary.glyph_id(c);
+        let resolved = if primary_id.0 != 0 {
+            Some((primary, primary_id))
+        } else if let Some(fb) = fallback {
+            let fb_id = fb.glyph_id(c);
+            (fb_id.0 != 0).then_some((fb, fb_id))
+        } else {
+            None
+        };
+        let Some((active_font, id)) = resolved else {
+            let s = px * 0.72 / GLYPH_H;
+            let mut buf = [0u8; 4];
+            let cs = c.encode_utf8(&mut buf);
+            let vw = text_units(cs) * s;
+            vectors.push((c, pen));
+            b = (
+                b.0.min(pen),
+                b.1.min(-GLYPH_H * s),
+                b.2.max(pen + vw),
+                b.3.max(0.0),
+            );
+            pen += vw + px * 0.12;
+            prev = None;
+            continue;
+        };
+        let scaled = active_font.as_scaled(scale);
+        if let Some((prev_font, prev_id)) = prev {
+            if std::ptr::eq(prev_font, active_font) {
+                pen += scaled.kern(prev_id, id);
+            }
         }
         let g = id.with_scale_and_position(scaled.scale(), point(pen, 0.0));
         pen += scaled.h_advance(id);
-        prev = Some(id);
-        if let Some(o) = font.outline_glyph(g) {
+        prev = Some((active_font, id));
+        if let Some(o) = active_font.outline_glyph(g) {
             let r = o.px_bounds();
             b = (
                 b.0.min(r.min.x),
@@ -88,13 +142,22 @@ fn layout(font: &FontVec, text: &str, px: f32) -> Laid {
             glyphs.push(o);
         }
     }
-    if glyphs.is_empty() {
+    if glyphs.is_empty() && vectors.is_empty() {
         b = (0.0, 0.0, pen, 0.0);
     }
     Laid {
         glyphs,
+        vectors,
         advance: pen,
         bounds: b,
+    }
+}
+
+fn pick_fonts(f: &Fonts, bold: bool) -> (&FontVec, Option<&FontVec>) {
+    if bold {
+        (&f.bold, f.cjk_bold.as_ref().or(f.cjk_regular.as_ref()))
+    } else {
+        (&f.regular, f.cjk_regular.as_ref().or(f.cjk_bold.as_ref()))
     }
 }
 
@@ -102,7 +165,8 @@ fn layout(font: &FontVec, text: &str, px: f32) -> Laid {
 pub fn text_width(text: &str, px: f32, bold: bool) -> f32 {
     match fonts() {
         Some(f) => {
-            let l = layout(if bold { &f.bold } else { &f.regular }, text, px);
+            let (p, fb) = pick_fonts(f, bold);
+            let l = layout(p, fb, text, px);
             (l.bounds.2 - l.bounds.0).max(0.0)
         }
         None => text_units(text) * px * 0.7 / GLYPH_H,
@@ -174,7 +238,8 @@ pub fn draw_text_aligned(
         draw_text(pm, text, tx, cy - GLYPH_H * s / 2.0, s, color);
         return;
     };
-    let l = layout(if bold { &f.bold } else { &f.regular }, text, px);
+    let (p, fb) = pick_fonts(f, bold);
+    let l = layout(p, fb, text, px);
     let dx = match align {
         TextAlign::Left => x - l.bounds.0,
         TextAlign::Center => (x + w / 2.0) - f32::midpoint(l.bounds.0, l.bounds.2),
@@ -206,6 +271,15 @@ pub fn draw_text_aligned(
             data[i + 3] = (255.0 * a + f32::from(data[i + 3]) * (1.0 - a)).round() as u8;
         });
     }
+    if !l.vectors.is_empty() {
+        let s = px * 0.72 / GLYPH_H;
+        let vy = dy - GLYPH_H * s;
+        let mut buf = [0u8; 4];
+        for (c, pen_x) in &l.vectors {
+            let cs = c.encode_utf8(&mut buf);
+            draw_text(pm, cs, dx + pen_x, vy, s, color);
+        }
+    }
     let _ = l.advance;
 }
 
@@ -216,7 +290,7 @@ mod tests {
     #[test]
     fn text_draws_centered_and_measures() {
         let mut pm = Pixmap::new(300, 100).unwrap();
-        draw_text_centered(&mut pm, "67°C", 150.0, 50.0, 60.0, Color::WHITE, true);
+        draw_text_centered(&mut pm, "67℃", 150.0, 50.0, 60.0, Color::WHITE, true);
         let d = pm.data();
         let (mut x0, mut x1, mut y0, mut y1) = (i32::MAX, i32::MIN, i32::MAX, i32::MIN);
         for y in 0..100 {
@@ -240,5 +314,38 @@ mod tests {
         );
         assert!(text_width("980", 40.0, true) > text_width("9", 40.0, true));
         assert!(fit_px("CPU TEMPERATURE", 80.0, 100.0, true) < 80.0);
+    }
+
+    #[test]
+    fn celsius_glyph_renders_and_is_not_notdef() {
+        let mut cel = Pixmap::new(100, 100).unwrap();
+        let mut notdef = Pixmap::new(100, 100).unwrap();
+        draw_text_centered(&mut cel, "℃", 50.0, 50.0, 48.0, Color::WHITE, true);
+        draw_text_centered(
+            &mut notdef,
+            "\u{E000}",
+            50.0,
+            50.0,
+            48.0,
+            Color::WHITE,
+            true,
+        );
+        assert!(cel.data().iter().skip(3).step_by(4).any(|&a| a > 0));
+        assert_ne!(cel.data(), notdef.data(), "℃ must not render as .notdef");
+    }
+
+    #[test]
+    fn mixed_cjk_and_celsius_renders_without_notdef() {
+        let text = "CPU 溫度 67℃";
+        let mut pm = Pixmap::new(280, 80).unwrap();
+        draw_text_centered(&mut pm, text, 140.0, 40.0, 28.0, Color::WHITE, true);
+        assert!(pm.data().iter().skip(3).step_by(4).any(|&a| a > 0));
+        if let Some(f) = fonts() {
+            let (p, fb) = pick_fonts(f, true);
+            for ch in text.chars() {
+                let ok = p.glyph_id(ch).0 != 0 || fb.is_some_and(|cjk| cjk.glyph_id(ch).0 != 0);
+                assert!(ok, "missing glyph for {ch:?}");
+            }
+        }
     }
 }

@@ -635,7 +635,7 @@
     "curveEditor": {
       "aria": "Fan curve: temperature on the horizontal axis, speed percent on the vertical axis",
       "point": "Curve point {{n}}",
-      "pointValue": "{{temp}}°C, {{percent}}%",
+      "pointValue": "{{temp}}℃, {{percent}}%",
       "hint": "Drag points to adjust; double-click empty space to add a point, double-click a point (or press Delete) to remove it."
     }
   },

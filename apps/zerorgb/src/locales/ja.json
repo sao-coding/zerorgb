@@ -509,7 +509,7 @@
     "curveEditor": {
       "aria": "ファンカーブ：横軸が温度、縦軸が回転数（％）",
       "point": "カーブのポイント {{n}}",
-      "pointValue": "{{temp}}°C、{{percent}}%",
+      "pointValue": "{{temp}}℃、{{percent}}%",
       "hint": "ポイントをドラッグして調整します。空白をダブルクリックで追加、ポイントをダブルクリック（または Delete）で削除します。"
     }
   },

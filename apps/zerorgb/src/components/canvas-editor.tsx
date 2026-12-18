@@ -807,7 +807,7 @@ export function CanvasEditor({
                       {t("displays.canvas.unit")}
                       <Input
                         className="h-7 font-mono text-xs"
-                        placeholder="°C"
+                        placeholder="℃"
                         value={selectedLayer.kind.unit ?? ""}
                         onChange={(e) =>
                           updateLayerKind(selectedLayer.id, (k) =>

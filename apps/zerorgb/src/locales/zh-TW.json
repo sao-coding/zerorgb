@@ -620,7 +620,7 @@
     "curveEditor": {
       "aria": "風扇曲線：橫軸溫度、縱軸轉速百分比",
       "point": "曲線點 {{n}}",
-      "pointValue": "{{temp}}°C，{{percent}}%",
+      "pointValue": "{{temp}}℃，{{percent}}%",
       "hint": "拖曳節點調整；在空白處按兩下新增節點，在節點上按兩下（或按 Delete）移除。"
     }
   },

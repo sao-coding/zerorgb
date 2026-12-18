@@ -13,7 +13,7 @@ import type { PanelWidgetKind, SystemSensorInfo } from "@/types/api";
 type Update = (patch: Partial<DisplayDraft>, debounce?: boolean) => void;
 
 export const UNIT_TEXT: Record<SystemSensorInfo["unit"], string> = {
-  celsius: "°C",
+  celsius: "℃",
   rpm: "RPM",
   percent: "%",
   watts: "W",
