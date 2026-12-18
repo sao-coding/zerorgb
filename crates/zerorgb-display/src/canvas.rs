@@ -1,11 +1,13 @@
-//! User-composed layered canvas: images (including animated GIFs), text, and live sensor values,
-//! composited bottom-to-top with `tiny-skia` and `ab_glyph` text.
+//! User-composed layered canvas: images (including animated GIFs), text, sensor values, and
+//! widgets (ring, bar, value, clock, date), composited bottom-to-top with `tiny-skia` and `ab_glyph`.
 
 use crate::font;
 use crate::gauge::{
-    color, finish_frame, upright_jpeg, upright_size, FrameCache, GaugeKey, GAUGE_CACHE_CAP,
+    auto_sublabel, color, default_gauge_label, draw_ring_custom, finish_frame, pill, upright_jpeg,
+    upright_size, value_text, FrameCache, GaugeKey, RingCustom, GAUGE_CACHE_CAP,
     MAX_BACKGROUND_FRAMES,
 };
+use crate::panel::{date_parts, WEEKDAYS};
 use crate::{
     check_args, fit_rgba_image, open_rgba_source, RenderError, Result, DEFAULT_GIF_DELAY,
     MIN_GIF_DELAY,
@@ -15,9 +17,10 @@ use image::RgbaImage;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
-use tiny_skia::{Pixmap, PixmapPaint, Transform};
+use tiny_skia::{FilterQuality, Pixmap, PixmapPaint, Transform};
 use zerorgb_core::display::{
-    CanvasLayer, CanvasLayerKind, DisplayInfo, EncodedImage, FitMode, TextAlign, CANVAS_MAX_LAYERS,
+    BarStyle, CanvasLayer, CanvasLayerKind, ClockFormat, DateFormat, DisplayInfo, EncodedImage,
+    FitMode, Paint as CanvasPaint, RingStyle, TextAlign, TextStyle, ValueSource, CANVAS_MAX_LAYERS,
 };
 use zerorgb_core::sensor::SensorUnit;
 use zerorgb_core::Rgb;
@@ -26,7 +29,15 @@ const MAX_TIMELINE_FRAMES: usize = 120;
 const MAX_TIMELINE_SECS: f64 = 10.0;
 const MAX_CANVAS_FPS: u32 = 30;
 
-/// Everything that decides how a canvas looks except the live sensor readings.
+/// Reference design dimensions `(width, height)` for each widget kind.
+pub const REF_RING: (u32, u32) = (200, 200);
+pub const REF_BAR_STACKED: (u32, u32) = (360, 60);
+pub const REF_BAR_INLINE: (u32, u32) = (480, 40);
+pub const REF_VALUE: (u32, u32) = (200, 120);
+pub const REF_CLOCK: (u32, u32) = (360, 120);
+pub const REF_DATE: (u32, u32) = (360, 60);
+
+/// Everything that decides how a canvas looks except the live sensor readings and clock.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CanvasParams {
     pub background_color: Rgb,
@@ -52,6 +63,13 @@ impl CanvasParams {
                     "canvas layer has non-finite geometry".into(),
                 ));
             }
+            if let Some(src) = layer_source(&layer.kind) {
+                if !(src.min.is_finite() && src.max.is_finite() && src.max > src.min) {
+                    return Err(RenderError::Invalid(
+                        "canvas widget needs finite min < max".into(),
+                    ));
+                }
+            }
         }
         Ok(Self {
             background_color,
@@ -59,29 +77,110 @@ impl CanvasParams {
         })
     }
 
-    /// Sensor keys of all visible sensor layers, in layer order.
+    /// Sensor keys of all visible sensor-bound layers, in layer order.
     pub fn sensors(&self) -> Vec<String> {
         self.layers
             .iter()
             .filter(|l| l.visible)
+            .filter_map(|l| layer_sensor_key(&l.kind))
+            .collect()
+    }
+
+    /// Decimal precision `(0..=2)` for each entry returned by [`Self::sensors`].
+    pub fn slot_decimals(&self) -> Vec<u8> {
+        self.layers
+            .iter()
+            .filter(|l| l.visible)
             .filter_map(|l| match &l.kind {
-                CanvasLayerKind::Sensor { sensor, .. } => Some(sensor.trim().to_owned()),
+                CanvasLayerKind::Sensor { sensor, .. } if !sensor.trim().is_empty() => Some(0),
+                CanvasLayerKind::Ring { source, .. }
+                | CanvasLayerKind::Bar { source, .. }
+                | CanvasLayerKind::Value { source, .. }
+                    if !source.sensor.trim().is_empty() =>
+                {
+                    Some(source.decimals.min(2))
+                }
                 _ => None,
             })
-            .filter(|s| !s.is_empty())
             .collect()
+    }
+
+    pub fn needs_minute(&self) -> bool {
+        self.layers
+            .iter()
+            .any(|l| l.visible && matches!(l.kind, CanvasLayerKind::Clock { .. }))
+    }
+
+    pub fn needs_second(&self) -> bool {
+        self.layers.iter().any(|l| {
+            l.visible
+                && matches!(
+                    l.kind,
+                    CanvasLayerKind::Clock {
+                        format: ClockFormat::HhMmSs,
+                        ..
+                    }
+                )
+        })
+    }
+
+    pub fn needs_date(&self) -> bool {
+        self.layers
+            .iter()
+            .any(|l| l.visible && matches!(l.kind, CanvasLayerKind::Date { .. }))
     }
 }
 
-/// What a canvas frame depends on: the quantized reading of every visible sensor layer.
+fn layer_source(kind: &CanvasLayerKind) -> Option<&ValueSource> {
+    match kind {
+        CanvasLayerKind::Ring { source, .. }
+        | CanvasLayerKind::Bar { source, .. }
+        | CanvasLayerKind::Value { source, .. } => Some(source),
+        _ => None,
+    }
+}
+
+fn layer_sensor_key(kind: &CanvasLayerKind) -> Option<String> {
+    let raw = match kind {
+        CanvasLayerKind::Sensor { sensor, .. } => sensor.trim(),
+        CanvasLayerKind::Ring { source, .. }
+        | CanvasLayerKind::Bar { source, .. }
+        | CanvasLayerKind::Value { source, .. } => source.sensor.trim(),
+        _ => return None,
+    };
+    (!raw.is_empty()).then(|| raw.to_owned())
+}
+
+/// What a canvas frame depends on: sensor slots plus optional clock minute/second and date.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CanvasKey {
     pub slots: Vec<GaugeKey>,
+    pub minute: Option<u16>,
+    pub second: Option<u8>,
+    pub date: Option<u32>,
 }
 
 impl CanvasKey {
     pub fn new(slots: Vec<GaugeKey>) -> Self {
-        Self { slots }
+        Self {
+            slots,
+            minute: None,
+            second: None,
+            date: None,
+        }
+    }
+
+    #[must_use]
+    pub fn with_clock(
+        mut self,
+        minute: Option<u16>,
+        second: Option<u8>,
+        date: Option<u32>,
+    ) -> Self {
+        self.minute = minute.map(|m| m % (24 * 60));
+        self.second = second.map(|s| s % 60);
+        self.date = date;
+        self
     }
 }
 
@@ -109,6 +208,44 @@ enum PreparedKind {
         color: Rgb,
         align: TextAlign,
     },
+    Ring {
+        slot: Option<usize>,
+        min: f32,
+        max: f32,
+        style: RingStyle,
+        label: String,
+        unit: Option<String>,
+        fill: CanvasPaint,
+        track: Rgb,
+        thickness: f32,
+        text: TextStyle,
+    },
+    Bar {
+        slot: Option<usize>,
+        min: f32,
+        max: f32,
+        style: BarStyle,
+        label: String,
+        unit: Option<String>,
+        fill: CanvasPaint,
+        track: Rgb,
+        text: TextStyle,
+    },
+    Value {
+        slot: Option<usize>,
+        label: String,
+        unit: Option<String>,
+        text: TextStyle,
+        accent: Option<Rgb>,
+    },
+    Clock {
+        format: ClockFormat,
+        text: TextStyle,
+    },
+    Date {
+        format: DateFormat,
+        text: TextStyle,
+    },
 }
 
 struct PreparedLayer {
@@ -128,6 +265,10 @@ pub struct CanvasRenderer {
     rotation: u16,
     size: (u32, u32),
     sensors: Vec<String>,
+    slot_decimals: Vec<u8>,
+    needs_minute: bool,
+    needs_second: bool,
+    needs_date: bool,
     layers: Vec<PreparedLayer>,
     /// Delay of each timeline step (one entry of `Duration::ZERO` when static).
     timeline: Vec<Duration>,
@@ -154,7 +295,19 @@ impl CanvasRenderer {
         let interval =
             Duration::from_secs_f64(1.0 / f64::from(info.max_fps.clamp(1, MAX_CANVAS_FPS)));
         let mut sensors = Vec::new();
+        let mut slot_decimals = Vec::new();
         let mut layers = Vec::new();
+
+        let mut push_slot = |sensor: &str, decimals: u8| -> Option<usize> {
+            let key = sensor.trim();
+            if key.is_empty() {
+                None
+            } else {
+                sensors.push(key.to_owned());
+                slot_decimals.push(decimals.min(2));
+                Some(sensors.len() - 1)
+            }
+        };
 
         for layer in &params.layers {
             if !layer.visible || layer.opacity <= 0.0 || layer.w < 1.0 || layer.h < 1.0 {
@@ -190,23 +343,75 @@ impl CanvasRenderer {
                     font_size,
                     color,
                     align,
-                } => {
-                    let key = sensor.trim();
-                    let slot = if key.is_empty() {
-                        None
-                    } else {
-                        sensors.push(key.to_owned());
-                        Some(sensors.len() - 1)
-                    };
-                    PreparedKind::Sensor {
-                        slot,
-                        format: format.clone(),
-                        unit: unit.clone(),
-                        font_size: *font_size,
-                        color: *color,
-                        align: *align,
-                    }
-                }
+                } => PreparedKind::Sensor {
+                    slot: push_slot(sensor, 0),
+                    format: format.clone(),
+                    unit: unit.clone(),
+                    font_size: *font_size,
+                    color: *color,
+                    align: *align,
+                },
+                CanvasLayerKind::Ring {
+                    source,
+                    style,
+                    label,
+                    unit,
+                    fill,
+                    track,
+                    thickness,
+                    text,
+                } => PreparedKind::Ring {
+                    slot: push_slot(&source.sensor, source.decimals),
+                    min: source.min,
+                    max: source.max,
+                    style: *style,
+                    label: resolve_label(label.as_deref(), &source.sensor),
+                    unit: clean_opt(unit.as_deref()),
+                    fill: fill.clone(),
+                    track: *track,
+                    thickness: thickness.clamp(0.04, 0.3),
+                    text: text.clone(),
+                },
+                CanvasLayerKind::Bar {
+                    source,
+                    style,
+                    label,
+                    unit,
+                    fill,
+                    track,
+                    text,
+                } => PreparedKind::Bar {
+                    slot: push_slot(&source.sensor, source.decimals),
+                    min: source.min,
+                    max: source.max,
+                    style: *style,
+                    label: resolve_label(label.as_deref(), &source.sensor),
+                    unit: clean_opt(unit.as_deref()),
+                    fill: fill.clone(),
+                    track: *track,
+                    text: text.clone(),
+                },
+                CanvasLayerKind::Value {
+                    source,
+                    label,
+                    unit,
+                    text,
+                    accent,
+                } => PreparedKind::Value {
+                    slot: push_slot(&source.sensor, source.decimals),
+                    label: resolve_label(label.as_deref(), &source.sensor),
+                    unit: clean_opt(unit.as_deref()),
+                    text: text.clone(),
+                    accent: *accent,
+                },
+                CanvasLayerKind::Clock { format, text } => PreparedKind::Clock {
+                    format: *format,
+                    text: text.clone(),
+                },
+                CanvasLayerKind::Date { format, text } => PreparedKind::Date {
+                    format: *format,
+                    text: text.clone(),
+                },
             };
             layers.push(PreparedLayer {
                 kind,
@@ -220,6 +425,9 @@ impl CanvasRenderer {
         }
 
         let (timeline, frame_indices) = build_timeline(&layers, interval);
+        let needs_minute = params.needs_minute();
+        let needs_second = params.needs_second();
+        let needs_date = params.needs_date();
 
         Ok(Self {
             info: info.clone(),
@@ -227,6 +435,10 @@ impl CanvasRenderer {
             rotation,
             size,
             sensors,
+            slot_decimals,
+            needs_minute,
+            needs_second,
+            needs_date,
             layers,
             timeline,
             frame_indices,
@@ -237,6 +449,22 @@ impl CanvasRenderer {
 
     pub fn sensors(&self) -> &[String] {
         &self.sensors
+    }
+
+    pub fn slot_decimals(&self) -> &[u8] {
+        &self.slot_decimals
+    }
+
+    pub fn needs_minute(&self) -> bool {
+        self.needs_minute
+    }
+
+    pub fn needs_second(&self) -> bool {
+        self.needs_second
+    }
+
+    pub fn needs_date(&self) -> bool {
+        self.needs_date
     }
 
     pub fn frame_count(&self) -> usize {
@@ -282,6 +510,19 @@ impl CanvasRenderer {
     }
 }
 
+fn resolve_label(label: Option<&str>, sensor: &str) -> String {
+    match label.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(l) => l.to_owned(),
+        None => default_gauge_label(sensor),
+    }
+}
+
+fn clean_opt(s: Option<&str>) -> Option<String> {
+    s.map(str::trim)
+        .filter(|v| !v.is_empty())
+        .map(str::to_owned)
+}
+
 /// One-shot render without cache (also used by tests).
 pub fn render_canvas(
     info: &DisplayInfo,
@@ -289,9 +530,11 @@ pub fn render_canvas(
     rotation: u16,
     readings: &[Option<(f32, SensorUnit)>],
 ) -> Result<EncodedImage> {
+    let decimals = params.slot_decimals();
     let slots = readings
         .iter()
-        .map(|r| GaugeKey::from_reading(*r))
+        .enumerate()
+        .map(|(i, r)| GaugeKey::from_reading_decimals(*r, decimals.get(i).copied().unwrap_or(0)))
         .collect();
     CanvasRenderer::new(info, params.clone(), rotation)?.render_uncached(&CanvasKey::new(slots), 0)
 }
@@ -311,18 +554,65 @@ pub fn preview_canvas_jpeg(
     upright_jpeg(&pm, max_edge)
 }
 
+fn layer_transform(x: f32, y: f32, w: f32, h: f32, rotation: f32) -> Transform {
+    if rotation.abs() > f32::EPSILON {
+        let cx = x + w / 2.0;
+        let cy = y + h / 2.0;
+        Transform::from_translate(x, y).post_rotate_at(rotation, cx, cy)
+    } else {
+        Transform::from_translate(x, y)
+    }
+}
+
+fn draw_widget_scaled(
+    dst: &mut Pixmap,
+    layer: &PreparedLayer,
+    ref_size: (u32, u32),
+    draw_fn: impl FnOnce(&mut Pixmap),
+) {
+    let Some(mut ref_pm) = Pixmap::new(ref_size.0, ref_size.1) else {
+        return;
+    };
+    draw_fn(&mut ref_pm);
+
+    let (rw, rh) = (ref_size.0 as f32, ref_size.1 as f32);
+    let scale = (layer.w / rw).min(layer.h / rh).max(1e-3);
+    let ox = layer.x + (layer.w - rw * scale) / 2.0;
+    let oy = layer.y + (layer.h - rh * scale) / 2.0;
+    let mut tf = Transform::from_scale(scale, scale).post_translate(ox, oy);
+    if layer.rotation.abs() > f32::EPSILON {
+        tf = tf.post_rotate_at(
+            layer.rotation,
+            layer.x + layer.w / 2.0,
+            layer.y + layer.h / 2.0,
+        );
+    }
+    let paint = PixmapPaint {
+        opacity: layer.opacity,
+        quality: FilterQuality::Bilinear,
+        ..PixmapPaint::default()
+    };
+    dst.draw_pixmap(0, 0, ref_pm.as_ref(), &paint, tf, None);
+}
+
+fn paint_endpoints(paint: &CanvasPaint) -> (Rgb, Rgb) {
+    match paint {
+        CanvasPaint::Solid { color } => (*color, *color),
+        CanvasPaint::Gradient { from, to } => (*from, *to),
+    }
+}
+
+fn slot_fraction(key: GaugeKey, min: f32, max: f32) -> Option<f32> {
+    let v = key.numeric_value()?;
+    Some(((v - min) / (max - min)).clamp(0.0, 1.0))
+}
+
 fn draw_layer(pm: &mut Pixmap, layer: &PreparedLayer, key: &CanvasKey, frame_idx: usize) {
     let paint = PixmapPaint {
         opacity: layer.opacity,
         ..PixmapPaint::default()
     };
-    let transform = if layer.rotation.abs() > f32::EPSILON {
-        let cx = layer.x + layer.w / 2.0;
-        let cy = layer.y + layer.h / 2.0;
-        Transform::from_translate(layer.x, layer.y).post_rotate_at(layer.rotation, cx, cy)
-    } else {
-        Transform::from_translate(layer.x, layer.y)
-    };
+    let transform = layer_transform(layer.x, layer.y, layer.w, layer.h, layer.rotation);
 
     match &layer.kind {
         PreparedKind::Image(img) => {
@@ -355,6 +645,342 @@ fn draw_layer(pm: &mut Pixmap, layer: &PreparedLayer, key: &CanvasKey, frame_idx
                 pm, &text, layer.w, layer.h, *font_size, *c, *align, paint, transform,
             );
         }
+        PreparedKind::Ring {
+            slot,
+            min,
+            max,
+            style,
+            label,
+            unit,
+            fill,
+            track,
+            thickness,
+            text,
+        } => {
+            let reading = slot
+                .and_then(|s| key.slots.get(s).copied())
+                .unwrap_or(GaugeKey::NONE);
+            let (from, to) = paint_endpoints(fill);
+            let frac = slot_fraction(reading, *min, *max);
+            draw_widget_scaled(pm, layer, REF_RING, |ref_pm| {
+                draw_ring_custom(
+                    ref_pm,
+                    REF_RING.0 as f32 / 2.0,
+                    REF_RING.1 as f32 / 2.0,
+                    REF_RING.0 as f32 / 2.0,
+                    frac,
+                    RingCustom {
+                        style: *style,
+                        accent: from,
+                        end: to,
+                        track: *track,
+                        text: text.color,
+                        thickness: *thickness,
+                        font: text.font,
+                        bold: text.bold,
+                        label,
+                        sublabel: unit.as_deref(),
+                    },
+                    reading,
+                );
+            });
+        }
+        PreparedKind::Bar {
+            slot,
+            min,
+            max,
+            style,
+            label,
+            unit,
+            fill,
+            track,
+            text,
+        } => {
+            let reading = slot
+                .and_then(|s| key.slots.get(s).copied())
+                .unwrap_or(GaugeKey::NONE);
+            let (from, to) = paint_endpoints(fill);
+            let frac = slot_fraction(reading, *min, *max);
+            let ref_size = match style {
+                BarStyle::Stacked => REF_BAR_STACKED,
+                BarStyle::Inline => REF_BAR_INLINE,
+            };
+            draw_widget_scaled(pm, layer, ref_size, |ref_pm| {
+                draw_bar_widget(
+                    ref_pm,
+                    *style,
+                    label,
+                    unit.as_deref(),
+                    reading,
+                    frac,
+                    from,
+                    to,
+                    *track,
+                    text,
+                );
+            });
+        }
+        PreparedKind::Value {
+            slot,
+            label,
+            unit,
+            text,
+            accent,
+        } => {
+            let reading = slot
+                .and_then(|s| key.slots.get(s).copied())
+                .unwrap_or(GaugeKey::NONE);
+            draw_widget_scaled(pm, layer, REF_VALUE, |ref_pm| {
+                draw_value_widget(ref_pm, label, unit.as_deref(), reading, text, *accent);
+            });
+        }
+        PreparedKind::Clock { format, text } => {
+            let minute = key.minute.unwrap_or(0);
+            let second = key.second.unwrap_or(0);
+            draw_widget_scaled(pm, layer, REF_CLOCK, |ref_pm| {
+                draw_clock_widget(ref_pm, minute, second, *format, text);
+            });
+        }
+        PreparedKind::Date { format, text } => {
+            let date = key.date.unwrap_or(20260101);
+            draw_widget_scaled(pm, layer, REF_DATE, |ref_pm| {
+                draw_date_widget(ref_pm, date, *format, text);
+            });
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_bar_widget(
+    pm: &mut Pixmap,
+    style: BarStyle,
+    label: &str,
+    unit_override: Option<&str>,
+    key: GaugeKey,
+    frac: Option<f32>,
+    from: Rgb,
+    to: Rgb,
+    track: Rgb,
+    text: &TextStyle,
+) {
+    let (w, h) = (pm.width() as f32, pm.height() as f32);
+    let val_str = format_widget_value(key, unit_override);
+    match style {
+        BarStyle::Stacked => {
+            let pad = 10.0;
+            font::draw_text_aligned_family(
+                pm,
+                label,
+                pad,
+                4.0,
+                w * 0.55,
+                22.0,
+                16.0,
+                color(text.color, 210),
+                text.font,
+                true,
+                TextAlign::Left,
+            );
+            font::draw_text_aligned_family(
+                pm,
+                &val_str,
+                w * 0.45,
+                4.0,
+                w * 0.55 - pad,
+                22.0,
+                18.0,
+                color(text.color, 255),
+                text.font,
+                text.bold,
+                TextAlign::Right,
+            );
+            let th = 14.0;
+            let cy = h - 16.0;
+            let (x0, x1) = (pad, w - pad);
+            pill(pm, x0, x1, cy, th, track, track, 1.0);
+            if let Some(f) = frac.filter(|f| *f > 0.0) {
+                pill(
+                    pm,
+                    x0,
+                    (x0 + (x1 - x0) * f).max(x0 + th),
+                    cy,
+                    th,
+                    from,
+                    to,
+                    1.0,
+                );
+            }
+        }
+        BarStyle::Inline => {
+            let pad = 10.0;
+            let label_w = 108.0;
+            let val_w = 96.0;
+            font::draw_text_aligned_family(
+                pm,
+                label,
+                pad,
+                0.0,
+                label_w,
+                h,
+                font::fit_px_family(label, 18.0, label_w, text.font, true),
+                color(text.color, 220),
+                text.font,
+                true,
+                TextAlign::Left,
+            );
+            let x0 = pad + label_w + 8.0;
+            let x1 = w - pad - val_w - 8.0;
+            let th = 14.0;
+            let cy = h / 2.0;
+            pill(pm, x0, x1, cy, th, track, track, 1.0);
+            if let Some(f) = frac.filter(|f| *f > 0.0) {
+                pill(
+                    pm,
+                    x0,
+                    (x0 + (x1 - x0) * f).max(x0 + th),
+                    cy,
+                    th,
+                    from,
+                    to,
+                    1.0,
+                );
+            }
+            font::draw_text_aligned_family(
+                pm,
+                &val_str,
+                w - pad - val_w,
+                0.0,
+                val_w,
+                h,
+                font::fit_px_family(&val_str, 18.0, val_w, text.font, text.bold),
+                color(text.color, 255),
+                text.font,
+                text.bold,
+                TextAlign::Right,
+            );
+        }
+    }
+}
+
+fn draw_value_widget(
+    pm: &mut Pixmap,
+    label: &str,
+    unit_override: Option<&str>,
+    key: GaugeKey,
+    text: &TextStyle,
+    accent: Option<Rgb>,
+) {
+    let (w, h) = (pm.width() as f32, pm.height() as f32);
+    let inner = w * 0.88;
+    let cx = w / 2.0;
+    font::draw_text_centered_family(
+        pm,
+        label,
+        cx,
+        h * 0.18,
+        font::fit_px_family(label, 18.0, inner, text.font, true),
+        color(text.color, 190),
+        text.font,
+        true,
+    );
+    let num = key.formatted_number();
+    let val_color = accent.unwrap_or(text.color);
+    font::draw_text_centered_family(
+        pm,
+        &num,
+        cx,
+        h * 0.54,
+        font::fit_px_family(&num, 48.0, inner, text.font, text.bold),
+        color(val_color, 255),
+        text.font,
+        text.bold,
+    );
+    let unit = unit_override.unwrap_or_else(|| {
+        let u = key.unit_text();
+        if u.is_empty() {
+            auto_sublabel(key)
+        } else {
+            u
+        }
+    });
+    font::draw_text_centered_family(
+        pm,
+        unit,
+        cx,
+        h * 0.86,
+        font::fit_px_family(unit, 15.0, inner, text.font, false),
+        color(text.color, 165),
+        text.font,
+        false,
+    );
+}
+
+fn draw_clock_widget(
+    pm: &mut Pixmap,
+    minute: u16,
+    second: u8,
+    format: ClockFormat,
+    text: &TextStyle,
+) {
+    let (w, h) = (pm.width() as f32, pm.height() as f32);
+    let hr24 = (minute / 60) % 24;
+    let min = minute % 60;
+    let s = match format {
+        ClockFormat::HhMm => format!("{hr24:02}:{min:02}"),
+        ClockFormat::HhMmSs => format!("{hr24:02}:{min:02}:{:02}", second % 60),
+        ClockFormat::H12Mm => {
+            let suffix = if hr24 >= 12 { "PM" } else { "AM" };
+            let hr12 = match hr24 % 12 {
+                0 => 12,
+                x => x,
+            };
+            format!("{hr12:02}:{min:02} {suffix}")
+        }
+    };
+    let px = font::fit_px_family(&s, h * 0.62, w * 0.92, text.font, text.bold);
+    font::draw_text_centered_family(
+        pm,
+        &s,
+        w / 2.0,
+        h / 2.0,
+        px,
+        color(text.color, 255),
+        text.font,
+        text.bold,
+    );
+}
+
+fn draw_date_widget(pm: &mut Pixmap, date: u32, format: DateFormat, text: &TextStyle) {
+    let (w, h) = (pm.width() as f32, pm.height() as f32);
+    let Some((y, m, d, wd)) = date_parts(date) else {
+        return;
+    };
+    let s = match format {
+        DateFormat::Iso => format!("{y:04}-{m:02}-{d:02}"),
+        DateFormat::Dots => format!("{y:04}.{m:02}.{d:02}"),
+        DateFormat::Weekday => WEEKDAYS[wd].to_owned(),
+        DateFormat::Long => format!("{} {y:04}-{m:02}-{d:02}", WEEKDAYS[wd]),
+    };
+    let px = font::fit_px_family(&s, h * 0.56, w * 0.92, text.font, text.bold);
+    font::draw_text_centered_family(
+        pm,
+        &s,
+        w / 2.0,
+        h / 2.0,
+        px,
+        color(text.color, 255),
+        text.font,
+        text.bold,
+    );
+}
+
+fn format_widget_value(key: GaugeKey, unit_override: Option<&str>) -> String {
+    if key.bucket.is_none() {
+        return "--".to_owned();
+    }
+    match unit_override {
+        Some(u) => format!("{}{u}", key.formatted_number()),
+        None => value_text(key),
     }
 }
 
@@ -394,10 +1020,7 @@ fn draw_text_layer(
 }
 
 fn format_sensor_text(key: GaugeKey, format: Option<&str>, unit_override: Option<&str>) -> String {
-    let val = match key.bucket {
-        Some(v) => v.to_string(),
-        None => "--".to_owned(),
-    };
+    let val = key.formatted_number();
     let unit = match unit_override.map(str::trim).filter(|u| !u.is_empty()) {
         Some(u) => u,
         None => key.unit_text(),
@@ -551,7 +1174,6 @@ fn build_timeline(
         return (delays, indices);
     }
 
-    // Multiple animated GIFs: sample on a shared timeline at `interval`.
     let max_dur = animated
         .iter()
         .map(|(_, img)| img.total_duration.as_secs_f64())
@@ -629,6 +1251,23 @@ mod tests {
         [img.data[i], img.data[i + 1], img.data[i + 2]]
     }
 
+    fn non_black_bounds(img: &EncodedImage) -> Option<(u32, u32, u32, u32)> {
+        let (mut x0, mut y0, mut x1, mut y1) = (u32::MAX, u32::MAX, 0u32, 0u32);
+        let mut any = false;
+        for y in 0..img.height {
+            for x in 0..img.width {
+                if pixel_at(img, x, y) != [0, 0, 0] {
+                    any = true;
+                    x0 = x0.min(x);
+                    y0 = y0.min(y);
+                    x1 = x1.max(x);
+                    y1 = y1.max(y);
+                }
+            }
+        }
+        any.then_some((x0, y0, x1, y1))
+    }
+
     #[test]
     fn layer_order_bottom_to_top() {
         let dir = TestDir::new("layer_order");
@@ -679,11 +1318,8 @@ mod tests {
         .unwrap();
 
         let img = render_canvas(&info, &params, 0, &[]).unwrap();
-        // Background outside both
         assert_eq!(pixel_at(&img, 0, 0), [0, 0, 0]);
-        // Only red layer
         assert_eq!(pixel_at(&img, 7, 7), [255, 0, 0]);
-        // Overlap: blue on top of red
         assert_eq!(pixel_at(&img, 15, 15), [0, 0, 255]);
     }
 
@@ -788,7 +1424,6 @@ mod tests {
         let frame1 = renderer.frame_at(&key, 1).unwrap();
         assert_eq!(pixel_at(&frame0, 5, 5), [255, 0, 0]);
         assert_eq!(pixel_at(&frame1, 5, 5), [0, 255, 0]);
-        // Second fetch hits cache
         let _ = renderer.frame_at(&key, 0).unwrap();
         assert_eq!(renderer.renders(), 2);
 
@@ -796,5 +1431,465 @@ mod tests {
         let formatted = format_sensor_text(key, None, None);
         assert_eq!(formatted, "67℃");
         assert!(!formatted.contains("°C"));
+    }
+
+    #[test]
+    fn widget_layers_render_inside_box_and_preserve_aspect() {
+        let info = test_info(400, 300);
+        let cases = vec![
+            CanvasLayerKind::Ring {
+                source: ValueSource {
+                    sensor: "gpu0:temp".into(),
+                    min: 0.0,
+                    max: 100.0,
+                    decimals: 0,
+                },
+                style: RingStyle::Arc,
+                label: Some("GPU".into()),
+                unit: None,
+                fill: CanvasPaint::Gradient {
+                    from: Rgb::new(0x00, 0xe5, 0xff),
+                    to: Rgb::new(0xff, 0x00, 0x80),
+                },
+                track: Rgb::new(0x20, 0x20, 0x20),
+                thickness: 0.14,
+                text: TextStyle::default(),
+            },
+            CanvasLayerKind::Bar {
+                source: ValueSource {
+                    sensor: "system:cpu.load".into(),
+                    min: 0.0,
+                    max: 100.0,
+                    decimals: 1,
+                },
+                style: BarStyle::Inline,
+                label: Some("CPU".into()),
+                unit: None,
+                fill: CanvasPaint::Solid {
+                    color: Rgb::new(0x22, 0xc5, 0x5e),
+                },
+                track: Rgb::new(0x20, 0x20, 0x20),
+                text: TextStyle::default(),
+            },
+            CanvasLayerKind::Value {
+                source: ValueSource {
+                    sensor: "system:ram.load".into(),
+                    min: 0.0,
+                    max: 100.0,
+                    decimals: 0,
+                },
+                label: Some("RAM".into()),
+                unit: None,
+                text: TextStyle::default(),
+                accent: Some(Rgb::new(0xf5, 0x9e, 0x0b)),
+            },
+            CanvasLayerKind::Clock {
+                format: ClockFormat::HhMmSs,
+                text: TextStyle::default(),
+            },
+            CanvasLayerKind::Date {
+                format: DateFormat::Iso,
+                text: TextStyle::default(),
+            },
+        ];
+
+        for kind in cases {
+            let params = CanvasParams::new(
+                Rgb::BLACK,
+                vec![CanvasLayer {
+                    id: "w".into(),
+                    kind,
+                    x: 50.0,
+                    y: 50.0,
+                    w: 300.0,
+                    h: 120.0,
+                    rotation: 0.0,
+                    opacity: 1.0,
+                    visible: true,
+                }],
+            )
+            .unwrap();
+            let mut r = CanvasRenderer::new(&info, params, 0).unwrap();
+            let key = CanvasKey::new(vec![GaugeKey::from_reading_decimals(
+                Some((65.4, SensorUnit::Celsius)),
+                1,
+            )])
+            .with_clock(Some(870), Some(42), Some(20261218));
+            let img = r.frame_at(&key, 0).unwrap();
+            let (x0, y0, x1, y1) = non_black_bounds(&img).expect("widget draws ink");
+            assert!(x0 >= 50 && y0 >= 50 && x1 <= 350 && y1 <= 170);
+        }
+
+        // Aspect ratio check: 200x200 Ring inside a wide 300x100 box stays centered in [150..250].
+        let ring_params = CanvasParams::new(
+            Rgb::BLACK,
+            vec![CanvasLayer {
+                id: "ring".into(),
+                kind: CanvasLayerKind::Ring {
+                    source: ValueSource {
+                        sensor: "gpu0:temp".into(),
+                        min: 0.0,
+                        max: 100.0,
+                        decimals: 0,
+                    },
+                    style: RingStyle::Full,
+                    label: Some("GPU".into()),
+                    unit: None,
+                    fill: CanvasPaint::Solid {
+                        color: Rgb::new(0x00, 0xe5, 0xff),
+                    },
+                    track: Rgb::new(0x20, 0x20, 0x20),
+                    thickness: 0.14,
+                    text: TextStyle::default(),
+                },
+                x: 50.0,
+                y: 50.0,
+                w: 300.0,
+                h: 100.0,
+                rotation: 0.0,
+                opacity: 1.0,
+                visible: true,
+            }],
+        )
+        .unwrap();
+        let img =
+            render_canvas(&info, &ring_params, 0, &[Some((75.0, SensorUnit::Celsius))]).unwrap();
+        let (x0, _, x1, _) = non_black_bounds(&img).unwrap();
+        assert!(x0 >= 148 && x1 <= 252, "ring must not stretch: {x0}..{x1}");
+    }
+
+    #[test]
+    fn gauge_and_panel_render_is_deterministic_after_refactor() {
+        use crate::{render_gauge, render_panel, GaugeParams, PanelParams};
+        use std::collections::hash_map::DefaultHasher;
+        use std::hash::{Hash, Hasher};
+
+        let g_info = test_info(240, 240);
+        let gp = GaugeParams::new(
+            "ring",
+            "gpu0:temp",
+            Some("GPU"),
+            0.0,
+            100.0,
+            Rgb::new(0x00, 0xe5, 0xff),
+            Rgb::BLACK,
+            None,
+        )
+        .unwrap();
+        let g1 = render_gauge(&g_info, &gp, 0, Some((67.0, SensorUnit::Celsius))).unwrap();
+        let g2 = render_gauge(&g_info, &gp, 0, Some((67.0, SensorUnit::Celsius))).unwrap();
+        let mut h1 = DefaultHasher::new();
+        g1.data.hash(&mut h1);
+        let mut h2 = DefaultHasher::new();
+        g2.data.hash(&mut h2);
+        assert_eq!(h1.finish(), h2.finish());
+
+        let p_info = test_info(960, 240);
+        let pp = PanelParams::new(
+            "dashboard",
+            &["gpu0:temp".into(), "system:cpu.load".into()],
+            Rgb::new(0x00, 0xe5, 0xff),
+            Rgb::BLACK,
+            None,
+        )
+        .unwrap();
+        let p1 = render_panel(
+            &p_info,
+            &pp,
+            0,
+            870,
+            &[
+                Some((67.0, SensorUnit::Celsius)),
+                Some((42.0, SensorUnit::Percent)),
+            ],
+        )
+        .unwrap();
+        let p2 = render_panel(
+            &p_info,
+            &pp,
+            0,
+            870,
+            &[
+                Some((67.0, SensorUnit::Celsius)),
+                Some((42.0, SensorUnit::Percent)),
+            ],
+        )
+        .unwrap();
+        assert_eq!(p1.data, p2.data);
+    }
+
+    #[test]
+    #[ignore = "writes sample widget previews; set ZERORGB_CANVAS_DUMP"]
+    fn dump_widget_previews() {
+        let dir = std::env::var("ZERORGB_CANVAS_DUMP").unwrap_or_else(|_| ".".into());
+        let out_dir = std::path::Path::new(&dir);
+        std::fs::create_dir_all(out_dir).unwrap();
+
+        let wide = DisplayInfo {
+            width: 1920,
+            height: 480,
+            shape: DisplayShape::Rect,
+            ..test_info(1920, 480)
+        };
+        let wide_params = CanvasParams::new(
+            Rgb::new(0x0b, 0x0d, 0x12),
+            vec![
+                CanvasLayer {
+                    id: "r_full".into(),
+                    kind: CanvasLayerKind::Ring {
+                        source: ValueSource {
+                            sensor: "gpu0:temp".into(),
+                            min: 0.0,
+                            max: 100.0,
+                            decimals: 0,
+                        },
+                        style: RingStyle::Full,
+                        label: Some("GPU".into()),
+                        unit: None,
+                        fill: CanvasPaint::Gradient {
+                            from: Rgb::new(0x00, 0xe5, 0xff),
+                            to: Rgb::new(0x7c, 0x3a, 0xed),
+                        },
+                        track: Rgb::new(0x1e, 0x29, 0x3b),
+                        thickness: 0.18,
+                        text: TextStyle::default(),
+                    },
+                    x: 40.0,
+                    y: 40.0,
+                    w: 360.0,
+                    h: 400.0,
+                    rotation: 0.0,
+                    opacity: 1.0,
+                    visible: true,
+                },
+                CanvasLayer {
+                    id: "r_arc".into(),
+                    kind: CanvasLayerKind::Ring {
+                        source: ValueSource {
+                            sensor: "system:cpu.load".into(),
+                            min: 0.0,
+                            max: 100.0,
+                            decimals: 1,
+                        },
+                        style: RingStyle::Arc,
+                        label: Some("CPU".into()),
+                        unit: None,
+                        fill: CanvasPaint::Solid {
+                            color: Rgb::new(0x22, 0xc5, 0x5e),
+                        },
+                        track: Rgb::new(0x1e, 0x29, 0x3b),
+                        thickness: 0.16,
+                        text: TextStyle {
+                            font: zerorgb_core::display::FontFamily::Condensed,
+                            bold: true,
+                            color: Rgb::WHITE,
+                        },
+                    },
+                    x: 420.0,
+                    y: 40.0,
+                    w: 360.0,
+                    h: 400.0,
+                    rotation: 0.0,
+                    opacity: 1.0,
+                    visible: true,
+                },
+                CanvasLayer {
+                    id: "clock".into(),
+                    kind: CanvasLayerKind::Clock {
+                        format: ClockFormat::HhMmSs,
+                        text: TextStyle {
+                            font: zerorgb_core::display::FontFamily::Mono,
+                            bold: true,
+                            color: Rgb::WHITE,
+                        },
+                    },
+                    x: 800.0,
+                    y: 40.0,
+                    w: 440.0,
+                    h: 140.0,
+                    rotation: 0.0,
+                    opacity: 1.0,
+                    visible: true,
+                },
+                CanvasLayer {
+                    id: "date".into(),
+                    kind: CanvasLayerKind::Date {
+                        format: DateFormat::Long,
+                        text: TextStyle {
+                            font: zerorgb_core::display::FontFamily::Serif,
+                            bold: false,
+                            color: Rgb::new(0x94, 0xa3, 0xb8),
+                        },
+                    },
+                    x: 800.0,
+                    y: 190.0,
+                    w: 440.0,
+                    h: 70.0,
+                    rotation: 0.0,
+                    opacity: 1.0,
+                    visible: true,
+                },
+                CanvasLayer {
+                    id: "val".into(),
+                    kind: CanvasLayerKind::Value {
+                        source: ValueSource {
+                            sensor: "gpu0:power".into(),
+                            min: 0.0,
+                            max: 400.0,
+                            decimals: 0,
+                        },
+                        label: Some("PWR".into()),
+                        unit: None,
+                        text: TextStyle::default(),
+                        accent: Some(Rgb::new(0xf5, 0x9e, 0x0b)),
+                    },
+                    x: 860.0,
+                    y: 280.0,
+                    w: 320.0,
+                    h: 160.0,
+                    rotation: 0.0,
+                    opacity: 1.0,
+                    visible: true,
+                },
+                CanvasLayer {
+                    id: "bar_s".into(),
+                    kind: CanvasLayerKind::Bar {
+                        source: ValueSource {
+                            sensor: "system:ram.load".into(),
+                            min: 0.0,
+                            max: 100.0,
+                            decimals: 0,
+                        },
+                        style: BarStyle::Stacked,
+                        label: Some("RAM".into()),
+                        unit: None,
+                        fill: CanvasPaint::Gradient {
+                            from: Rgb::new(0x38, 0xbd, 0xf8),
+                            to: Rgb::new(0x63, 0x66, 0xf1),
+                        },
+                        track: Rgb::new(0x1e, 0x29, 0x3b),
+                        text: TextStyle::default(),
+                    },
+                    x: 1280.0,
+                    y: 60.0,
+                    w: 580.0,
+                    h: 110.0,
+                    rotation: 0.0,
+                    opacity: 1.0,
+                    visible: true,
+                },
+                CanvasLayer {
+                    id: "bar_i".into(),
+                    kind: CanvasLayerKind::Bar {
+                        source: ValueSource {
+                            sensor: "gpu0:load".into(),
+                            min: 0.0,
+                            max: 100.0,
+                            decimals: 0,
+                        },
+                        style: BarStyle::Inline,
+                        label: Some("GPU 溫度".into()),
+                        unit: None,
+                        fill: CanvasPaint::Solid {
+                            color: Rgb::new(0xec, 0x48, 0x99),
+                        },
+                        track: Rgb::new(0x1e, 0x29, 0x3b),
+                        text: TextStyle::default(),
+                    },
+                    x: 1280.0,
+                    y: 220.0,
+                    w: 580.0,
+                    h: 80.0,
+                    rotation: 0.0,
+                    opacity: 1.0,
+                    visible: true,
+                },
+            ],
+        )
+        .unwrap();
+        let wide_key = CanvasKey::new(vec![
+            GaugeKey::from_reading(Some((67.0, SensorUnit::Celsius))),
+            GaugeKey::from_reading_decimals(Some((42.5, SensorUnit::Percent)), 1),
+            GaugeKey::from_reading(Some((185.0, SensorUnit::Watts))),
+            GaugeKey::from_reading(Some((58.0, SensorUnit::Percent))),
+            GaugeKey::from_reading(Some((76.0, SensorUnit::Percent))),
+        ])
+        .with_clock(Some(14 * 60 + 35), Some(42), Some(20261218));
+        let wide_jpg = preview_canvas_jpeg(&wide, &wide_params, 0, &wide_key, 1920).unwrap();
+        image::load_from_memory(&wide_jpg)
+            .unwrap()
+            .save(out_dir.join("wide_widgets_1920x480.png"))
+            .unwrap();
+
+        let round = DisplayInfo {
+            width: 400,
+            height: 400,
+            shape: DisplayShape::Circle,
+            ..test_info(400, 400)
+        };
+        let round_params = CanvasParams::new(
+            Rgb::new(0x0b, 0x0d, 0x12),
+            vec![
+                CanvasLayer {
+                    id: "r".into(),
+                    kind: CanvasLayerKind::Ring {
+                        source: ValueSource {
+                            sensor: "system:cpu.load".into(),
+                            min: 0.0,
+                            max: 100.0,
+                            decimals: 0,
+                        },
+                        style: RingStyle::Arc,
+                        label: Some("CPU".into()),
+                        unit: None,
+                        fill: CanvasPaint::Gradient {
+                            from: Rgb::new(0x00, 0xe5, 0xff),
+                            to: Rgb::new(0x22, 0xc5, 0x5e),
+                        },
+                        track: Rgb::new(0x1e, 0x29, 0x3b),
+                        thickness: 0.16,
+                        text: TextStyle::default(),
+                    },
+                    x: 40.0,
+                    y: 25.0,
+                    w: 320.0,
+                    h: 260.0,
+                    rotation: 0.0,
+                    opacity: 1.0,
+                    visible: true,
+                },
+                CanvasLayer {
+                    id: "c".into(),
+                    kind: CanvasLayerKind::Clock {
+                        format: ClockFormat::H12Mm,
+                        text: TextStyle::default(),
+                    },
+                    x: 80.0,
+                    y: 285.0,
+                    w: 240.0,
+                    h: 70.0,
+                    rotation: 0.0,
+                    opacity: 1.0,
+                    visible: true,
+                },
+            ],
+        )
+        .unwrap();
+        let round_key = CanvasKey::new(vec![GaugeKey::from_reading(Some((
+            54.0,
+            SensorUnit::Percent,
+        )))])
+        .with_clock(Some(14 * 60 + 35), None, None);
+        let round_jpg = preview_canvas_jpeg(&round, &round_params, 0, &round_key, 400).unwrap();
+        let mut rgba = image::load_from_memory(&round_jpg).unwrap().to_rgba8();
+        for (x, y, px) in rgba.enumerate_pixels_mut() {
+            let dx = x as f32 - 200.0;
+            let dy = y as f32 - 200.0;
+            if dx * dx + dy * dy > 200.0 * 200.0 {
+                *px = Rgba([0, 0, 0, 0]);
+            }
+        }
+        rgba.save(out_dir.join("round_widgets_400x400.png"))
+            .unwrap();
     }
 }

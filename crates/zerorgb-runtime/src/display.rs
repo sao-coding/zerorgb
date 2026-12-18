@@ -224,6 +224,8 @@ struct Play {
 struct Live {
     /// Sensor keys, one per gauge / panel slot.
     sensors: Vec<String>,
+    /// Decimal precision (`0..=2`) per sensor slot.
+    decimals: Vec<u8>,
     /// Per-slot value transition state.
     tweens: Vec<Option<SlotTween>>,
     /// Display's `max_fps` (clamped >= 1) used to pace intermediate transition frames.
@@ -239,8 +241,10 @@ struct Live {
 /// Everything the picture of a live screen depends on besides its animated background.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct LiveKey {
-    /// Clock minute of the day (panels only).
+    /// Clock minute of the day and local date (`yyyymmdd`).
     minute: Option<(u16, u32)>,
+    /// Second within the minute (only for `ClockFormat::HhMmSs`).
+    second: Option<u8>,
     slots: Vec<GaugeKey>,
 }
 
@@ -252,8 +256,19 @@ enum Renderer {
 }
 
 impl Renderer {
-    fn is_panel(&self) -> bool {
-        matches!(self, Renderer::Panel(_))
+    fn needs_minute(&self) -> bool {
+        match self {
+            Renderer::Gauge(_) => false,
+            Renderer::Panel(_) => true,
+            Renderer::Canvas(r) => r.needs_minute() || r.needs_date(),
+        }
+    }
+
+    fn needs_second(&self) -> bool {
+        match self {
+            Renderer::Canvas(r) => r.needs_second(),
+            _ => false,
+        }
     }
 
     fn frame_count(&self) -> usize {
@@ -284,17 +299,26 @@ impl Renderer {
                     idx,
                 )
             }
-            Renderer::Canvas(r) => r.frame_at(&CanvasKey::new(key.slots.clone()), idx),
+            Renderer::Canvas(r) => {
+                let minute = r.needs_minute().then(|| key.minute.map_or(0, |m| m.0));
+                let date = r.needs_date().then(|| key.minute.map_or(0, |m| m.1));
+                let second = r.needs_second().then(|| key.second.unwrap_or(0));
+                r.frame_at(
+                    &CanvasKey::new(key.slots.clone()).with_clock(minute, second, date),
+                    idx,
+                )
+            }
         }
     }
 }
 
-/// Local time of day in minutes and the local date as `yyyymmdd`.
-fn local_minute() -> (u16, u32) {
+/// Local time of day in minutes, local date as `yyyymmdd`, and second within the minute.
+fn local_clock() -> (u16, u32, u8) {
     let now = chrono::Local::now();
     (
         (now.hour() * 60 + now.minute()) as u16,
         now.year() as u32 * 10_000 + now.month() * 100 + now.day(),
+        now.second() as u8,
     )
 }
 
@@ -414,18 +438,22 @@ impl Runner {
         let slots = live
             .sensors
             .iter()
+            .enumerate()
             .zip(live.tweens.iter_mut())
-            .map(|(s, tween)| {
+            .map(|((i, s), tween)| {
                 let reading = snapshot
                     .fresh(s, SENSOR_MAX_AGE, now)
                     .and_then(|v| snapshot.readings.get(s).map(|r| (v, r.unit)));
                 let (interpolated, animating) = SlotTween::sample(tween, reading, now);
                 any_animating |= animating;
-                GaugeKey::from_reading(interpolated)
+                let dec = live.decimals.get(i).copied().unwrap_or(0);
+                GaugeKey::from_reading_decimals(interpolated, dec)
             })
             .collect();
+        let (min, date, sec) = local_clock();
         let key = LiveKey {
-            minute: renderer.is_panel().then(local_minute),
+            minute: renderer.needs_minute().then_some((min, date)),
+            second: renderer.needs_second().then_some(sec),
             slots,
         };
         let frames = renderer.frame_count();
@@ -551,9 +579,18 @@ impl Runner {
                     .as_ref()
                     .map(CanvasParams::sensors)
                     .unwrap_or_default();
-                self.apply_live(display, &info, spec.clone(), slots, || {
-                    CanvasRenderer::new(&info, params?, rotation).map(Renderer::Canvas)
-                });
+                let decimals = params
+                    .as_ref()
+                    .map(CanvasParams::slot_decimals)
+                    .unwrap_or_default();
+                self.apply_live_with_decimals(
+                    display,
+                    &info,
+                    spec.clone(),
+                    slots,
+                    decimals,
+                    || CanvasRenderer::new(&info, params?, rotation).map(Renderer::Canvas),
+                );
                 return Ok(());
             }
             _ => {}
@@ -621,6 +658,19 @@ impl Runner {
         sensors: Vec<String>,
         build: impl FnOnce() -> Result<Renderer, RenderError>,
     ) {
+        let decimals = vec![0; sensors.len()];
+        self.apply_live_with_decimals(display, info, spec, sensors, decimals, build);
+    }
+
+    fn apply_live_with_decimals(
+        &mut self,
+        display: &str,
+        info: &DisplayInfo,
+        spec: Spec,
+        sensors: Vec<String>,
+        decimals: Vec<u8>,
+        build: impl FnOnce() -> Result<Renderer, RenderError>,
+    ) {
         // Screens with the same panel geometry and settings share one renderer + cache.
         let renderer = format!(
             "{}x{} {:?} {:?} off{} {:?} rot{}",
@@ -660,6 +710,7 @@ impl Runner {
                     tweens: vec![None; sensors.len()],
                     max_fps: info.max_fps.max(1),
                     sensors,
+                    decimals,
                     renderer,
                     last: None,
                     failing: false,
@@ -774,7 +825,7 @@ pub fn preview_live_jpeg(
                 .iter()
                 .map(|s| GaugeKey::from_reading(Some(read(s))))
                 .collect();
-            let (minute, date) = local_minute();
+            let (minute, date, _) = local_clock();
             let key = PanelKey::new(minute, slots).with_date(date);
             zerorgb_display::preview_panel_jpeg(info, &params, rotation, &key, max_edge).map(Some)
         }
@@ -783,12 +834,24 @@ pub fn preview_live_jpeg(
             layers,
         } => {
             let params = CanvasParams::new(*background_color, layers.clone())?;
+            let decimals = params.slot_decimals();
             let slots = params
                 .sensors()
                 .iter()
-                .map(|s| GaugeKey::from_reading(Some(read(s))))
+                .enumerate()
+                .map(|(i, s)| {
+                    GaugeKey::from_reading_decimals(
+                        Some(read(s)),
+                        decimals.get(i).copied().unwrap_or(0),
+                    )
+                })
                 .collect();
-            let key = CanvasKey::new(slots);
+            let (min, date, sec) = local_clock();
+            let key = CanvasKey::new(slots).with_clock(
+                params.needs_minute().then_some(min),
+                params.needs_second().then_some(sec),
+                params.needs_date().then_some(date),
+            );
             zerorgb_display::preview_canvas_jpeg(info, &params, rotation, &key, max_edge).map(Some)
         }
         _ => Ok(None),

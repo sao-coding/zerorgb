@@ -149,7 +149,98 @@ pub enum DisplayMode {
 }
 
 /// Maximum number of layers allowed in a [`DisplayMode::Canvas`].
-pub const CANVAS_MAX_LAYERS: usize = 16;
+pub const CANVAS_MAX_LAYERS: usize = 24;
+
+/// Font family for canvas widgets (mapped to system fonts with per-glyph CJK fallback).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FontFamily {
+    #[default]
+    Sans,
+    Condensed,
+    Mono,
+    Serif,
+}
+
+/// Text styling shared by canvas widgets.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TextStyle {
+    #[serde(default)]
+    pub font: FontFamily,
+    #[serde(default)]
+    pub bold: bool,
+    #[serde(default = "default_text_color")]
+    pub color: Rgb,
+}
+
+impl Default for TextStyle {
+    fn default() -> Self {
+        Self {
+            font: FontFamily::Sans,
+            bold: false,
+            color: Rgb::WHITE,
+        }
+    }
+}
+
+/// Sensor binding and numeric range shared by gauge/bar/value canvas widgets.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ValueSource {
+    pub sensor: String,
+    #[serde(default)]
+    pub min: f32,
+    #[serde(default = "default_gauge_max")]
+    pub max: f32,
+    #[serde(default)]
+    pub decimals: u8,
+}
+
+/// Solid or two-stop gradient fill for widget arcs and bars.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Paint {
+    Solid { color: Rgb },
+    Gradient { from: Rgb, to: Rgb },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RingStyle {
+    #[default]
+    Full,
+    Arc,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BarStyle {
+    #[default]
+    Stacked,
+    Inline,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ClockFormat {
+    #[default]
+    HhMm,
+    HhMmSs,
+    H12Mm,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DateFormat {
+    #[default]
+    Iso,
+    Dots,
+    Weekday,
+    Long,
+}
+
+fn default_ring_thickness() -> f32 {
+    0.12
+}
 
 /// Horizontal text alignment inside a canvas layer's bounding box.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -192,6 +283,57 @@ pub enum CanvasLayerKind {
         color: Rgb,
         #[serde(default)]
         align: TextAlign,
+    },
+    Ring {
+        source: ValueSource,
+        #[serde(default)]
+        style: RingStyle,
+        #[serde(default)]
+        label: Option<String>,
+        #[serde(default)]
+        unit: Option<String>,
+        fill: Paint,
+        track: Rgb,
+        #[serde(default = "default_ring_thickness")]
+        thickness: f32,
+        #[serde(default)]
+        text: TextStyle,
+    },
+    Bar {
+        source: ValueSource,
+        #[serde(default)]
+        style: BarStyle,
+        #[serde(default)]
+        label: Option<String>,
+        #[serde(default)]
+        unit: Option<String>,
+        fill: Paint,
+        track: Rgb,
+        #[serde(default)]
+        text: TextStyle,
+    },
+    Value {
+        source: ValueSource,
+        #[serde(default)]
+        label: Option<String>,
+        #[serde(default)]
+        unit: Option<String>,
+        #[serde(default)]
+        text: TextStyle,
+        #[serde(default)]
+        accent: Option<Rgb>,
+    },
+    Clock {
+        #[serde(default)]
+        format: ClockFormat,
+        #[serde(default)]
+        text: TextStyle,
+    },
+    Date {
+        #[serde(default)]
+        format: DateFormat,
+        #[serde(default)]
+        text: TextStyle,
     },
 }
 
@@ -468,5 +610,47 @@ mod tests {
         let back: DisplayMode =
             serde_json::from_str(&serde_json::to_string(&minimal).unwrap()).unwrap();
         assert_eq!(back, minimal);
+    }
+
+    #[test]
+    fn canvas_v2_widget_layers_serde_round_trip() {
+        let v2: DisplayMode = serde_json::from_str(
+            r##"{"mode":"canvas","layers":[
+                {"kind":{"type":"ring","source":{"sensor":"gpu0:temp"},"fill":{"type":"gradient","from":"#00e5ff","to":"#7c3aed"},"track":"#1e293b"}},
+                {"kind":{"type":"bar","source":{"sensor":"system:cpu.load","decimals":1},"style":"inline","fill":{"type":"solid","color":"#22c55e"},"track":"#1e293b"}},
+                {"kind":{"type":"value","source":{"sensor":"system:ram.load"},"accent":"#f59e0b"}},
+                {"kind":{"type":"clock","format":"hh_mm_ss"}},
+                {"kind":{"type":"date","format":"long"}}
+            ]}"##,
+        )
+        .unwrap();
+        let DisplayMode::Canvas { layers, .. } = &v2 else {
+            panic!("canvas")
+        };
+        assert_eq!(layers.len(), 5);
+        assert!(matches!(
+            &layers[0].kind,
+            CanvasLayerKind::Ring { style: RingStyle::Full, thickness, .. } if (*thickness - 0.12).abs() < 1e-6
+        ));
+        assert!(matches!(
+            &layers[1].kind,
+            CanvasLayerKind::Bar { style: BarStyle::Inline, source, .. } if source.decimals == 1
+        ));
+        assert!(matches!(
+            &layers[3].kind,
+            CanvasLayerKind::Clock {
+                format: ClockFormat::HhMmSs,
+                ..
+            }
+        ));
+        assert!(matches!(
+            &layers[4].kind,
+            CanvasLayerKind::Date {
+                format: DateFormat::Long,
+                ..
+            }
+        ));
+        let back: DisplayMode = serde_json::from_str(&serde_json::to_string(&v2).unwrap()).unwrap();
+        assert_eq!(back, v2);
     }
 }

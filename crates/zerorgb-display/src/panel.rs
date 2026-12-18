@@ -352,13 +352,13 @@ fn plate(pm: &mut Pixmap, x: f32, y: f32, w: f32, h: f32, r: f32) {
     }
 }
 
-const WEEKDAYS: [&str; 7] = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
+pub(crate) const WEEKDAYS: [&str; 7] = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
 const MONTHS: [&str; 12] = [
     "JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC",
 ];
 
-/// `SAT  12 DEC` for `yyyymmdd`; `None` for 0 or an impossible date.
-fn date_text(date: u32) -> Option<String> {
+/// Returns `(year, month 1..=12, day 1..=31, weekday 0..=6)` for `yyyymmdd`.
+pub(crate) fn date_parts(date: u32) -> Option<(i32, usize, u32, usize)> {
     let (y, m, d) = (
         (date / 10_000) as i32,
         (date / 100 % 100) as usize,
@@ -371,6 +371,12 @@ fn date_text(date: u32) -> Option<String> {
     const T: [i32; 12] = [0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4];
     let yy = if m < 3 { y - 1 } else { y };
     let wd = (yy + yy / 4 - yy / 100 + yy / 400 + T[m - 1] + d as i32).rem_euclid(7) as usize;
+    Some((y, m, d, wd))
+}
+
+/// `SAT  12 DEC` for `yyyymmdd`; `None` for 0 or an impossible date.
+fn date_text(date: u32) -> Option<String> {
+    let (_, m, d, wd) = date_parts(date)?;
     Some(format!("{}  {} {}", WEEKDAYS[wd], d, MONTHS[m - 1]))
 }
 

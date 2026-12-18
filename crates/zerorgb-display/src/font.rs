@@ -8,11 +8,16 @@ use crate::glyphs::{draw_text, text_units, GLYPH_H};
 use ab_glyph::{point, Font, FontVec, OutlinedGlyph, PxScale, ScaleFont};
 use std::sync::OnceLock;
 use tiny_skia::{Color, Pixmap};
-use zerorgb_core::display::TextAlign;
+use zerorgb_core::display::{FontFamily, TextAlign};
 
 struct Fonts {
     bold: FontVec,
     regular: FontVec,
+    condensed: Option<FontVec>,
+    mono_bold: Option<FontVec>,
+    mono_regular: Option<FontVec>,
+    serif_bold: Option<FontVec>,
+    serif_regular: Option<FontVec>,
     cjk_bold: Option<FontVec>,
     cjk_regular: Option<FontVec>,
 }
@@ -51,6 +56,31 @@ const CJK_REGULAR: &[&str] = &[
     "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
     "/System/Library/Fonts/PingFang.ttc",
 ];
+const CONDENSED: &[&str] = &[
+    r"C:\Windows\Fonts\bahnschrift.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed-Bold.ttf",
+    "/usr/share/fonts/truetype/liberation/LiberationSansNarrow-Bold.ttf",
+];
+const MONO_BOLD: &[&str] = &[
+    r"C:\Windows\Fonts\consolab.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf",
+    "/System/Library/Fonts/Menlo.ttc",
+];
+const MONO_REGULAR: &[&str] = &[
+    r"C:\Windows\Fonts\consola.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
+    "/System/Library/Fonts/Menlo.ttc",
+];
+const SERIF_BOLD: &[&str] = &[
+    r"C:\Windows\Fonts\georgiab.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf",
+    "/System/Library/Fonts/Supplemental/Georgia Bold.ttf",
+];
+const SERIF_REGULAR: &[&str] = &[
+    r"C:\Windows\Fonts\georgia.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf",
+    "/System/Library/Fonts/Supplemental/Georgia.ttf",
+];
 
 fn load(paths: &[&str]) -> Option<FontVec> {
     paths
@@ -64,11 +94,21 @@ fn fonts() -> Option<&'static Fonts> {
         .get_or_init(|| {
             let bold = load(BOLD).or_else(|| load(REGULAR))?;
             let regular = load(REGULAR).or_else(|| load(BOLD))?;
+            let condensed = load(CONDENSED);
+            let mono_bold = load(MONO_BOLD).or_else(|| load(MONO_REGULAR));
+            let mono_regular = load(MONO_REGULAR).or_else(|| load(MONO_BOLD));
+            let serif_bold = load(SERIF_BOLD).or_else(|| load(SERIF_REGULAR));
+            let serif_regular = load(SERIF_REGULAR).or_else(|| load(SERIF_BOLD));
             let cjk_bold = load(CJK_BOLD).or_else(|| load(CJK_REGULAR));
             let cjk_regular = load(CJK_REGULAR).or_else(|| load(CJK_BOLD));
             Some(Fonts {
                 bold,
                 regular,
+                condensed,
+                mono_bold,
+                mono_regular,
+                serif_bold,
+                serif_regular,
                 cjk_bold,
                 cjk_regular,
             })
@@ -153,19 +193,30 @@ fn layout(primary: &FontVec, fallback: Option<&FontVec>, text: &str, px: f32) ->
     }
 }
 
-fn pick_fonts(f: &Fonts, bold: bool) -> (&FontVec, Option<&FontVec>) {
-    if bold {
-        (&f.bold, f.cjk_bold.as_ref().or(f.cjk_regular.as_ref()))
+fn pick_fonts_family(f: &Fonts, family: FontFamily, bold: bool) -> (&FontVec, Option<&FontVec>) {
+    let cjk = if bold {
+        f.cjk_bold.as_ref().or(f.cjk_regular.as_ref())
     } else {
-        (&f.regular, f.cjk_regular.as_ref().or(f.cjk_bold.as_ref()))
-    }
+        f.cjk_regular.as_ref().or(f.cjk_bold.as_ref())
+    };
+    let primary = match (family, bold) {
+        (FontFamily::Sans, true) => &f.bold,
+        (FontFamily::Sans, false) => &f.regular,
+        (FontFamily::Condensed, true) => f.condensed.as_ref().unwrap_or(&f.bold),
+        (FontFamily::Condensed, false) => f.condensed.as_ref().unwrap_or(&f.regular),
+        (FontFamily::Mono, true) => f.mono_bold.as_ref().unwrap_or(&f.bold),
+        (FontFamily::Mono, false) => f.mono_regular.as_ref().unwrap_or(&f.regular),
+        (FontFamily::Serif, true) => f.serif_bold.as_ref().unwrap_or(&f.bold),
+        (FontFamily::Serif, false) => f.serif_regular.as_ref().unwrap_or(&f.regular),
+    };
+    (primary, cjk)
 }
 
-/// Ink width of `text` at font size `px` pixels.
-pub fn text_width(text: &str, px: f32, bold: bool) -> f32 {
+/// Ink width of `text` at font size `px` pixels for a given [`FontFamily`].
+pub fn text_width_family(text: &str, px: f32, family: FontFamily, bold: bool) -> f32 {
     match fonts() {
         Some(f) => {
-            let (p, fb) = pick_fonts(f, bold);
+            let (p, fb) = pick_fonts_family(f, family, bold);
             let l = layout(p, fb, text, px);
             (l.bounds.2 - l.bounds.0).max(0.0)
         }
@@ -175,7 +226,12 @@ pub fn text_width(text: &str, px: f32, bold: bool) -> f32 {
 
 /// Largest size `<= px` at which `text` is at most `max_w` pixels wide.
 pub fn fit_px(text: &str, px: f32, max_w: f32, bold: bool) -> f32 {
-    let w = text_width(text, px, bold);
+    fit_px_family(text, px, max_w, FontFamily::Sans, bold)
+}
+
+/// Largest size `<= px` at which `text` is at most `max_w` pixels wide in `family`.
+pub fn fit_px_family(text: &str, px: f32, max_w: f32, family: FontFamily, bold: bool) -> f32 {
+    let w = text_width_family(text, px, family, bold);
     if w > max_w && w > 0.0 {
         px * max_w / w
     } else {
@@ -194,7 +250,7 @@ pub fn draw_text_centered(
     color: Color,
     bold: bool,
 ) {
-    draw_text_aligned(
+    draw_text_aligned_family(
         pm,
         text,
         cx,
@@ -203,6 +259,34 @@ pub fn draw_text_centered(
         0.0,
         px,
         color,
+        FontFamily::Sans,
+        bold,
+        TextAlign::Center,
+    );
+}
+
+/// Draw `text` centered on (`cx`, `cy`) with a specific [`FontFamily`].
+#[allow(clippy::too_many_arguments)]
+pub fn draw_text_centered_family(
+    pm: &mut Pixmap,
+    text: &str,
+    cx: f32,
+    cy: f32,
+    px: f32,
+    color: Color,
+    family: FontFamily,
+    bold: bool,
+) {
+    draw_text_aligned_family(
+        pm,
+        text,
+        cx,
+        cy,
+        0.0,
+        0.0,
+        px,
+        color,
+        family,
         bold,
         TextAlign::Center,
     );
@@ -222,6 +306,35 @@ pub fn draw_text_aligned(
     bold: bool,
     align: TextAlign,
 ) {
+    draw_text_aligned_family(
+        pm,
+        text,
+        x,
+        y,
+        w,
+        h,
+        px,
+        color,
+        FontFamily::Sans,
+        bold,
+        align,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn draw_text_aligned_family(
+    pm: &mut Pixmap,
+    text: &str,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    px: f32,
+    color: Color,
+    family: FontFamily,
+    bold: bool,
+    align: TextAlign,
+) {
     if text.is_empty() {
         return;
     }
@@ -238,7 +351,7 @@ pub fn draw_text_aligned(
         draw_text(pm, text, tx, cy - GLYPH_H * s / 2.0, s, color);
         return;
     };
-    let (p, fb) = pick_fonts(f, bold);
+    let (p, fb) = pick_fonts_family(f, family, bold);
     let l = layout(p, fb, text, px);
     let dx = match align {
         TextAlign::Left => x - l.bounds.0,
@@ -312,7 +425,10 @@ mod tests {
             (y0 + y1 - 100).abs() <= 4,
             "vertically centered: {y0}..{y1}"
         );
-        assert!(text_width("980", 40.0, true) > text_width("9", 40.0, true));
+        assert!(
+            text_width_family("980", 40.0, FontFamily::Sans, true)
+                > text_width_family("9", 40.0, FontFamily::Sans, true)
+        );
         assert!(fit_px("CPU TEMPERATURE", 80.0, 100.0, true) < 80.0);
     }
 
@@ -341,7 +457,7 @@ mod tests {
         draw_text_centered(&mut pm, text, 140.0, 40.0, 28.0, Color::WHITE, true);
         assert!(pm.data().iter().skip(3).step_by(4).any(|&a| a > 0));
         if let Some(f) = fonts() {
-            let (p, fb) = pick_fonts(f, true);
+            let (p, fb) = pick_fonts_family(f, FontFamily::Sans, true);
             for ch in text.chars() {
                 let ok = p.glyph_id(ch).0 != 0 || fb.is_some_and(|cjk| cjk.glyph_id(ch).0 != 0);
                 assert!(ok, "missing glyph for {ch:?}");
