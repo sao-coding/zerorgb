@@ -80,6 +80,7 @@ export function MasterDetail({
   tabs,
   tab,
   onTabChange,
+  fillHeight = false,
 }: {
   title: string;
   loaded: boolean;
@@ -105,6 +106,8 @@ export function MasterDetail({
   tabs?: { value: string; label: ReactNode }[];
   tab?: string;
   onTabChange?: (value: string) => void;
+  /** Keep the detail pane locked to viewport height (no outer scrollbar) so inner panels scroll independently. */
+  fillHeight?: boolean;
 }) {
   const { t } = useTranslation();
   const optionRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -400,10 +403,12 @@ export function MasterDetail({
       </div>
 
       {/* Right column: detail + controls + info sections */}
-      <div className="min-w-0 flex-1 overflow-y-auto">
+      <div className={cn("min-w-0 flex-1", fillHeight ? "flex min-h-0 flex-col overflow-hidden" : "overflow-y-auto")}>
         <div
           className={cn(
-            "mx-auto flex w-full flex-col gap-3 p-4 min-[900px]:p-5 min-[1200px]:gap-5 min-[1200px]:p-7",
+            "mx-auto flex w-full flex-col p-3 min-[900px]:p-3.5 min-[1200px]:p-5",
+            tabs ? "gap-2 min-[1200px]:gap-3" : "gap-3 min-[1200px]:gap-5",
+            fillHeight && "min-h-0 flex-1",
             PAGE_MAX_W,
           )}
         >
@@ -416,12 +421,14 @@ export function MasterDetail({
             emptyState
           ) : (
             <>
-              <header className="flex items-start gap-3">
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-border bg-panel text-foreground">
-                  <DetailIcon className="size-5" />
+              <header className="flex shrink-0 items-start gap-3">
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-border bg-panel text-foreground">
+                  <DetailIcon className="size-4.5" />
                 </span>
                 <div className="min-w-0 flex-1">
-                  <h2 className="break-words text-lg font-semibold tracking-tight text-foreground">{detailTitle}</h2>
+                  <h2 className="break-words text-base font-semibold tracking-tight text-foreground min-[1200px]:text-lg">
+                    {detailTitle}
+                  </h2>
                   <p className="break-words text-xs text-muted-foreground">{detailSubtitle}</p>
                 </div>
               </header>
@@ -429,7 +436,7 @@ export function MasterDetail({
               {detailError && (
                 <div
                   role="alert"
-                  className="flex items-start gap-2 rounded-[12px] border border-destructive/60 bg-destructive/10 px-4 py-3 text-xs text-destructive"
+                  className="flex shrink-0 items-start gap-2 rounded-[12px] border border-destructive/60 bg-destructive/10 px-4 py-3 text-xs text-destructive"
                 >
                   <TriangleAlert className="mt-0.5 size-4 shrink-0" />
                   <span className="min-w-0 break-words">{detailError}</span>
@@ -438,7 +445,11 @@ export function MasterDetail({
 
               {tabs && tabs.length > 1 && !isAll ? (
                 <>
-                  <Tabs value={tab ?? tabs[0].value} onValueChange={(v) => onTabChange?.(String(v))}>
+                  <Tabs
+                    value={tab ?? tabs[0].value}
+                    onValueChange={(v) => onTabChange?.(String(v))}
+                    className="shrink-0"
+                  >
                     <TabsList variant="line" className="w-full justify-start border-b border-border">
                       {tabs.map((x) => (
                         <TabsTrigger key={x.value} value={x.value} className="flex-none px-3">
@@ -448,15 +459,29 @@ export function MasterDetail({
                     </TabsList>
                   </Tabs>
                   {(tab ?? tabs[0].value) === tabs[0].value ? (
-                    <section className="rounded-[12px] bg-panel p-4 min-[1200px]:p-5">{controls}</section>
+                    <section
+                      className={cn(
+                        "rounded-[12px] bg-panel p-4 min-[1200px]:p-5",
+                        fillHeight && "flex min-h-0 flex-1 flex-col overflow-hidden pb-3 min-[1200px]:pb-4",
+                      )}
+                    >
+                      {controls}
+                    </section>
                   ) : (
                     infoSections
                   )}
                 </>
               ) : (
                 <>
-                  <section className="rounded-[12px] bg-panel p-4 min-[1200px]:p-5">{controls}</section>
-                  {!isAll && infoSections}
+                  <section
+                    className={cn(
+                      "rounded-[12px] bg-panel p-4 min-[1200px]:p-5",
+                      fillHeight && "flex min-h-0 flex-1 flex-col overflow-hidden pb-3 min-[1200px]:pb-4",
+                    )}
+                  >
+                    {controls}
+                  </section>
+                  {!isAll && !fillHeight && infoSections}
                 </>
               )}
             </>

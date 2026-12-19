@@ -10,6 +10,7 @@ export const notify = {
     const id = toast.add({
       title: msg,
       type: "success",
+      timeout: 5000,
       actionProps: {
         children: actionLabel,
         onClick: () => {

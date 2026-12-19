@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { CircleDot, ImageIcon, Layers, LayoutGrid, Monitor, Palette, Power, RotateCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -93,6 +93,10 @@ function DisplaysWorkspacePage() {
     };
   });
 
+  const [displayTab, setDisplayTab] = useState<"content" | "device">("content");
+  const [contentKind, setContentKind] = useState<DisplayKind>("off");
+  const isCanvasActive = contentKind === "canvas" && (selected === "all" || displayTab === "content");
+
   const detailTitle = selectedItem
     ? tp(selectedItem.device.info.plugin_id, `display.${selectedItem.info.id}`, selectedItem.info.name)
     : t("workspace.allDevices");
@@ -117,8 +121,19 @@ function DisplaysWorkspacePage() {
       detailIcon={detailIcon}
       detailError={selectedItem?.device.status.state === "error" ? selectedItem.device.status.message : undefined}
       emptyState={<p className="py-12 text-center text-sm text-muted-foreground">{t("displays.empty")}</p>}
+      tabs={[
+        { value: "content", label: t("displays.content") },
+        { value: "device", label: t("lighting.tabDevice") },
+      ]}
+      tab={displayTab}
+      onTabChange={(v) => setDisplayTab(v === "device" ? "device" : "content")}
+      fillHeight={isCanvasActive}
       controls={
-        <DisplayControls key={`${selected}::${targetItems.map((x) => x.key).join(",")}`} targetItems={targetItems} />
+        <DisplayControls
+          key={`${selected}::${targetItems.map((x) => x.key).join(",")}`}
+          targetItems={targetItems}
+          onKindChange={setContentKind}
+        />
       }
       infoSections={
         selectedItem ? (
@@ -133,7 +148,13 @@ function DisplaysWorkspacePage() {
   );
 }
 
-function DisplayControls({ targetItems }: { targetItems: DisplayItem[] }) {
+function DisplayControls({
+  targetItems,
+  onKindChange,
+}: {
+  targetItems: DisplayItem[];
+  onKindChange: (kind: DisplayKind) => void;
+}) {
   const { t } = useTranslation();
   const count = targetItems.length;
 
@@ -147,6 +168,10 @@ function DisplayControls({ targetItems }: { targetItems: DisplayItem[] }) {
   const [draft, setDraft] = useSyncedDraft(seedDraft, {
     enabled: sharedDraft !== undefined,
   });
+
+  useEffect(() => {
+    onKindChange(draft.kind);
+  }, [draft.kind, onKindChange]);
 
   const commitDisplay = (d: DisplayDraft) => {
     const baseState = toDisplayState(d);
@@ -214,7 +239,7 @@ function DisplayControls({ targetItems }: { targetItems: DisplayItem[] }) {
   );
 
   const renderStageHeader = (stage: React.ReactNode) => (
-    <div className="sticky top-0 z-20 -mx-4 -mt-4 flex flex-col gap-2.5 rounded-t-[12px] border-b border-border/60 bg-panel/95 px-4 pt-3 pb-2.5 backdrop-blur-xs min-[1200px]:-mx-5 min-[1200px]:-mt-5 min-[1200px]:px-5">
+    <div className="shrink-0 -mx-4 -mt-4 flex flex-col gap-1.5 rounded-t-[12px] border-b border-border/60 bg-panel/95 px-4 pt-2 pb-1.5 backdrop-blur-xs min-[1200px]:-mx-5 min-[1200px]:-mt-5 min-[1200px]:px-5">
       {stage}
       {count > 1 && sharedDraft === undefined && (
         <p className="text-xs text-muted-foreground">{t("displays.mixedNotice")}</p>
@@ -224,7 +249,7 @@ function DisplayControls({ targetItems }: { targetItems: DisplayItem[] }) {
   );
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className={cn("flex flex-col gap-2.5", draft.kind === "canvas" && "min-h-0 flex-1")}>
       {draft.kind !== "canvas" &&
         renderStageHeader(
           <DisplayStagePreview
@@ -346,8 +371,9 @@ function DisplayControls({ targetItems }: { targetItems: DisplayItem[] }) {
       )}
 
       {allHaveBrightness && (
-        <div className="border-t border-border pt-3">
+        <div className="shrink-0 border-t border-border pt-2">
           <ValueSlider
+            inline
             label={t("displays.brightness")}
             value={draft.brightness}
             disabled={count === 0}

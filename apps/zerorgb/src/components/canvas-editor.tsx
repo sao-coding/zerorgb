@@ -87,6 +87,7 @@ import {
   clampLayerToScreen,
   computeMoveSnap,
   computeResizeSnap,
+  findNonOverlappingPosition,
   MIN_LAYER_SIZE,
   snapRotation,
   type ResizeHandle,
@@ -94,7 +95,7 @@ import {
   type SpacingGuide,
 } from "@/lib/canvas-geometry";
 import { instantiateTemplate, listDesignTemplates, type DesignTemplate } from "@/lib/design-templates";
-import { effectiveSize, mediaFileName, pickMediaFile, STAGE_OUTER_CLASS, stageBoxStyle } from "@/lib/display-utils";
+import { effectiveSize, mediaFileName, pickCanvasAsset, STAGE_OUTER_CLASS, stageBoxStyle } from "@/lib/display-utils";
 import {
   createHtmlWidget,
   deleteHtmlWidget,
@@ -468,11 +469,11 @@ function WidgetPaletteCard({ item, disabled, onAdd }: { item: PaletteItem; disab
             aria-label={t(item.labelKey)}
             disabled={disabled}
             onClick={onAdd}
-            className="flex flex-col items-center gap-1 rounded-md border border-border bg-card/60 p-1.5 text-center transition-colors hover:border-ring disabled:opacity-40"
+            className="flex flex-col items-center gap-1 rounded-md border border-border bg-card/60 p-1 text-center transition-colors hover:border-ring disabled:opacity-40"
           />
         }
       >
-        <div className="flex h-11 w-full items-center justify-center overflow-hidden rounded bg-[#0b0d12]">
+        <div className="flex h-9 w-full items-center justify-center overflow-hidden rounded bg-[#0b0d12]">
           {thumb ? (
             <img src={thumb} alt="" className="max-h-full max-w-full object-contain" />
           ) : (
@@ -710,7 +711,7 @@ export function CanvasEditor({
     [t],
   );
 
-  /** Add an HTML widget at its default size (shrunk to fit the screen), centered. */
+  /** Add an HTML widget at its default size (shrunk to fit the screen), placed in free space without overlap. */
   const insertHtmlWidget = (item: HtmlWidgetSummary) => {
     if (disabled || localLayers.length >= CANVAS_MAX_LAYERS) return;
     maybePromptEngine();
@@ -721,15 +722,12 @@ export function CanvasEditor({
     const fit = Math.min(1, (size.width * 0.9) / Math.max(1, dw), (size.height * 0.9) / Math.max(1, dh));
     const w = Math.max(MIN_LAYER_SIZE, Math.round(dw * fit));
     const h = Math.max(MIN_LAYER_SIZE, Math.round(dh * fit));
-    const clamped = clampLayerToScreen(
-      { x: Math.round((size.width - w) / 2), y: Math.round((size.height - h) / 2), w, h, rotation: 0 },
-      size.width,
-      size.height,
-    );
+    const visibleExisting = localLayers.filter((l) => l.visible !== false);
+    const placed = findNonOverlappingPosition(w, h, visibleExisting, size.width, size.height);
     const next: CanvasLayer = {
       id: newLayerId(),
       kind: { type: "html", widget: item.manifest.id, version: item.manifest.version ?? null, params: defaults },
-      ...clamped,
+      ...placed,
       rotation: 0,
       opacity: 1,
       visible: true,
@@ -747,15 +745,12 @@ export function CanvasEditor({
     const s = Math.min(1, maxW / rw, maxH / rh);
     const w = Math.max(MIN_LAYER_SIZE, Math.round(rw * s));
     const h = Math.max(MIN_LAYER_SIZE, Math.round(rh * s));
-    const clamped = clampLayerToScreen(
-      { x: Math.round((size.width - w) / 2), y: Math.round((size.height - h) / 2), w, h, rotation: 0 },
-      size.width,
-      size.height,
-    );
+    const visibleExisting = localLayers.filter((l) => l.visible !== false);
+    const placed = findNonOverlappingPosition(w, h, visibleExisting, size.width, size.height);
     const next: CanvasLayer = {
       id: newLayerId(),
       kind: item.make(),
-      ...clamped,
+      ...placed,
       rotation: 0,
       opacity: 1,
       visible: true,
@@ -963,7 +958,7 @@ export function CanvasEditor({
 
   const pickImageForLayer = async (layerId: string) => {
     try {
-      const chosen = await pickMediaFile(t("displays.pickTitle"));
+      const chosen = await pickCanvasAsset(t("displays.pickTitle"));
       if (chosen) {
         updateLayerKind(layerId, (k) => (k.type === "image" ? { ...k, path: chosen } : k));
       }
@@ -1128,7 +1123,7 @@ export function CanvasEditor({
 
   const pickBackgroundImage = async () => {
     try {
-      const chosen = await pickMediaFile(t("displays.pickTitle"));
+      const chosen = await pickCanvasAsset(t("displays.pickTitle"));
       if (chosen) setScene(localBg, localLayers, chosen);
     } catch (e) {
       notify.error(errorMessage(e));
@@ -1174,11 +1169,11 @@ export function CanvasEditor({
               aria-label={item.manifest.name}
               disabled={disabled || localLayers.length >= CANVAS_MAX_LAYERS}
               onClick={() => insertHtmlWidget(item)}
-              className="group relative flex flex-col items-center gap-1 rounded-md border border-border bg-card/60 p-1.5 text-center transition-colors hover:border-ring disabled:opacity-40"
+              className="group relative flex flex-col items-center gap-1 rounded-md border border-border bg-card/60 p-1 text-center transition-colors hover:border-ring disabled:opacity-40"
             />
           }
         >
-          <div className="relative flex h-11 w-full items-center justify-center overflow-hidden rounded bg-[#0b0d12]">
+          <div className="relative flex h-9 w-full items-center justify-center overflow-hidden rounded bg-[#0b0d12]">
             {item.thumbnail_data_url ? (
               <img src={item.thumbnail_data_url} alt="" className="max-h-full max-w-full object-contain" />
             ) : (
@@ -1546,15 +1541,15 @@ export function CanvasEditor({
   );
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex min-h-0 flex-1 flex-col gap-2">
       {renderStageHeader ? renderStageHeader(stageElement) : stageElement}
 
-      <div className="flex flex-col gap-3 rounded-lg border border-border bg-card/40 p-3">
+      <div className="flex min-h-0 flex-1 flex-col gap-2 rounded-lg border border-border bg-card/40 p-2">
         {/* Compact toolbar */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2.5">
-          <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-1 border-b border-border pb-1.5">
+          <div className="flex flex-wrap items-center gap-1">
             <Input
-              className="h-7 w-36 text-xs font-medium"
+              className="h-7 w-20 text-xs font-medium min-[1180px]:w-32"
               value={designName}
               aria-label={t("displays.canvas.designName")}
               onChange={(e) => setDesignName(e.target.value)}
@@ -1568,9 +1563,9 @@ export function CanvasEditor({
               type="button"
               variant="outline"
               size="sm"
-              className="h-7 max-w-40 text-xs"
+              className="h-7 max-w-24 px-1.5 text-xs min-[1180px]:max-w-36 min-[1180px]:px-2"
               disabled={disabled}
-              title={localImage ?? undefined}
+              title={localImage ? mediaFileName(localImage) : undefined}
               onClick={() => void pickBackgroundImage()}
             >
               <ImageIcon className="mr-1 size-3.5 shrink-0" />
@@ -1590,12 +1585,12 @@ export function CanvasEditor({
                 <X />
               </Button>
             )}
-            <span className="font-mono text-xs text-muted-foreground">
+            <span className="hidden font-mono text-[11px] text-muted-foreground min-[1180px]:inline">
               {size.width} × {size.height}
             </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1">
             <Button
               type="button"
               variant="ghost"
@@ -1622,7 +1617,7 @@ export function CanvasEditor({
               type="button"
               variant="outline"
               size="sm"
-              className="h-7 text-xs"
+              className="h-7 px-1.5 text-xs min-[1180px]:px-2"
               disabled={disabled}
               onClick={() => setShowDesigns(true)}
             >
@@ -1633,7 +1628,7 @@ export function CanvasEditor({
               type="button"
               variant="outline"
               size="sm"
-              className="h-7 text-xs"
+              className="h-7 px-1.5 text-xs min-[1180px]:px-2"
               disabled={disabled}
               onClick={() => void handleSaveDesign()}
             >
@@ -1645,7 +1640,7 @@ export function CanvasEditor({
                 type="button"
                 variant="outline"
                 size="sm"
-                className="h-7 text-xs"
+                className="h-7 px-1.5 text-xs min-[1180px]:px-2"
                 disabled={disabled}
                 onClick={() => onApplySameSize(localBg, localLayers, localImage)}
               >
@@ -1656,7 +1651,7 @@ export function CanvasEditor({
               type="button"
               variant="default"
               size="sm"
-              className="h-7 text-xs"
+              className="h-7 px-2 text-xs min-[1180px]:px-2.5"
               disabled={disabled}
               onClick={() => onApply(localBg, localLayers, localImage)}
             >
@@ -1666,11 +1661,12 @@ export function CanvasEditor({
         </div>
 
         {/* Two independently-scrollable columns below sticky stage: Widgets/Layers | Properties */}
-        <div className="grid grid-cols-1 gap-3 min-[740px]:grid-cols-[250px_minmax(0,1fr)] min-[1180px]:grid-cols-[270px_minmax(0,1fr)]">
+        <div className="grid min-h-0 flex-1 grid-cols-1 gap-2.5 min-[740px]:grid-cols-[260px_minmax(0,1fr)] min-[1180px]:grid-cols-[280px_minmax(0,1fr)]">
           {/* Left: Widgets / Layers tabs */}
-          <div className="flex min-w-0 flex-col gap-2">
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-1.5">
             <Segmented<"widgets" | "layers">
               ariaLabel={t("displays.canvas.leftPanel")}
+              className="shrink-0"
               value={leftTab}
               onChange={setLeftTab}
               options={[
@@ -1691,13 +1687,13 @@ export function CanvasEditor({
             />
 
             {leftTab === "widgets" ? (
-              <div className="flex h-[max(230px,calc(100vh-445px))] max-h-[520px] flex-col gap-2">
+              <div className="flex min-h-0 flex-1 flex-col gap-1">
                 {/* Search + Filter */}
-                <div className="flex flex-col gap-1.5">
+                <div className="flex shrink-0 flex-col gap-1">
                   <div className="relative">
-                    <Search className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                    <Search className="pointer-events-none absolute top-1/2 left-2 size-3 -translate-y-1/2 text-muted-foreground" />
                     <Input
-                      className="h-7 pr-6 pl-7 text-xs"
+                      className="h-6 pr-6 pl-6 text-xs"
                       placeholder={t("displays.canvas.searchWidgets")}
                       value={widgetQuery}
                       onChange={(e) => setWidgetQuery(e.target.value)}
@@ -1726,7 +1722,7 @@ export function CanvasEditor({
                         type="button"
                         onClick={() => setWidgetFilter(key)}
                         className={cn(
-                          "rounded-md border px-2 py-0.5 text-[11px] font-medium transition-colors",
+                          "rounded-md border px-1.5 py-0 text-[11px] font-medium transition-colors",
                           widgetFilter === key
                             ? "border-ring bg-popover text-foreground"
                             : "border-border bg-card/60 text-muted-foreground hover:text-foreground",
@@ -1738,7 +1734,7 @@ export function CanvasEditor({
                   </div>
                 </div>
 
-                <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto pr-1">
+                <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-1">
                   {/* My widgets section */}
                   {(widgetFilter === "all" || widgetFilter === "mine") && (
                     <div className="flex flex-col gap-1.5 border-b border-border pb-2.5">
@@ -1814,7 +1810,7 @@ export function CanvasEditor({
                 </div>
               </div>
             ) : (
-              <div className="flex h-[max(230px,calc(100vh-445px))] max-h-[520px] flex-col gap-1 overflow-y-auto pr-1">
+              <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto pr-1">
                 {localLayers.length === 0 && (
                   <p className="py-4 text-center text-xs text-muted-foreground">{t("displays.canvas.noLayers")}</p>
                 )}
@@ -1933,7 +1929,10 @@ export function CanvasEditor({
           </div>
 
           {/* Right: Independently scrollable Properties */}
-          <div className="h-[max(230px,calc(100vh-445px))] max-h-[520px] min-w-0 overflow-x-hidden overflow-y-auto pr-1">
+          <div
+            data-testid="canvas-properties-scroll"
+            className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto pr-1"
+          >
             <CanvasProperties
               layer={selectedLayer}
               screenWidth={size.width}
