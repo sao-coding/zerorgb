@@ -221,7 +221,7 @@ export function MasterDetail({
       {/* Left column: resizable list on desktop (>=900px), horizontal strip < 900px */}
       <aside
         style={{ "--master-width": `${listWidth}px` } as CSSProperties}
-        className="flex shrink-0 flex-col border-b border-border bg-sidebar min-[900px]:h-full min-[900px]:w-[var(--master-width)] min-[900px]:border-b-0"
+        className="flex shrink-0 flex-col border-b border-border bg-sidebar min-[900px]:h-full min-[900px]:w-[min(var(--master-width),230px)] min-[1200px]:w-[var(--master-width)] min-[900px]:border-b-0"
       >
         <div className="flex shrink-0 items-center justify-between gap-2 px-4 pt-4 pb-3">
           <h1 className="min-w-0 break-words text-base font-semibold tracking-tight text-foreground">{title}</h1>
@@ -401,7 +401,12 @@ export function MasterDetail({
 
       {/* Right column: detail + controls + info sections */}
       <div className="min-w-0 flex-1 overflow-y-auto">
-        <div className={cn("mx-auto flex w-full flex-col gap-5 p-5 min-[900px]:p-7", PAGE_MAX_W)}>
+        <div
+          className={cn(
+            "mx-auto flex w-full flex-col gap-3 p-4 min-[900px]:p-5 min-[1200px]:gap-5 min-[1200px]:p-7",
+            PAGE_MAX_W,
+          )}
+        >
           {!loaded ? (
             <div className="flex flex-col gap-5">
               <Skeleton className="h-12 w-64 rounded-lg" />
@@ -443,14 +448,14 @@ export function MasterDetail({
                     </TabsList>
                   </Tabs>
                   {(tab ?? tabs[0].value) === tabs[0].value ? (
-                    <section className="rounded-[12px] bg-panel p-5">{controls}</section>
+                    <section className="rounded-[12px] bg-panel p-4 min-[1200px]:p-5">{controls}</section>
                   ) : (
                     infoSections
                   )}
                 </>
               ) : (
                 <>
-                  <section className="rounded-[12px] bg-panel p-5">{controls}</section>
+                  <section className="rounded-[12px] bg-panel p-4 min-[1200px]:p-5">{controls}</section>
                   {!isAll && infoSections}
                 </>
               )}

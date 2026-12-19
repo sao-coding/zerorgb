@@ -1,9 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
+  AlignCenterHorizontal,
+  AlignCenterVertical,
+  AlignEndHorizontal,
+  AlignEndVertical,
+  AlignStartHorizontal,
+  AlignStartVertical,
+  ArrowDown,
+  ArrowDownToLine,
+  ArrowUp,
+  ArrowUpToLine,
   Clock,
   Code2,
   Copy,
+  Download,
   Eye,
   EyeOff,
   Gauge,
@@ -11,18 +22,24 @@ import {
   Image as ImageIcon,
   Layers,
   LayoutGrid,
+  Lock,
   Plus,
+  Redo2,
+  RotateCw,
   Save,
+  Search,
   Trash2,
   Type,
+  Undo2,
+  Unlock,
   Upload,
   X,
 } from "lucide-react";
 import { open, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { useTranslation } from "react-i18next";
 import { ColorField } from "@/components/color-field";
-import { CanvasGallery } from "@/components/canvas-gallery";
 import { CanvasProperties } from "@/components/canvas-properties";
+import { DesignsDialog } from "@/components/designs-dialog";
 import { HtmlEngineBanner } from "@/components/html-engine-banner";
 import { HtmlWidgetEditor } from "@/components/html-widget-editor";
 import {
@@ -35,7 +52,19 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuShortcut,
+  ContextMenuSub,
+  ContextMenuSubContent,
+  ContextMenuSubTrigger,
+  ContextMenuTrigger,
+} from "@/components/ui/context-menu";
 import { Input } from "@/components/ui/input";
 import { Segmented } from "@/components/ui/segmented";
 import { useHtmlEngine } from "@/hooks/use-html-engine";
@@ -45,6 +74,7 @@ import {
   displayPreview,
   duplicateCanvas,
   errorMessage,
+  exportCanvasDataZip,
   exportCanvasZip,
   importDesignZip,
   listCanvases,
@@ -52,10 +82,22 @@ import {
   renameCanvas,
   saveCanvas,
 } from "@/lib/api";
-import { instantiateTemplate, listDesignTemplates, templateFits, type DesignTemplate } from "@/lib/design-templates";
-import { effectiveSize, mediaFileName } from "@/lib/display-utils";
+import {
+  alignLayerToScreen,
+  clampLayerToScreen,
+  computeMoveSnap,
+  computeResizeSnap,
+  MIN_LAYER_SIZE,
+  snapRotation,
+  type ResizeHandle,
+  type ScreenAlign,
+  type SpacingGuide,
+} from "@/lib/canvas-geometry";
+import { instantiateTemplate, listDesignTemplates, type DesignTemplate } from "@/lib/design-templates";
+import { effectiveSize, mediaFileName, pickMediaFile, STAGE_OUTER_CLASS, stageBoxStyle } from "@/lib/display-utils";
 import {
   createHtmlWidget,
+  deleteHtmlWidget,
   exportHtmlWidget,
   importHtmlWidget,
   listHtmlWidgets,
@@ -66,11 +108,7 @@ import type { CanvasLayer, DisplayInfo, ParamValue, Rgb, SavedCanvasSummary } fr
 import { cn } from "cn";
 
 export const CANVAS_MAX_LAYERS = 24;
-const SNAP_THRESHOLD = 6;
-const MIN_LAYER_SIZE = 12;
 const MAX_HISTORY = 60;
-
-type ResizeHandle = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
 const HANDLES: ResizeHandle[] = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
 
 interface CanvasEditorProps {
@@ -84,12 +122,14 @@ interface CanvasEditorProps {
   layers: CanvasLayer[];
   disabled?: boolean;
   sameSizeCount: number;
+  renderStageHeader?: (stage: React.ReactNode) => React.ReactNode;
   onApply: (backgroundColor: Rgb, layers: CanvasLayer[], background: string | null) => void;
   onApplySameSize: (backgroundColor: Rgb, layers: CanvasLayer[], background: string | null) => void;
 }
 
 interface Snapshot {
   bg: Rgb;
+  image: string | null;
   layers: CanvasLayer[];
 }
 
@@ -103,6 +143,9 @@ type DragState =
       origY: number;
       w: number;
       h: number;
+      rotation: number;
+      before: Snapshot;
+      moved: boolean;
     }
   | {
       kind: "resize";
@@ -114,6 +157,21 @@ type DragState =
       origY: number;
       origW: number;
       origH: number;
+      rotation: number;
+      before: Snapshot;
+      moved: boolean;
+    }
+  | {
+      kind: "rotate";
+      id: string;
+      centerX: number;
+      centerY: number;
+      w: number;
+      h: number;
+      x: number;
+      y: number;
+      before: Snapshot;
+      moved: boolean;
     };
 
 interface PaletteItem {
@@ -362,6 +420,10 @@ function layerSummary(layer: CanvasLayer, t: (k: string) => string): string {
   return t("displays.canvas.palette.date");
 }
 
+function isUserWidget(item: HtmlWidgetSummary): boolean {
+  return item.installed && item.source !== "store";
+}
+
 function LayerKindIcon({ type }: { type: CanvasLayer["kind"]["type"] }) {
   if (type === "image") return <ImageIcon className="size-3.5 shrink-0" />;
   if (type === "text") return <Type className="size-3.5 shrink-0" />;
@@ -373,43 +435,59 @@ function LayerKindIcon({ type }: { type: CanvasLayer["kind"]["type"] }) {
 
 function WidgetPaletteCard({ item, disabled, onAdd }: { item: PaletteItem; disabled?: boolean; onAdd: () => void }) {
   const { t } = useTranslation();
-  const [thumb, setThumb] = useState<string | undefined>(() => sampleThumbCache.get(item.key));
+  const dpr = typeof window !== "undefined" ? Math.min(3, Math.max(1, window.devicePixelRatio || 1)) : 1;
+  const sw = Math.round(item.sampleSize[0] * dpr);
+  const sh = Math.round(item.sampleSize[1] * dpr);
+  const cacheKey = `${item.key}:${sw}x${sh}`;
+  const [thumb, setThumb] = useState<string | undefined>(() => sampleThumbCache.get(cacheKey));
 
   useEffect(() => {
     if (thumb || item.key === "image") return;
     let dead = false;
-    const [w, h] = item.sampleSize;
     previewWidgetSample(
-      { id: item.key, kind: item.make(), x: 0, y: 0, w, h, rotation: 0, opacity: 1, visible: true },
-      w,
-      h,
+      { id: item.key, kind: item.make(), x: 0, y: 0, w: sw, h: sh, rotation: 0, opacity: 1, visible: true },
+      sw,
+      sh,
     )
       .then((url) => {
-        sampleThumbCache.set(item.key, url);
+        sampleThumbCache.set(cacheKey, url);
         if (!dead) setThumb(url);
       })
       .catch(() => {});
     return () => {
       dead = true;
     };
-  }, [item, thumb]);
+  }, [item, thumb, sw, sh, cacheKey]);
 
   return (
-    <button
-      type="button"
-      disabled={disabled}
-      onClick={onAdd}
-      className="flex flex-col items-center gap-1 rounded-md border border-border bg-card/60 p-1.5 text-center transition-colors hover:border-ring disabled:opacity-40"
-    >
-      <div className="flex h-11 w-full items-center justify-center overflow-hidden rounded bg-[#0b0d12]">
-        {thumb ? (
-          <img src={thumb} alt="" className="max-h-full max-w-full object-contain" />
-        ) : (
-          <LayerKindIcon type={item.make().type} />
-        )}
-      </div>
-      <span className="w-full truncate text-[10px] font-medium text-text-secondary">{t(item.labelKey)}</span>
-    </button>
+    <ContextMenu>
+      <ContextMenuTrigger
+        render={
+          <button
+            type="button"
+            aria-label={t(item.labelKey)}
+            disabled={disabled}
+            onClick={onAdd}
+            className="flex flex-col items-center gap-1 rounded-md border border-border bg-card/60 p-1.5 text-center transition-colors hover:border-ring disabled:opacity-40"
+          />
+        }
+      >
+        <div className="flex h-11 w-full items-center justify-center overflow-hidden rounded bg-[#0b0d12]">
+          {thumb ? (
+            <img src={thumb} alt="" className="max-h-full max-w-full object-contain" />
+          ) : (
+            <LayerKindIcon type={item.make().type} />
+          )}
+        </div>
+        <span className="w-full truncate text-[10px] font-medium text-text-secondary">{t(item.labelKey)}</span>
+      </ContextMenuTrigger>
+      <ContextMenuContent>
+        <ContextMenuItem disabled={disabled} onClick={onAdd}>
+          <Plus />
+          {t("displays.canvas.addToDesign")}
+        </ContextMenuItem>
+      </ContextMenuContent>
+    </ContextMenu>
   );
 }
 
@@ -423,6 +501,7 @@ export function CanvasEditor({
   layers,
   disabled,
   sameSizeCount,
+  renderStageHeader,
   onApply,
   onApplySameSize,
 }: CanvasEditorProps) {
@@ -430,35 +509,44 @@ export function CanvasEditor({
   const sensors = useSensors();
   const size = effectiveSize(info, rotation);
   const round = info.shape === "circle";
-  /** Wide bars get the whole row for the stage; palette and properties sit below it. */
-  const wideScreen = size.width / size.height > 1.6;
 
   const [designName, setDesignName] = useState(() => t("displays.canvas.untitledDesign"));
   const [localBg, setLocalBg] = useState<Rgb>(backgroundColor);
+  const [localImage, setLocalImage] = useState<string | null>(background);
   const [localLayers, setLocalLayers] = useState<CanvasLayer[]>(layers);
   const [selectedId, setSelectedId] = useState<string | null>(() => layers.at(-1)?.id ?? null);
+  const [flashLayerId, setFlashLayerId] = useState<string | null>(null);
   const [leftTab, setLeftTab] = useState<"widgets" | "layers">("widgets");
-  const [showPresets, setShowPresets] = useState(false);
+  const [widgetQuery, setWidgetQuery] = useState("");
+  const [widgetFilter, setWidgetFilter] = useState<"all" | "mine" | "builtin">("all");
+  const [showDesigns, setShowDesigns] = useState(false);
   const [templates, setTemplates] = useState<DesignTemplate[]>([]);
-  const [localImage, setLocalImage] = useState<string | null>(background);
   const [htmlWidgets, setHtmlWidgets] = useState<HtmlWidgetSummary[]>([]);
   const [editingWidgetId, setEditingWidgetId] = useState<string | null>(null);
   const [promptedEngine, setPromptedEngine] = useState(false);
   const [showEngineDialog, setShowEngineDialog] = useState(false);
   const [savedDesigns, setSavedDesigns] = useState<SavedCanvasSummary[]>([]);
   const [dragReorderId, setDragReorderId] = useState<string | null>(null);
-  const [snapGuides, setSnapGuides] = useState<{ x: number | null; y: number | null }>({ x: null, y: null });
+  const [snapGuides, setSnapGuides] = useState<{
+    xGuides: number[];
+    yGuides: number[];
+    spacingGuides: SpacingGuide[];
+  }>({ xGuides: [], yGuides: [], spacingGuides: [] });
 
   const [history, setHistory] = useState<Snapshot[]>([]);
   const [future, setFuture] = useState<Snapshot[]>([]);
 
   const [backendFrame, setBackendFrame] = useState<string | undefined>();
   const stageRef = useRef<HTMLDivElement>(null);
-  const [stageWidth, setStageWidth] = useState(320);
+  const layerItemRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const [stageWidth, setStageWidth] = useState(300);
   const dragRef = useRef<DragState | null>(null);
 
-  const commitHistory = useCallback((prevBg: Rgb, prevLayers: CanvasLayer[]) => {
-    setHistory((h) => [...h.slice(-(MAX_HISTORY - 1)), { bg: prevBg, layers: structuredClone(prevLayers) }]);
+  const commitSnapshot = useCallback((snap: Snapshot) => {
+    setHistory((h) => [
+      ...h.slice(-(MAX_HISTORY - 1)),
+      { bg: snap.bg, image: snap.image, layers: structuredClone(snap.layers) },
+    ]);
     setFuture([]);
   }, []);
 
@@ -496,44 +584,55 @@ export function CanvasEditor({
 
   const refreshStagePreview = useCallback(() => {
     if (!deviceId || !displayId) return;
-    displayPreview(deviceId, displayId, "", "cover", rotation, {
-      mode: "canvas",
-      background_color: localBg,
-      ...(localImage ? { background: localImage } : {}),
-      layers: localLayers,
-    })
+    const dpr = typeof window !== "undefined" ? Math.min(3, Math.max(1, window.devicePixelRatio || 1)) : 1;
+    const displayedHeight = (stageWidth * size.height) / Math.max(1, size.width);
+    const maxEdge = Math.max(64, Math.round(Math.max(stageWidth, displayedHeight) * dpr));
+    displayPreview(
+      deviceId,
+      displayId,
+      "",
+      "cover",
+      rotation,
+      {
+        mode: "canvas",
+        background_color: localBg,
+        ...(localImage ? { background: localImage } : {}),
+        layers: localLayers,
+      },
+      maxEdge,
+    )
       .then((url) => setBackendFrame(url))
       .catch(() => {});
-  }, [deviceId, displayId, rotation, localBg, localImage, localLayers]);
+  }, [deviceId, displayId, rotation, localBg, localImage, localLayers, stageWidth, size.width, size.height]);
 
-  // Backend WYSIWYG preview (150ms debounce)
   useEffect(() => {
     if (!deviceId || !displayId) return;
     const timer = setTimeout(() => {
       refreshStagePreview();
     }, 150);
-    return () => {
-      clearTimeout(timer);
-    };
+    return () => clearTimeout(timer);
   }, [deviceId, displayId, refreshStagePreview]);
 
   const selectedLayer = useMemo(() => localLayers.find((l) => l.id === selectedId) ?? null, [localLayers, selectedId]);
 
   const setScene = useCallback(
-    (nextBg: Rgb, nextLayers: CanvasLayer[], record = true) => {
-      if (record) commitHistory(localBg, localLayers);
+    (nextBg: Rgb, nextLayers: CanvasLayer[], nextImage: string | null = localImage, record = true) => {
+      if (record) commitSnapshot({ bg: localBg, image: localImage, layers: localLayers });
       setLocalBg(nextBg);
+      setLocalImage(nextImage);
       setLocalLayers(nextLayers);
     },
-    [commitHistory, localBg, localLayers],
+    [commitSnapshot, localBg, localImage, localLayers],
   );
 
   const reloadWidgets = useCallback(() => {
     listHtmlWidgets()
-      .then((list) => {
-        setHtmlWidgets(list);
-      })
+      .then(setHtmlWidgets)
       .catch(() => {});
+  }, []);
+
+  const reloadTemplates = useCallback(() => {
+    void listDesignTemplates().then(setTemplates);
   }, []);
 
   const engine = useHtmlEngine(() => {
@@ -553,9 +652,63 @@ export function CanvasEditor({
   }, [reloadWidgets]);
 
   useEffect(() => {
-    if (!showPresets) return;
-    void listDesignTemplates().then(setTemplates);
-  }, [showPresets]);
+    if (showDesigns) {
+      reloadTemplates();
+      refreshSaved();
+    }
+  }, [showDesigns, reloadTemplates, refreshSaved]);
+
+  // Keep flash highlight brief and scroll layer row into view when selected
+  useEffect(() => {
+    if (!flashLayerId) return;
+    const timer = setTimeout(() => setFlashLayerId(null), 950);
+    return () => clearTimeout(timer);
+  }, [flashLayerId]);
+
+  useEffect(() => {
+    if (leftTab === "layers" && selectedId) {
+      layerItemRefs.current[selectedId]?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    }
+  }, [leftTab, selectedId]);
+
+  const undo = useCallback(() => {
+    const prev = history.at(-1);
+    if (!prev) return;
+    setHistory((h) => h.slice(0, -1));
+    setFuture((f) => [...f, { bg: localBg, image: localImage, layers: structuredClone(localLayers) }]);
+    setLocalBg(prev.bg);
+    setLocalImage(prev.image);
+    setLocalLayers(prev.layers);
+    setSelectedId((cur) => (prev.layers.some((l) => l.id === cur) ? cur : (prev.layers.at(-1)?.id ?? null)));
+  }, [history, localBg, localImage, localLayers]);
+
+  const redo = useCallback(() => {
+    const next = future.at(-1);
+    if (!next) return;
+    setFuture((f) => f.slice(0, -1));
+    setHistory((h) => [...h, { bg: localBg, image: localImage, layers: structuredClone(localLayers) }]);
+    setLocalBg(next.bg);
+    setLocalImage(next.image);
+    setLocalLayers(next.layers);
+    setSelectedId((cur) => (next.layers.some((l) => l.id === cur) ? cur : (next.layers.at(-1)?.id ?? null)));
+  }, [future, localBg, localImage, localLayers]);
+
+  const undoRef = useRef(undo);
+  useEffect(() => {
+    undoRef.current = undo;
+  }, [undo]);
+
+  const announceAdded = useCallback(
+    (layer: CanvasLayer, displayLabel: string) => {
+      setSelectedId(layer.id);
+      setFlashLayerId(layer.id);
+      stageRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      notify.action(t("displays.canvas.addedToast", { name: displayLabel }), t("displays.canvas.undo"), () => {
+        undoRef.current();
+      });
+    },
+    [t],
+  );
 
   /** Add an HTML widget at its default size (shrunk to fit the screen), centered. */
   const insertHtmlWidget = (item: HtmlWidgetSummary) => {
@@ -568,19 +721,48 @@ export function CanvasEditor({
     const fit = Math.min(1, (size.width * 0.9) / Math.max(1, dw), (size.height * 0.9) / Math.max(1, dh));
     const w = Math.max(MIN_LAYER_SIZE, Math.round(dw * fit));
     const h = Math.max(MIN_LAYER_SIZE, Math.round(dh * fit));
+    const clamped = clampLayerToScreen(
+      { x: Math.round((size.width - w) / 2), y: Math.round((size.height - h) / 2), w, h, rotation: 0 },
+      size.width,
+      size.height,
+    );
     const next: CanvasLayer = {
       id: newLayerId(),
       kind: { type: "html", widget: item.manifest.id, version: item.manifest.version ?? null, params: defaults },
-      x: Math.round((size.width - w) / 2),
-      y: Math.round((size.height - h) / 2),
-      w,
-      h,
+      ...clamped,
       rotation: 0,
       opacity: 1,
       visible: true,
+      locked: false,
     };
     setScene(localBg, [...localLayers, next]);
-    setSelectedId(next.id);
+    announceAdded(next, item.manifest.name);
+  };
+
+  const addWidget = (item: PaletteItem) => {
+    if (disabled || localLayers.length >= CANVAS_MAX_LAYERS) return;
+    const [rw, rh] = item.refSize;
+    const maxW = size.width * 0.4;
+    const maxH = size.height * 0.4;
+    const s = Math.min(1, maxW / rw, maxH / rh);
+    const w = Math.max(MIN_LAYER_SIZE, Math.round(rw * s));
+    const h = Math.max(MIN_LAYER_SIZE, Math.round(rh * s));
+    const clamped = clampLayerToScreen(
+      { x: Math.round((size.width - w) / 2), y: Math.round((size.height - h) / 2), w, h, rotation: 0 },
+      size.width,
+      size.height,
+    );
+    const next: CanvasLayer = {
+      id: newLayerId(),
+      kind: item.make(),
+      ...clamped,
+      rotation: 0,
+      opacity: 1,
+      visible: true,
+      locked: false,
+    };
+    setScene(localBg, [...localLayers, next]);
+    announceAdded(next, t(item.labelKey));
   };
 
   const handleNewWidget = async () => {
@@ -593,6 +775,31 @@ export function CanvasEditor({
       const created = list.find((x) => x.manifest.id === id);
       if (created) insertHtmlWidget(created);
       setEditingWidgetId(id);
+    } catch (e) {
+      notify.error(errorMessage(e));
+    }
+  };
+
+  const duplicateHtmlAsMyWidget = async (item: HtmlWidgetSummary, attachToLayerId?: string) => {
+    const copyId = `${item.manifest.id}-${Date.now().toString(36)}`;
+    try {
+      await createHtmlWidget(copyId, `${item.manifest.name} (${t("displays.html.copy")})`, item.manifest.id);
+      if (attachToLayerId) {
+        updateLayerKind(attachToLayerId, (k) => (k.type === "html" ? { ...k, widget: copyId, version: null } : k));
+      }
+      reloadWidgets();
+      setEditingWidgetId(copyId);
+    } catch (e) {
+      notify.error(errorMessage(e));
+    }
+  };
+
+  const handleDeleteHtmlWidget = async (item: HtmlWidgetSummary) => {
+    if (!isUserWidget(item)) return;
+    try {
+      await deleteHtmlWidget(item.manifest.id);
+      reloadWidgets();
+      notify.success(t("displays.html.deleted"));
     } catch (e) {
       notify.error(errorMessage(e));
     }
@@ -643,9 +850,20 @@ export function CanvasEditor({
       const tpl = nextTemplates.find((x) => x.id === `design:${res.id}`);
       if (tpl) {
         const inst = instantiateTemplate(tpl, size.width, size.height);
+        await saveCanvas({
+          id: `d_${Date.now().toString(36)}`,
+          name: res.name,
+          width: size.width,
+          height: size.height,
+          round,
+          background_color: inst.background_color,
+          background: null,
+          layers: inst.layers,
+          updated_at: Date.now(),
+        });
+        refreshSaved();
         setDesignName(res.name);
-        setLocalImage(null);
-        setScene(inst.background_color, inst.layers);
+        setScene(inst.background_color, inst.layers, null);
         setSelectedId(inst.layers.at(-1)?.id ?? null);
       }
       notify.success(t("displays.canvas.importedDesign", { name: res.name }));
@@ -657,50 +875,19 @@ export function CanvasEditor({
   /** Built-in examples are read-only: editing one first makes a copy and points the layer at it. */
   const editWidgetCode = async (layerId: string, widgetId: string) => {
     const found = htmlWidgets.find((x) => x.manifest.id === widgetId);
-    if (found?.built_in && !found.installed) {
-      const copyId = `${widgetId}-${Date.now().toString(36)}`;
-      try {
-        await createHtmlWidget(copyId, `${found.manifest.name} (${t("displays.html.copy")})`, widgetId);
-        updateLayerKind(layerId, (k) => (k.type === "html" ? { ...k, widget: copyId, version: null } : k));
-        reloadWidgets();
-        setEditingWidgetId(copyId);
-      } catch (e) {
-        notify.error(errorMessage(e));
-      }
+    if (found && !isUserWidget(found)) {
+      await duplicateHtmlAsMyWidget(found, layerId);
       return;
     }
     setEditingWidgetId(widgetId);
   };
 
-  const addWidget = (item: PaletteItem) => {
-    if (disabled || localLayers.length >= CANVAS_MAX_LAYERS) return;
-    const [rw, rh] = item.refSize;
-    const maxW = size.width * 0.4;
-    const maxH = size.height * 0.4;
-    const s = Math.min(1, maxW / rw, maxH / rh);
-    const w = Math.max(MIN_LAYER_SIZE, Math.round(rw * s));
-    const h = Math.max(MIN_LAYER_SIZE, Math.round(rh * s));
-    const next: CanvasLayer = {
-      id: newLayerId(),
-      kind: item.make(),
-      x: Math.round((size.width - w) / 2),
-      y: Math.round((size.height - h) / 2),
-      w,
-      h,
-      rotation: 0,
-      opacity: 1,
-      visible: true,
-    };
-    setScene(localBg, [...localLayers, next]);
-    setSelectedId(next.id);
-  };
-
   const updateLayer = useCallback(
     (id: string, patch: Partial<CanvasLayer>, record = true) => {
       const next = localLayers.map((l) => (l.id === id ? { ...l, ...patch } : l));
-      setScene(localBg, next, record);
+      setScene(localBg, next, localImage, record);
     },
-    [localBg, localLayers, setScene],
+    [localBg, localImage, localLayers, setScene],
   );
 
   const updateLayerKind = useCallback(
@@ -716,16 +903,23 @@ export function CanvasEditor({
       if (localLayers.length >= CANVAS_MAX_LAYERS) return;
       const src = localLayers.find((l) => l.id === id);
       if (!src) return;
+      const offsetX = src.x + 12 + src.w <= size.width ? 12 : -12;
+      const offsetY = src.y + 12 + src.h <= size.height ? 12 : -12;
+      const clamped = clampLayerToScreen(
+        { x: src.x + offsetX, y: src.y + offsetY, w: src.w, h: src.h, rotation: src.rotation ?? 0 },
+        size.width,
+        size.height,
+      );
       const copy: CanvasLayer = {
         ...structuredClone(src),
         id: newLayerId(),
-        x: src.x + 12,
-        y: src.y + 12,
+        ...clamped,
+        locked: false,
       };
       setScene(localBg, [...localLayers, copy]);
       setSelectedId(copy.id);
     },
-    [localBg, localLayers, setScene],
+    [localBg, localLayers, setScene, size.width, size.height],
   );
 
   const deleteLayer = useCallback(
@@ -737,37 +931,67 @@ export function CanvasEditor({
     [localBg, localLayers, selectedId, setScene],
   );
 
-  const undo = useCallback(() => {
-    const prev = history.at(-1);
-    if (!prev) return;
-    setHistory((h) => h.slice(0, -1));
-    setFuture((f) => [...f, { bg: localBg, layers: structuredClone(localLayers) }]);
-    setLocalBg(prev.bg);
-    setLocalLayers(prev.layers);
-  }, [history, localBg, localLayers]);
+  const reorderLayer = useCallback(
+    (id: string, op: "forward" | "backward" | "front" | "back") => {
+      const idx = localLayers.findIndex((l) => l.id === id);
+      if (idx < 0) return;
+      const next = [...localLayers];
+      const [item] = next.splice(idx, 1);
+      if (op === "front") next.push(item);
+      else if (op === "back") next.unshift(item);
+      else if (op === "forward") next.splice(Math.min(next.length, idx + 1), 0, item);
+      else next.splice(Math.max(0, idx - 1), 0, item);
+      setScene(localBg, next);
+    },
+    [localBg, localLayers, setScene],
+  );
 
-  const redo = useCallback(() => {
-    const next = future.at(-1);
-    if (!next) return;
-    setFuture((f) => f.slice(0, -1));
-    setHistory((h) => [...h, { bg: localBg, layers: structuredClone(localLayers) }]);
-    setLocalBg(next.bg);
-    setLocalLayers(next.layers);
-  }, [future, localBg, localLayers]);
+  const alignLayer = useCallback(
+    (id: string, align: ScreenAlign) => {
+      const src = localLayers.find((l) => l.id === id);
+      if (!src || src.locked) return;
+      const nextRect = alignLayerToScreen(
+        { x: src.x, y: src.y, w: src.w, h: src.h, rotation: src.rotation ?? 0 },
+        align,
+        size.width,
+        size.height,
+      );
+      updateLayer(id, nextRect);
+    },
+    [localLayers, size.width, size.height, updateLayer],
+  );
+
+  const pickImageForLayer = async (layerId: string) => {
+    try {
+      const chosen = await pickMediaFile(t("displays.pickTitle"));
+      if (chosen) {
+        updateLayerKind(layerId, (k) => (k.type === "image" ? { ...k, path: chosen } : k));
+      }
+    } catch (e) {
+      notify.error(errorMessage(e));
+    }
+  };
 
   // Keyboard shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target?.isContentEditable) return;
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && e.key.toLowerCase() === "z") {
         e.preventDefault();
         if (e.shiftKey) redo();
         else undo();
         return;
       }
+      if (mod && e.key.toLowerCase() === "y") {
+        e.preventDefault();
+        redo();
+        return;
+      }
       if (!selectedLayer) return;
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "d") {
+      if (mod && e.key.toLowerCase() === "d") {
         e.preventDefault();
         duplicateLayer(selectedLayer.id);
         return;
@@ -777,118 +1001,106 @@ export function CanvasEditor({
         deleteLayer(selectedLayer.id);
         return;
       }
+      if (selectedLayer.locked) return;
       const step = e.shiftKey ? 10 : 1;
-      if (e.key === "ArrowLeft") {
+      let dx = 0;
+      let dy = 0;
+      if (e.key === "ArrowLeft") dx = -step;
+      else if (e.key === "ArrowRight") dx = step;
+      else if (e.key === "ArrowUp") dy = -step;
+      else if (e.key === "ArrowDown") dy = step;
+      if (dx !== 0 || dy !== 0) {
         e.preventDefault();
-        updateLayer(selectedLayer.id, { x: selectedLayer.x - step });
-      } else if (e.key === "ArrowRight") {
-        e.preventDefault();
-        updateLayer(selectedLayer.id, { x: selectedLayer.x + step });
-      } else if (e.key === "ArrowUp") {
-        e.preventDefault();
-        updateLayer(selectedLayer.id, { y: selectedLayer.y - step });
-      } else if (e.key === "ArrowDown") {
-        e.preventDefault();
-        updateLayer(selectedLayer.id, { y: selectedLayer.y + step });
+        const clamped = clampLayerToScreen(
+          {
+            x: selectedLayer.x + dx,
+            y: selectedLayer.y + dy,
+            w: selectedLayer.w,
+            h: selectedLayer.h,
+            rotation: selectedLayer.rotation ?? 0,
+          },
+          size.width,
+          size.height,
+        );
+        updateLayer(selectedLayer.id, { x: clamped.x, y: clamped.y });
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [selectedLayer, undo, redo, duplicateLayer, deleteLayer, updateLayer]);
+  }, [selectedLayer, undo, redo, duplicateLayer, deleteLayer, updateLayer, size.width, size.height]);
 
-  // Pointer drag / resize with snapping
+  // Pointer move / resize / rotate with snapping and bounds clamping
   useEffect(() => {
+    const snapThreshold = Math.max(4, Math.round(6 / Math.max(0.15, scale)));
     const onPointerMove = (e: PointerEvent) => {
       const d = dragRef.current;
       if (!d) return;
-      const dx = (e.clientX - d.startX) / scale;
-      const dy = (e.clientY - d.startY) / scale;
+      const others = localLayers.filter((l) => l.id !== d.id && l.visible !== false);
 
       if (d.kind === "move") {
-        let nx = Math.round(d.origX + dx);
-        let ny = Math.round(d.origY + dy);
-        let gx: number | null = null;
-        let gy: number | null = null;
-
-        const xTargets = [0, size.width / 2, size.width];
-        const yTargets = [0, size.height / 2, size.height];
-        for (const other of localLayers) {
-          if (other.id === d.id || other.visible === false) continue;
-          xTargets.push(other.x, other.x + other.w / 2, other.x + other.w);
-          yTargets.push(other.y, other.y + other.h / 2, other.y + other.h);
-        }
-
-        const xAnchors = [
-          { off: 0, pos: nx },
-          { off: d.w / 2, pos: nx + d.w / 2 },
-          { off: d.w, pos: nx + d.w },
-        ];
-        for (const tVal of xTargets) {
-          const hit = xAnchors.find((a) => Math.abs(a.pos - tVal) <= SNAP_THRESHOLD);
-          if (hit) {
-            nx = Math.round(tVal - hit.off);
-            gx = tVal;
-            break;
-          }
-        }
-
-        const yAnchors = [
-          { off: 0, pos: ny },
-          { off: d.h / 2, pos: ny + d.h / 2 },
-          { off: d.h, pos: ny + d.h },
-        ];
-        for (const tVal of yTargets) {
-          const hit = yAnchors.find((a) => Math.abs(a.pos - tVal) <= SNAP_THRESHOLD);
-          if (hit) {
-            ny = Math.round(tVal - hit.off);
-            gy = tVal;
-            break;
-          }
-        }
-
-        setSnapGuides({ x: gx, y: gy });
-        setLocalLayers((prev) => prev.map((l) => (l.id === d.id ? { ...l, x: nx, y: ny } : l)));
-      } else {
-        let nx = d.origX;
-        let ny = d.origY;
-        let nw = d.origW;
-        let nh = d.origH;
-        if (d.handle.includes("e")) nw = Math.max(MIN_LAYER_SIZE, Math.round(d.origW + dx));
-        if (d.handle.includes("s")) nh = Math.max(MIN_LAYER_SIZE, Math.round(d.origH + dy));
-        if (d.handle.includes("w")) {
-          const nextW = Math.max(MIN_LAYER_SIZE, Math.round(d.origW - dx));
-          nx = Math.round(d.origX + (d.origW - nextW));
-          nw = nextW;
-        }
-        if (d.handle.includes("n")) {
-          const nextH = Math.max(MIN_LAYER_SIZE, Math.round(d.origH - dy));
-          ny = Math.round(d.origY + (d.origH - nextH));
-          nh = nextH;
-        }
-        if (e.shiftKey && d.origW > 0 && d.origH > 0) {
-          const aspect = d.origW / d.origH;
-          if (d.handle === "n" || d.handle === "s") {
-            nw = Math.max(MIN_LAYER_SIZE, Math.round(nh * aspect));
-          } else {
-            nh = Math.max(MIN_LAYER_SIZE, Math.round(nw / aspect));
-          }
-        }
-        setLocalLayers((prev) => prev.map((l) => (l.id === d.id ? { ...l, x: nx, y: ny, w: nw, h: nh } : l)));
+        const dx = (e.clientX - d.startX) / scale;
+        const dy = (e.clientY - d.startY) / scale;
+        if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) d.moved = true;
+        const snapped = computeMoveSnap(
+          { x: d.origX + dx, y: d.origY + dy, w: d.w, h: d.h, rotation: d.rotation },
+          others,
+          size.width,
+          size.height,
+          snapThreshold,
+          e.altKey,
+        );
+        setSnapGuides({ xGuides: snapped.xGuides, yGuides: snapped.yGuides, spacingGuides: snapped.spacingGuides });
+        setLocalLayers((prev) => prev.map((l) => (l.id === d.id ? { ...l, x: snapped.x, y: snapped.y } : l)));
+      } else if (d.kind === "resize") {
+        const dx = (e.clientX - d.startX) / scale;
+        const dy = (e.clientY - d.startY) / scale;
+        if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) d.moved = true;
+        const resized = computeResizeSnap(
+          { x: d.origX, y: d.origY, w: d.origW, h: d.origH, rotation: d.rotation },
+          d.handle,
+          dx,
+          dy,
+          others,
+          size.width,
+          size.height,
+          snapThreshold,
+          { keepAspect: e.shiftKey, disableSnap: e.altKey },
+        );
+        setSnapGuides({ xGuides: resized.xGuides, yGuides: resized.yGuides, spacingGuides: [] });
+        setLocalLayers((prev) =>
+          prev.map((l) => (l.id === d.id ? { ...l, x: resized.x, y: resized.y, w: resized.w, h: resized.h } : l)),
+        );
+      } else if (d.kind === "rotate") {
+        d.moved = true;
+        const rad = Math.atan2(e.clientY - d.centerY, e.clientX - d.centerX);
+        const deg = (rad * 180) / Math.PI + 90;
+        const nextRot = snapRotation(deg, e.shiftKey);
+        const clamped = clampLayerToScreen(
+          { x: d.x, y: d.y, w: d.w, h: d.h, rotation: nextRot },
+          size.width,
+          size.height,
+        );
+        setLocalLayers((prev) => prev.map((l) => (l.id === d.id ? { ...l, ...clamped, rotation: nextRot } : l)));
       }
     };
+
     const onPointerUp = () => {
-      if (dragRef.current) {
-        dragRef.current = null;
-        setSnapGuides({ x: null, y: null });
+      const d = dragRef.current;
+      if (!d) return;
+      if (d.moved) {
+        commitSnapshot(d.before);
       }
+      dragRef.current = null;
+      setSnapGuides({ xGuides: [], yGuides: [], spacingGuides: [] });
     };
+
     window.addEventListener("pointermove", onPointerMove);
     window.addEventListener("pointerup", onPointerUp);
     return () => {
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pointerup", onPointerUp);
     };
-  }, [scale, size.width, size.height, localLayers]);
+  }, [scale, size.width, size.height, localLayers, commitSnapshot]);
 
   const handleSaveDesign = async () => {
     try {
@@ -913,30 +1125,436 @@ export function CanvasEditor({
 
   const templateName = (tpl: DesignTemplate) =>
     tpl.nameKey ? t(tpl.nameKey, { defaultValue: tpl.name ?? tpl.id }) : (tpl.name ?? tpl.id);
-  const matchingTemplates = templates.filter((tpl) => templateFits(tpl.targets, size.width, size.height, round));
 
   const pickBackgroundImage = async () => {
     try {
-      const chosen = await open({
-        multiple: false,
-        directory: false,
-        title: t("displays.pickTitle"),
-        filters: [{ name: t("displays.pickFilter"), extensions: ["png", "jpg", "jpeg", "gif"] }],
-      });
-      if (typeof chosen === "string") setLocalImage(chosen);
+      const chosen = await pickMediaFile(t("displays.pickTitle"));
+      if (chosen) setScene(localBg, localLayers, chosen);
     } catch (e) {
       notify.error(errorMessage(e));
     }
   };
 
+  const queryNorm = widgetQuery.trim().toLowerCase();
+  const myHtmlWidgets = useMemo(
+    () =>
+      htmlWidgets.filter(
+        (w) =>
+          isUserWidget(w) &&
+          (!queryNorm ||
+            w.manifest.name.toLowerCase().includes(queryNorm) ||
+            w.manifest.id.toLowerCase().includes(queryNorm)),
+      ),
+    [htmlWidgets, queryNorm],
+  );
+  const otherHtmlWidgets = useMemo(
+    () =>
+      htmlWidgets.filter(
+        (w) =>
+          !isUserWidget(w) &&
+          (!queryNorm ||
+            w.manifest.name.toLowerCase().includes(queryNorm) ||
+            w.manifest.id.toLowerCase().includes(queryNorm)),
+      ),
+    [htmlWidgets, queryNorm],
+  );
+  const filteredBuiltins = useMemo(
+    () => PALETTE_ITEMS.filter((item) => !queryNorm || t(item.labelKey).toLowerCase().includes(queryNorm)),
+    [queryNorm, t],
+  );
+
+  const renderHtmlCard = (item: HtmlWidgetSummary) => {
+    const mine = isUserWidget(item);
+    return (
+      <ContextMenu key={item.manifest.id}>
+        <ContextMenuTrigger
+          render={
+            <button
+              type="button"
+              aria-label={item.manifest.name}
+              disabled={disabled || localLayers.length >= CANVAS_MAX_LAYERS}
+              onClick={() => insertHtmlWidget(item)}
+              className="group relative flex flex-col items-center gap-1 rounded-md border border-border bg-card/60 p-1.5 text-center transition-colors hover:border-ring disabled:opacity-40"
+            />
+          }
+        >
+          <div className="relative flex h-11 w-full items-center justify-center overflow-hidden rounded bg-[#0b0d12]">
+            {item.thumbnail_data_url ? (
+              <img src={item.thumbnail_data_url} alt="" className="max-h-full max-w-full object-contain" />
+            ) : (
+              <Code2 className="size-3.5 text-muted-foreground" />
+            )}
+            {mine && (
+              <span className="pointer-events-none absolute top-0.5 right-0.5 rounded bg-background/85 p-0.5 text-muted-foreground">
+                <Code2 className="size-3" />
+              </span>
+            )}
+          </div>
+          <span className="w-full truncate text-[10px] font-medium text-text-secondary">{item.manifest.name}</span>
+        </ContextMenuTrigger>
+        <ContextMenuContent>
+          <ContextMenuItem
+            disabled={disabled || localLayers.length >= CANVAS_MAX_LAYERS}
+            onClick={() => insertHtmlWidget(item)}
+          >
+            <Plus />
+            {t("displays.canvas.addToDesign")}
+          </ContextMenuItem>
+          {mine ? (
+            <ContextMenuItem onClick={() => setEditingWidgetId(item.manifest.id)}>
+              <Code2 />
+              {t("displays.html.editCode")}
+            </ContextMenuItem>
+          ) : null}
+          <ContextMenuItem onClick={() => void duplicateHtmlAsMyWidget(item)}>
+            <Copy />
+            {t("displays.html.duplicateAsMine")}
+          </ContextMenuItem>
+          <ContextMenuItem onClick={() => void handleExportWidget(item.manifest.id)}>
+            <Download />
+            {t("displays.html.exportZip")}
+          </ContextMenuItem>
+          {mine && (
+            <>
+              <ContextMenuSeparator />
+              <ContextMenuItem variant="destructive" onClick={() => void handleDeleteHtmlWidget(item)}>
+                <Trash2 />
+                {t("displays.canvas.delete")}
+              </ContextMenuItem>
+            </>
+          )}
+        </ContextMenuContent>
+      </ContextMenu>
+    );
+  };
+
+  const renderLayerContextMenuContent = (layer: CanvasLayer) => {
+    const visible = layer.visible !== false;
+    const locked = Boolean(layer.locked);
+    return (
+      <ContextMenuContent>
+        {layer.kind.type === "html" && (
+          <>
+            <ContextMenuItem
+              onClick={() => {
+                if (layer.kind.type === "html") void editWidgetCode(layer.id, layer.kind.widget);
+              }}
+            >
+              <Code2 />
+              {t("displays.html.editCode")}
+            </ContextMenuItem>
+            <ContextMenuSeparator />
+          </>
+        )}
+        {layer.kind.type === "image" && (
+          <>
+            <ContextMenuItem onClick={() => void pickImageForLayer(layer.id)}>
+              <ImageIcon />
+              {t("displays.chooseFile")}
+            </ContextMenuItem>
+            <ContextMenuSeparator />
+          </>
+        )}
+        <ContextMenuItem disabled={localLayers.length >= CANVAS_MAX_LAYERS} onClick={() => duplicateLayer(layer.id)}>
+          <Copy />
+          {t("displays.canvas.duplicate")}
+          <ContextMenuShortcut>Ctrl+D</ContextMenuShortcut>
+        </ContextMenuItem>
+        <ContextMenuItem variant="destructive" onClick={() => deleteLayer(layer.id)}>
+          <Trash2 />
+          {t("displays.canvas.delete")}
+          <ContextMenuShortcut>Del</ContextMenuShortcut>
+        </ContextMenuItem>
+        <ContextMenuSeparator />
+        <ContextMenuSub>
+          <ContextMenuSubTrigger>
+            <Layers />
+            {t("displays.canvas.orderMenu")}
+          </ContextMenuSubTrigger>
+          <ContextMenuSubContent>
+            <ContextMenuItem onClick={() => reorderLayer(layer.id, "front")}>
+              <ArrowUpToLine />
+              {t("displays.canvas.toFront")}
+            </ContextMenuItem>
+            <ContextMenuItem onClick={() => reorderLayer(layer.id, "forward")}>
+              <ArrowUp />
+              {t("displays.canvas.bringForward")}
+            </ContextMenuItem>
+            <ContextMenuItem onClick={() => reorderLayer(layer.id, "backward")}>
+              <ArrowDown />
+              {t("displays.canvas.sendBackward")}
+            </ContextMenuItem>
+            <ContextMenuItem onClick={() => reorderLayer(layer.id, "back")}>
+              <ArrowDownToLine />
+              {t("displays.canvas.toBack")}
+            </ContextMenuItem>
+          </ContextMenuSubContent>
+        </ContextMenuSub>
+        <ContextMenuSub>
+          <ContextMenuSubTrigger disabled={locked}>
+            <AlignCenterHorizontal />
+            {t("displays.canvas.alignMenu")}
+          </ContextMenuSubTrigger>
+          <ContextMenuSubContent>
+            <ContextMenuItem disabled={locked} onClick={() => alignLayer(layer.id, "left")}>
+              <AlignStartVertical />
+              {t("displays.canvas.alignLeft")}
+            </ContextMenuItem>
+            <ContextMenuItem disabled={locked} onClick={() => alignLayer(layer.id, "center")}>
+              <AlignCenterVertical />
+              {t("displays.canvas.alignCenter")}
+            </ContextMenuItem>
+            <ContextMenuItem disabled={locked} onClick={() => alignLayer(layer.id, "right")}>
+              <AlignEndVertical />
+              {t("displays.canvas.alignRight")}
+            </ContextMenuItem>
+            <ContextMenuSeparator />
+            <ContextMenuItem disabled={locked} onClick={() => alignLayer(layer.id, "top")}>
+              <AlignStartHorizontal />
+              {t("displays.canvas.alignTop")}
+            </ContextMenuItem>
+            <ContextMenuItem disabled={locked} onClick={() => alignLayer(layer.id, "middle")}>
+              <AlignCenterHorizontal />
+              {t("displays.canvas.alignMiddle")}
+            </ContextMenuItem>
+            <ContextMenuItem disabled={locked} onClick={() => alignLayer(layer.id, "bottom")}>
+              <AlignEndHorizontal />
+              {t("displays.canvas.alignBottom")}
+            </ContextMenuItem>
+          </ContextMenuSubContent>
+        </ContextMenuSub>
+        <ContextMenuSeparator />
+        <ContextMenuItem onClick={() => updateLayer(layer.id, { locked: !locked })}>
+          {locked ? <Unlock /> : <Lock />}
+          {locked ? t("displays.canvas.unlock") : t("displays.canvas.lock")}
+        </ContextMenuItem>
+        <ContextMenuItem onClick={() => updateLayer(layer.id, { visible: !visible })}>
+          {visible ? <EyeOff /> : <Eye />}
+          {visible ? t("displays.canvas.hide") : t("displays.canvas.show")}
+        </ContextMenuItem>
+      </ContextMenuContent>
+    );
+  };
+
+  const stageElement = (
+    <div className={STAGE_OUTER_CLASS}>
+      <div
+        ref={stageRef}
+        onPointerDown={() => setSelectedId(null)}
+        className={cn("relative select-none overflow-hidden border border-border-subtle", !round && "rounded-lg")}
+        style={stageBoxStyle(size, localBg, round)}
+      >
+        {backendFrame && (
+          <img
+            src={backendFrame}
+            alt={t("displays.preview")}
+            draggable={false}
+            className="pointer-events-none size-full object-fill"
+          />
+        )}
+
+        {localLayers.map((layer) => {
+          if (layer.visible === false) return null;
+          const isSelected = layer.id === selectedId;
+          const isFlashing = layer.id === flashLayerId;
+          const locked = Boolean(layer.locked);
+          const rot = layer.rotation ?? 0;
+          return (
+            <ContextMenu key={layer.id}>
+              <ContextMenuTrigger
+                render={
+                  <div
+                    onPointerDown={(e) => {
+                      if (disabled || e.button !== 0) return;
+                      e.stopPropagation();
+                      setSelectedId(layer.id);
+                      if (locked) return;
+                      dragRef.current = {
+                        kind: "move",
+                        id: layer.id,
+                        startX: e.clientX,
+                        startY: e.clientY,
+                        origX: layer.x,
+                        origY: layer.y,
+                        w: layer.w,
+                        h: layer.h,
+                        rotation: rot,
+                        before: { bg: localBg, image: localImage, layers: structuredClone(localLayers) },
+                        moved: false,
+                      };
+                    }}
+                    onDoubleClick={(e) => {
+                      if (disabled) return;
+                      e.stopPropagation();
+                      if (layer.kind.type === "html") {
+                        void editWidgetCode(layer.id, layer.kind.widget);
+                      } else if (layer.kind.type === "image") {
+                        void pickImageForLayer(layer.id);
+                      }
+                    }}
+                    className={cn(
+                      "absolute",
+                      locked ? "cursor-default" : "cursor-move",
+                      isFlashing
+                        ? "ring-2 ring-sky-400"
+                        : isSelected
+                          ? "ring-1 ring-cyan-400"
+                          : "hover:ring-1 hover:ring-white/30",
+                    )}
+                    style={{
+                      left: layer.x * scale,
+                      top: layer.y * scale,
+                      width: layer.w * scale,
+                      height: layer.h * scale,
+                      transform: rot ? `rotate(${rot}deg)` : undefined,
+                      transformOrigin: "center center",
+                    }}
+                  />
+                }
+              >
+                {isSelected && locked && (
+                  <span className="pointer-events-none absolute top-1 right-1 rounded bg-background/85 p-0.5 text-muted-foreground">
+                    <Lock className="size-2.5" />
+                  </span>
+                )}
+                {isSelected && !locked && (
+                  <>
+                    {/* Rotation handle above top-center */}
+                    <div
+                      title={t("displays.canvas.rotationSnapHint")}
+                      onPointerDown={(e) => {
+                        if (disabled || e.button !== 0) return;
+                        e.stopPropagation();
+                        const stageRect = stageRef.current?.getBoundingClientRect();
+                        if (!stageRect) return;
+                        const centerX = stageRect.left + (layer.x + layer.w / 2) * scale;
+                        const centerY = stageRect.top + (layer.y + layer.h / 2) * scale;
+                        dragRef.current = {
+                          kind: "rotate",
+                          id: layer.id,
+                          centerX,
+                          centerY,
+                          x: layer.x,
+                          y: layer.y,
+                          w: layer.w,
+                          h: layer.h,
+                          before: { bg: localBg, image: localImage, layers: structuredClone(localLayers) },
+                          moved: false,
+                        };
+                      }}
+                      className="absolute -top-5 left-1/2 flex size-3.5 -translate-x-1/2 cursor-grab items-center justify-center rounded-full border border-cyan-400 bg-background text-cyan-400"
+                    >
+                      <RotateCw className="size-2" />
+                    </div>
+                    {HANDLES.map((handle) => (
+                      <div
+                        key={handle}
+                        onPointerDown={(e) => {
+                          if (disabled || e.button !== 0) return;
+                          e.stopPropagation();
+                          dragRef.current = {
+                            kind: "resize",
+                            handle,
+                            id: layer.id,
+                            startX: e.clientX,
+                            startY: e.clientY,
+                            origX: layer.x,
+                            origY: layer.y,
+                            origW: layer.w,
+                            origH: layer.h,
+                            rotation: rot,
+                            before: { bg: localBg, image: localImage, layers: structuredClone(localLayers) },
+                            moved: false,
+                          };
+                        }}
+                        className={cn(
+                          "absolute size-2.5 rounded-xs border border-cyan-400 bg-background",
+                          handle === "nw" && "-left-1 -top-1 cursor-nwse-resize",
+                          handle === "n" && "-top-1 left-1/2 -translate-x-1/2 cursor-ns-resize",
+                          handle === "ne" && "-right-1 -top-1 cursor-nesw-resize",
+                          handle === "e" && "-right-1 top-1/2 -translate-y-1/2 cursor-ew-resize",
+                          handle === "se" && "-bottom-1 -right-1 cursor-nwse-resize",
+                          handle === "s" && "-bottom-1 left-1/2 -translate-x-1/2 cursor-ns-resize",
+                          handle === "sw" && "-bottom-1 -left-1 cursor-nesw-resize",
+                          handle === "w" && "-left-1 top-1/2 -translate-y-1/2 cursor-ew-resize",
+                        )}
+                      />
+                    ))}
+                  </>
+                )}
+              </ContextMenuTrigger>
+              {renderLayerContextMenuContent(layer)}
+            </ContextMenu>
+          );
+        })}
+
+        {/* Alignment snap guide lines */}
+        {snapGuides.xGuides.map((gx) => (
+          <div
+            key={`gx_${gx}`}
+            className="pointer-events-none absolute inset-y-0 w-px bg-cyan-400/85"
+            style={{ left: gx * scale }}
+          />
+        ))}
+        {snapGuides.yGuides.map((gy) => (
+          <div
+            key={`gy_${gy}`}
+            className="pointer-events-none absolute inset-x-0 h-px bg-cyan-400/85"
+            style={{ top: gy * scale }}
+          />
+        ))}
+        {/* Equal spacing hints */}
+        {snapGuides.spacingGuides.map((sg, idx) =>
+          sg.segments.map((seg, sIdx) =>
+            sg.axis === "x" ? (
+              <div
+                key={`sp_x_${idx}_${sIdx}`}
+                className="pointer-events-none absolute flex items-center justify-center border-x border-amber-400/90"
+                style={{
+                  left: seg.from * scale,
+                  width: Math.max(1, (seg.to - seg.from) * scale),
+                  top: seg.cross * scale - 6,
+                  height: 12,
+                }}
+              >
+                <span className="h-px w-full bg-amber-400/90" />
+                <span className="absolute -top-3.5 rounded bg-popover/90 px-1 font-mono text-[9px] text-amber-300">
+                  {seg.gap}
+                </span>
+              </div>
+            ) : (
+              <div
+                key={`sp_y_${idx}_${sIdx}`}
+                className="pointer-events-none absolute flex items-center justify-center border-y border-amber-400/90"
+                style={{
+                  top: seg.from * scale,
+                  height: Math.max(1, (seg.to - seg.from) * scale),
+                  left: seg.cross * scale - 6,
+                  width: 12,
+                }}
+              >
+                <span className="h-full w-px bg-amber-400/90" />
+                <span className="absolute left-3.5 rounded bg-popover/90 px-1 font-mono text-[9px] text-amber-300">
+                  {seg.gap}
+                </span>
+              </div>
+            ),
+          ),
+        )}
+      </div>
+    </div>
+  );
+
   return (
     <div className="flex flex-col gap-3">
+      {renderStageHeader ? renderStageHeader(stageElement) : stageElement}
+
       <div className="flex flex-col gap-3 rounded-lg border border-border bg-card/40 p-3">
-        {/* Top bar */}
+        {/* Compact toolbar */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2.5">
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
             <Input
-              className="h-7 w-40 text-xs font-medium"
+              className="h-7 w-36 text-xs font-medium"
               value={designName}
               aria-label={t("displays.canvas.designName")}
               onChange={(e) => setDesignName(e.target.value)}
@@ -950,7 +1568,7 @@ export function CanvasEditor({
               type="button"
               variant="outline"
               size="sm"
-              className="h-7 max-w-44 text-xs"
+              className="h-7 max-w-40 text-xs"
               disabled={disabled}
               title={localImage ?? undefined}
               onClick={() => void pickBackgroundImage()}
@@ -967,7 +1585,7 @@ export function CanvasEditor({
                 size="icon-sm"
                 aria-label={t("displays.canvas.clearBackgroundImage")}
                 disabled={disabled}
-                onClick={() => setLocalImage(null)}
+                onClick={() => setScene(localBg, localLayers, null)}
               >
                 <X />
               </Button>
@@ -976,17 +1594,40 @@ export function CanvasEditor({
               {size.width} × {size.height}
             </span>
           </div>
+
           <div className="flex flex-wrap items-center gap-1.5">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              disabled={disabled || history.length === 0}
+              title={`${t("displays.canvas.undo")} (Ctrl+Z)`}
+              aria-label={t("displays.canvas.undo")}
+              onClick={undo}
+            >
+              <Undo2 className="size-3.5" />
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              disabled={disabled || future.length === 0}
+              title={`${t("displays.canvas.redo")} (Ctrl+Y)`}
+              aria-label={t("displays.canvas.redo")}
+              onClick={redo}
+            >
+              <Redo2 className="size-3.5" />
+            </Button>
             <Button
               type="button"
               variant="outline"
               size="sm"
               className="h-7 text-xs"
               disabled={disabled}
-              onClick={() => setShowPresets((v) => !v)}
+              onClick={() => setShowDesigns(true)}
             >
               <LayoutGrid className="mr-1 size-3.5" />
-              {t("displays.canvas.templates")}
+              {t("displays.canvas.designsPickerButton")}
             </Button>
             <Button
               type="button"
@@ -1024,45 +1665,10 @@ export function CanvasEditor({
           </div>
         </div>
 
-        {showPresets && (
-          <div className="grid grid-cols-2 gap-2 rounded-md border border-border bg-background/60 p-2 sm:grid-cols-4">
-            {matchingTemplates.length === 0 && (
-              <p className="col-span-full py-2 text-center text-xs text-muted-foreground">
-                {t("displays.canvas.noTemplates")}
-              </p>
-            )}
-            {matchingTemplates.map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() => {
-                  const inst = instantiateTemplate(p, size.width, size.height);
-                  setDesignName(templateName(p));
-                  setLocalImage(null);
-                  setScene(inst.background_color, inst.layers);
-                  setSelectedId(inst.layers.at(-1)?.id ?? null);
-                  setShowPresets(false);
-                }}
-                className="flex flex-col items-start gap-0.5 rounded border border-border bg-card px-2.5 py-1.5 text-left text-xs hover:border-ring"
-              >
-                <span className="font-medium text-foreground">{templateName(p)}</span>
-                <span className="text-[11px] text-muted-foreground">
-                  {p.layers.length} {t("displays.canvas.layersCount")}
-                </span>
-              </button>
-            ))}
-          </div>
-        )}
-
-        {/* 3-column editor */}
-        <div
-          className={cn(
-            "grid grid-cols-1 gap-3",
-            wideScreen ? "lg:grid-cols-[240px_minmax(0,1fr)]" : "lg:grid-cols-[240px_minmax(0,1fr)_300px]",
-          )}
-        >
+        {/* Two independently-scrollable columns below sticky stage: Widgets/Layers | Properties */}
+        <div className="grid grid-cols-1 gap-3 min-[740px]:grid-cols-[250px_minmax(0,1fr)] min-[1180px]:grid-cols-[270px_minmax(0,1fr)]">
           {/* Left: Widgets / Layers tabs */}
-          <div className="flex flex-col gap-2">
+          <div className="flex min-w-0 flex-col gap-2">
             <Segmented<"widgets" | "layers">
               ariaLabel={t("displays.canvas.leftPanel")}
               value={leftTab}
@@ -1071,291 +1677,267 @@ export function CanvasEditor({
                 { value: "widgets", label: t("displays.canvas.tabWidgets"), icon: <LayoutGrid /> },
                 {
                   value: "layers",
-                  label: `${t("displays.canvas.layers")} (${localLayers.length})`,
+                  label: (
+                    <span className="inline-flex items-center gap-1.5">
+                      <span>{t("displays.canvas.layers")}</span>
+                      <Badge variant="secondary" className="h-4 px-1.5 font-mono text-[10px]">
+                        {localLayers.length}
+                      </Badge>
+                    </span>
+                  ),
                   icon: <Layers />,
                 },
               ]}
             />
 
             {leftTab === "widgets" ? (
-              <div className="flex max-h-[460px] flex-col gap-2 overflow-y-auto pr-0.5">
-                <div className="flex flex-col gap-2 border-b border-border pb-2">
-                  <div className="flex items-center justify-between gap-1 ">
-                    <span className="text-[11px] font-medium text-text-secondary">{t("displays.html.title")}</span>
-                    <div className="flex items-center gap-1">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        title={t("displays.html.importZip")}
-                        aria-label={t("displays.html.importZip")}
-                        disabled={disabled}
-                        onClick={() => void handleImportWidget()}
-                      >
-                        <Upload />
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        className="h-6 text-[11px]"
-                        disabled={disabled}
-                        onClick={() => void handleNewWidget()}
-                      >
-                        <Plus className="mr-1 size-3" />
-                        {t("displays.html.newWidget")}
-                      </Button>
-                    </div>
-                  </div>
-                  <HtmlEngineBanner
-                    status={engine.status}
-                    downloading={engine.downloading}
-                    progress={engine.progress}
-                    onDownload={() => void engine.download()}
-                  />
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {htmlWidgets.map((item) => (
+              <div className="flex h-[max(260px,calc(100vh-430px))] max-h-[520px] flex-col gap-2">
+                {/* Search + Filter */}
+                <div className="flex flex-col gap-1.5">
+                  <div className="relative">
+                    <Search className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                    <Input
+                      className="h-7 pr-6 pl-7 text-xs"
+                      placeholder={t("displays.canvas.searchWidgets")}
+                      value={widgetQuery}
+                      onChange={(e) => setWidgetQuery(e.target.value)}
+                    />
+                    {widgetQuery && (
                       <button
-                        key={item.manifest.id}
                         type="button"
-                        disabled={disabled || localLayers.length >= CANVAS_MAX_LAYERS}
-                        onClick={() => insertHtmlWidget(item)}
-                        className="flex flex-col items-center gap-1 rounded-md border border-border bg-card/60 p-1.5 text-center transition-colors hover:border-ring disabled:opacity-40"
+                        aria-label={t("common.clear")}
+                        onClick={() => setWidgetQuery("")}
+                        className="absolute top-1/2 right-1.5 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground"
                       >
-                        <div className="flex h-11 w-full items-center justify-center overflow-hidden rounded bg-[#0b0d12]">
-                          {item.thumbnail_data_url ? (
-                            <img
-                              src={item.thumbnail_data_url}
-                              alt=""
-                              className="max-h-full max-w-full object-contain"
-                            />
-                          ) : (
-                            <Code2 className="size-3.5 text-muted-foreground" />
-                          )}
-                        </div>
-                        <span className="w-full truncate text-[10px] font-medium text-text-secondary">
-                          {item.manifest.name}
-                        </span>
+                        <X className="size-3" />
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap gap-1">
+                    {(
+                      [
+                        ["all", t("displays.canvas.filterAll")],
+                        ["mine", `${t("displays.html.myWidgets")} (${myHtmlWidgets.length})`],
+                        ["builtin", t("displays.canvas.filterBuiltin")],
+                      ] as const
+                    ).map(([key, label]) => (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => setWidgetFilter(key)}
+                        className={cn(
+                          "rounded-md border px-2 py-0.5 text-[11px] font-medium transition-colors",
+                          widgetFilter === key
+                            ? "border-ring bg-popover text-foreground"
+                            : "border-border bg-card/60 text-muted-foreground hover:text-foreground",
+                        )}
+                      >
+                        {label}
                       </button>
                     ))}
                   </div>
                 </div>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {PALETTE_ITEMS.map((item) => (
-                    <WidgetPaletteCard
-                      key={item.key}
-                      item={item}
-                      disabled={disabled || localLayers.length >= CANVAS_MAX_LAYERS}
-                      onAdd={() => addWidget(item)}
-                    />
-                  ))}
+
+                <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto pr-1">
+                  {/* My widgets section */}
+                  {(widgetFilter === "all" || widgetFilter === "mine") && (
+                    <div className="flex flex-col gap-1.5 border-b border-border pb-2.5">
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-[11px] font-medium text-foreground">{t("displays.html.myWidgets")}</span>
+                        <div className="flex items-center gap-1">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            title={t("displays.html.importZip")}
+                            aria-label={t("displays.html.importZip")}
+                            disabled={disabled}
+                            onClick={() => void handleImportWidget()}
+                          >
+                            <Upload className="size-3.5" />
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="h-6 text-[11px]"
+                            disabled={disabled}
+                            onClick={() => void handleNewWidget()}
+                          >
+                            <Plus className="mr-1 size-3" />
+                            {t("displays.html.newWidget")}
+                          </Button>
+                        </div>
+                      </div>
+                      <HtmlEngineBanner
+                        status={engine.status}
+                        downloading={engine.downloading}
+                        progress={engine.progress}
+                        onDownload={() => void engine.download()}
+                      />
+                      {myHtmlWidgets.length === 0 ? (
+                        <p className="rounded-md border border-dashed border-border px-2 py-2 text-center text-[11px] text-muted-foreground">
+                          {t("displays.html.noMyWidgets")}
+                        </p>
+                      ) : (
+                        <div className="grid grid-cols-2 gap-1.5">{myHtmlWidgets.map(renderHtmlCard)}</div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Built-in / Store HTML widgets */}
+                  {(widgetFilter === "all" || widgetFilter === "builtin") && otherHtmlWidgets.length > 0 && (
+                    <div className="flex flex-col gap-1.5 border-b border-border pb-2.5">
+                      <span className="text-[11px] font-medium text-text-secondary">{t("displays.html.title")}</span>
+                      <div className="grid grid-cols-2 gap-1.5">{otherHtmlWidgets.map(renderHtmlCard)}</div>
+                    </div>
+                  )}
+
+                  {/* Built-in native widgets */}
+                  {(widgetFilter === "all" || widgetFilter === "builtin") && (
+                    <div className="flex flex-col gap-1.5">
+                      <span className="text-[11px] font-medium text-text-secondary">
+                        {t("displays.canvas.builtinWidgets")}
+                      </span>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        {filteredBuiltins.map((item) => (
+                          <WidgetPaletteCard
+                            key={item.key}
+                            item={item}
+                            disabled={disabled || localLayers.length >= CANVAS_MAX_LAYERS}
+                            onAdd={() => addWidget(item)}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
             ) : (
-              <div className="flex max-h-[460px] flex-col gap-1 overflow-y-auto pr-0.5">
+              <div className="flex h-[max(260px,calc(100vh-430px))] max-h-[520px] flex-col gap-1 overflow-y-auto pr-1">
                 {localLayers.length === 0 && (
                   <p className="py-4 text-center text-xs text-muted-foreground">{t("displays.canvas.noLayers")}</p>
                 )}
                 {localLayers.toReversed().map((layer) => {
                   const isSelected = layer.id === selectedId;
                   const visible = layer.visible !== false;
+                  const locked = Boolean(layer.locked);
                   return (
-                    <div
-                      key={layer.id}
-                      role="button"
-                      tabIndex={0}
-                      draggable
-                      onDragStart={() => setDragReorderId(layer.id)}
-                      onDragOver={(e) => e.preventDefault()}
-                      onDrop={() => {
-                        if (!dragReorderId || dragReorderId === layer.id) return;
-                        const from = localLayers.findIndex((l) => l.id === dragReorderId);
-                        const to = localLayers.findIndex((l) => l.id === layer.id);
-                        if (from >= 0 && to >= 0) {
-                          const next = [...localLayers];
-                          const [moved] = next.splice(from, 1);
-                          next.splice(to, 0, moved);
-                          setScene(localBg, next);
+                    <ContextMenu key={layer.id}>
+                      <ContextMenuTrigger
+                        render={
+                          <div
+                            ref={(el) => {
+                              layerItemRefs.current[layer.id] = el;
+                            }}
+                            role="button"
+                            aria-label={layerSummary(layer, t)}
+                            tabIndex={0}
+                            draggable={!locked}
+                            onDragStart={() => setDragReorderId(layer.id)}
+                            onDragOver={(e) => e.preventDefault()}
+                            onDrop={() => {
+                              if (!dragReorderId || dragReorderId === layer.id) return;
+                              const from = localLayers.findIndex((l) => l.id === dragReorderId);
+                              const to = localLayers.findIndex((l) => l.id === layer.id);
+                              if (from >= 0 && to >= 0) {
+                                const next = [...localLayers];
+                                const [moved] = next.splice(from, 1);
+                                next.splice(to, 0, moved);
+                                setScene(localBg, next);
+                              }
+                              setDragReorderId(null);
+                            }}
+                            onClick={() => setSelectedId(layer.id)}
+                            onDoubleClick={() => {
+                              if (layer.kind.type === "html") {
+                                void editWidgetCode(layer.id, layer.kind.widget);
+                              } else if (layer.kind.type === "image") {
+                                void pickImageForLayer(layer.id);
+                              }
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter" || e.key === " ") {
+                                e.preventDefault();
+                                setSelectedId(layer.id);
+                              }
+                            }}
+                            className={cn(
+                              "flex cursor-pointer items-center gap-1 rounded-md border px-1.5 py-1 text-xs transition-colors",
+                              isSelected
+                                ? "border-ring bg-popover text-foreground"
+                                : "border-border bg-card/60 text-text-secondary hover:text-foreground",
+                              !visible && "opacity-50",
+                            )}
+                          />
                         }
-                        setDragReorderId(null);
-                      }}
-                      onClick={() => setSelectedId(layer.id)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" || e.key === " ") {
-                          e.preventDefault();
-                          setSelectedId(layer.id);
-                        }
-                      }}
-                      className={cn(
-                        "flex cursor-pointer items-center gap-1 rounded-md border px-1.5 py-1 text-xs transition-colors",
-                        isSelected
-                          ? "border-ring bg-popover text-foreground"
-                          : "border-border bg-card/60 text-text-secondary hover:text-foreground",
-                        !visible && "opacity-50",
-                      )}
-                    >
-                      <GripVertical className="size-3 shrink-0 cursor-grab text-muted-foreground" />
-                      <LayerKindIcon type={layer.kind.type} />
-                      <span className="min-w-0 flex-1 truncate">{layerSummary(layer, t)}</span>
-                      <button
-                        type="button"
-                        className="rounded p-0.5 hover:bg-muted"
-                        title={visible ? t("displays.canvas.hide") : t("displays.canvas.show")}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          updateLayer(layer.id, { visible: !visible });
-                        }}
                       >
-                        {visible ? <Eye className="size-3" /> : <EyeOff className="size-3" />}
-                      </button>
-                      <button
-                        type="button"
-                        className="rounded p-0.5 hover:bg-muted"
-                        title={t("displays.canvas.duplicate")}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          duplicateLayer(layer.id);
-                        }}
-                      >
-                        <Copy className="size-3" />
-                      </button>
-                      <button
-                        type="button"
-                        className="rounded p-0.5 text-destructive/80 hover:bg-destructive/15 hover:text-destructive"
-                        title={t("displays.canvas.delete")}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          deleteLayer(layer.id);
-                        }}
-                      >
-                        <Trash2 className="size-3" />
-                      </button>
-                    </div>
+                        <GripVertical className="size-3 shrink-0 cursor-grab text-muted-foreground" />
+                        <LayerKindIcon type={layer.kind.type} />
+                        <span className="min-w-0 flex-1 truncate">{layerSummary(layer, t)}</span>
+                        <button
+                          type="button"
+                          className="rounded p-0.5 hover:bg-muted"
+                          title={locked ? t("displays.canvas.unlock") : t("displays.canvas.lock")}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            updateLayer(layer.id, { locked: !locked });
+                          }}
+                        >
+                          {locked ? (
+                            <Lock className="size-3 text-amber-400" />
+                          ) : (
+                            <Unlock className="size-3 opacity-50" />
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          className="rounded p-0.5 hover:bg-muted"
+                          title={visible ? t("displays.canvas.hide") : t("displays.canvas.show")}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            updateLayer(layer.id, { visible: !visible });
+                          }}
+                        >
+                          {visible ? <Eye className="size-3" /> : <EyeOff className="size-3" />}
+                        </button>
+                        <button
+                          type="button"
+                          className="rounded p-0.5 hover:bg-muted"
+                          title={t("displays.canvas.duplicate")}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            duplicateLayer(layer.id);
+                          }}
+                        >
+                          <Copy className="size-3" />
+                        </button>
+                        <button
+                          type="button"
+                          className="rounded p-0.5 text-destructive/80 hover:bg-destructive/15 hover:text-destructive"
+                          title={t("displays.canvas.delete")}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            deleteLayer(layer.id);
+                          }}
+                        >
+                          <Trash2 className="size-3" />
+                        </button>
+                      </ContextMenuTrigger>
+                      {renderLayerContextMenuContent(layer)}
+                    </ContextMenu>
                   );
                 })}
               </div>
             )}
           </div>
 
-          {/* Center: Backend-rendered WYSIWYG canvas + HTML hit/resize overlay */}
-          <div
-            className={cn(
-              "flex items-start justify-center self-start rounded-lg bg-[#0F0F11] p-3",
-              wideScreen && "lg:order-first lg:col-span-2",
-            )}
-          >
-            <div
-              ref={stageRef}
-              onPointerDown={() => setSelectedId(null)}
-              className={cn("relative select-none overflow-hidden border border-border-subtle", !round && "rounded-md")}
-              style={{
-                width: wideScreen ? "100%" : "min(360px, 100%)",
-                aspectRatio: `${size.width} / ${size.height}`,
-                borderRadius: round ? "50%" : undefined,
-                backgroundColor: localBg,
-              }}
-            >
-              {backendFrame && (
-                <img
-                  src={backendFrame}
-                  alt={t("displays.preview")}
-                  draggable={false}
-                  className="pointer-events-none size-full object-fill"
-                />
-              )}
-
-              {localLayers.map((layer) => {
-                if (layer.visible === false) return null;
-                const isSelected = layer.id === selectedId;
-                const rot = layer.rotation ?? 0;
-                return (
-                  <div
-                    key={layer.id}
-                    onPointerDown={(e) => {
-                      if (disabled) return;
-                      e.stopPropagation();
-                      commitHistory(localBg, localLayers);
-                      setSelectedId(layer.id);
-                      dragRef.current = {
-                        kind: "move",
-                        id: layer.id,
-                        startX: e.clientX,
-                        startY: e.clientY,
-                        origX: layer.x,
-                        origY: layer.y,
-                        w: layer.w,
-                        h: layer.h,
-                      };
-                    }}
-                    className={cn(
-                      "absolute cursor-move",
-                      isSelected ? "ring-1 ring-cyan-400" : "hover:ring-1 hover:ring-white/30",
-                    )}
-                    style={{
-                      left: layer.x * scale,
-                      top: layer.y * scale,
-                      width: layer.w * scale,
-                      height: layer.h * scale,
-                      transform: rot ? `rotate(${rot}deg)` : undefined,
-                      transformOrigin: "center center",
-                    }}
-                  >
-                    {isSelected &&
-                      HANDLES.map((handle) => (
-                        <div
-                          key={handle}
-                          onPointerDown={(e) => {
-                            if (disabled) return;
-                            e.stopPropagation();
-                            commitHistory(localBg, localLayers);
-                            dragRef.current = {
-                              kind: "resize",
-                              handle,
-                              id: layer.id,
-                              startX: e.clientX,
-                              startY: e.clientY,
-                              origX: layer.x,
-                              origY: layer.y,
-                              origW: layer.w,
-                              origH: layer.h,
-                            };
-                          }}
-                          className={cn(
-                            "absolute size-2.5 rounded-xs border border-cyan-400 bg-background",
-                            handle === "nw" && "-left-1 -top-1 cursor-nwse-resize",
-                            handle === "n" && "-top-1 left-1/2 -translate-x-1/2 cursor-ns-resize",
-                            handle === "ne" && "-right-1 -top-1 cursor-nesw-resize",
-                            handle === "e" && "-right-1 top-1/2 -translate-y-1/2 cursor-ew-resize",
-                            handle === "se" && "-bottom-1 -right-1 cursor-nwse-resize",
-                            handle === "s" && "-bottom-1 left-1/2 -translate-x-1/2 cursor-ns-resize",
-                            handle === "sw" && "-bottom-1 -left-1 cursor-nesw-resize",
-                            handle === "w" && "-left-1 top-1/2 -translate-y-1/2 cursor-ew-resize",
-                          )}
-                        />
-                      ))}
-                  </div>
-                );
-              })}
-
-              {snapGuides.x !== null && (
-                <div
-                  className="pointer-events-none absolute inset-y-0 w-px bg-cyan-400/80"
-                  style={{ left: snapGuides.x * scale }}
-                />
-              )}
-              {snapGuides.y !== null && (
-                <div
-                  className="pointer-events-none absolute inset-x-0 h-px bg-cyan-400/80"
-                  style={{ top: snapGuides.y * scale }}
-                />
-              )}
-            </div>
-          </div>
-
-          {/* Right: 3-section properties */}
-          <div className="min-w-0">
+          {/* Right: Independently scrollable Properties */}
+          <div className="h-[max(260px,calc(100vh-430px))] max-h-[520px] min-w-0 overflow-y-auto pr-1">
             <CanvasProperties
               layer={selectedLayer}
+              screenWidth={size.width}
+              screenHeight={size.height}
               sensors={sensors}
               disabled={disabled}
               onUpdateLayer={(id, patch) => updateLayer(id, patch)}
@@ -1372,20 +1954,80 @@ export function CanvasEditor({
         </div>
       </div>
 
-      {/* Saved Designs Gallery */}
-      <CanvasGallery
+      {/* Unified Templates & My Designs Picker Dialog */}
+      <DesignsDialog
+        open={showDesigns}
+        onOpenChange={setShowDesigns}
         width={size.width}
         height={size.height}
         round={round}
-        designs={savedDesigns}
-        onLoadDesign={(name, bg, nextLayers, image) => {
+        templates={templates}
+        savedDesigns={savedDesigns}
+        onApplyTemplate={(tpl) => {
+          const inst = instantiateTemplate(tpl, size.width, size.height);
+          setDesignName(templateName(tpl));
+          setScene(inst.background_color, inst.layers, null);
+          setSelectedId(inst.layers.at(-1)?.id ?? null);
+        }}
+        onApplySaved={(name, bg, nextLayers, image) => {
           setDesignName(name);
-          setLocalImage(image);
-          setScene(bg, nextLayers);
+          setScene(bg, nextLayers, image);
           setSelectedId(nextLayers.at(-1)?.id ?? null);
           onApply(bg, nextLayers, image);
         }}
-        onExport={(id) => {
+        onDuplicateTemplate={(tpl) => {
+          void (async () => {
+            try {
+              const inst = instantiateTemplate(tpl, size.width, size.height);
+              await saveCanvas({
+                id: `d_${Date.now().toString(36)}`,
+                name: `${templateName(tpl)} (${t("displays.html.copy")})`,
+                width: size.width,
+                height: size.height,
+                round,
+                background_color: inst.background_color,
+                background: null,
+                layers: inst.layers,
+                updated_at: Date.now(),
+              });
+              refreshSaved();
+              notify.success(t("displays.canvas.savedNotice"));
+            } catch (e) {
+              notify.error(errorMessage(e));
+            }
+          })();
+        }}
+        onExportTemplate={(tpl) => {
+          void (async () => {
+            try {
+              const safeId = tpl.id.replaceAll(/[^a-zA-Z0-9_-]/g, "_");
+              const dest = await saveDialog({
+                defaultPath: `${safeId}.zip`,
+                filters: [{ name: "ZIP", extensions: ["zip"] }],
+              });
+              if (!dest) return;
+              const inst = instantiateTemplate(tpl, size.width, size.height);
+              await exportCanvasDataZip(
+                {
+                  id: safeId,
+                  name: templateName(tpl),
+                  width: size.width,
+                  height: size.height,
+                  round,
+                  background_color: inst.background_color,
+                  background: null,
+                  layers: inst.layers,
+                  updated_at: Date.now(),
+                },
+                dest,
+              );
+              notify.success(t("displays.canvas.exported"));
+            } catch (e) {
+              notify.error(errorMessage(e));
+            }
+          })();
+        }}
+        onExportSaved={(id) => {
           void (async () => {
             try {
               const dest = await saveDialog({
@@ -1401,17 +2043,20 @@ export function CanvasEditor({
           })();
         }}
         onImport={() => void handleImportDesign()}
-        onRename={(id, name) => {
+        onRenameSaved={(id, name) => {
           void renameCanvas(id, name).then(refreshSaved);
         }}
-        onDuplicate={(id) => {
+        onDuplicateSaved={(id) => {
           const orig = savedDesigns.find((d) => d.id === id);
           if (!orig) return;
-          void duplicateCanvas(id, `d_${Date.now().toString(36)}`, `${orig.name} (Copy)`, Date.now()).then(
-            refreshSaved,
-          );
+          void duplicateCanvas(
+            id,
+            `d_${Date.now().toString(36)}`,
+            `${orig.name} (${t("displays.html.copy")})`,
+            Date.now(),
+          ).then(refreshSaved);
         }}
-        onDelete={(id) => {
+        onDeleteSaved={(id) => {
           void deleteCanvas(id).then(refreshSaved);
         }}
       />

@@ -193,39 +193,48 @@ function DisplayControls({ targetItems }: { targetItems: DisplayItem[] }) {
       ? { mode: "media", path: draft.path, fit: draft.fit }
       : (toDisplayState(draft)?.mode ?? { mode: "off" });
 
-  return (
-    <div className="flex flex-col gap-5">
-      {draft.kind !== "canvas" && (
-        <DisplayStagePreview
-          info={previewInfo}
-          mode={previewMode}
-          rotation={previewRotation}
-          deviceId={first?.device.info.id}
-          displayId={first?.info.id}
+  const contentRow = (
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <span className="text-sm font-medium text-foreground">{t("displays.content")}</span>
+      <div className="max-w-full overflow-x-auto">
+        <Segmented<DisplayKind>
+          ariaLabel={t("displays.source")}
+          value={draft.kind}
+          disabled={count === 0}
+          onChange={(kind) => update({ kind })}
+          options={[
+            { value: "off", label: t("displays.off"), icon: <Power /> },
+            { value: "color", label: t("displays.color"), icon: <Palette /> },
+            { value: "media", label: t("displays.imageGif"), icon: <ImageIcon /> },
+            { value: "canvas", label: t("displays.design"), icon: <Layers /> },
+          ]}
         />
-      )}
+      </div>
+    </div>
+  );
 
+  const renderStageHeader = (stage: React.ReactNode) => (
+    <div className="sticky top-0 z-20 -mx-4 -mt-4 flex flex-col gap-3 rounded-t-[12px] border-b border-border/60 bg-panel/95 px-4 pt-4 pb-3 backdrop-blur-xs min-[1200px]:-mx-5 min-[1200px]:-mt-5 min-[1200px]:px-5">
+      {stage}
       {count > 1 && sharedDraft === undefined && (
         <p className="text-xs text-muted-foreground">{t("displays.mixedNotice")}</p>
       )}
+      {contentRow}
+    </div>
+  );
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-sm font-medium text-foreground">{t("displays.content")}</span>
-        <div className="max-w-full overflow-x-auto">
-          <Segmented<DisplayKind>
-            ariaLabel={t("displays.source")}
-            value={draft.kind}
-            disabled={count === 0}
-            onChange={(kind) => update({ kind })}
-            options={[
-              { value: "off", label: t("displays.off"), icon: <Power /> },
-              { value: "color", label: t("displays.color"), icon: <Palette /> },
-              { value: "media", label: t("displays.imageGif"), icon: <ImageIcon /> },
-              { value: "canvas", label: t("displays.design"), icon: <Layers /> },
-            ]}
-          />
-        </div>
-      </div>
+  return (
+    <div className="flex flex-col gap-4">
+      {draft.kind !== "canvas" &&
+        renderStageHeader(
+          <DisplayStagePreview
+            info={previewInfo}
+            mode={previewMode}
+            rotation={previewRotation}
+            deviceId={first?.device.info.id}
+            displayId={first?.info.id}
+          />,
+        )}
 
       {draft.kind === "off" && <p className="text-xs text-muted-foreground">{t("displays.offHint")}</p>}
 
@@ -251,6 +260,7 @@ function DisplayControls({ targetItems }: { targetItems: DisplayItem[] }) {
           background={draft.canvasBackground}
           layers={draft.canvasLayers}
           disabled={count === 0}
+          renderStageHeader={renderStageHeader}
           sameSizeCount={(() => {
             const targetSize = effectiveSize(previewInfo, previewRotation);
             const devs = useAppStore.getState().devices;
