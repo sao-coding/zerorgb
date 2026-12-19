@@ -27,10 +27,12 @@
 pub mod audio;
 mod display;
 mod h264;
+pub mod html_sidecar;
 mod screen;
 pub use display::{
     build_html_context, default_widgets_dir, html_overlays, load_widget_pkg, preview_live_jpeg,
 };
+pub use html_sidecar::{html_sidecar, HtmlEngineStatus, SidecarError};
 pub mod sensors;
 mod state;
 mod worker;
@@ -632,6 +634,7 @@ impl Runtime {
             b.release();
         }
         self.inner.sensors.shutdown();
+        html_sidecar::html_sidecar().shutdown();
         self.inner.flush_state(true);
     }
 

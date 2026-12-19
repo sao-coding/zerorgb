@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { ColorField } from "@/components/color-field";
 import { UNIT_TEXT } from "@/lib/sensor-units";
 import { HtmlParamsForm } from "@/components/html-params-form";
+import { HtmlEngineBanner } from "@/components/html-engine-banner";
 import { ValueSlider } from "@/components/value-slider";
 import { Input } from "@/components/ui/input";
 import { Segmented } from "@/components/ui/segmented";
@@ -11,7 +12,7 @@ import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { DISPLAY_FITS, MediaPicker } from "@/lib/display-utils";
-import type { HtmlWidgetSummary } from "@/lib/html-widgets";
+import type { HtmlEngineProgress, HtmlEngineStatus, HtmlWidgetSummary } from "@/lib/html-widgets";
 import type {
   BarStyle,
   CanvasLayer,
@@ -42,6 +43,10 @@ interface CanvasPropertiesProps {
   onExportWidget?: (widgetId: string) => void;
   /** Installed and built-in HTML widgets. */
   htmlWidgets: HtmlWidgetSummary[];
+  engineStatus?: HtmlEngineStatus | null;
+  engineDownloading?: boolean;
+  engineProgress?: HtmlEngineProgress | null;
+  onDownloadEngine?: () => void;
 }
 
 function Section({
@@ -250,6 +255,10 @@ export function CanvasProperties({
   onEditCode,
   onExportWidget,
   htmlWidgets,
+  engineStatus,
+  engineDownloading,
+  engineProgress,
+  onDownloadEngine,
 }: CanvasPropertiesProps) {
   const { t } = useTranslation();
   const [sizeBase, setSizeBase] = useState<{ id: string; w: number; h: number } | null>(null);
@@ -708,6 +717,14 @@ export function CanvasProperties({
 
       {kind.type === "html" && (
         <Section title={t("displays.html.title")}>
+          {onDownloadEngine && (
+            <HtmlEngineBanner
+              status={engineStatus ?? null}
+              downloading={Boolean(engineDownloading)}
+              progress={engineProgress ?? null}
+              onDownload={onDownloadEngine}
+            />
+          )}
           <div className="flex flex-col gap-1.5">
             <span className="text-[11px] text-text-secondary">{t("displays.html.widget")}</span>
             <Select

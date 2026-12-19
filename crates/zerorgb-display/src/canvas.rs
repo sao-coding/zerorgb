@@ -1347,8 +1347,96 @@ fn draw_layer(
                 }
                 tf = tf.post_translate(layer.x, layer.y);
                 pm.draw_pixmap(0, 0, overlay.as_ref(), &paint, tf, None);
+            } else {
+                let (w, h) = (layer.w, layer.h);
+                draw_native(pm, layer, |pm, ox, oy| {
+                    draw_html_placeholder(pm, ox, oy, w, h);
+                });
             }
         }
+    }
+}
+
+fn draw_html_placeholder(pm: &mut Pixmap, ox: f32, oy: f32, w: f32, h: f32) {
+    let min_dim = w.min(h);
+    let r = (min_dim * 0.08).clamp(2.0, 14.0);
+    if let Some(rect) =
+        tiny_skia::Rect::from_xywh(ox + 1.0, oy + 1.0, (w - 2.0).max(1.0), (h - 2.0).max(1.0))
+    {
+        let mut pb = tiny_skia::PathBuilder::new();
+        let (x0, y0, x1, y1) = (rect.left(), rect.top(), rect.right(), rect.bottom());
+        let r = r.min((x1 - x0) * 0.45).min((y1 - y0) * 0.45);
+        pb.move_to(x0 + r, y0);
+        pb.line_to(x1 - r, y0);
+        pb.quad_to(x1, y0, x1, y0 + r);
+        pb.line_to(x1, y1 - r);
+        pb.quad_to(x1, y1, x1 - r, y1);
+        pb.line_to(x0 + r, y1);
+        pb.quad_to(x0, y1, x0, y1 - r);
+        pb.line_to(x0, y0 + r);
+        pb.quad_to(x0, y0, x0 + r, y0);
+        pb.close();
+        if let Some(path) = pb.finish() {
+            let mut fill = tiny_skia::Paint::default();
+            fill.set_color_rgba8(0x14, 0x18, 0x22, 230);
+            fill.anti_alias = true;
+            pm.fill_path(
+                &path,
+                &fill,
+                tiny_skia::FillRule::Winding,
+                Transform::identity(),
+                None,
+            );
+
+            let mut stroke = tiny_skia::Paint::default();
+            stroke.set_color_rgba8(0x47, 0x55, 0x69, 255);
+            stroke.anti_alias = true;
+            let sk = tiny_skia::Stroke {
+                width: (min_dim * 0.015).clamp(1.5, 3.0),
+                ..tiny_skia::Stroke::default()
+            };
+            pm.stroke_path(&path, &stroke, &sk, Transform::identity(), None);
+        }
+    }
+    let cx = ox + w * 0.5;
+    let cy = oy + h * 0.5;
+    if w >= 120.0 && h >= 64.0 {
+        let title_px = font::fit_px("HTML", (h * 0.22).clamp(12.0, 28.0), w * 0.8, true);
+        let sub_px = font::fit_px(
+            "Engine required",
+            (h * 0.14).clamp(10.0, 18.0),
+            w * 0.84,
+            false,
+        );
+        font::draw_text_centered(
+            pm,
+            "HTML",
+            cx,
+            cy - sub_px * 0.75,
+            title_px,
+            color(Rgb::new(0x94, 0xa3, 0xb8), 255),
+            true,
+        );
+        font::draw_text_centered(
+            pm,
+            "Engine required",
+            cx,
+            cy + title_px * 0.65,
+            sub_px,
+            color(Rgb::new(0x64, 0x74, 0x8b), 255),
+            false,
+        );
+    } else {
+        let title_px = font::fit_px("HTML", (h * 0.35).clamp(9.0, 24.0), w * 0.8, true);
+        font::draw_text_centered(
+            pm,
+            "HTML",
+            cx,
+            cy,
+            title_px,
+            color(Rgb::new(0x94, 0xa3, 0xb8), 255),
+            true,
+        );
     }
 }
 
@@ -2764,5 +2852,24 @@ mod tests {
         let semi = decoded2.get_pixel(32, 50);
         assert_eq!(semi.0[3], 180, "semi-transparent alpha preserved");
         assert!(semi.0[2] > 230, "unpremultiplied blue channel preserved");
+    }
+
+    #[test]
+    fn html_layer_without_overlay_draws_placeholder() {
+        let layer: CanvasLayer = serde_json::from_value(serde_json::json!({
+            "id": "h", "kind": {"type": "html", "widget": "ring", "params": {}},
+            "x": 10, "y": 10, "w": 160, "h": 100,
+        }))
+        .unwrap();
+        let params = CanvasParams::new(Rgb::new(0, 0, 0), vec![layer]).unwrap();
+        let r = CanvasRenderer::new(&test_info(200, 140), params, 0).unwrap();
+        let pm = r.render_pixmap(&CanvasKey::new(vec![]), 0);
+        // Placeholder card + text should produce non-black pixels inside the layer bounds.
+        let lit = pm
+            .pixels()
+            .iter()
+            .filter(|p| p.red() > 20 || p.green() > 20 || p.blue() > 20)
+            .count();
+        assert!(lit > 100, "expected visible placeholder, got {lit} lit px");
     }
 }

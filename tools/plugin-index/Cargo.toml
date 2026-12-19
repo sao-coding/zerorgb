@@ -11,7 +11,7 @@ publish = false
 [dependencies]
 zerorgb-core.workspace = true
 zerorgb-display.workspace = true
-zerorgb-html.workspace = true
+zerorgb-html = { workspace = true, features = ["engine"] }
 zerorgb-store.workspace = true
 anyhow.workspace = true
 clap.workspace = true

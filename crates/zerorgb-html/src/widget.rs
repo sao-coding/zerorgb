@@ -116,7 +116,7 @@ impl WidgetManifest {
 }
 
 /// A loaded HTML widget package on disk (or in-memory for live preview).
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WidgetPackage {
     pub manifest: WidgetManifest,
     pub html: String,

@@ -97,7 +97,14 @@ jobs:
         shell: bash
       - name: build CLI (zerorgb.exe)
         run: cargo build --locked --release -p zerorgb-cli
-      - name: stage portable zip & installer
+      - name: build HTML renderer sidecar (zerorgb-html-renderer.exe)
+        run: cargo build --locked --release -p zerorgb-html-renderer
+      - name: build signing tool (plugin-index)
+        run: cargo build --locked --release -p plugin-index
+      - name: stage portable zip, installer & signed HTML renderer
+        env:
+          ZERORGB_INDEX_SIGNING_KEY: ${{ secrets.ZERORGB_INDEX_SIGNING_KEY }}
+          ZERORGB_INDEX_SIGNING_KEY_PASSWORD: ${{ secrets.ZERORGB_INDEX_SIGNING_KEY_PASSWORD }}
         shell: pwsh
         run: |
           $ver = "${{ inputs.version }}"
@@ -113,6 +120,14 @@ jobs:
 
           Compress-Archive -Path "stage/portable/*" -DestinationPath "dist/$base-portable.zip" -CompressionLevel Optimal
           Compress-Archive -Path "stage/cli/*" -DestinationPath "dist/$base-cli.zip" -CompressionLevel Optimal
+
+          $renderer = "dist/zerorgb-html-renderer-$ver-x64.exe"
+          Copy-Item "target/release/zerorgb-html-renderer.exe" $renderer
+          if (-not $env:ZERORGB_INDEX_SIGNING_KEY) { throw "secret ZERORGB_INDEX_SIGNING_KEY is not set" }
+          & "target/release/plugin-index.exe" sign --index $renderer
+          if ($LASTEXITCODE -ne 0) { throw "plugin-index sign failed" }
+          & "target/release/plugin-index.exe" verify --index $renderer --raw
+          if ($LASTEXITCODE -ne 0) { throw "plugin-index verify failed" }
 
           $nsis = Get-ChildItem "target/release/bundle/nsis/*-setup.exe" | Select-Object -First 1
           if (-not $nsis) { throw "NSIS setup.exe not found in target/release/bundle/nsis" }
@@ -187,7 +202,7 @@ jobs:
         run: |
           args=()
           case "$TAG" in *-*) args+=(--prerelease) ;; esac
-          gh release create "$TAG" dist/*.exe dist/*.zip dist/*.sha256 dist/*.sig dist/latest.json \
+          gh release create "$TAG" dist/*.exe dist/*.zip dist/*.sha256 dist/*.sig dist/*.minisig dist/latest.json \
             --verify-tag --title "$TAG" --notes-file notes.md "${args[@]}"
 
   notice:

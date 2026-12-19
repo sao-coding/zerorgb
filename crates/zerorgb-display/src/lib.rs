@@ -996,7 +996,7 @@ mod quality_memo_tests {
             out.len() as u32
         };
         // Fits at quality 70 but not at 80.
-        let limit = (at(70) + at(80)) / 2;
+        let limit = u32::midpoint(at(70), at(80));
         let memo = QualityMemo::default();
         let encode = || {
             encode_jpeg_raw(

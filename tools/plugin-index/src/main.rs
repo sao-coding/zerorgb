@@ -74,7 +74,7 @@ enum Cmd {
         #[arg(long)]
         index: PathBuf,
     },
-    /// Verify an index against a public key (default: the key embedded in the app).
+    /// Verify an index (or raw file with `--raw`) against a public key (default: the key embedded in the app).
     Verify {
         #[arg(long)]
         index: PathBuf,
@@ -82,6 +82,8 @@ enum Cmd {
         sig: Option<PathBuf>,
         #[arg(long)]
         pubkey: Option<String>,
+        #[arg(long)]
+        raw: bool,
     },
     /// Generate an Ed25519 minisign key pair. Run it once, offline; never commit the secret key.
     Keygen {
@@ -118,7 +120,12 @@ fn main() -> Result<()> {
         }
         Cmd::Check { index, previous } => check(&index, &previous),
         Cmd::Sign { index } => sign(&index),
-        Cmd::Verify { index, sig, pubkey } => verify(&index, sig, pubkey),
+        Cmd::Verify {
+            index,
+            sig,
+            pubkey,
+            raw,
+        } => verify(&index, sig, pubkey, raw),
         Cmd::Keygen { out } => keygen(&out),
     }
 }
@@ -241,7 +248,7 @@ fn sign(index: &Path) -> Result<()> {
     Ok(())
 }
 
-fn verify(index: &Path, sig: Option<PathBuf>, pubkey: Option<String>) -> Result<()> {
+fn verify(index: &Path, sig: Option<PathBuf>, pubkey: Option<String>, raw: bool) -> Result<()> {
     let pubkey = pubkey.unwrap_or_else(|| INDEX_PUBKEY.to_owned());
     if pubkey == PUBKEY_PLACEHOLDER {
         bail!("the embedded public key is still the placeholder; pass --pubkey");
@@ -251,7 +258,9 @@ fn verify(index: &Path, sig: Option<PathBuf>, pubkey: Option<String>) -> Result<
     let sig_text = std::fs::read_to_string(&sig_path)
         .with_context(|| format!("signature {}", sig_path.display()))?;
     verify_signature(&pubkey, &bytes, &sig_text)?;
-    parse_index(&bytes)?;
+    if !raw {
+        parse_index(&bytes)?;
+    }
     println!("signature ok");
     Ok(())
 }

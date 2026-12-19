@@ -918,7 +918,15 @@
       "editCode": "编辑代码",
       "newWidget": "新建小组件",
       "newWidgetName": "我的小组件",
-      "copy": "副本"
+      "copy": "副本",
+      "engineMissing": "尚未安装 HTML 渲染引擎（约 9 MB）。",
+      "engineUpdateAvailable": "HTML 渲染引擎有可用更新（v{{version}}）。",
+      "downloadEngine": "下载引擎",
+      "updateEngine": "更新引擎",
+      "downloadingEngine": "下载中…",
+      "engineInstalled": "HTML 渲染引擎已安装。",
+      "enginePromptTitle": "下载 HTML 渲染引擎？",
+      "enginePromptBody": "HTML 小组件需要可选的 HTML 渲染引擎（约 9 MB）。内置小组件无需此引擎即可工作。"
     },
     "imageGif": "图片 / GIF",
     "design": "设计",
@@ -1009,7 +1017,10 @@
       "renderFailed": "HTML 小组件渲染失败。",
       "widgetNotFound": "找不到此 HTML 小组件。",
       "widgetExists": "已有相同 ID 的 HTML 小组件。",
-      "invalidWidget": "HTML 小组件无效。"
+      "invalidWidget": "HTML 小组件无效。",
+      "engineDownloadFailed": "下载 HTML 渲染引擎失败。",
+      "engineVerifyFailed": "HTML 渲染引擎数字签名校验失败。",
+      "engineInstallFailed": "安装 HTML 渲染引擎失败。"
     }
   }
 }

@@ -16,6 +16,7 @@ members = [
     "crates/zerorgb-http",
     "crates/zerorgb-openrgb",
     "apps/zerorgb-cli",
+    "apps/zerorgb-html-renderer",
     "apps/zerorgb/src-tauri",
     "crates/zerorgb-store",
     "tools/gpu-ene-probe",
@@ -35,7 +36,7 @@ repository = "https://github.com/sao-coding/zerorgb"
 [workspace.dependencies]
 zerorgb-core = { path = "crates/zerorgb-core" }
 zerorgb-display = { path = "crates/zerorgb-display" }
-zerorgb-html = { path = "crates/zerorgb-html" }
+zerorgb-html = { path = "crates/zerorgb-html", default-features = false }
 zerorgb-api = { path = "crates/zerorgb-api" }
 zerorgb-transport = { path = "crates/zerorgb-transport" }
 zerorgb-engine = { path = "crates/zerorgb-engine" }

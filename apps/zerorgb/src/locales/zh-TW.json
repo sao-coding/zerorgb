@@ -918,7 +918,15 @@
       "editCode": "編輯程式碼",
       "newWidget": "新增小工具",
       "newWidgetName": "我的小工具",
-      "copy": "副本"
+      "copy": "副本",
+      "engineMissing": "尚未安裝 HTML 繪製引擎（約 9 MB）。",
+      "engineUpdateAvailable": "HTML 繪製引擎有可用更新（v{{version}}）。",
+      "downloadEngine": "下載引擎",
+      "updateEngine": "更新引擎",
+      "downloadingEngine": "下載中…",
+      "engineInstalled": "HTML 繪製引擎已安裝。",
+      "enginePromptTitle": "下載 HTML 繪製引擎？",
+      "enginePromptBody": "HTML 小工具需要選用的 HTML 繪製引擎（約 9 MB）。內建小工具不需要此引擎即可運作。"
     },
     "imageGif": "圖片 / GIF",
     "design": "設計",
@@ -1009,7 +1017,10 @@
       "renderFailed": "HTML 小工具繪製失敗。",
       "widgetNotFound": "找不到此 HTML 小工具。",
       "widgetExists": "已有相同 ID 的 HTML 小工具。",
-      "invalidWidget": "HTML 小工具無效。"
+      "invalidWidget": "HTML 小工具無效。",
+      "engineDownloadFailed": "下載 HTML 繪製引擎失敗。",
+      "engineVerifyFailed": "HTML 繪製引擎數位簽章驗證失敗。",
+      "engineInstallFailed": "安裝 HTML 繪製引擎失敗。"
     }
   }
 }

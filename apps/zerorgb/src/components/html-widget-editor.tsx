@@ -7,9 +7,11 @@ import { css as cssLang } from "@codemirror/lang-css";
 import { json as jsonLang } from "@codemirror/lang-json";
 import { oneDark } from "@codemirror/theme-one-dark";
 import { save } from "@tauri-apps/plugin-dialog";
-import { AlertCircle, BookOpen, Braces, Download, Save, X } from "lucide-react";
+import { AlertCircle, BookOpen, Braces, Download, Loader2, Save, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { HtmlEngineBanner } from "@/components/html-engine-banner";
 import { Button } from "@/components/ui/button";
+import { useHtmlEngine } from "@/hooks/use-html-engine";
 import {
   exportHtmlWidget,
   getHtmlWidget,
@@ -49,8 +51,41 @@ export function HtmlWidgetEditor({ widgetId, onClose, onSaved }: HtmlWidgetEdito
 
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [renderMs, setRenderMs] = useState<number | null>(null);
+  const [engineMissing, setEngineMissing] = useState(false);
   const [problems, setProblems] = useState<HtmlDiagnostic[]>([]);
   const [contextSample, setContextSample] = useState<HtmlTemplateContext | null>(null);
+
+  const runPreview = useCallback(
+    (html: string, css: string, json: string, w: number, h: number) => {
+      let parsedManifest: HtmlWidgetManifest;
+      try {
+        parsedManifest = JSON.parse(json) as HtmlWidgetManifest;
+      } catch (e) {
+        setProblems([{ kind: "asset", message: `widget.json: ${String(e)}`, file: "widget.json" }]);
+        return;
+      }
+      previewHtml({
+        html,
+        css,
+        manifest: parsedManifest,
+        width: w,
+        height: h,
+        round: false,
+        timeMs: 0,
+      })
+        .then((res) => {
+          setEngineMissing(Boolean(res.engine_missing));
+          if (res.jpeg_data_url) setPreviewUrl(res.jpeg_data_url);
+          else if (res.engine_missing) setPreviewUrl(null);
+          setRenderMs(res.render_ms ?? null);
+          setProblems(res.errors);
+        })
+        .catch((e) => {
+          setProblems([{ kind: "render", message: errorMessage(e) }]);
+        });
+    },
+    [],
+  );
 
   const previewSize = useMemo(() => {
     try {
@@ -62,6 +97,12 @@ export function HtmlWidgetEditor({ widgetId, onClose, onSaved }: HtmlWidgetEdito
       return { w: 360, h: 360 };
     }
   }, [jsonText]);
+
+  const engine = useHtmlEngine(() => {
+    setEngineMissing(false);
+    runPreview(htmlText, cssText, jsonText, previewSize.w, previewSize.h);
+    onSaved?.();
+  });
 
   const editorHostRef = useRef<HTMLDivElement | null>(null);
   const viewRef = useRef<EditorView | null>(null);
@@ -170,33 +211,10 @@ export function HtmlWidgetEditor({ widgetId, onClose, onSaved }: HtmlWidgetEdito
   useEffect(() => {
     if (loading) return;
     const timer = window.setTimeout(() => {
-      let parsedManifest: HtmlWidgetManifest;
-      try {
-        parsedManifest = JSON.parse(jsonText) as HtmlWidgetManifest;
-      } catch (e) {
-        setProblems([{ kind: "asset", message: `widget.json: ${String(e)}`, file: "widget.json" }]);
-        return;
-      }
-      previewHtml({
-        html: htmlText,
-        css: cssText,
-        manifest: parsedManifest,
-        width: previewSize.w,
-        height: previewSize.h,
-        round: false,
-        timeMs: 0,
-      })
-        .then((res) => {
-          if (res.jpeg_data_url) setPreviewUrl(res.jpeg_data_url);
-          setRenderMs(res.render_ms ?? null);
-          setProblems(res.errors);
-        })
-        .catch((e) => {
-          setProblems([{ kind: "render", message: errorMessage(e) }]);
-        });
+      runPreview(htmlText, cssText, jsonText, previewSize.w, previewSize.h);
     }, 300);
     return () => window.clearTimeout(timer);
-  }, [loading, htmlText, cssText, jsonText, previewSize]);
+  }, [loading, htmlText, cssText, jsonText, previewSize, runPreview]);
 
   const jumpToLine = (line: number | null | undefined, file?: string | null) => {
     if (file === "style.css" && activeTab !== "css") setActiveTab("css");
@@ -365,12 +383,39 @@ export function HtmlWidgetEditor({ widgetId, onClose, onSaved }: HtmlWidgetEdito
                 </span>
               </div>
               <div className="flex h-[240px] items-center justify-center rounded-lg border border-border bg-black/80 p-2">
-                {previewUrl ? (
+                {engineMissing || (engine.status && !engine.status.installed) ? (
+                  <div className="flex max-w-xs flex-col items-center gap-2 text-center">
+                    <p className="text-xs text-muted-foreground">{t("displays.html.engineMissing")}</p>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={engine.downloading}
+                      onClick={() => void engine.download()}
+                    >
+                      {engine.downloading ? (
+                        <Loader2 className="mr-1.5 size-3.5 animate-spin" />
+                      ) : (
+                        <Download className="mr-1.5 size-3.5" />
+                      )}
+                      {engine.downloading ? t("displays.html.downloadingEngine") : t("displays.html.downloadEngine")}
+                    </Button>
+                  </div>
+                ) : previewUrl ? (
                   <img src={previewUrl} alt="HTML preview" className={cn("max-h-full max-w-full object-contain")} />
                 ) : (
                   <span className="text-xs text-muted-foreground">{t("common.loading")}</span>
                 )}
               </div>
+              {engine.status?.installed && engine.status.update_available && (
+                <div className="mt-2">
+                  <HtmlEngineBanner
+                    status={engine.status}
+                    downloading={engine.downloading}
+                    progress={engine.progress}
+                    onDownload={() => void engine.download()}
+                  />
+                </div>
+              )}
             </div>
 
             {/* Right Bottom: Problems & Variables */}

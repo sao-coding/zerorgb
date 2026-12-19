@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { ParamValue } from "@/types/api";
 
 export interface HtmlWidgetParam {
@@ -55,7 +56,25 @@ export interface HtmlPreviewResult {
   errors: HtmlDiagnostic[];
   render_ms?: number | null;
   animation_plan: string;
+  engine_missing?: boolean;
 }
+
+export interface HtmlEngineStatus {
+  installed: boolean;
+  version?: string | null;
+  expected_version: string;
+  update_available: boolean;
+  path?: string | null;
+  running: boolean;
+  last_ipc_latency_ms?: number | null;
+}
+
+export interface HtmlEngineProgress {
+  downloaded: number;
+  total?: number | null;
+}
+
+export const HTML_ENGINE_EVENT = "zerorgb://html-engine";
 
 export interface HtmlSensorCtx {
   value: number;
@@ -144,4 +163,16 @@ export function previewHtml(args: {
 
 export function htmlContextSample(): Promise<HtmlTemplateContext> {
   return invoke("html_context_sample");
+}
+
+export function htmlEngineStatus(): Promise<HtmlEngineStatus> {
+  return invoke("html_engine_status");
+}
+
+export function htmlEngineDownload(): Promise<HtmlEngineStatus> {
+  return invoke("html_engine_download");
+}
+
+export function onHtmlEngineProgress(cb: (p: HtmlEngineProgress) => void): Promise<UnlistenFn> {
+  return listen<HtmlEngineProgress>(HTML_ENGINE_EVENT, (e) => cb(e.payload));
 }

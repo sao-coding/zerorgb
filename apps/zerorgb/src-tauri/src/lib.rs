@@ -213,6 +213,8 @@ pub fn run() {
             commands::html_widgets::delete_html_widget,
             commands::html_widgets::preview_html,
             commands::html_widgets::html_context_sample,
+            commands::html_widgets::html_engine_status,
+            commands::html_widgets::html_engine_download,
         ])
         .setup(move |app| {
             let (runtime, startup_error) = match Runtime::start(RuntimeConfig::from_env()) {

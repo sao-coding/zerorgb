@@ -844,7 +844,15 @@
       "editCode": "コードを編集",
       "newWidget": "新しいウィジェット",
       "newWidgetName": "マイウィジェット",
-      "copy": "コピー"
+      "copy": "コピー",
+      "engineMissing": "HTML 描画エンジンが未インストールです（約 9 MB）。",
+      "engineUpdateAvailable": "HTML 描画エンジンの更新があります（v{{version}}）。",
+      "downloadEngine": "エンジンをダウンロード",
+      "updateEngine": "エンジンを更新",
+      "downloadingEngine": "ダウンロード中…",
+      "engineInstalled": "HTML 描画エンジンをインストールしました。",
+      "enginePromptTitle": "HTML 描画エンジンをダウンロードしますか？",
+      "enginePromptBody": "HTML ウィジェットにはオプションの HTML 描画エンジン（約 9 MB）が必要です。内蔵ウィジェットはエンジンなしで動作します。"
     },
     "imageGif": "画像 / GIF",
     "design": "デザイン",
@@ -871,7 +879,10 @@
       "renderFailed": "HTML ウィジェットの描画に失敗しました。",
       "widgetNotFound": "HTML ウィジェットが見つかりません。",
       "widgetExists": "同じ ID の HTML ウィジェットが既にあります。",
-      "invalidWidget": "HTML ウィジェットが無効です。"
+      "invalidWidget": "HTML ウィジェットが無効です。",
+      "engineDownloadFailed": "HTML 描画エンジンのダウンロードに失敗しました。",
+      "engineVerifyFailed": "HTML 描画エンジンの署名検証に失敗しました。",
+      "engineInstallFailed": "HTML 描画エンジンのインストールに失敗しました。"
     }
   }
 }
