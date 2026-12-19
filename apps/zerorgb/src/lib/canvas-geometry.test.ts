@@ -4,6 +4,7 @@ import {
   clampLayerToScreen,
   computeMoveSnap,
   computeResizeSnap,
+  findNonOverlappingPosition,
   rotatedBounds,
   snapRotation,
 } from "./canvas-geometry";
@@ -85,5 +86,32 @@ describe("canvas-geometry", () => {
     const b = rotatedBounds({ ...aligned, rotation: 45 });
     expect(b.minX).toBeGreaterThanOrEqual(0);
     expect(b.minX).toBeLessThan(1.5);
+  });
+
+  it("places new widgets in free space without full overlap and stays inside screen bounds", () => {
+    // Empty screen centers widget
+    expect(findNonOverlappingPosition(100, 80, [], 400, 400)).toEqual({
+      x: 150,
+      y: 160,
+      w: 100,
+      h: 80,
+    });
+
+    // Existing widgets occupy top half and center -> new widget picks open lower half
+    const existing = [
+      { x: 60, y: 40, w: 120, h: 120 },
+      { x: 210, y: 40, w: 130, h: 120 },
+      { x: 140, y: 150, w: 120, h: 80 },
+    ];
+    const placed = findNonOverlappingPosition(110, 90, existing, 400, 400);
+    expect(placed.x).toBeGreaterThanOrEqual(0);
+    expect(placed.y).toBeGreaterThanOrEqual(0);
+    expect(placed.x + placed.w).toBeLessThanOrEqual(400);
+    expect(placed.y + placed.h).toBeLessThanOrEqual(400);
+    for (const o of existing) {
+      const ix = Math.max(0, Math.min(placed.x + placed.w, o.x + o.w) - Math.max(placed.x, o.x));
+      const iy = Math.max(0, Math.min(placed.y + placed.h, o.y + o.h) - Math.max(placed.y, o.y));
+      expect(ix * iy).toBe(0);
+    }
   });
 });

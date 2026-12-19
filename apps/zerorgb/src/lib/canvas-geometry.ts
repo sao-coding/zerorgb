@@ -540,3 +540,100 @@ export function alignLayerToScreen(
   }
   return clampLayerToScreen({ ...layer, x: targetX, y: targetY }, screenW, screenH);
 }
+
+/**
+ * Places a newly added layer (`w x h`) in the largest free region that fits without overlapping
+ * existing layers, or cleanly offset with minimal overlap when crowded, clamped inside the screen.
+ */
+export function findNonOverlappingPosition(
+  w: number,
+  h: number,
+  existing: readonly LayerRect[],
+  screenW: number,
+  screenH: number,
+): { x: number; y: number; w: number; h: number } {
+  const clampedSize = clampLayerToScreen({ x: 0, y: 0, w, h, rotation: 0 }, screenW, screenH);
+  const bw = clampedSize.w;
+  const bh = clampedSize.h;
+  const maxX = Math.max(0, screenW - bw);
+  const maxY = Math.max(0, screenH - bh);
+  const centerX = Math.round(maxX / 2);
+  const centerY = Math.round(maxY / 2);
+
+  if (existing.length === 0) {
+    return { x: centerX, y: centerY, w: bw, h: bh };
+  }
+
+  const boxes = existing.map((l) => rotatedBounds(l));
+  const last = existing.at(-1);
+  const xs = new Set<number>([0, centerX, maxX]);
+  const ys = new Set<number>([0, centerY, maxY]);
+  const steps = 16;
+  for (let i = 0; i <= steps; i++) {
+    xs.add(Math.round((maxX * i) / steps));
+    ys.add(Math.round((maxY * i) / steps));
+  }
+  const margin = 8;
+  for (const b of boxes) {
+    xs.add(clampNum(Math.round(b.minX - bw - margin), 0, maxX));
+    xs.add(clampNum(Math.round(b.maxX + margin), 0, maxX));
+    xs.add(clampNum(Math.round(b.minX), 0, maxX));
+    ys.add(clampNum(Math.round(b.minY - bh - margin), 0, maxY));
+    ys.add(clampNum(Math.round(b.maxY + margin), 0, maxY));
+    ys.add(clampNum(Math.round(b.minY), 0, maxY));
+  }
+  if (last) {
+    xs.add(clampNum(Math.round(last.x + 24), 0, maxX));
+    ys.add(clampNum(Math.round(last.y + 24), 0, maxY));
+  }
+
+  let bestX = centerX;
+  let bestY = centerY;
+  let bestTuple: [number, number, number] | null = null;
+
+  for (const x of xs) {
+    for (const y of ys) {
+      let overlapArea = 0;
+      let minClearance = Math.min(x, maxX - x, y, maxY - y);
+      let nearDuplicatePenalty = 0;
+      const candCx = x + bw / 2;
+      const candCy = y + bh / 2;
+
+      for (const b of boxes) {
+        const ix = Math.max(0, Math.min(x + bw, b.maxX) - Math.max(x, b.minX));
+        const iy = Math.max(0, Math.min(y + bh, b.maxY) - Math.max(y, b.minY));
+        overlapArea += ix * iy;
+
+        const gapX = Math.max(0, b.minX - (x + bw), x - b.maxX);
+        const gapY = Math.max(0, b.minY - (y + bh), y - b.maxY);
+        const gap = Math.hypot(gapX, gapY);
+        if (gap < minClearance) minClearance = gap;
+
+        const cDist = Math.hypot(candCx - b.cx, candCy - b.cy);
+        if (cDist < 16) nearDuplicatePenalty += 1000;
+      }
+
+      const centerDist = Math.hypot(candCx - screenW / 2, candCy - screenH / 2);
+      // Tuple to MINIMIZE:
+      // 1. overlapArea (plus heavy penalty if nearly coincident with an existing layer)
+      // 2. negative clearance (maximize breathing room in free region)
+      // 3. distance to screen center (natural tie-breaker)
+      const primary = overlapArea + nearDuplicatePenalty;
+      const secondary = -minClearance;
+      const tertiary = centerDist;
+
+      if (
+        !bestTuple ||
+        primary < bestTuple[0] - 0.5 ||
+        (Math.abs(primary - bestTuple[0]) <= 0.5 &&
+          (secondary < bestTuple[1] - 0.5 || (Math.abs(secondary - bestTuple[1]) <= 0.5 && tertiary < bestTuple[2])))
+      ) {
+        bestTuple = [primary, secondary, tertiary];
+        bestX = x;
+        bestY = y;
+      }
+    }
+  }
+
+  return clampLayerToScreen({ x: bestX, y: bestY, w: bw, h: bh, rotation: 0 }, screenW, screenH);
+}
