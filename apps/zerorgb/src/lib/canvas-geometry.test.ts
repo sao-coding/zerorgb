@@ -1,0 +1,89 @@
+import { describe, expect, it } from "vitest";
+import {
+  alignLayerToScreen,
+  clampLayerToScreen,
+  computeMoveSnap,
+  computeResizeSnap,
+  rotatedBounds,
+  snapRotation,
+} from "./canvas-geometry";
+
+describe("canvas-geometry", () => {
+  it("clamps unrotated layers strictly inside screen bounds", () => {
+    expect(clampLayerToScreen({ x: -25, y: 290, w: 100, h: 80 }, 320, 320)).toEqual({
+      x: 0,
+      y: 240,
+      w: 100,
+      h: 80,
+    });
+    expect(clampLayerToScreen({ x: 50, y: 50, w: 500, h: 400 }, 320, 320)).toEqual({
+      x: 0,
+      y: 0,
+      w: 320,
+      h: 320,
+    });
+  });
+
+  it("clamps rotated layers by their bounding box", () => {
+    // 100x40 rotated 45 deg has AABB ~99x99.
+    const res = clampLayerToScreen({ x: -20, y: -20, w: 100, h: 40, rotation: 45 }, 320, 320);
+    const b = rotatedBounds({ ...res, rotation: 45 });
+    expect(b.minX).toBeGreaterThanOrEqual(0);
+    expect(b.minY).toBeGreaterThanOrEqual(0);
+    expect(b.maxX).toBeLessThanOrEqual(320);
+    expect(b.maxY).toBeLessThanOrEqual(320);
+  });
+
+  it("snaps to screen center and other layers, and disables snap with Alt", () => {
+    const others = [{ x: 20, y: 20, w: 60, h: 60 }];
+    // Moving near screen center (160)
+    const snapped = computeMoveSnap({ x: 112, y: 125, w: 100, h: 80 }, others, 320, 320, 6, false);
+    expect(snapped.x).toBe(110); // center 160 -> 160 - 50 = 110
+    expect(snapped.xGuides).toContain(160);
+
+    // Alt disables snapping
+    const free = computeMoveSnap({ x: 112, y: 125, w: 100, h: 80 }, others, 320, 320, 6, true);
+    expect(free.x).toBe(112);
+    expect(free.xGuides).toEqual([]);
+  });
+
+  it("detects and snaps to equal spacing between two layers", () => {
+    const others = [
+      { x: 20, y: 100, w: 50, h: 50 }, // maxX = 70
+      { x: 230, y: 100, w: 50, h: 50 }, // minX = 230; gap = 160
+    ];
+    // Moving a 60px wide layer near middle: equal gap = (160 - 60)/2 = 50 -> x = 120
+    const res = computeMoveSnap({ x: 123, y: 100, w: 60, h: 50 }, others, 320, 320, 6, false);
+    expect(res.x).toBe(120);
+    expect(res.spacingGuides.length).toBeGreaterThan(0);
+    expect(res.spacingGuides[0]?.segments.map((s) => s.gap)).toEqual([50, 50]);
+  });
+
+  it("snaps resizing edges and clamps to screen bounds", () => {
+    const others = [{ x: 200, y: 40, w: 80, h: 80 }];
+    const res = computeResizeSnap({ x: 40, y: 40, w: 100, h: 80 }, "e", 57, 0, others, 320, 320, 6, {
+      keepAspect: false,
+      disableSnap: false,
+    });
+    expect(res.x + res.w).toBe(200);
+    expect(res.xGuides).toContain(200);
+
+    // Resizing past screen right clamps to 320
+    const clamped = computeResizeSnap({ x: 200, y: 40, w: 100, h: 80 }, "e", 90, 0, [], 320, 320, 6, {
+      keepAspect: false,
+      disableSnap: true,
+    });
+    expect(clamped.x + clamped.w).toBe(320);
+  });
+
+  it("snaps rotation to 15 degrees with Shift and aligns rotated boxes", () => {
+    expect(snapRotation(22, true)).toBe(15);
+    expect(snapRotation(38, true)).toBe(45);
+    expect(snapRotation(-21, true)).toBe(-15);
+
+    const aligned = alignLayerToScreen({ x: 50, y: 50, w: 100, h: 40, rotation: 45 }, "left", 320, 320);
+    const b = rotatedBounds({ ...aligned, rotation: 45 });
+    expect(b.minX).toBeGreaterThanOrEqual(0);
+    expect(b.minX).toBeLessThan(1.5);
+  });
+});
