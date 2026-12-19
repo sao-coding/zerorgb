@@ -558,7 +558,8 @@ fn pump_displays(
     const H264_BUSY_LEVEL: u8 = 3;
     const H264_READY_LEVEL: u8 = 2;
     const H264_POLL_MS: u64 = 50;
-    const H264_MAX_POLLS: u32 = 40;
+    // Allow up to 10s for the panel's H.264 ring buffer to drain when short clips queue fast.
+    const H264_MAX_POLLS: u32 = 200;
 
     for (screen, slot) in engine.slots() {
         let run = runs.entry(screen.clone()).or_default();
