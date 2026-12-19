@@ -214,7 +214,7 @@ function DisplayControls({ targetItems }: { targetItems: DisplayItem[] }) {
   );
 
   const renderStageHeader = (stage: React.ReactNode) => (
-    <div className="sticky top-0 z-20 -mx-4 -mt-4 flex flex-col gap-3 rounded-t-[12px] border-b border-border/60 bg-panel/95 px-4 pt-4 pb-3 backdrop-blur-xs min-[1200px]:-mx-5 min-[1200px]:-mt-5 min-[1200px]:px-5">
+    <div className="sticky top-0 z-20 -mx-4 -mt-4 flex flex-col gap-2.5 rounded-t-[12px] border-b border-border/60 bg-panel/95 px-4 pt-3 pb-2.5 backdrop-blur-xs min-[1200px]:-mx-5 min-[1200px]:-mt-5 min-[1200px]:px-5">
       {stage}
       {count > 1 && sharedDraft === undefined && (
         <p className="text-xs text-muted-foreground">{t("displays.mixedNotice")}</p>

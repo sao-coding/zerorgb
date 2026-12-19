@@ -100,7 +100,16 @@ export const displayPreview = (
   rotation: number,
   mode?: DisplayMode,
   maxEdge?: number,
-) => invoke<string>("display_preview", { device, display, path, fit, rotation, mode: mode ?? null, maxEdge: maxEdge ?? null });
+) =>
+  invoke<string>("display_preview", {
+    device,
+    display,
+    path,
+    fit,
+    rotation,
+    mode: mode ?? null,
+    maxEdge: maxEdge ?? null,
+  });
 
 export async function fetchDevices(): Promise<DeviceSnapshot[]> {
   const r = await query({ query: "devices" });
@@ -274,6 +283,8 @@ export const duplicateCanvas = (id: string, newId: string, newName: string, upda
     updatedAt,
   });
 export const exportCanvasZip = (id: string, zipPath: string) => invoke<void>("export_canvas_zip", { id, zipPath });
+export const exportCanvasDataZip = (design: SavedCanvasDesign, zipPath: string) =>
+  invoke<void>("export_canvas_data_zip", { design, zipPath });
 export const exportDesignTemplateZip = (id: string, zipPath: string) =>
   invoke<void>("export_design_template_zip", { id, zipPath });
 export const deleteCanvas = (id: string) => invoke<void>("delete_canvas", { id });

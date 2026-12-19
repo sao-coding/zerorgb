@@ -448,6 +448,8 @@ export function CanvasProperties({
               />
               <Segmented<FitMode>
                 ariaLabel={t("displays.fit")}
+                size="sm"
+                className="max-w-full flex-wrap"
                 value={kind.fit ?? "cover"}
                 onChange={(fit) => onUpdateKind(layer.id, (k) => (k.type === "image" ? { ...k, fit } : k))}
                 options={DISPLAY_FITS.map((f) => ({ value: f.value, label: t(`displays.${f.key}`) }))}
@@ -600,6 +602,8 @@ export function CanvasProperties({
             <>
               <Segmented<RingStyle>
                 ariaLabel={t("displays.canvas.widgetStyle")}
+                size="sm"
+                className="max-w-full flex-wrap"
                 value={kind.style ?? "full"}
                 onChange={(style) => onUpdateKind(layer.id, (k) => (k.type === "ring" ? { ...k, style } : k))}
                 options={[
@@ -632,6 +636,8 @@ export function CanvasProperties({
             <>
               <Segmented<BarStyle>
                 ariaLabel={t("displays.canvas.widgetStyle")}
+                size="sm"
+                className="max-w-full flex-wrap"
                 value={kind.style ?? "stacked"}
                 onChange={(style) => onUpdateKind(layer.id, (k) => (k.type === "bar" ? { ...k, style } : k))}
                 options={[
@@ -673,6 +679,8 @@ export function CanvasProperties({
             <>
               <Segmented<ClockFormat>
                 ariaLabel={t("displays.canvas.clockFormat")}
+                size="sm"
+                className="max-w-full flex-wrap"
                 value={kind.format ?? "hh_mm"}
                 onChange={(format) => onUpdateKind(layer.id, (k) => (k.type === "clock" ? { ...k, format } : k))}
                 options={[

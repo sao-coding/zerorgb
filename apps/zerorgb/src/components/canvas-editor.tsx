@@ -1691,7 +1691,7 @@ export function CanvasEditor({
             />
 
             {leftTab === "widgets" ? (
-              <div className="flex h-[max(260px,calc(100vh-430px))] max-h-[520px] flex-col gap-2">
+              <div className="flex h-[max(230px,calc(100vh-445px))] max-h-[520px] flex-col gap-2">
                 {/* Search + Filter */}
                 <div className="flex flex-col gap-1.5">
                   <div className="relative">
@@ -1814,7 +1814,7 @@ export function CanvasEditor({
                 </div>
               </div>
             ) : (
-              <div className="flex h-[max(260px,calc(100vh-430px))] max-h-[520px] flex-col gap-1 overflow-y-auto pr-1">
+              <div className="flex h-[max(230px,calc(100vh-445px))] max-h-[520px] flex-col gap-1 overflow-y-auto pr-1">
                 {localLayers.length === 0 && (
                   <p className="py-4 text-center text-xs text-muted-foreground">{t("displays.canvas.noLayers")}</p>
                 )}
@@ -1933,7 +1933,7 @@ export function CanvasEditor({
           </div>
 
           {/* Right: Independently scrollable Properties */}
-          <div className="h-[max(260px,calc(100vh-430px))] max-h-[520px] min-w-0 overflow-y-auto pr-1">
+          <div className="h-[max(230px,calc(100vh-445px))] max-h-[520px] min-w-0 overflow-x-hidden overflow-y-auto pr-1">
             <CanvasProperties
               layer={selectedLayer}
               screenWidth={size.width}

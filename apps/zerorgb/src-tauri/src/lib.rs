@@ -138,6 +138,7 @@ pub fn run() {
             commands::canvases::duplicate_canvas,
             commands::canvases::delete_canvas,
             commands::canvases::export_canvas_zip,
+            commands::canvases::export_canvas_data_zip,
             commands::canvases::export_design_template_zip,
             commands::canvases::import_design_zip,
             commands::canvases::import_package_zip,

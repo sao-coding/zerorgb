@@ -118,6 +118,23 @@ function mediaErrorText(t: (key: string) => string, preview: ReturnType<typeof u
   }
 }
 
+export const STAGE_OUTER_CLASS = "flex w-full items-center justify-center rounded-lg bg-[#0F0F11] p-2.5";
+
+export function stageBoxStyle(
+  size: { width: number; height: number },
+  bg: string,
+  round: boolean,
+): React.CSSProperties {
+  const wide = size.width / Math.max(1, size.height) > 1.6;
+  const aspect = size.width / Math.max(1, size.height);
+  return {
+    width: wide ? "min(680px, 100%)" : `min(290px, calc(24vh * ${aspect.toFixed(4)}), 100%)`,
+    aspectRatio: `${size.width} / ${size.height}`,
+    borderRadius: round ? "50%" : undefined,
+    backgroundColor: bg,
+  };
+}
+
 /**
  * Large upright display preview (never rotated). The aspect ratio is the viewer's view of the
  * panel (rotation and `rotation_offset` included), so a wide 8.8" bar stays a wide bar. Gauges and
@@ -148,7 +165,7 @@ export function DisplayStagePreview({
   const size = effectiveSize(info, rotation);
   const wide = size.width / size.height > 1.6;
   const dpr = typeof window !== "undefined" ? Math.min(3, Math.max(1, window.devicePixelRatio || 1)) : 1;
-  const targetEdge = Math.round((wide ? 680 : 320) * dpr);
+  const targetEdge = Math.round((wide ? 680 : 300) * dpr);
   const frame = useLivePreview(
     deviceId && displayId ? { device: deviceId, display: displayId } : undefined,
     mode,
@@ -157,18 +174,13 @@ export function DisplayStagePreview({
   );
 
   return (
-    <div className={cn("flex w-full items-center justify-center rounded-lg bg-[#0F0F11] p-4", className)}>
+    <div className={cn(STAGE_OUTER_CLASS, className)}>
       <div
         className={cn(
           "relative flex items-center justify-center overflow-hidden border border-border-subtle text-xs text-muted-foreground",
           !round && "rounded-lg",
         )}
-        style={{
-          width: wide ? "min(720px, 100%)" : "min(360px, 100%)",
-          aspectRatio: `${size.width} / ${size.height}`,
-          borderRadius: round ? "50%" : undefined,
-          background: bg,
-        }}
+        style={stageBoxStyle(size, bg, round)}
       >
         {mode?.mode === "media" && mode.path ? (
           preview.url ? (

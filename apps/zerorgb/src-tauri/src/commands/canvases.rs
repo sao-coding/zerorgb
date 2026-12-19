@@ -577,6 +577,29 @@ pub async fn preview_design_thumbnail(
     .map_err(|e| ApiError::new(ErrorCode::Internal, e.to_string()))?
 }
 
+fn export_saved_design_to_zip(
+    mut design: SavedCanvasDesign,
+    zip_path: &Path,
+) -> Result<(), ApiError> {
+    let mut widgets = Vec::new();
+    for layer in &design.layers {
+        if let CanvasLayerKind::Html { widget, .. } = &layer.kind {
+            if widgets
+                .iter()
+                .any(|p: &zerorgb_html::WidgetPackage| &p.manifest.id == widget)
+            {
+                continue;
+            }
+            widgets.push(super::html_widgets::find_widget(widget)?.0);
+        }
+    }
+    let assets = collect_zip_assets(&mut design);
+    let json = serde_json::to_string_pretty(&design)
+        .map_err(|e| ApiError::new(ErrorCode::Internal, e.to_string()))?;
+    zerorgb_html::export_design_bundle_with_assets(&json, &widgets, &assets, zip_path)
+        .map_err(|e| ApiError::new(ErrorCode::Internal, e.to_string()))
+}
+
 /// Exports a saved design as a `.zip` with `design.json`, image assets, and every HTML widget it uses.
 #[tauri::command]
 pub async fn export_canvas_zip(id: String, zip_path: String) -> Result<(), ApiError> {
@@ -584,29 +607,21 @@ pub async fn export_canvas_zip(id: String, zip_path: String) -> Result<(), ApiEr
     tauri::async_runtime::spawn_blocking(move || {
         let dir = canvases_dir()?;
         let sum = read_summary(&dir, &id)?;
-        let mut design = sum.design;
-        let mut widgets = Vec::new();
-        for layer in &design.layers {
-            if let CanvasLayerKind::Html { widget, .. } = &layer.kind {
-                if widgets
-                    .iter()
-                    .any(|p: &zerorgb_html::WidgetPackage| &p.manifest.id == widget)
-                {
-                    continue;
-                }
-                widgets.push(super::html_widgets::find_widget(widget)?.0);
-            }
-        }
-        let assets = collect_zip_assets(&mut design);
-        let json = serde_json::to_string_pretty(&design)
-            .map_err(|e| ApiError::new(ErrorCode::Internal, e.to_string()))?;
-        zerorgb_html::export_design_bundle_with_assets(
-            &json,
-            &widgets,
-            &assets,
-            std::path::Path::new(&zip_path),
-        )
-        .map_err(|e| ApiError::new(ErrorCode::Internal, e.to_string()))
+        export_saved_design_to_zip(sum.design, std::path::Path::new(&zip_path))
+    })
+    .await
+    .map_err(|e| ApiError::new(ErrorCode::Internal, e.to_string()))?
+}
+
+/// Exports an arbitrary design (such as an instantiated template) as a `.zip`.
+#[tauri::command]
+pub async fn export_canvas_data_zip(
+    design: SavedCanvasDesign,
+    zip_path: String,
+) -> Result<(), ApiError> {
+    validate_id(&design.id)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        export_saved_design_to_zip(design, std::path::Path::new(&zip_path))
     })
     .await
     .map_err(|e| ApiError::new(ErrorCode::Internal, e.to_string()))?
@@ -1106,8 +1121,13 @@ mod tests {
             serde_json::from_str(&std::fs::read_to_string(input).unwrap()).unwrap();
         for (i, d) in designs.iter().enumerate() {
             let edge = d.width.max(d.height).min(1920);
-            let jpeg = render_design_jpeg(d, edge).unwrap();
-            std::fs::write(out.join(format!("{i}.jpg")), jpeg).unwrap();
+            if std::env::var("DUMP_FMT").as_deref() == Ok("png") {
+                let png = render_design_png(d, edge).unwrap();
+                std::fs::write(out.join(format!("{i}.png")), png).unwrap();
+            } else {
+                let jpeg = render_design_jpeg(d, edge).unwrap();
+                std::fs::write(out.join(format!("{i}.jpg")), jpeg).unwrap();
+            }
         }
     }
 
