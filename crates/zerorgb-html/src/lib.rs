@@ -20,9 +20,10 @@ pub use renderer::{
     MAX_PERIODIC_CYCLE_MS, RENDER_TIMEOUT, TEMPLATE_FUEL_LIMIT,
 };
 pub use widget::{
-    export_design_bundle, export_widget_zip, import_widget_zip, load_widget, resolve_asset_path,
-    save_widget, validate_asset_url, validate_relative_path, validate_widget_id, ParamType,
-    WidgetManifest, WidgetPackage, WidgetParam, WidgetSize, MAX_DATA_URL_BYTES,
+    detect_zip_package_kind, export_design_bundle, export_widget_package, export_widget_zip,
+    import_design_zip, import_widget_zip, load_widget, resolve_asset_path, save_widget,
+    validate_asset_url, validate_relative_path, validate_widget_id, ImportedDesign, ParamType,
+    WidgetManifest, WidgetPackage, WidgetParam, WidgetSize, ZipPackageKind, MAX_DATA_URL_BYTES,
     MAX_WIDGET_ZIP_BYTES,
 };
 
