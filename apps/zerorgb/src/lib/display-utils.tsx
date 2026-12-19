@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
-import { FileImage, Gauge, ImageIcon, LayoutDashboard, Power, TriangleAlert } from "lucide-react";
+import { FileImage, Gauge, ImageIcon, Layers, LayoutDashboard, Power, TriangleAlert } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { notify } from "@/lib/notify";
 import { t as tr } from "@/lib/i18n";
@@ -10,7 +10,7 @@ import { useMediaPreview } from "@/hooks/use-media-preview";
 import { useLivePreview } from "@/hooks/use-live-preview";
 import { send, useAppStore } from "@/store/app-store";
 import { Button } from "@/components/ui/button";
-import type { DisplayInfo, DisplayMode, DisplayState, FitMode } from "@/types/api";
+import type { CanvasLayer, DisplayInfo, DisplayMode, DisplayState, FitMode, Rgb } from "@/types/api";
 import {
   DEFAULT_ACCENT,
   DEFAULT_SCREEN_BG,
@@ -21,7 +21,7 @@ import {
 } from "@/lib/display-live";
 import { cn } from "cn";
 
-export type DisplayKind = "off" | "color" | "media" | "gauge" | "panel";
+export type DisplayKind = "off" | "color" | "media" | "gauge" | "panel" | "canvas";
 
 export interface DisplayDraft extends LiveDraft {
   kind: DisplayKind;
@@ -30,6 +30,8 @@ export interface DisplayDraft extends LiveDraft {
   fit: FitMode;
   rotation: number;
   brightness: number;
+  canvasBackgroundColor: Rgb;
+  canvasLayers: CanvasLayer[];
 }
 
 export const DISPLAY_FITS: { value: FitMode; key: string }[] = [
@@ -85,6 +87,8 @@ export function toDisplayDraft(state?: DisplayState): DisplayDraft {
     fit: "cover",
     rotation: state?.rotation ?? 0,
     brightness: state?.brightness ?? 80,
+    canvasBackgroundColor: "#000000",
+    canvasLayers: [],
   };
   if (state?.mode.mode === "color") return { ...d, kind: "color", color: state.mode.color };
   if (state?.mode.mode === "media") {
@@ -92,6 +96,14 @@ export function toDisplayDraft(state?: DisplayState): DisplayDraft {
   }
   if (state?.mode.mode === "gauge") return { ...d, kind: "gauge" };
   if (state?.mode.mode === "panel") return { ...d, kind: "panel" };
+  if (state?.mode.mode === "canvas") {
+    return {
+      ...d,
+      kind: "canvas",
+      canvasBackgroundColor: state.mode.background_color ?? "#000000",
+      canvasLayers: state.mode.layers ?? [],
+    };
+  }
   return d;
 }
 
@@ -104,6 +116,16 @@ export function toDisplayState(d: DisplayDraft): DisplayState | null {
     return mode ? { mode, ...base } : null;
   }
   if (d.kind === "panel") return { mode: panelModeFromDraft(d), ...base };
+  if (d.kind === "canvas") {
+    return {
+      mode: {
+        mode: "canvas",
+        background_color: d.canvasBackgroundColor,
+        layers: d.canvasLayers,
+      },
+      ...base,
+    };
+  }
   if (!d.path) return null;
   return { mode: { mode: "media", path: d.path, fit: d.fit }, ...base };
 }
@@ -158,7 +180,14 @@ export function DisplayStagePreview({
   const fit: FitMode = mode?.mode === "media" ? (mode.fit ?? "cover") : "cover";
   const preview = useMediaPreview(mediaPath);
   const round = info.shape === "circle";
-  const bg = mode?.mode === "color" ? mode.color : live ? (live.background_color ?? DEFAULT_SCREEN_BG) : "#000000";
+  const bg =
+    mode?.mode === "color"
+      ? mode.color
+      : mode?.mode === "canvas"
+        ? (mode.background_color ?? "#000000")
+        : live
+          ? (live.background_color ?? DEFAULT_SCREEN_BG)
+          : "#000000";
   const size = effectiveSize(info, rotation);
   const wide = size.width / size.height > 1.6;
   const frame = useLivePreview(
@@ -262,7 +291,14 @@ export function DisplayThumbnail({
   const fit: FitMode = mode?.mode === "media" ? (mode.fit ?? "cover") : "cover";
   const preview = useMediaPreview(mediaPath);
   const round = info.shape === "circle";
-  const bg = mode?.mode === "color" ? mode.color : live ? (live.background_color ?? DEFAULT_SCREEN_BG) : "#000000";
+  const bg =
+    mode?.mode === "color"
+      ? mode.color
+      : mode?.mode === "canvas"
+        ? (mode.background_color ?? "#000000")
+        : live
+          ? (live.background_color ?? DEFAULT_SCREEN_BG)
+          : "#000000";
   const LiveIcon = mode?.mode === "panel" ? LayoutDashboard : Gauge;
 
   return (
@@ -294,6 +330,8 @@ export function DisplayThumbnail({
           )
         ) : live ? (
           <LiveIcon className="size-3" style={{ color: live.accent ?? DEFAULT_ACCENT }} />
+        ) : mode?.mode === "canvas" ? (
+          <Layers className="size-3 text-muted-foreground" />
         ) : !mode || mode.mode === "off" ? (
           <Power className="size-3 text-muted-foreground/50" />
         ) : null}

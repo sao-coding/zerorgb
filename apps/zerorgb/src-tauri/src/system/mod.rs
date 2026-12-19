@@ -1,4 +1,5 @@
 //! Window, tray, quit and logging helpers.
+pub mod admin;
 pub mod auto_profile;
 pub mod power;
 pub mod tray_i18n;

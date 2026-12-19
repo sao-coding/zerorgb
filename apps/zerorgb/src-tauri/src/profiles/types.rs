@@ -102,6 +102,20 @@ pub struct ConfigFile {
     /// Turn off all lighting when the display turns off, and restore when it turns back on.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub off_on_display_sleep: bool,
+    /// Automatically relaunch with administrator privileges on startup.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub run_as_admin: bool,
+    /// App update version skipped by the user.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skipped_update_version: Option<String>,
+}
+
+#[allow(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde skip_serializing_if requires &T"
+)]
+fn is_false(b: &bool) -> bool {
+    !*b
 }
 
 impl Default for ConfigFile {
@@ -120,6 +134,8 @@ impl Default for ConfigFile {
             recent_colors: vec![],
             auto_profile_rules: vec![],
             off_on_display_sleep: false,
+            run_as_admin: false,
+            skipped_update_version: None,
         }
     }
 }

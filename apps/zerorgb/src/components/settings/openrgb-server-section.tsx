@@ -104,90 +104,97 @@ export function OpenRgbServerSection() {
         </div>
       }
     >
-      {status.state === "error" && (
-        <p className="rounded-lg bg-destructive/10 px-3 py-2 text-xs text-destructive">{status.message}</p>
-      )}
+      {(draft.enabled || status.state === "error") && (
+        <>
+          {status.state === "error" && (
+            <p className="rounded-lg bg-destructive/10 px-3 py-2 text-xs text-destructive">{status.message}</p>
+          )}
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="openrgb-port">{t("settings.openrgb.port")}</Label>
-          <Input
-            id="openrgb-port"
-            type="number"
-            min={1}
-            max={65535}
-            className="tabular-nums"
-            value={draft.port}
-            onChange={(e) =>
-              setDraft((d) => ({ ...d, port: Math.max(1, Math.min(65535, Number(e.target.value) || DEFAULT_PORT)) }))
-            }
-          />
-          <p className="text-xs text-muted-foreground">{t("settings.openrgb.portHint")}</p>
-        </div>
-        <div className="flex flex-col justify-start gap-3">
-          <div className="flex flex-col gap-1">
-            <div className="flex items-center justify-between gap-2">
-              <Label htmlFor="openrgb-lan">{t("settings.openrgb.allowLan")}</Label>
-              <Switch
-                id="openrgb-lan"
-                checked={draft.allow_lan}
-                onCheckedChange={(allow_lan) => setDraft((d) => ({ ...d, allow_lan }))}
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="openrgb-port">{t("settings.openrgb.port")}</Label>
+              <Input
+                id="openrgb-port"
+                type="number"
+                min={1}
+                max={65535}
+                className="tabular-nums"
+                value={draft.port}
+                onChange={(e) =>
+                  setDraft((d) => ({
+                    ...d,
+                    port: Math.max(1, Math.min(65535, Number(e.target.value) || DEFAULT_PORT)),
+                  }))
+                }
               />
+              <p className="text-xs text-muted-foreground">{t("settings.openrgb.portHint")}</p>
             </div>
-            <p className="text-xs text-muted-foreground">{t("settings.openrgb.allowLanHint")}</p>
-          </div>
-          <div className="flex flex-col gap-1">
-            <div className="flex items-center justify-between gap-2">
-              <Label htmlFor="openrgb-keep">{t("settings.openrgb.keepLast")}</Label>
-              <Switch
-                id="openrgb-keep"
-                checked={draft.keep_last_colors}
-                onCheckedChange={(keep_last_colors) => setDraft((d) => ({ ...d, keep_last_colors }))}
-              />
+            <div className="flex flex-col justify-start gap-3">
+              <div className="flex flex-col gap-1">
+                <div className="flex items-center justify-between gap-2">
+                  <Label htmlFor="openrgb-lan">{t("settings.openrgb.allowLan")}</Label>
+                  <Switch
+                    id="openrgb-lan"
+                    checked={draft.allow_lan}
+                    onCheckedChange={(allow_lan) => setDraft((d) => ({ ...d, allow_lan }))}
+                  />
+                </div>
+                <p className="text-xs text-muted-foreground">{t("settings.openrgb.allowLanHint")}</p>
+              </div>
+              <div className="flex flex-col gap-1">
+                <div className="flex items-center justify-between gap-2">
+                  <Label htmlFor="openrgb-keep">{t("settings.openrgb.keepLast")}</Label>
+                  <Switch
+                    id="openrgb-keep"
+                    checked={draft.keep_last_colors}
+                    onCheckedChange={(keep_last_colors) => setDraft((d) => ({ ...d, keep_last_colors }))}
+                  />
+                </div>
+                <p className="text-xs text-muted-foreground">{t("settings.openrgb.keepLastHint")}</p>
+              </div>
             </div>
-            <p className="text-xs text-muted-foreground">{t("settings.openrgb.keepLastHint")}</p>
           </div>
-        </div>
-      </div>
 
-      {draft.allow_lan && (
-        <p className="flex items-start gap-2 rounded-lg bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-400">
-          <TriangleAlert className="mt-px size-3.5 shrink-0" />
-          {t("settings.openrgb.lanWarning")}
-        </p>
+          {draft.allow_lan && (
+            <p className="flex items-start gap-2 rounded-lg bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-400">
+              <TriangleAlert className="mt-px size-3.5 shrink-0" />
+              {t("settings.openrgb.lanWarning")}
+            </p>
+          )}
+
+          <div className="flex flex-col gap-1.5">
+            <Label>{t("settings.openrgb.clients", { count: clients.length })}</Label>
+            {clients.length === 0 ? (
+              <p className="text-xs text-muted-foreground">{t("settings.openrgb.noClients")}</p>
+            ) : (
+              <ul className="divide-y divide-border/60 rounded-lg ring-1 ring-foreground/10">
+                {clients.map((c) => (
+                  <li key={c.id} className="flex items-center justify-between gap-3 px-3 py-1.5 text-sm">
+                    <span className="min-w-0 truncate">{c.name || t("settings.openrgb.unnamedClient")}</span>
+                    <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+                      {c.addr} · v{c.protocol_version}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          <div className="flex items-center justify-between gap-3">
+            <a
+              href={DOCS_URL}
+              target="_blank"
+              rel="noreferrer"
+              className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
+            >
+              {t("settings.openrgb.docs")}
+            </a>
+            <Button size="sm" disabled={!loaded || busy || !dirty} onClick={() => void save(draft)}>
+              {t("settings.openrgb.save")}
+            </Button>
+          </div>
+        </>
       )}
-
-      <div className="flex flex-col gap-1.5">
-        <Label>{t("settings.openrgb.clients", { count: clients.length })}</Label>
-        {clients.length === 0 ? (
-          <p className="text-xs text-muted-foreground">{t("settings.openrgb.noClients")}</p>
-        ) : (
-          <ul className="divide-y divide-border/60 rounded-lg ring-1 ring-foreground/10">
-            {clients.map((c) => (
-              <li key={c.id} className="flex items-center justify-between gap-3 px-3 py-1.5 text-sm">
-                <span className="min-w-0 truncate">{c.name || t("settings.openrgb.unnamedClient")}</span>
-                <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
-                  {c.addr} · v{c.protocol_version}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-
-      <div className="flex items-center justify-between gap-3">
-        <a
-          href={DOCS_URL}
-          target="_blank"
-          rel="noreferrer"
-          className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
-        >
-          {t("settings.openrgb.docs")}
-        </a>
-        <Button size="sm" disabled={!loaded || busy || !dirty} onClick={() => void save(draft)}>
-          {t("settings.openrgb.save")}
-        </Button>
-      </div>
     </SectionCard>
   );
 }

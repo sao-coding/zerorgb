@@ -1,0 +1,22 @@
+{
+  "_meta": {
+    "name": "English"
+  },
+  "plugin": {
+    "name": "Logitech HID++ 2.0 per-key keyboards (LIGHTSPEED receiver)"
+  },
+  "zone": {
+    "keys": "Keys",
+    "extras": "Other LEDs"
+  },
+  "setting": {
+    "layout": {
+      "label": "Key layout",
+      "description": "Physical layout of the keyboard; the firmware reports the keys of both.",
+      "option": {
+        "ansi": "ANSI",
+        "iso": "ISO"
+      }
+    }
+  }
+}

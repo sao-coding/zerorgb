@@ -150,6 +150,102 @@ export interface PanelWidget {
   accent?: Rgb | null;
   accent_end?: Rgb | null;
 }
+export type TextAlign = "left" | "center" | "right";
+export type FontFamily = "sans" | "condensed" | "mono" | "serif";
+export interface TextStyle {
+  font?: FontFamily;
+  bold?: boolean;
+  color?: Rgb;
+}
+export interface ValueSource {
+  sensor: string;
+  min?: number;
+  max?: number;
+  decimals?: number;
+}
+export type Paint = { type: "solid"; color: Rgb } | { type: "gradient"; from: Rgb; to: Rgb };
+export type RingStyle = "full" | "arc";
+export type BarStyle = "stacked" | "inline";
+export type ClockFormat = "hh_mm" | "hh_mm_ss" | "h12_mm";
+export type DateFormat = "iso" | "dots" | "weekday" | "long";
+
+export type CanvasLayerKind =
+  | { type: "image"; path: string; fit?: FitMode }
+  | { type: "text"; text: string; font_size?: number; color?: Rgb; align?: TextAlign }
+  | {
+      type: "sensor";
+      sensor: string;
+      format?: string | null;
+      unit?: string | null;
+      font_size?: number;
+      color?: Rgb;
+      align?: TextAlign;
+    }
+  | {
+      type: "ring";
+      source: ValueSource;
+      style?: RingStyle;
+      label?: string | null;
+      unit?: string | null;
+      fill: Paint;
+      track: Rgb;
+      thickness?: number;
+      text?: TextStyle;
+    }
+  | {
+      type: "bar";
+      source: ValueSource;
+      style?: BarStyle;
+      label?: string | null;
+      unit?: string | null;
+      fill: Paint;
+      track: Rgb;
+      text?: TextStyle;
+    }
+  | {
+      type: "value";
+      source: ValueSource;
+      label?: string | null;
+      unit?: string | null;
+      text?: TextStyle;
+      accent?: Rgb | null;
+    }
+  | {
+      type: "clock";
+      format?: ClockFormat;
+      text?: TextStyle;
+    }
+  | {
+      type: "date";
+      format?: DateFormat;
+      text?: TextStyle;
+    };
+
+export interface SavedCanvasDesign {
+  id: string;
+  name: string;
+  width: number;
+  height: number;
+  round: boolean;
+  background_color: Rgb;
+  layers: CanvasLayer[];
+  updated_at: number;
+}
+
+export interface SavedCanvasSummary extends SavedCanvasDesign {
+  thumbnail_data_url?: string | null;
+}
+export interface CanvasLayer {
+  id: string;
+  kind: CanvasLayerKind;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  rotation?: number;
+  opacity?: number;
+  visible?: boolean;
+}
 export type DisplayMode =
   | { mode: "off" }
   | { mode: "color"; color: Rgb }
@@ -183,6 +279,11 @@ export type DisplayMode =
       background?: string | null;
       /** Free widget list; replaces layout + sensors when non-empty. */
       widgets?: PanelWidget[];
+    }
+  | {
+      mode: "canvas";
+      background_color?: Rgb;
+      layers: CanvasLayer[];
     };
 export interface DisplayState {
   mode: DisplayMode;
@@ -408,6 +509,19 @@ export type ErrorCode = "not_found" | "invalid_argument" | "unsupported" | "perm
 export interface ApiError {
   code: ErrorCode;
   message: string;
+  key?: string;
+  params?: Record<string, string>;
+}
+
+export type AutostartMethod = "none" | "registry" | "scheduled_task";
+export interface AdminAutostartStatus {
+  is_elevated: boolean;
+  run_as_admin: boolean;
+  autostart_enabled: boolean;
+  autostart_method: AutostartMethod;
+}
+export interface InstallPawnioResult {
+  reboot_required: boolean;
 }
 
 // ---- profiles (情境) ----
@@ -642,6 +756,7 @@ export interface AppUpdateInfo {
   /** False while tauri.conf.json still has the placeholder updater key. */
   configured: boolean;
   releases_url: string;
+  skipped_version: string | null;
 }
 export interface AvailableUpdate {
   version: string;

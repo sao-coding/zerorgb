@@ -33,14 +33,83 @@ use zerorgb_core::display::{DisplayInfo, DisplayMode, EncodedImage};
 use zerorgb_core::sensor::SensorUnit;
 use zerorgb_core::Rgb;
 use zerorgb_display::{
-    GaugeKey, GaugeParams, GaugeRenderer, MediaFrame, PanelKey, PanelParams, PanelRenderer,
-    RenderError,
+    CanvasKey, CanvasParams, CanvasRenderer, GaugeKey, GaugeParams, GaugeRenderer, MediaFrame,
+    PanelKey, PanelParams, PanelRenderer, RenderError,
 };
 
 /// Sensor readings older than this count as missing.
 const SENSOR_MAX_AGE: Duration = Duration::from_secs(5);
 /// How often a gauge looks at the sensor hub.
 const GAUGE_POLL: Duration = Duration::from_secs(1);
+/// Duration of smooth ease-out transitions when a live sensor value changes.
+pub const VALUE_TRANSITION_DURATION: Duration = Duration::from_millis(500);
+
+fn ease_out_cubic(t: f32) -> f32 {
+    let u = 1.0 - t.clamp(0.0, 1.0);
+    1.0 - u * u * u
+}
+
+/// Smoothly interpolates one sensor slot toward its latest target reading.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct SlotTween {
+    current: f32,
+    from: f32,
+    to: f32,
+    started_at: Option<Instant>,
+    unit: SensorUnit,
+}
+
+impl SlotTween {
+    fn sample(
+        slot: &mut Option<Self>,
+        reading: Option<(f32, SensorUnit)>,
+        now: Instant,
+    ) -> (Option<(f32, SensorUnit)>, bool) {
+        let Some((target, unit)) = reading.filter(|(v, _)| v.is_finite()) else {
+            *slot = None;
+            return (None, false);
+        };
+        let Some(tw) = slot.as_mut() else {
+            *slot = Some(Self {
+                current: target,
+                from: target,
+                to: target,
+                started_at: None,
+                unit,
+            });
+            return (Some((target, unit)), false);
+        };
+
+        let same_bucket = GaugeKey::from_reading(Some((target, unit)))
+            == GaugeKey::from_reading(Some((tw.to, tw.unit)));
+        tw.unit = unit;
+        if tw.started_at.is_none() && same_bucket {
+            // Sub-integer jitter that rounds to the same displayed value needs no transition.
+            tw.current = target;
+            tw.to = target;
+            return (Some((tw.current, tw.unit)), false);
+        }
+        if (target - tw.to).abs() > f32::EPSILON {
+            tw.from = tw.current;
+            tw.to = target;
+            tw.started_at = Some(now);
+        }
+
+        let Some(start) = tw.started_at else {
+            return (Some((tw.current, tw.unit)), false);
+        };
+        let elapsed = now.saturating_duration_since(start);
+        if elapsed >= VALUE_TRANSITION_DURATION {
+            tw.current = tw.to;
+            tw.started_at = None;
+            (Some((tw.current, tw.unit)), false)
+        } else {
+            let t = elapsed.as_secs_f32() / VALUE_TRANSITION_DURATION.as_secs_f32();
+            tw.current = tw.from + (tw.to - tw.from) * ease_out_cubic(t);
+            (Some((tw.current, tw.unit)), true)
+        }
+    }
+}
 
 /// What a screen should show: the user's mode plus rotation (brightness is handled by the worker).
 #[derive(Debug, Clone, PartialEq)]
@@ -155,6 +224,12 @@ struct Play {
 struct Live {
     /// Sensor keys, one per gauge / panel slot.
     sensors: Vec<String>,
+    /// Decimal precision (`0..=2`) per sensor slot.
+    decimals: Vec<u8>,
+    /// Per-slot value transition state.
+    tweens: Vec<Option<SlotTween>>,
+    /// Display's `max_fps` (clamped >= 1) used to pace intermediate transition frames.
+    max_fps: u32,
     /// Key into `Runner::gauges`.
     renderer: String,
     /// What was published last, and when.
@@ -166,26 +241,41 @@ struct Live {
 /// Everything the picture of a live screen depends on besides its animated background.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct LiveKey {
-    /// Clock minute of the day (panels only).
+    /// Clock minute of the day and local date (`yyyymmdd`).
     minute: Option<(u16, u32)>,
+    /// Second within the minute (only for `ClockFormat::HhMmSs`).
+    second: Option<u8>,
     slots: Vec<GaugeKey>,
 }
 
-/// A gauge or a panel renderer (both own a frame cache).
+/// A gauge, panel, or canvas renderer (all own a frame cache).
 enum Renderer {
     Gauge(GaugeRenderer),
     Panel(PanelRenderer),
+    Canvas(CanvasRenderer),
 }
 
 impl Renderer {
-    fn is_panel(&self) -> bool {
-        matches!(self, Renderer::Panel(_))
+    fn needs_minute(&self) -> bool {
+        match self {
+            Renderer::Gauge(_) => false,
+            Renderer::Panel(_) => true,
+            Renderer::Canvas(r) => r.needs_minute() || r.needs_date(),
+        }
+    }
+
+    fn needs_second(&self) -> bool {
+        match self {
+            Renderer::Canvas(r) => r.needs_second(),
+            _ => false,
+        }
     }
 
     fn frame_count(&self) -> usize {
         match self {
             Renderer::Gauge(r) => r.frame_count(),
             Renderer::Panel(r) => r.frame_count(),
+            Renderer::Canvas(r) => r.frame_count(),
         }
     }
 
@@ -193,6 +283,7 @@ impl Renderer {
         match self {
             Renderer::Gauge(r) => r.frame_delay(idx),
             Renderer::Panel(r) => r.frame_delay(idx),
+            Renderer::Canvas(r) => r.frame_delay(idx),
         }
     }
 
@@ -208,16 +299,26 @@ impl Renderer {
                     idx,
                 )
             }
+            Renderer::Canvas(r) => {
+                let minute = r.needs_minute().then(|| key.minute.map_or(0, |m| m.0));
+                let date = r.needs_date().then(|| key.minute.map_or(0, |m| m.1));
+                let second = r.needs_second().then(|| key.second.unwrap_or(0));
+                r.frame_at(
+                    &CanvasKey::new(key.slots.clone()).with_clock(minute, second, date),
+                    idx,
+                )
+            }
         }
     }
 }
 
-/// Local time of day in minutes and the local date as `yyyymmdd`.
-fn local_minute() -> (u16, u32) {
+/// Local time of day in minutes, local date as `yyyymmdd`, and second within the minute.
+fn local_clock() -> (u16, u32, u8) {
     let now = chrono::Local::now();
     (
         (now.hour() * 60 + now.minute()) as u16,
         now.year() as u32 * 10_000 + now.month() * 100 + now.day(),
+        now.second() as u8,
     )
 }
 
@@ -333,18 +434,26 @@ impl Runner {
             return;
         };
         let snapshot = self.sensors.snapshot();
+        let mut any_animating = false;
         let slots = live
             .sensors
             .iter()
-            .map(|s| {
+            .enumerate()
+            .zip(live.tweens.iter_mut())
+            .map(|((i, s), tween)| {
                 let reading = snapshot
                     .fresh(s, SENSOR_MAX_AGE, now)
                     .and_then(|v| snapshot.readings.get(s).map(|r| (v, r.unit)));
-                GaugeKey::from_reading(reading)
+                let (interpolated, animating) = SlotTween::sample(tween, reading, now);
+                any_animating |= animating;
+                let dec = live.decimals.get(i).copied().unwrap_or(0);
+                GaugeKey::from_reading_decimals(interpolated, dec)
             })
             .collect();
+        let (min, date, sec) = local_clock();
         let key = LiveKey {
-            minute: renderer.is_panel().then(local_minute),
+            minute: renderer.needs_minute().then_some((min, date)),
+            second: renderer.needs_second().then_some(sec),
             slots,
         };
         let frames = renderer.frame_count();
@@ -357,7 +466,13 @@ impl Runner {
             play.next_idx = (idx + 1) % frames;
             play.due = Some(now + renderer.frame_delay(idx));
         } else {
-            let step = play.keepalive.map_or(GAUGE_POLL, |k| k.min(GAUGE_POLL));
+            let idle_step = play.keepalive.map_or(GAUGE_POLL, |k| k.min(GAUGE_POLL));
+            let step = if any_animating {
+                let anim_step = Duration::from_secs_f64(1.0 / f64::from(live.max_fps.max(1)));
+                anim_step.min(idle_step)
+            } else {
+                idle_step
+            };
             play.due = Some(now + step);
             if live.last.as_ref().is_some_and(|(k, _)| *k == key) && !keepalive_due {
                 return;
@@ -454,6 +569,30 @@ impl Runner {
                 });
                 return Ok(());
             }
+            DisplayMode::Canvas {
+                background_color,
+                layers,
+            } => {
+                let rotation = spec.rotation;
+                let params = CanvasParams::new(*background_color, layers.clone());
+                let slots = params
+                    .as_ref()
+                    .map(CanvasParams::sensors)
+                    .unwrap_or_default();
+                let decimals = params
+                    .as_ref()
+                    .map(CanvasParams::slot_decimals)
+                    .unwrap_or_default();
+                self.apply_live_with_decimals(
+                    display,
+                    &info,
+                    spec.clone(),
+                    slots,
+                    decimals,
+                    || CanvasRenderer::new(&info, params?, rotation).map(Renderer::Canvas),
+                );
+                return Ok(());
+            }
             _ => {}
         }
         let cancel = || !rx.is_empty();
@@ -462,7 +601,9 @@ impl Runner {
             DisplayMode::Color { color } => {
                 zerorgb_display::render_solid(&info, *color).map(single)
             }
-            DisplayMode::Gauge { .. } | DisplayMode::Panel { .. } => unreachable!("handled above"),
+            DisplayMode::Gauge { .. } | DisplayMode::Panel { .. } | DisplayMode::Canvas { .. } => {
+                unreachable!("handled above")
+            }
             DisplayMode::Media { path, fit } => zerorgb_display::render_media_with(
                 &info,
                 Path::new(path),
@@ -517,6 +658,19 @@ impl Runner {
         sensors: Vec<String>,
         build: impl FnOnce() -> Result<Renderer, RenderError>,
     ) {
+        let decimals = vec![0; sensors.len()];
+        self.apply_live_with_decimals(display, info, spec, sensors, decimals, build);
+    }
+
+    fn apply_live_with_decimals(
+        &mut self,
+        display: &str,
+        info: &DisplayInfo,
+        spec: Spec,
+        sensors: Vec<String>,
+        decimals: Vec<u8>,
+        build: impl FnOnce() -> Result<Renderer, RenderError>,
+    ) {
         // Screens with the same panel geometry and settings share one renderer + cache.
         let renderer = format!(
             "{}x{} {:?} {:?} off{} {:?} rot{}",
@@ -553,7 +707,10 @@ impl Runner {
                 due: Some(Instant::now()),
                 keepalive,
                 live: Some(Live {
+                    tweens: vec![None; sensors.len()],
+                    max_fps: info.max_fps.max(1),
                     sensors,
+                    decimals,
                     renderer,
                     last: None,
                     failing: false,
@@ -668,10 +825,117 @@ pub fn preview_live_jpeg(
                 .iter()
                 .map(|s| GaugeKey::from_reading(Some(read(s))))
                 .collect();
-            let (minute, date) = local_minute();
+            let (minute, date, _) = local_clock();
             let key = PanelKey::new(minute, slots).with_date(date);
             zerorgb_display::preview_panel_jpeg(info, &params, rotation, &key, max_edge).map(Some)
         }
+        DisplayMode::Canvas {
+            background_color,
+            layers,
+        } => {
+            let params = CanvasParams::new(*background_color, layers.clone())?;
+            let decimals = params.slot_decimals();
+            let slots = params
+                .sensors()
+                .iter()
+                .enumerate()
+                .map(|(i, s)| {
+                    GaugeKey::from_reading_decimals(
+                        Some(read(s)),
+                        decimals.get(i).copied().unwrap_or(0),
+                    )
+                })
+                .collect();
+            let (min, date, sec) = local_clock();
+            let key = CanvasKey::new(slots).with_clock(
+                params.needs_minute().then_some(min),
+                params.needs_second().then_some(sec),
+                params.needs_date().then_some(date),
+            );
+            zerorgb_display::preview_canvas_jpeg(info, &params, rotation, &key, max_edge).map(Some)
+        }
         _ => Ok(None),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ease_out_cubic_is_monotonic_and_bounded() {
+        assert!((ease_out_cubic(0.0) - 0.0).abs() < 1e-6);
+        assert!((ease_out_cubic(1.0) - 1.0).abs() < 1e-6);
+        assert!((ease_out_cubic(-0.5) - 0.0).abs() < 1e-6);
+        assert!((ease_out_cubic(1.5) - 1.0).abs() < 1e-6);
+        let mid = ease_out_cubic(0.5);
+        // Ease-out reaches > 0.5 at midpoint (1 - 0.5^3 = 0.875)
+        assert!((mid - 0.875).abs() < 1e-6);
+        assert!(ease_out_cubic(0.25) < mid && mid < ease_out_cubic(0.75));
+    }
+
+    #[test]
+    fn slot_tween_interpolates_with_ease_out_and_settles() {
+        let t0 = Instant::now();
+        let mut slot = None;
+
+        // First sample initializes immediately without animating.
+        let (r0, anim0) = SlotTween::sample(&mut slot, Some((20.0, SensorUnit::Celsius)), t0);
+        assert!(!anim0);
+        assert_eq!(r0, Some((20.0, SensorUnit::Celsius)));
+
+        // Target jumps to 60 at t1.
+        let t1 = t0 + Duration::from_secs(1);
+        let (r1, anim1) = SlotTween::sample(&mut slot, Some((60.0, SensorUnit::Celsius)), t1);
+        assert!(anim1);
+        assert_eq!(r1, Some((20.0, SensorUnit::Celsius)));
+
+        // Halfway through VALUE_TRANSITION_DURATION (250ms): 20 + 40 * 0.875 = 55.0.
+        let t_mid = t1 + VALUE_TRANSITION_DURATION / 2;
+        let (r_mid, anim_mid) =
+            SlotTween::sample(&mut slot, Some((60.0, SensorUnit::Celsius)), t_mid);
+        assert!(anim_mid);
+        let v_mid = r_mid.unwrap().0;
+        assert!((v_mid - 55.0).abs() < 1e-3, "got {v_mid}");
+
+        // After VALUE_TRANSITION_DURATION: settles at 60.0 and stops animating.
+        let t_end = t1 + VALUE_TRANSITION_DURATION;
+        let (r_end, anim_end) =
+            SlotTween::sample(&mut slot, Some((60.0, SensorUnit::Celsius)), t_end);
+        assert!(!anim_end);
+        assert_eq!(r_end, Some((60.0, SensorUnit::Celsius)));
+    }
+
+    #[test]
+    fn slot_tween_skips_animation_when_steady_or_subinteger_jitter() {
+        let t0 = Instant::now();
+        let mut slot = None;
+
+        let (_, anim0) = SlotTween::sample(&mut slot, Some((42.0, SensorUnit::Percent)), t0);
+        assert!(!anim0);
+
+        // Steady value stays idle.
+        let (r1, anim1) = SlotTween::sample(
+            &mut slot,
+            Some((42.0, SensorUnit::Percent)),
+            t0 + Duration::from_secs(1),
+        );
+        assert!(!anim1);
+        assert_eq!(
+            GaugeKey::from_reading(r1),
+            GaugeKey::from_reading(Some((42.0, SensorUnit::Percent)))
+        );
+
+        // Sub-integer jitter that still rounds to 42 stays idle.
+        let (r2, anim2) = SlotTween::sample(
+            &mut slot,
+            Some((42.3, SensorUnit::Percent)),
+            t0 + Duration::from_secs(2),
+        );
+        assert!(!anim2);
+        assert_eq!(
+            GaugeKey::from_reading(r2),
+            GaugeKey::from_reading(Some((42.0, SensorUnit::Percent)))
+        );
     }
 }

@@ -42,8 +42,22 @@ pub async fn read_zone_colors(
     let id = zerorgb_core::DeviceId(device);
     tauri::async_runtime::spawn_blocking(move || runtime.read_direct(&id, &zone))
         .await
-        .map_err(|e| ApiError::new(ErrorCode::Internal, e.to_string()))?
-        .map_err(|e| ApiError::new(ErrorCode::Internal, e.to_string()))
+        .map_err(|e| {
+            ApiError::with_key(
+                ErrorCode::Internal,
+                "errors.device.readColorsFailed",
+                e.to_string(),
+            )
+            .with_param("detail", e.to_string())
+        })?
+        .map_err(|e| {
+            ApiError::with_key(
+                ErrorCode::Internal,
+                "errors.device.readColorsFailed",
+                e.to_string(),
+            )
+            .with_param("detail", e.to_string())
+        })
 }
 
 /// Small data-URL preview of what a screen will show for the media file `path` (the runtime's own
@@ -61,7 +75,11 @@ pub async fn display_preview(
 ) -> Result<String, ApiError> {
     let runtime = state.runtime()?;
     let Response::Devices(devices) = runtime.query(Query::Devices)? else {
-        return Err(ApiError::new(ErrorCode::Internal, "unexpected response"));
+        return Err(ApiError::with_key(
+            ErrorCode::Internal,
+            "errors.runtime.unexpectedResponse",
+            "unexpected response",
+        ));
     };
     let info = devices
         .iter()
@@ -69,17 +87,22 @@ pub async fn display_preview(
         .and_then(|d| d.info.displays.iter().find(|x| x.id == display))
         .cloned()
         .ok_or_else(|| {
-            ApiError::new(
+            ApiError::with_key(
                 ErrorCode::NotFound,
+                "errors.display.notFound",
                 format!("no such display: {device}#{display}"),
             )
+            .with_param("device", device)
+            .with_param("display", display)
         })?;
     let sensors = std::sync::Arc::clone(runtime.sensors());
     let jpeg = tauri::async_runtime::spawn_blocking(move || {
-        if let Some(mode) = mode
-            .as_ref()
-            .filter(|m| matches!(m, DisplayMode::Gauge { .. } | DisplayMode::Panel { .. }))
-        {
+        if let Some(mode) = mode.as_ref().filter(|m| {
+            matches!(
+                m,
+                DisplayMode::Gauge { .. } | DisplayMode::Panel { .. } | DisplayMode::Canvas { .. }
+            )
+        }) {
             if let Some(jpeg) = zerorgb_runtime::preview_live_jpeg(
                 &sensors,
                 &info,
@@ -99,8 +122,22 @@ pub async fn display_preview(
         )
     })
     .await
-    .map_err(|e| ApiError::new(ErrorCode::Internal, e.to_string()))?
-    .map_err(|e| ApiError::from(zerorgb_core::Error::from(e)))?;
+    .map_err(|e| {
+        ApiError::with_key(
+            ErrorCode::Internal,
+            "errors.display.renderFailed",
+            e.to_string(),
+        )
+        .with_param("detail", e.to_string())
+    })?
+    .map_err(|e| {
+        ApiError::with_key(
+            ErrorCode::InvalidArgument,
+            "errors.display.renderFailed",
+            e.to_string(),
+        )
+        .with_param("detail", e.to_string())
+    })?;
     Ok(format!(
         "data:image/jpeg;base64,{}",
         base64::engine::general_purpose::STANDARD.encode(jpeg)

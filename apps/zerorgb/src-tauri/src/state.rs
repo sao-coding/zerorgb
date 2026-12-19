@@ -20,8 +20,9 @@ pub struct AppState {
 impl AppState {
     pub fn runtime(&self) -> Result<&Arc<Runtime>, ApiError> {
         self.runtime.as_ref().ok_or_else(|| {
-            ApiError::new(
+            ApiError::with_key(
                 ErrorCode::Internal,
+                "errors.runtime.unavailable",
                 self.startup_error
                     .clone()
                     .unwrap_or_else(|| "runtime not running".into()),

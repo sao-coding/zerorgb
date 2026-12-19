@@ -1,0 +1,3 @@
+static:dled1:#010203
+render:dled2:#abcdef
+shutdown

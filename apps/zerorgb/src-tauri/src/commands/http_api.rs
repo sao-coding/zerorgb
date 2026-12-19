@@ -3,7 +3,7 @@ use tauri::State;
 use zerorgb_api::ApiError;
 use zerorgb_http::{HttpConfig, HttpStatus};
 
-use crate::error::invalid;
+use crate::error::invalid_key;
 use crate::state::AppState;
 
 #[derive(Serialize)]
@@ -36,7 +36,9 @@ pub fn set_http_api_config(
     state: State<'_, AppState>,
     config: HttpConfig,
 ) -> Result<HttpApiInfo, ApiError> {
-    let config = config.normalized_and_validated().map_err(invalid)?;
+    let config = config
+        .normalized_and_validated()
+        .map_err(|e| invalid_key("errors.http.invalidConfig", e.clone()).with_param("detail", e))?;
     if config.enabled {
         let token = state.profiles.ensure_http_token()?;
         if let Some(h) = &state.http {

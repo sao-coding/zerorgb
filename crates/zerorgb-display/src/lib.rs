@@ -9,11 +9,13 @@
 //! (never from a device worker) and the `plugin_run` harness calls the very same functions, so
 //! plugin authors see exactly the bytes the app would send.
 
+mod canvas;
 mod font;
 mod gauge;
 mod glyphs;
 mod panel;
 
+pub use canvas::{preview_canvas_jpeg, render_canvas, CanvasKey, CanvasParams, CanvasRenderer};
 pub use font::has_system_font;
 pub use gauge::{
     default_gauge_label, preview_gauge_jpeg, render_gauge, FrameCache, GaugeCache, GaugeKey,
@@ -142,8 +144,10 @@ fn flatten(img: RgbaImage) -> RgbImage {
     out
 }
 
-/// Open `path` as a lazily decoded frame sequence. Stills yield exactly one frame with zero delay.
-fn open_source(path: &Path) -> Result<FrameIter> {
+type RgbaFrameIter = Box<dyn Iterator<Item = Result<(RgbaImage, Duration)>>>;
+
+/// Open `path` as a lazily decoded RGBA frame sequence. Stills yield one frame with zero delay.
+pub(crate) fn open_rgba_source(path: &Path) -> Result<RgbaFrameIter> {
     let io_err = |e: std::io::Error| RenderError::Io {
         path: path.display().to_string(),
         message: e.to_string(),
@@ -162,7 +166,7 @@ fn open_source(path: &Path) -> Result<FrameIter> {
                 let frame = f.map_err(decode_err)?;
                 let (n, d) = frame.delay().numer_denom_ms();
                 let delay = Duration::from_secs_f64(f64::from(n) / f64::from(d.max(1)) / 1000.0);
-                Ok((flatten(frame.into_buffer()), delay))
+                Ok((frame.into_buffer(), delay))
             });
             Ok(Box::new(frames))
         }
@@ -172,13 +176,68 @@ fn open_source(path: &Path) -> Result<FrameIter> {
             let mut img = DynamicImage::from_decoder(decoder).map_err(decode_err)?;
             img.apply_orientation(orientation);
             Ok(Box::new(std::iter::once(Ok((
-                flatten(img.into_rgba8()),
+                img.into_rgba8(),
                 Duration::ZERO,
             )))))
         }
         None => Err(RenderError::Decode(
             "unknown image format (supported: JPEG, PNG, GIF)".into(),
         )),
+    }
+}
+
+/// Open `path` as a lazily decoded frame sequence. Stills yield exactly one frame with zero delay.
+fn open_source(path: &Path) -> Result<FrameIter> {
+    let frames = open_rgba_source(path)?;
+    Ok(Box::new(
+        frames.map(|r| r.map(|(img, d)| (flatten(img), d))),
+    ))
+}
+
+/// Fit an RGBA image to `width` x `height` while preserving alpha (transparent letterbox for `Contain`).
+pub(crate) fn fit_rgba_image(
+    src: RgbaImage,
+    width: u32,
+    height: u32,
+    fit: FitMode,
+    filter: FilterType,
+) -> RgbaImage {
+    let (sw, sh) = src.dimensions();
+    if (sw, sh) == (width, height) {
+        return src;
+    }
+    match fit {
+        FitMode::Stretch => imageops::resize(&src, width, height, filter),
+        FitMode::Cover => {
+            let (cw, ch) = if u64::from(sw) * u64::from(height) > u64::from(sh) * u64::from(width) {
+                (
+                    ((u64::from(sh) * u64::from(width)) / u64::from(height)).max(1) as u32,
+                    sh,
+                )
+            } else {
+                (
+                    sw,
+                    ((u64::from(sw) * u64::from(height)) / u64::from(width)).max(1) as u32,
+                )
+            };
+            let (x, y) = ((sw - cw.min(sw)) / 2, (sh - ch.min(sh)) / 2);
+            let cropped = imageops::crop_imm(&src, x, y, cw.min(sw), ch.min(sh)).to_image();
+            imageops::resize(&cropped, width, height, filter)
+        }
+        FitMode::Contain => {
+            let scale = (f64::from(width) / f64::from(sw)).min(f64::from(height) / f64::from(sh));
+            let nw = ((f64::from(sw) * scale).round() as u32).clamp(1, width);
+            let nh = ((f64::from(sh) * scale).round() as u32).clamp(1, height);
+            let scaled = imageops::resize(&src, nw, nh, filter);
+            let mut canvas = RgbaImage::new(width, height);
+            imageops::replace(
+                &mut canvas,
+                &scaled,
+                i64::from((width - nw) / 2),
+                i64::from((height - nh) / 2),
+            );
+            canvas
+        }
     }
 }
 

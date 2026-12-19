@@ -53,6 +53,7 @@ pub struct AppUpdateInfo {
     pub portable: bool,
     pub configured: bool,
     pub releases_url: String,
+    pub skipped_version: Option<String>,
 }
 
 #[derive(Clone, Serialize)]
@@ -72,11 +73,40 @@ struct Progress {
     total: Option<u64>,
 }
 
-fn available(update: &Update, downloaded: bool) -> AvailableUpdate {
+fn fetch_release_notes(version: &str) -> Option<String> {
+    let url = format!("https://api.github.com/repos/sao-coding/zerorgb/releases/tags/v{version}");
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_global(Some(std::time::Duration::from_secs(5)))
+        .build()
+        .into();
+    let mut resp = agent
+        .get(&url)
+        .header("User-Agent", "zerorgb")
+        .header("Accept", "application/vnd.github+json")
+        .call()
+        .ok()?;
+    let body = resp.body_mut().read_to_string().ok()?;
+    let json: serde_json::Value = serde_json::from_str(&body).ok()?;
+    json["body"]
+        .as_str()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToOwned::to_owned)
+}
+
+async fn available_async(update: &Update, downloaded: bool) -> AvailableUpdate {
+    let mut notes = update.body.clone().filter(|b| !b.trim().is_empty());
+    if notes.is_none() {
+        let ver = update.version.clone();
+        notes = tauri::async_runtime::spawn_blocking(move || fetch_release_notes(&ver))
+            .await
+            .ok()
+            .flatten();
+    }
     AvailableUpdate {
         version: update.version.clone(),
         current_version: update.current_version.clone(),
-        notes: update.body.clone(),
+        notes,
         date: update.date.map(|d| d.to_string()),
         release_url: format!("{RELEASES_URL}/tag/v{}", update.version),
         downloaded,
@@ -84,13 +114,22 @@ fn available(update: &Update, downloaded: bool) -> AvailableUpdate {
 }
 
 #[tauri::command]
-pub fn app_update_info(app: AppHandle) -> AppUpdateInfo {
+pub fn app_update_info(app: AppHandle, state: State<'_, crate::state::AppState>) -> AppUpdateInfo {
     AppUpdateInfo {
         current_version: app.package_info().version.to_string(),
         portable: is_portable(),
         configured: is_configured(&app),
         releases_url: RELEASES_URL.to_owned(),
+        skipped_version: state.profiles.skipped_update_version(),
     }
+}
+
+#[tauri::command]
+pub fn app_update_skip(
+    state: State<'_, crate::state::AppState>,
+    version: Option<String>,
+) -> Result<(), zerorgb_api::ApiError> {
+    state.profiles.set_skipped_update_version(version)
 }
 
 /// Ask the update endpoint for a newer version.
@@ -110,7 +149,10 @@ pub async fn check(app: &AppHandle) -> Result<Option<AvailableUpdate>, CmdError>
         .await
         .map_err(|e| CmdError::new("network", e.to_string()))?;
     *state.bytes.lock().unwrap() = None;
-    let out = found.as_ref().map(|u| available(u, false));
+    let out = match found.as_ref() {
+        Some(u) => Some(available_async(u, false).await),
+        None => None,
+    };
     *state.found.lock().unwrap() = found;
     Ok(out)
 }
@@ -152,7 +194,7 @@ pub async fn app_update_download(
         .await
         .map_err(|e| CmdError::new("network", e.to_string()))?;
     *state.bytes.lock().unwrap() = Some(bytes);
-    Ok(available(&update, true))
+    Ok(available_async(&update, true).await)
 }
 
 /// Shut every service down (plugins restore their device state), then start the installer. On

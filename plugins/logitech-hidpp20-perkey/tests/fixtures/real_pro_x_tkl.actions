@@ -1,0 +1,7 @@
+static:keys:#ff0000
+static:extras:#00ff00
+render:keys:#ff0000
+render:keys:#0000ff
+off:keys
+effect:keys:breathing
+shutdown

@@ -413,7 +413,66 @@
         "no_update": "Check for updates first.",
         "not_downloaded": "Download the update first.",
         "internal": "Internal error."
-      }
+      },
+      "autoDescription": "Check for new versions in the background after startup.",
+      "noNotes": "No release notes provided.",
+      "skipVersion": "Skip this version",
+      "skippedNotice": "Update notifications for v{{version}} are skipped.",
+      "clearSkipped": "Clear"
+    },
+    "adminAutostart": {
+      "title": "Permissions & Startup",
+      "description": "Administrator privileges (for CPU temperature & motherboard fan sensors) and automatic launch at Windows sign-in.",
+      "statusElevated": "Administrator",
+      "statusStandard": "Standard",
+      "runAsAdmin": "Run as administrator",
+      "runAsAdminDescription": "Automatically elevate via UAC when starting ZeroRGB (required for PawnIO CPU and motherboard sensors).",
+      "relaunchHint": "ZeroRGB is currently running without administrator privileges.",
+      "relaunchNow": "Restart as administrator",
+      "autostart": "Launch at login",
+      "autostartDescription": "Start minimized to the system tray when signing in and apply the active profile.",
+      "methodRegistry": "Registry",
+      "methodTask": "Task Scheduler (Highest)",
+      "pawnioMissingHint": "PawnIO driver is not installed. CPU temperature, motherboard fan, and RAM RGB features require it.",
+      "installPawnio": "Install PawnIO",
+      "installingPawnio": "Installing PawnIO…",
+      "pawnioInstalled": "PawnIO installed. Sensor detection will refresh automatically.",
+      "pawnioInstalledReboot": "PawnIO installed. A system reboot is required before sensors become available."
+    },
+    "groups": {
+      "general": "General",
+      "data": "Configuration & Data",
+      "sensors": "Sensors",
+      "integrations": "Integrations",
+      "about": "About",
+      "updates": "Updates",
+      "system": "System"
+    },
+    "sensors": {
+      "title": "Hardware Sensors",
+      "description": "Kernel driver status for CPU temperature, motherboard fan speeds, and RAM RGB.",
+      "pawnioLabel": "PawnIO Driver",
+      "pawnioReadyHint": "PawnIO is installed and available.",
+      "needsAdminHint": "PawnIO is installed, but administrator privileges are required to read CPU and motherboard sensors.",
+      "statusReady": "Ready",
+      "statusMissing": "Not installed",
+      "statusNeedsAdmin": "Needs admin",
+      "releases": "Releases"
+    },
+    "categories": {
+      "general": "General",
+      "startup": "Startup & permissions",
+      "sensors": "Sensors",
+      "automation": "Automation",
+      "openrgb": "SDK Server / OpenRGB",
+      "httpApi": "HTTP API",
+      "mqtt": "MQTT",
+      "updates": "Updates",
+      "about": "About"
+    },
+    "automation": {
+      "emptyTitle": "Automation rules",
+      "emptyHint": "Automatic profile switching and display-off rules will appear here."
     }
   },
   "about": {
@@ -421,7 +480,11 @@
     "version": "Version",
     "tauriVersion": "Tauri version",
     "license": "License",
-    "notice": "Parts of the device protocol code are derived from OpenRGB (GPL-2.0-or-later)."
+    "notice": "Parts of the device protocol code are derived from OpenRGB (GPL-2.0-or-later).",
+    "github": "GitHub",
+    "star": "Star on GitHub",
+    "reportBug": "Report a bug",
+    "releases": "Changelog"
   },
   "device": {
     "notFound": "Device not found",
@@ -652,7 +715,7 @@
     "curveEditor": {
       "aria": "Fan curve: temperature on the horizontal axis, speed percent on the vertical axis",
       "point": "Curve point {{n}}",
-      "pointValue": "{{temp}}°C, {{percent}}%",
+      "pointValue": "{{temp}}℃, {{percent}}%",
       "hint": "Drag points to adjust; double-click empty space to add a point, double-click a point (or press Delete) to remove it."
     }
   },
@@ -704,6 +767,103 @@
     "rotationAngle": "Rotation angle",
     "gauge": "Gauge",
     "panel": "Panel",
+    "canvasMode": "Canvas",
+    "canvas": {
+      "backgroundColor": "Background",
+      "backendPreview": "Preview Output",
+      "editCanvas": "Back to Editor",
+      "renderingPreview": "Rendering preview...",
+      "apply": "Apply",
+      "applyDirty": "Apply Changes",
+      "applySameSize": "Apply to {{count}} same-size",
+      "saveDesign": "Save Design",
+      "savedNotice": "Canvas design saved",
+      "startFromPreset": "Presets",
+      "untitledDesign": "Custom Canvas",
+      "designName": "Design name",
+      "leftPanel": "Palette and layers",
+      "tabWidgets": "Widgets",
+      "layers": "Layers",
+      "layersCount": "layers",
+      "noLayers": "No layers yet. Pick a widget on the left.",
+      "emptyImage": "Image",
+      "emptyText": "Text",
+      "emptySensor": "Sensor",
+      "hide": "Hide layer",
+      "show": "Show layer",
+      "duplicate": "Duplicate",
+      "rename": "Rename",
+      "delete": "Delete layer",
+      "selectLayerHint": "Select a layer on the left or canvas to edit its properties.",
+      "sectionSource": "Source",
+      "sectionAppearance": "Appearance",
+      "sectionPosition": "Position & Size",
+      "decimals": "Decimals",
+      "widgetStyle": "Style",
+      "ringFull": "Full (360°)",
+      "ringArc": "Arc (270°)",
+      "barStacked": "Stacked",
+      "barInline": "Inline",
+      "fillType": "Fill",
+      "solid": "Solid",
+      "gradient": "Gradient",
+      "fillColor": "Color",
+      "gradientFrom": "From",
+      "gradientTo": "To",
+      "trackColor": "Track",
+      "thickness": "Thickness %",
+      "fontFamily": "Font",
+      "bold": "Bold",
+      "fonts": {
+        "sans": "Sans (Segoe UI)",
+        "condensed": "Condensed",
+        "mono": "Monospace",
+        "serif": "Serif"
+      },
+      "clockFormat": "Clock format",
+      "dateFormat": "Date format",
+      "sizePercent": "Size %",
+      "width": "Width",
+      "height": "Height",
+      "opacity": "Opacity",
+      "rotation": "Rotation (°)",
+      "textContent": "Text",
+      "fontSize": "Font size (px)",
+      "textColor": "Text color",
+      "align": "Alignment",
+      "format": "Format",
+      "unit": "Unit",
+      "designs": "Saved Designs",
+      "filterMatching": "Matching size",
+      "showAllDesigns": "Show all",
+      "newFromPreset": "New from preset",
+      "noSavedDesigns": "No saved designs for this screen size yet.",
+      "palette": {
+        "ringFull": "Ring Full",
+        "ringArc": "Ring Arc",
+        "barStacked": "Bar Stacked",
+        "barInline": "Bar Inline",
+        "value": "Value Card",
+        "clockHm": "Clock HH:MM",
+        "clockHms": "Clock HH:MM:SS",
+        "date": "Date",
+        "text": "Text",
+        "sensor": "Sensor Text",
+        "image": "Image / GIF"
+      },
+      "presets": {
+        "wideRings": "5 Rings + Clock",
+        "wideClockBars": "Clock + Inline Bars",
+        "wideStackedBars": "4 Stacked Bars",
+        "wideValuesRings": "Values + Rings",
+        "squareRingBars": "Ring + 2 Bars",
+        "squareClockStats": "Clock + 2 Values",
+        "squareBars": "Clock + 3 Bars",
+        "roundRingClock": "Arc Ring + Clock",
+        "roundTempRing": "Temp Ring + Date",
+        "roundDualValue": "Clock + Dual Values"
+      }
+    },
     "gaugeStyle": "Gauge style",
     "gaugeStyles": {
       "ring": "Ring",
@@ -770,5 +930,71 @@
     "resetAll": "Reset all to defaults",
     "save": "Save and reinitialize",
     "saving": "Saving…"
+  },
+  "errors": {
+    "code": {
+      "not_found": "Not found: {{detail}}",
+      "invalid_argument": "Invalid argument: {{detail}}",
+      "unsupported": "Unsupported operation: {{detail}}",
+      "permission_denied": "Permission denied: {{detail}}",
+      "internal": "Internal error: {{detail}}"
+    },
+    "admin": {
+      "uacCancelled": "Administrator elevation was cancelled.",
+      "relaunchFailed": "Failed to relaunch as administrator ({{detail}})."
+    },
+    "autostart": {
+      "requiresAdmin": "Please restart as administrator before enabling elevated autostart.",
+      "taskCreateFailed": "Failed to create autostart scheduled task ({{detail}}).",
+      "taskDeleteFailed": "Failed to remove autostart scheduled task ({{detail}}).",
+      "registryFailed": "Failed to update startup registry entry ({{detail}})."
+    },
+    "pawnio": {
+      "releaseLookupFailed": "Failed to check the latest PawnIO release ({{detail}}). You can download it manually from {{url}}.",
+      "downloadFailed": "Failed to download PawnIO installer ({{detail}}). You can download it manually from {{url}}.",
+      "checksumMismatch": "PawnIO installer SHA256 verification failed. You can download it manually from {{url}}.",
+      "signatureInvalid": "PawnIO installer signature verification failed ({{detail}}). You can download it manually from {{url}}.",
+      "installFailed": "Failed to install PawnIO ({{detail}})."
+    },
+    "profile": {
+      "notFound": "Profile not found ({{id}}).",
+      "emptyName": "Profile name cannot be empty.",
+      "invalidFormat": "Invalid profile file ({{detail}})."
+    },
+    "config": {
+      "invalidFormat": "Invalid configuration file ({{detail}}).",
+      "dirUnavailable": "Cannot resolve the configuration directory.",
+      "ioFailed": "Configuration file operation failed ({{detail}})."
+    },
+    "settings": {
+      "logDirUnavailable": "Cannot resolve the log directory.",
+      "openDirFailed": "Cannot open folder {{path}} ({{detail}}).",
+      "createDirFailed": "Cannot create folder {{path}} ({{detail}}).",
+      "invalidLanguage": "Invalid language tag: {{tag}}.",
+      "regionPickerFailed": "Cannot open the region picker ({{detail}})."
+    },
+    "runtime": {
+      "unavailable": "Runtime is not running.",
+      "shutDown": "Runtime is shut down.",
+      "unexpectedResponse": "Unexpected response from runtime.",
+      "effectRegistryUnavailable": "Effect registry is unavailable."
+    },
+    "display": {
+      "notFound": "Display not found ({{device}}#{{display}}).",
+      "renderFailed": "Failed to render display preview ({{detail}})."
+    },
+    "device": {
+      "notFound": "Device not found ({{id}}).",
+      "readColorsFailed": "Failed to read zone colors ({{detail}})."
+    },
+    "mqtt": {
+      "invalidConfig": "Invalid MQTT configuration ({{detail}})."
+    },
+    "http": {
+      "invalidConfig": "Invalid HTTP API configuration ({{detail}})."
+    },
+    "openrgb": {
+      "invalidConfig": "Invalid OpenRGB server configuration ({{detail}})."
+    }
   }
 }

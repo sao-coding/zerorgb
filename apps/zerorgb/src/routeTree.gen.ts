@@ -18,6 +18,13 @@ import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as DevicesDeviceIdRouteImport } from './routes/devices/$deviceId'
 import { Route as SettingsIndexRouteImport } from './routes/settings/index'
 import { Route as SettingsAboutRouteImport } from './routes/settings/about'
+import { Route as SettingsAutomationRouteImport } from './routes/settings/automation'
+import { Route as SettingsHttpApiRouteImport } from './routes/settings/http-api'
+import { Route as SettingsMqttRouteImport } from './routes/settings/mqtt'
+import { Route as SettingsOpenrgbRouteImport } from './routes/settings/openrgb'
+import { Route as SettingsSensorsRouteImport } from './routes/settings/sensors'
+import { Route as SettingsStartupRouteImport } from './routes/settings/startup'
+import { Route as SettingsUpdatesRouteImport } from './routes/settings/updates'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -64,6 +71,41 @@ const SettingsAboutRoute = SettingsAboutRouteImport.update({
   path: '/about',
   getParentRoute: () => SettingsRoute,
 } as any)
+const SettingsAutomationRoute = SettingsAutomationRouteImport.update({
+  id: '/automation',
+  path: '/automation',
+  getParentRoute: () => SettingsRoute,
+} as any)
+const SettingsHttpApiRoute = SettingsHttpApiRouteImport.update({
+  id: '/http-api',
+  path: '/http-api',
+  getParentRoute: () => SettingsRoute,
+} as any)
+const SettingsMqttRoute = SettingsMqttRouteImport.update({
+  id: '/mqtt',
+  path: '/mqtt',
+  getParentRoute: () => SettingsRoute,
+} as any)
+const SettingsOpenrgbRoute = SettingsOpenrgbRouteImport.update({
+  id: '/openrgb',
+  path: '/openrgb',
+  getParentRoute: () => SettingsRoute,
+} as any)
+const SettingsSensorsRoute = SettingsSensorsRouteImport.update({
+  id: '/sensors',
+  path: '/sensors',
+  getParentRoute: () => SettingsRoute,
+} as any)
+const SettingsStartupRoute = SettingsStartupRouteImport.update({
+  id: '/startup',
+  path: '/startup',
+  getParentRoute: () => SettingsRoute,
+} as any)
+const SettingsUpdatesRoute = SettingsUpdatesRouteImport.update({
+  id: '/updates',
+  path: '/updates',
+  getParentRoute: () => SettingsRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -74,6 +116,13 @@ export interface FileRoutesByFullPath {
   '/settings': typeof SettingsRouteWithChildren
   '/devices/$deviceId': typeof DevicesDeviceIdRoute
   '/settings/about': typeof SettingsAboutRoute
+  '/settings/automation': typeof SettingsAutomationRoute
+  '/settings/http-api': typeof SettingsHttpApiRoute
+  '/settings/mqtt': typeof SettingsMqttRoute
+  '/settings/openrgb': typeof SettingsOpenrgbRoute
+  '/settings/sensors': typeof SettingsSensorsRoute
+  '/settings/startup': typeof SettingsStartupRoute
+  '/settings/updates': typeof SettingsUpdatesRoute
   '/settings/': typeof SettingsIndexRoute
 }
 export interface FileRoutesByTo {
@@ -84,6 +133,13 @@ export interface FileRoutesByTo {
   '/profiles': typeof ProfilesRoute
   '/devices/$deviceId': typeof DevicesDeviceIdRoute
   '/settings/about': typeof SettingsAboutRoute
+  '/settings/automation': typeof SettingsAutomationRoute
+  '/settings/http-api': typeof SettingsHttpApiRoute
+  '/settings/mqtt': typeof SettingsMqttRoute
+  '/settings/openrgb': typeof SettingsOpenrgbRoute
+  '/settings/sensors': typeof SettingsSensorsRoute
+  '/settings/startup': typeof SettingsStartupRoute
+  '/settings/updates': typeof SettingsUpdatesRoute
   '/settings': typeof SettingsIndexRoute
 }
 export interface FileRoutesById {
@@ -96,6 +152,13 @@ export interface FileRoutesById {
   '/settings': typeof SettingsRouteWithChildren
   '/devices/$deviceId': typeof DevicesDeviceIdRoute
   '/settings/about': typeof SettingsAboutRoute
+  '/settings/automation': typeof SettingsAutomationRoute
+  '/settings/http-api': typeof SettingsHttpApiRoute
+  '/settings/mqtt': typeof SettingsMqttRoute
+  '/settings/openrgb': typeof SettingsOpenrgbRoute
+  '/settings/sensors': typeof SettingsSensorsRoute
+  '/settings/startup': typeof SettingsStartupRoute
+  '/settings/updates': typeof SettingsUpdatesRoute
   '/settings/': typeof SettingsIndexRoute
 }
 export interface FileRouteTypes {
@@ -109,6 +172,13 @@ export interface FileRouteTypes {
     | '/settings'
     | '/devices/$deviceId'
     | '/settings/about'
+    | '/settings/automation'
+    | '/settings/http-api'
+    | '/settings/mqtt'
+    | '/settings/openrgb'
+    | '/settings/sensors'
+    | '/settings/startup'
+    | '/settings/updates'
     | '/settings/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -119,6 +189,13 @@ export interface FileRouteTypes {
     | '/profiles'
     | '/devices/$deviceId'
     | '/settings/about'
+    | '/settings/automation'
+    | '/settings/http-api'
+    | '/settings/mqtt'
+    | '/settings/openrgb'
+    | '/settings/sensors'
+    | '/settings/startup'
+    | '/settings/updates'
     | '/settings'
   id:
     | '__root__'
@@ -130,6 +207,13 @@ export interface FileRouteTypes {
     | '/settings'
     | '/devices/$deviceId'
     | '/settings/about'
+    | '/settings/automation'
+    | '/settings/http-api'
+    | '/settings/mqtt'
+    | '/settings/openrgb'
+    | '/settings/sensors'
+    | '/settings/startup'
+    | '/settings/updates'
     | '/settings/'
   fileRoutesById: FileRoutesById
 }
@@ -208,16 +292,79 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsAboutRouteImport
       parentRoute: typeof SettingsRoute
     }
+    '/settings/automation': {
+      id: '/settings/automation'
+      path: '/automation'
+      fullPath: '/settings/automation'
+      preLoaderRoute: typeof SettingsAutomationRouteImport
+      parentRoute: typeof SettingsRoute
+    }
+    '/settings/http-api': {
+      id: '/settings/http-api'
+      path: '/http-api'
+      fullPath: '/settings/http-api'
+      preLoaderRoute: typeof SettingsHttpApiRouteImport
+      parentRoute: typeof SettingsRoute
+    }
+    '/settings/mqtt': {
+      id: '/settings/mqtt'
+      path: '/mqtt'
+      fullPath: '/settings/mqtt'
+      preLoaderRoute: typeof SettingsMqttRouteImport
+      parentRoute: typeof SettingsRoute
+    }
+    '/settings/openrgb': {
+      id: '/settings/openrgb'
+      path: '/openrgb'
+      fullPath: '/settings/openrgb'
+      preLoaderRoute: typeof SettingsOpenrgbRouteImport
+      parentRoute: typeof SettingsRoute
+    }
+    '/settings/sensors': {
+      id: '/settings/sensors'
+      path: '/sensors'
+      fullPath: '/settings/sensors'
+      preLoaderRoute: typeof SettingsSensorsRouteImport
+      parentRoute: typeof SettingsRoute
+    }
+    '/settings/startup': {
+      id: '/settings/startup'
+      path: '/startup'
+      fullPath: '/settings/startup'
+      preLoaderRoute: typeof SettingsStartupRouteImport
+      parentRoute: typeof SettingsRoute
+    }
+    '/settings/updates': {
+      id: '/settings/updates'
+      path: '/updates'
+      fullPath: '/settings/updates'
+      preLoaderRoute: typeof SettingsUpdatesRouteImport
+      parentRoute: typeof SettingsRoute
+    }
   }
 }
 
 interface SettingsRouteChildren {
   SettingsAboutRoute: typeof SettingsAboutRoute
+  SettingsAutomationRoute: typeof SettingsAutomationRoute
+  SettingsHttpApiRoute: typeof SettingsHttpApiRoute
+  SettingsMqttRoute: typeof SettingsMqttRoute
+  SettingsOpenrgbRoute: typeof SettingsOpenrgbRoute
+  SettingsSensorsRoute: typeof SettingsSensorsRoute
+  SettingsStartupRoute: typeof SettingsStartupRoute
+  SettingsUpdatesRoute: typeof SettingsUpdatesRoute
   SettingsIndexRoute: typeof SettingsIndexRoute
 }
 
 const SettingsRouteChildren: SettingsRouteChildren = {
   SettingsAboutRoute: SettingsAboutRoute,
+  SettingsAutomationRoute: SettingsAutomationRoute,
+  SettingsHttpApiRoute: SettingsHttpApiRoute,
+  SettingsMqttRoute: SettingsMqttRoute,
+  SettingsOpenrgbRoute: SettingsOpenrgbRoute,
+  SettingsSensorsRoute: SettingsSensorsRoute,
+  SettingsStartupRoute: SettingsStartupRoute,
+  SettingsUpdatesRoute: SettingsUpdatesRoute,
   SettingsIndexRoute: SettingsIndexRoute,
 }
 

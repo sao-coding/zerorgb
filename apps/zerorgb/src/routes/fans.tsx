@@ -216,7 +216,7 @@ function FansWorkspacePage() {
               >
                 <Thermometer className="size-3 shrink-0 text-muted-foreground" />
                 <span className="min-w-0 break-words">{s.label}</span>
-                <span className="shrink-0 text-muted-foreground">— °C</span>
+                <span className="shrink-0 text-muted-foreground">— ℃</span>
               </span>
             ))}
           </div>
@@ -497,7 +497,7 @@ function FanControls({ targetItems }: { targetItems: FanItem[] }) {
                     updateCurve({ hysteresis_c: Math.min(30, Math.max(0, n)) }, true);
                   }}
                 />
-                <span className="text-xs text-muted-foreground">°C</span>
+                <span className="text-xs text-muted-foreground">℃</span>
               </div>
             </div>
           </div>
