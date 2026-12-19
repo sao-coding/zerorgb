@@ -8,7 +8,9 @@
     "online": "オンライン",
     "error": "エラー",
     "overridden": "上書き中",
-    "loading": "読み込み中…"
+    "loading": "読み込み中…",
+    "save": "保存",
+    "saving": "保存中…"
   },
   "nav": {
     "primary": "メインナビゲーション",
@@ -621,9 +623,6 @@
     "fitNote": "{{hint}}。GIF アニメーションは元の速度でループ再生されます。",
     "rotation": "回転",
     "rotationAngle": "回転角度",
-    "gauge": "メーター",
-    "panel": "パネル",
-    "canvasMode": "キャンバス",
     "canvas": {
       "backgroundColor": "背景色",
       "backendPreview": "出力プレビュー",
@@ -634,7 +633,6 @@
       "applySameSize": "同サイズ {{count}} 台に適用",
       "saveDesign": "デザインを保存",
       "savedNotice": "デザインを保存しました",
-      "startFromPreset": "プリセット",
       "untitledDesign": "カスタムキャンバス",
       "designName": "デザイン名",
       "leftPanel": "ウィジェットとレイヤー",
@@ -692,7 +690,6 @@
       "designs": "保存済みデザイン",
       "filterMatching": "同サイズのみ",
       "showAllDesigns": "すべて表示",
-      "newFromPreset": "プリセットから新規作成",
       "noSavedDesigns": "この画面サイズに一致するデザインはありません。",
       "palette": {
         "ringFull": "フルリング",
@@ -706,7 +703,11 @@
         "text": "テキスト",
         "sensor": "センサー数値",
         "image": "画像 / GIF",
-        "html": "HTML"
+        "ringMinimal": "ミニマルリング",
+        "ringCard": "リングカード",
+        "barCard": "バーカード",
+        "valueCard": "大きな数値カード",
+        "clockCard": "時計カード"
       },
       "presets": {
         "wideRings": "5リング＋時計",
@@ -719,12 +720,25 @@
         "roundRingClock": "アーク＋時計",
         "roundTempRing": "温度リング＋日付",
         "roundDualValue": "時計＋2数値"
+      },
+      "templates": "テンプレート",
+      "noTemplates": "この画面に合うテンプレートはありません。",
+      "backgroundImage": "背景画像",
+      "clearBackgroundImage": "背景画像を削除",
+      "exportDesign": "デザインを書き出す（.zip、使用する HTML ウィジェット込み）",
+      "exported": "デザインを書き出しました。",
+      "ringMinimal": "ミニマル",
+      "autoScale": "自動レンジ",
+      "card": "カード背景",
+      "designNames": {
+        "wide-dashboard": "ワイドダッシュボード",
+        "square-stats": "スクエア統計",
+        "round-ring": "円形リング",
+        "gauge-ring": "ゲージリング",
+        "gauge-minimal": "ミニマルゲージ",
+        "panel-dashboard": "ダッシュボードパネル",
+        "panel-minimal-bar": "ミニマルバーパネル"
       }
-    },
-    "gaugeStyle": "メーターのスタイル",
-    "gaugeStyles": {
-      "ring": "リング",
-      "minimal": "ミニマル"
     },
     "sensor": "センサー",
     "sensorPlaceholder": "例: gpu0:temp",
@@ -744,64 +758,34 @@
     "gaugeLabelPlaceholder": "自動（センサーから）",
     "accentColor": "アクセントカラー",
     "backgroundColor": "背景色",
-    "backgroundMedia": "背景画像 / GIF（任意）",
-    "removeBackground": "背景を削除",
-    "backgroundHint": "数値の背面に暗くして表示します。GIF アニメは最大 12 fps で再生されます（最大 60 フレームまで保持）。",
-    "panelLayout": "レイアウト",
-    "panelLayouts": {
-      "dashboard": "ダッシュボード",
-      "minimal_bar": "ミニマルバー"
-    },
-    "panelHint": "ワイド画面（例: 8.8 インチ 1920×480）向け。ウィジェットを最大 6 個まで追加でき、幅は均等に分配されます。",
-    "panelSlot": "スロット {{n}} のセンサー",
-    "accentEnd": "グラデーション終点色",
-    "autoColor": "自動",
     "textColor": "文字色",
-    "gaugeSublabel": "サブラベル",
-    "gaugeSublabelPlaceholder": "自動（TEMP / LOAD / RPM…）",
-    "syncAll": "すべての LCD に同期（{{count}} 台）",
-    "widgets": "ウィジェット",
-    "widgetN": "ウィジェット {{n}}",
-    "widgetKind": "ウィジェットの種類",
-    "widgetKinds": {
-      "ring": "リング",
-      "bar": "バー",
-      "clock": "時計",
-      "value": "数値"
-    },
-    "widgetAccent": "ウィジェットの色",
-    "panelAccent": "パネルの色を使う",
-    "addWidget": "＋ ウィジェットを追加",
-    "removeWidget": "ウィジェットを削除",
-    "moveUp": "上へ",
-    "moveDown": "下へ",
-    "widgetLimit": "ウィジェットは最大 {{max}} 個です。",
     "brightness": "明るさ",
-    "htmlMode": "HTML",
     "html": {
-      "title": "HTML テーマ",
-      "theme": "テーマ",
-      "new": "新規",
-      "edit": "編集",
-      "duplicate": "複製",
+      "title": "HTML ウィジェット",
       "importZip": ".zip をインポート",
-      "exportZip": ".zip をエクスポート",
-      "showAll": "すべて表示",
       "animations": "アニメーション",
       "fps": "FPS",
       "selectSensor": "センサーを選択",
-      "pickTheme": "HTML テーマを選択",
       "unsaved": "未保存",
       "docs": "ドキュメント",
       "preview": "プレビュー",
       "problems": "問題",
       "variables": "変数",
       "noProblems": "問題は見つかりませんでした。",
-      "saved": "テーマを保存しました。",
+      "saved": "ウィジェットを保存しました。",
       "imported": "{{name}} をインポートしました。",
-      "exported": "テーマをエクスポートしました。",
-      "deleted": "テーマを削除しました。"
-    }
+      "exported": "ウィジェットを書き出しました。",
+      "deleted": "ウィジェットを削除しました。",
+      "widget": "ウィジェット",
+      "editCode": "コードを編集",
+      "newWidget": "新しいウィジェット",
+      "newWidgetName": "マイウィジェット",
+      "copy": "コピー"
+    },
+    "imageGif": "画像 / GIF",
+    "design": "デザイン",
+    "designHint": "デザインは背景とウィジェットの一覧です。「ディスプレイ」ページで編集します。",
+    "openDesigner": "デザインエディターを開く"
   },
   "deviceSettings": {
     "title": "デバイス設定",
@@ -816,12 +800,12 @@
   "errors": {
     "html": {
       "configUnavailable": "設定ディレクトリが利用できません。",
-      "themeNotFound": "HTML テーマが見つかりません。",
-      "themeExists": "同じ ID の HTML テーマが既に存在します。",
       "unsafePath": "安全でないアセットパスが拒否されました。",
-      "invalidZip": "無効なテーマ zip パッケージです。",
-      "invalidTheme": "無効な HTML テーマです。",
-      "renderFailed": "HTML テーマのレンダリングに失敗しました。"
+      "invalidZip": "ウィジェットの zip パッケージが無効です。",
+      "renderFailed": "HTML ウィジェットの描画に失敗しました。",
+      "widgetNotFound": "HTML ウィジェットが見つかりません。",
+      "widgetExists": "同じ ID の HTML ウィジェットが既にあります。",
+      "invalidWidget": "HTML ウィジェットが無効です。"
     }
   }
 }

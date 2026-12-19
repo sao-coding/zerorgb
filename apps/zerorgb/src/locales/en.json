@@ -9,7 +9,9 @@
     "error": "Error",
     "overridden": "Overridden",
     "loading": "Loading…",
-    "close": "Close"
+    "close": "Close",
+    "save": "Save",
+    "saving": "Saving…"
   },
   "nav": {
     "primary": "Primary navigation",
@@ -748,9 +750,6 @@
     "fitNote": "{{hint}}. GIF animations loop at their own speed.",
     "rotation": "Rotation",
     "rotationAngle": "Rotation angle",
-    "gauge": "Gauge",
-    "panel": "Panel",
-    "canvasMode": "Canvas",
     "canvas": {
       "backgroundColor": "Background",
       "backendPreview": "Preview Output",
@@ -761,7 +760,6 @@
       "applySameSize": "Apply to {{count}} same-size",
       "saveDesign": "Save Design",
       "savedNotice": "Canvas design saved",
-      "startFromPreset": "Presets",
       "untitledDesign": "Custom Canvas",
       "designName": "Design name",
       "leftPanel": "Palette and layers",
@@ -819,7 +817,6 @@
       "designs": "Saved Designs",
       "filterMatching": "Matching size",
       "showAllDesigns": "Show all",
-      "newFromPreset": "New from preset",
       "noSavedDesigns": "No saved designs for this screen size yet.",
       "palette": {
         "ringFull": "Ring Full",
@@ -833,7 +830,11 @@
         "text": "Text",
         "sensor": "Sensor Text",
         "image": "Image / GIF",
-        "html": "HTML"
+        "ringMinimal": "Ring Minimal",
+        "ringCard": "Ring Card",
+        "barCard": "Bar Card",
+        "valueCard": "Value Big Card",
+        "clockCard": "Clock Card"
       },
       "presets": {
         "wideRings": "5 Rings + Clock",
@@ -846,12 +847,25 @@
         "roundRingClock": "Arc Ring + Clock",
         "roundTempRing": "Temp Ring + Date",
         "roundDualValue": "Clock + Dual Values"
+      },
+      "templates": "Templates",
+      "noTemplates": "No template fits this screen.",
+      "backgroundImage": "Background image",
+      "clearBackgroundImage": "Remove background image",
+      "exportDesign": "Export design (.zip, with its HTML widgets)",
+      "exported": "Design exported.",
+      "ringMinimal": "Minimal",
+      "autoScale": "Auto range",
+      "card": "Card background",
+      "designNames": {
+        "wide-dashboard": "Wide dashboard",
+        "square-stats": "Square stats",
+        "round-ring": "Round ring",
+        "gauge-ring": "Gauge ring",
+        "gauge-minimal": "Gauge minimal",
+        "panel-dashboard": "Dashboard panel",
+        "panel-minimal-bar": "Minimal bar panel"
       }
-    },
-    "gaugeStyle": "Gauge style",
-    "gaugeStyles": {
-      "ring": "Ring",
-      "minimal": "Minimal"
     },
     "sensor": "Sensor",
     "sensorPlaceholder": "e.g. gpu0:temp",
@@ -871,64 +885,34 @@
     "gaugeLabelPlaceholder": "Automatic (from sensor)",
     "accentColor": "Accent color",
     "backgroundColor": "Background color",
-    "backgroundMedia": "Background image / GIF (optional)",
-    "removeBackground": "Remove background",
-    "backgroundHint": "Dimmed behind the readout. An animated GIF plays at up to 12 fps (at most 60 frames are kept).",
-    "panelLayout": "Layout",
-    "panelLayouts": {
-      "dashboard": "Dashboard",
-      "minimal_bar": "Minimal bars"
-    },
-    "panelHint": "Made for wide screens (e.g. 8.8\" 1920×480): add up to 6 widgets; they share the width evenly.",
-    "panelSlot": "Slot {{n}} sensor",
-    "accentEnd": "Gradient end color",
-    "autoColor": "Auto",
     "textColor": "Text color",
-    "gaugeSublabel": "Sub label",
-    "gaugeSublabelPlaceholder": "Automatic (TEMP / LOAD / RPM…)",
-    "syncAll": "Sync to all LCDs ({{count}})",
-    "widgets": "Widgets",
-    "widgetN": "Widget {{n}}",
-    "widgetKind": "Widget type",
-    "widgetKinds": {
-      "ring": "Ring",
-      "bar": "Bar",
-      "clock": "Clock",
-      "value": "Value"
-    },
-    "widgetAccent": "Widget color",
-    "panelAccent": "Use panel color",
-    "addWidget": "Add widget",
-    "removeWidget": "Remove widget",
-    "moveUp": "Move up",
-    "moveDown": "Move down",
-    "widgetLimit": "At most {{max}} widgets.",
     "brightness": "Brightness",
-    "htmlMode": "HTML",
     "html": {
-      "title": "HTML Theme",
-      "theme": "Theme",
-      "new": "New",
-      "edit": "Edit",
-      "duplicate": "Duplicate",
+      "title": "HTML widgets",
       "importZip": "Import .zip",
-      "exportZip": "Export .zip",
-      "showAll": "Show all",
       "animations": "Animations",
       "fps": "FPS",
       "selectSensor": "Select sensor",
-      "pickTheme": "Choose HTML Theme",
       "unsaved": "Unsaved",
       "docs": "Docs",
       "preview": "Preview",
       "problems": "Problems",
       "variables": "Variables",
       "noProblems": "No problems found.",
-      "saved": "Theme saved.",
+      "saved": "Widget saved.",
       "imported": "Imported {{name}}.",
-      "exported": "Theme exported.",
-      "deleted": "Theme deleted."
-    }
+      "exported": "Widget exported.",
+      "deleted": "Widget deleted.",
+      "widget": "Widget",
+      "editCode": "Edit code",
+      "newWidget": "New widget",
+      "newWidgetName": "My widget",
+      "copy": "copy"
+    },
+    "imageGif": "Image / GIF",
+    "design": "Design",
+    "designHint": "A design is a background plus a list of widgets. Build it in the Displays page.",
+    "openDesigner": "Open the design editor"
   },
   "deviceSettings": {
     "title": "Device settings",
@@ -1007,12 +991,12 @@
     },
     "html": {
       "configUnavailable": "Config directory unavailable.",
-      "themeNotFound": "HTML theme not found.",
-      "themeExists": "An HTML theme with that ID already exists.",
       "unsafePath": "Unsafe asset path rejected.",
-      "invalidZip": "Invalid theme zip package.",
-      "invalidTheme": "Invalid HTML theme.",
-      "renderFailed": "HTML theme render failed."
+      "invalidZip": "Invalid widget zip package.",
+      "renderFailed": "HTML widget render failed.",
+      "widgetNotFound": "HTML widget not found.",
+      "widgetExists": "An HTML widget with that ID already exists.",
+      "invalidWidget": "Invalid HTML widget."
     }
   }
 }

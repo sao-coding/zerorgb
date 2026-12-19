@@ -1,9 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { ParamValue } from "@/types/api";
 
-export type HtmlThemeTarget = { width: number; height: number } | { aspect: string };
-
-export interface HtmlThemeParam {
+export interface HtmlWidgetParam {
   key: string;
   type: "color" | "sensor" | "text" | "bool" | "number";
   default: ParamValue;
@@ -13,24 +11,33 @@ export interface HtmlThemeParam {
   step?: number;
 }
 
-export interface HtmlThemeManifest {
+export interface HtmlWidgetManifest {
   id: string;
   name: string;
   author?: string;
   version?: string;
   fps?: number | null;
-  targets?: HtmlThemeTarget[];
-  params?: HtmlThemeParam[];
+  license?: string;
+  default_size?: { w: number; h: number };
+  min_size?: { w: number; h: number } | null;
+  aspect?: number | null;
+  tags?: string[];
+  min_app_version?: string | null;
+  params?: HtmlWidgetParam[];
 }
 
-export interface HtmlThemeSummary {
-  manifest: HtmlThemeManifest;
+export interface HtmlWidgetSummary {
+  manifest: HtmlWidgetManifest;
+  built_in: boolean;
+  installed: boolean;
   thumbnail_data_url?: string | null;
   has_animations: boolean;
 }
 
-export interface HtmlThemeSource {
-  manifest: HtmlThemeManifest;
+export interface HtmlWidgetSource {
+  manifest: HtmlWidgetManifest;
+  built_in: boolean;
+  installed: boolean;
   html: string;
   css: string;
 }
@@ -82,56 +89,39 @@ export interface HtmlTemplateContext {
   params: Record<string, ParamValue>;
 }
 
-export function themeFitsScreen(manifest: HtmlThemeManifest, width: number, height: number, round: boolean): boolean {
-  const targets = manifest.targets ?? [];
-  if (targets.length === 0) return true;
-  return targets.some((t) => {
-    if ("width" in t && "height" in t) {
-      return t.width === width && t.height === height;
-    }
-    if ("aspect" in t) {
-      if (t.aspect === "round") return round;
-      if (t.aspect === "square") return !round && width === height;
-      if (t.aspect === "wide") return !round && width > height * 2;
-      if (t.aspect === "portrait") return !round && height > width;
-    }
-    return true;
-  });
+export function listHtmlWidgets(): Promise<HtmlWidgetSummary[]> {
+  return invoke("list_html_widgets");
 }
 
-export function listHtmlThemes(): Promise<HtmlThemeSummary[]> {
-  return invoke("list_html_themes");
+export function getHtmlWidget(id: string): Promise<HtmlWidgetSource> {
+  return invoke("get_html_widget", { id });
 }
 
-export function getHtmlTheme(id: string): Promise<HtmlThemeSource> {
-  return invoke("get_html_theme", { id });
+export function saveHtmlWidget(manifest: HtmlWidgetManifest, html: string, css: string): Promise<HtmlDiagnostic[]> {
+  return invoke("save_html_widget", { manifest, html, css });
 }
 
-export function saveHtmlTheme(manifest: HtmlThemeManifest, html: string, css: string): Promise<HtmlDiagnostic[]> {
-  return invoke("save_html_theme", { manifest, html, css });
+export function createHtmlWidget(id: string, name: string, exampleId?: string): Promise<HtmlWidgetManifest> {
+  return invoke("create_html_widget", { id, name, exampleId: exampleId ?? null });
 }
 
-export function createHtmlTheme(id: string, name: string, exampleId?: string): Promise<HtmlThemeManifest> {
-  return invoke("create_html_theme", { id, name, exampleId: exampleId ?? null });
+export function importHtmlWidget(zipPath: string): Promise<HtmlWidgetManifest> {
+  return invoke("import_html_widget", { zipPath });
 }
 
-export function importHtmlTheme(zipPath: string): Promise<HtmlThemeManifest> {
-  return invoke("import_html_theme", { zipPath });
+export function exportHtmlWidget(id: string, zipPath: string): Promise<void> {
+  return invoke("export_html_widget", { id, zipPath });
 }
 
-export function exportHtmlTheme(id: string, zipPath: string): Promise<void> {
-  return invoke("export_html_theme", { id, zipPath });
-}
-
-export function deleteHtmlTheme(id: string): Promise<void> {
-  return invoke("delete_html_theme", { id });
+export function deleteHtmlWidget(id: string): Promise<void> {
+  return invoke("delete_html_widget", { id });
 }
 
 export function previewHtml(args: {
-  themeId?: string;
+  widgetId?: string;
   html?: string;
   css?: string;
-  manifest?: HtmlThemeManifest;
+  manifest?: HtmlWidgetManifest;
   params?: Record<string, ParamValue>;
   width: number;
   height: number;
@@ -139,7 +129,7 @@ export function previewHtml(args: {
   timeMs?: number;
 }): Promise<HtmlPreviewResult> {
   return invoke("preview_html", {
-    themeId: args.themeId ?? null,
+    widgetId: args.widgetId ?? null,
     html: args.html ?? null,
     css: args.css ?? null,
     manifest: args.manifest ?? null,

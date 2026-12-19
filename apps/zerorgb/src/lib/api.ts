@@ -260,6 +260,7 @@ export const duplicateCanvas = (id: string, newId: string, newName: string, upda
     newName,
     updatedAt,
   });
+export const exportCanvasZip = (id: string, zipPath: string) => invoke<void>("export_canvas_zip", { id, zipPath });
 export const deleteCanvas = (id: string) => invoke<void>("delete_canvas", { id });
 export const applyCanvasToScreen = (device: string, display: string, id: string) =>
   invoke<void>("apply_canvas_to_screen", { device, display, id });

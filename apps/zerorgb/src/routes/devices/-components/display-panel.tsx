@@ -1,4 +1,5 @@
-import { Gauge, ImageIcon, LayoutDashboard, Monitor, Palette, Power, RotateCw } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { ImageIcon, Layers, Monitor, Palette, Power, RotateCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useTp } from "@/lib/i18n";
 import { Badge } from "@/components/ui/badge";
@@ -6,14 +7,12 @@ import { Segmented } from "@/components/ui/segmented";
 import { ColorField } from "@/components/color-field";
 import { EmptyState, SectionCard } from "@/components/section-card";
 import { ValueSlider } from "@/components/value-slider";
-import { GaugeControls, PanelControls } from "@/components/display-live-controls";
 import {
   DISPLAY_FITS,
   DisplayPreviewFrame,
   FitGlyph,
   MediaPicker,
   effectiveSize,
-  syncDraftToDisplays,
   toDisplayDraft,
   toDisplayState,
   type DisplayDraft,
@@ -30,14 +29,11 @@ function DisplayCard({
   pluginId,
   info,
   status,
-  siblings,
 }: {
   device: string;
   pluginId: string;
   info: DisplayInfo;
   status?: DisplayStatus;
-  /** Ids of all screens of the device (for "sync to all"). */
-  siblings: string[];
 }) {
   const { t } = useTranslation();
   const tp = useTp();
@@ -63,7 +59,6 @@ function DisplayCard({
   const round = info.shape === "circle";
   const eff = effectiveSize(info, rotation);
   const wide = eff.width / eff.height > 1.6;
-  const syncAll = () => syncDraftToDisplays(device, siblings, draft);
   const previewState = toDisplayState(draft) ?? {
     mode: kind === "media" ? { mode: "media" as const, path, fit } : { mode: "off" as const },
     brightness: draft.brightness,
@@ -108,9 +103,8 @@ function DisplayCard({
               options={[
                 { value: "off", label: t("displays.off"), icon: <Power /> },
                 { value: "color", label: t("displays.color"), icon: <Palette /> },
-                { value: "media", label: t("displays.media"), icon: <ImageIcon /> },
-                { value: "gauge", label: t("displays.gauge"), icon: <Gauge /> },
-                { value: "panel", label: t("displays.panel"), icon: <LayoutDashboard /> },
+                { value: "media", label: t("displays.imageGif"), icon: <ImageIcon /> },
+                { value: "canvas", label: t("displays.design"), icon: <Layers /> },
               ]}
             />
           </div>
@@ -131,11 +125,13 @@ function DisplayCard({
           </div>
         )}
 
-        {kind === "gauge" && (
-          <GaugeControls draft={draft} update={update} onSyncAll={syncAll} syncCount={siblings.length} />
-        )}
-        {kind === "panel" && (
-          <PanelControls draft={draft} update={update} onSyncAll={syncAll} syncCount={siblings.length} />
+        {kind === "canvas" && (
+          <div className="flex flex-col gap-2">
+            <p className="text-sm text-muted-foreground">{t("displays.designHint")}</p>
+            <Link to="/displays" className="w-fit text-sm font-medium text-foreground underline underline-offset-4">
+              {t("displays.openDesigner")}
+            </Link>
+          </div>
         )}
 
         {kind === "media" && (
@@ -208,7 +204,6 @@ export function DisplayPanel({ device }: { device: DeviceSnapshot }) {
           pluginId={device.info.plugin_id}
           info={d}
           status={device.displays?.[d.id]}
-          siblings={displays.map((x) => x.id)}
         />
       ))}
     </div>

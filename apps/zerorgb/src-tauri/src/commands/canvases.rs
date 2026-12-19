@@ -351,3 +351,21 @@ pub async fn export_canvas_zip(id: String, zip_path: String) -> Result<(), ApiEr
     .await
     .map_err(|e| ApiError::new(ErrorCode::Internal, e.to_string()))?
 }
+
+/// Built-in example designs (`designs/*/design.json`), as raw JSON for the template picker.
+#[tauri::command]
+pub fn list_design_templates() -> Vec<serde_json::Value> {
+    const DESIGNS: &[&str] = &[
+        include_str!("../../../../../designs/wide-dashboard/design.json"),
+        include_str!("../../../../../designs/square-stats/design.json"),
+        include_str!("../../../../../designs/round-ring/design.json"),
+        include_str!("../../../../../designs/gauge-ring/design.json"),
+        include_str!("../../../../../designs/gauge-minimal/design.json"),
+        include_str!("../../../../../designs/panel-dashboard/design.json"),
+        include_str!("../../../../../designs/panel-minimal-bar/design.json"),
+    ];
+    DESIGNS
+        .iter()
+        .filter_map(|s| serde_json::from_str(s).ok())
+        .collect()
+}

@@ -1,16 +1,16 @@
 import { useTranslation } from "react-i18next";
 import { ColorField } from "@/components/color-field";
-import { UNIT_TEXT } from "@/components/display-live-controls";
+import { UNIT_TEXT } from "@/lib/sensor-units";
 import { ValueSlider } from "@/components/value-slider";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { useSensors } from "@/hooks/use-sensors";
-import type { HtmlThemeManifest, HtmlThemeParam } from "@/lib/html-themes";
+import type { HtmlWidgetManifest, HtmlWidgetParam } from "@/lib/html-widgets";
 import type { ParamValue } from "@/types/api";
 
 interface HtmlParamsFormProps {
-  manifest: HtmlThemeManifest;
+  manifest: HtmlWidgetManifest;
   values: Record<string, ParamValue>;
   hasAnimations?: boolean;
   maxFps?: number;
@@ -18,7 +18,7 @@ interface HtmlParamsFormProps {
   onChange: (next: Record<string, ParamValue>) => void;
 }
 
-function localizedLabel(param: HtmlThemeParam, lang: string): string {
+function localizedLabel(param: HtmlWidgetParam, lang: string): string {
   const labels = param.label ?? {};
   return labels[lang] ?? labels.en ?? Object.values(labels)[0] ?? param.key;
 }

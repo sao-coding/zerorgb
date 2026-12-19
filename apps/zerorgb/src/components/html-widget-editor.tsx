@@ -9,47 +9,30 @@ import { oneDark } from "@codemirror/theme-one-dark";
 import { AlertCircle, BookOpen, Braces, Save, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
-  getHtmlTheme,
+  getHtmlWidget,
   htmlContextSample,
   previewHtml,
-  saveHtmlTheme,
+  saveHtmlWidget,
   type HtmlDiagnostic,
   type HtmlTemplateContext,
-  type HtmlThemeManifest,
-} from "@/lib/html-themes";
+  type HtmlWidgetManifest,
+} from "@/lib/html-widgets";
 import { errorMessage } from "@/lib/api";
 import { notify } from "@/lib/notify";
-import { useAppStore } from "@/store/app-store";
 import { cn } from "cn";
 
 type EditorTab = "html" | "css" | "json";
 type BottomTab = "problems" | "variables";
 
-interface ScreenPreset {
-  id: string;
-  label: string;
-  width: number;
-  height: number;
-  round: boolean;
-}
-
-const BUILTIN_PRESETS: ScreenPreset[] = [
-  { id: "preset:1920x480", label: "1920 × 480 (Wide)", width: 1920, height: 480, round: false },
-  { id: "preset:320x320", label: "320 × 320 (Square)", width: 320, height: 320, round: false },
-  { id: "preset:400x400r", label: "400 × 400 (Round)", width: 400, height: 400, round: true },
-];
-
-interface HtmlThemeEditorProps {
-  themeId: string;
+interface HtmlWidgetEditorProps {
+  widgetId: string;
   onClose: () => void;
   onSaved?: () => void;
 }
 
-export function HtmlThemeEditor({ themeId, onClose, onSaved }: HtmlThemeEditorProps) {
+export function HtmlWidgetEditor({ widgetId, onClose, onSaved }: HtmlWidgetEditorProps) {
   const { t, i18n } = useTranslation();
-  const devices = useAppStore((s) => s.devices);
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -60,34 +43,23 @@ export function HtmlThemeEditor({ themeId, onClose, onSaved }: HtmlThemeEditorPr
   const [htmlText, setHtmlText] = useState("");
   const [cssText, setCssText] = useState("");
   const [jsonText, setJsonText] = useState("");
-  const [manifest, setManifest] = useState<HtmlThemeManifest | null>(null);
+  const [manifest, setManifest] = useState<HtmlWidgetManifest | null>(null);
 
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [renderMs, setRenderMs] = useState<number | null>(null);
   const [problems, setProblems] = useState<HtmlDiagnostic[]>([]);
   const [contextSample, setContextSample] = useState<HtmlTemplateContext | null>(null);
 
-  const screenPresets = useMemo<ScreenPreset[]>(() => {
-    const userScreens: ScreenPreset[] = [];
-    for (const d of devices) {
-      for (const disp of d.info.displays ?? []) {
-        userScreens.push({
-          id: `dev:${d.info.id}::${disp.id}`,
-          label: `${disp.name} (${disp.width} × ${disp.height}${disp.shape === "circle" ? " ○" : ""})`,
-          width: disp.width,
-          height: disp.height,
-          round: disp.shape === "circle",
-        });
-      }
+  const previewSize = useMemo(() => {
+    try {
+      const m = JSON.parse(jsonText) as HtmlWidgetManifest;
+      const w = m.default_size?.w ?? 360;
+      const h = m.default_size?.h ?? 360;
+      return { w: Math.min(1920, Math.max(16, w)), h: Math.min(1920, Math.max(16, h)) };
+    } catch {
+      return { w: 360, h: 360 };
     }
-    return [...userScreens, ...BUILTIN_PRESETS];
-  }, [devices]);
-
-  const [selectedPresetId, setSelectedPresetId] = useState<string>(() => BUILTIN_PRESETS[0].id);
-  const selectedPreset = useMemo(
-    () => screenPresets.find((p) => p.id === selectedPresetId) ?? BUILTIN_PRESETS[0],
-    [screenPresets, selectedPresetId],
-  );
+  }, [jsonText]);
 
   const editorHostRef = useRef<HTMLDivElement | null>(null);
   const viewRef = useRef<EditorView | null>(null);
@@ -95,7 +67,7 @@ export function HtmlThemeEditor({ themeId, onClose, onSaved }: HtmlThemeEditorPr
 
   useEffect(() => {
     let dead = false;
-    Promise.all([getHtmlTheme(themeId), htmlContextSample().catch(() => null)])
+    Promise.all([getHtmlWidget(widgetId), htmlContextSample().catch(() => null)])
       .then(([src, ctx]) => {
         if (dead) return;
         const jsonStr = JSON.stringify(src.manifest, null, 2);
@@ -106,17 +78,6 @@ export function HtmlThemeEditor({ themeId, onClose, onSaved }: HtmlThemeEditorPr
         setJsonText(jsonStr);
         setContextSample(ctx);
         setDirty(false);
-
-        // Pick first matching preset if targets exist
-        const targets = src.manifest.targets ?? [];
-        const match = screenPresets.find((p) =>
-          targets.some(
-            (tg) =>
-              ("width" in tg && tg.width === p.width && tg.height === p.height) ||
-              ("aspect" in tg && tg.aspect === "round" && p.round),
-          ),
-        );
-        if (match) setSelectedPresetId(match.id);
       })
       .catch((e) => {
         if (!dead) notify.error(errorMessage(e));
@@ -127,20 +88,20 @@ export function HtmlThemeEditor({ themeId, onClose, onSaved }: HtmlThemeEditorPr
     return () => {
       dead = true;
     };
-  }, [themeId, screenPresets]);
+  }, [widgetId]);
 
   const handleSave = useCallback(async () => {
-    let parsedManifest: HtmlThemeManifest;
+    let parsedManifest: HtmlWidgetManifest;
     try {
-      parsedManifest = JSON.parse(jsonText) as HtmlThemeManifest;
+      parsedManifest = JSON.parse(jsonText) as HtmlWidgetManifest;
     } catch (e) {
-      setProblems([{ kind: "asset", message: `theme.json: ${String(e)}`, file: "theme.json" }]);
+      setProblems([{ kind: "asset", message: `widget.json: ${String(e)}`, file: "widget.json" }]);
       setBottomTab("problems");
       return;
     }
     setSaving(true);
     try {
-      const diags = await saveHtmlTheme(parsedManifest, htmlText, cssText);
+      const diags = await saveHtmlWidget(parsedManifest, htmlText, cssText);
       setManifest(parsedManifest);
       setProblems(diags);
       setDirty(false);
@@ -207,20 +168,20 @@ export function HtmlThemeEditor({ themeId, onClose, onSaved }: HtmlThemeEditorPr
   useEffect(() => {
     if (loading) return;
     const timer = window.setTimeout(() => {
-      let parsedManifest: HtmlThemeManifest;
+      let parsedManifest: HtmlWidgetManifest;
       try {
-        parsedManifest = JSON.parse(jsonText) as HtmlThemeManifest;
+        parsedManifest = JSON.parse(jsonText) as HtmlWidgetManifest;
       } catch (e) {
-        setProblems([{ kind: "asset", message: `theme.json: ${String(e)}`, file: "theme.json" }]);
+        setProblems([{ kind: "asset", message: `widget.json: ${String(e)}`, file: "widget.json" }]);
         return;
       }
       previewHtml({
         html: htmlText,
         css: cssText,
         manifest: parsedManifest,
-        width: selectedPreset.width,
-        height: selectedPreset.height,
-        round: selectedPreset.round,
+        width: previewSize.w,
+        height: previewSize.h,
+        round: false,
         timeMs: 0,
       })
         .then((res) => {
@@ -233,12 +194,12 @@ export function HtmlThemeEditor({ themeId, onClose, onSaved }: HtmlThemeEditorPr
         });
     }, 300);
     return () => window.clearTimeout(timer);
-  }, [loading, htmlText, cssText, jsonText, selectedPreset]);
+  }, [loading, htmlText, cssText, jsonText, previewSize]);
 
   const jumpToLine = (line: number | null | undefined, file?: string | null) => {
     if (file === "style.css" && activeTab !== "css") setActiveTab("css");
-    else if (file === "theme.json" && activeTab !== "json") setActiveTab("json");
-    else if (file === "theme.html" && activeTab !== "html") setActiveTab("html");
+    else if (file === "widget.json" && activeTab !== "json") setActiveTab("json");
+    else if (file === "widget.html" && activeTab !== "html") setActiveTab("html");
 
     window.setTimeout(() => {
       const view = viewRef.current;
@@ -308,9 +269,9 @@ export function HtmlThemeEditor({ themeId, onClose, onSaved }: HtmlThemeEditorPr
         {/* Header */}
         <div className="flex items-center justify-between border-b border-border px-4 py-2.5">
           <div className="flex items-center gap-3">
-            <span className="text-sm font-semibold text-foreground">{manifest?.name ?? themeId}</span>
+            <span className="text-sm font-semibold text-foreground">{manifest?.name ?? widgetId}</span>
             <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground">
-              {themeId}
+              {widgetId}
             </span>
             {dirty && (
               <span className="rounded bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-400">
@@ -345,9 +306,9 @@ export function HtmlThemeEditor({ themeId, onClose, onSaved }: HtmlThemeEditorPr
             <div className="flex items-center gap-1 border-b border-border bg-muted/30 px-3 py-1.5">
               {(
                 [
-                  ["html", "theme.html"],
+                  ["html", "widget.html"],
                   ["css", "style.css"],
-                  ["json", "theme.json"],
+                  ["json", "widget.json"],
                 ] as const
               ).map(([tab, label]) => (
                 <button
@@ -379,26 +340,13 @@ export function HtmlThemeEditor({ themeId, onClose, onSaved }: HtmlThemeEditorPr
                     <span className="text-[11px] text-muted-foreground">{renderMs.toFixed(1)} ms</span>
                   )}
                 </div>
-                <Select value={selectedPreset.id} onValueChange={(v) => v && setSelectedPresetId(v)}>
-                  <SelectTrigger className="h-7 w-[220px] text-xs">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {screenPresets.map((p) => (
-                      <SelectItem key={p.id} value={p.id} className="text-xs">
-                        {p.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <span className="font-mono text-xs text-muted-foreground">
+                  {previewSize.w} × {previewSize.h}
+                </span>
               </div>
               <div className="flex h-[240px] items-center justify-center rounded-lg border border-border bg-black/80 p-2">
                 {previewUrl ? (
-                  <img
-                    src={previewUrl}
-                    alt="HTML preview"
-                    className={cn("max-h-full max-w-full object-contain", selectedPreset.round && "rounded-full")}
-                  />
+                  <img src={previewUrl} alt="HTML preview" className={cn("max-h-full max-w-full object-contain")} />
                 ) : (
                   <span className="text-xs text-muted-foreground">{t("common.loading")}</span>
                 )}
@@ -459,7 +407,7 @@ export function HtmlThemeEditor({ themeId, onClose, onSaved }: HtmlThemeEditorPr
                             <span className="font-medium text-foreground">{p.message}</span>
                             {(p.file || p.line) && (
                               <span className="ml-2 font-mono text-[11px] text-muted-foreground">
-                                {p.file ?? "theme.html"}
+                                {p.file ?? "widget.html"}
                                 {p.line ? `:${p.line}` : ""}
                               </span>
                             )}

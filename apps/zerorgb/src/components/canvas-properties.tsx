@@ -1,15 +1,17 @@
-import { useEffect, useState } from "react";
-import { AlignCenter, AlignLeft, AlignRight, ChevronDown, ChevronRight } from "lucide-react";
+import { useState } from "react";
+import { AlignCenter, AlignLeft, AlignRight, ChevronDown, ChevronRight, Code2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { ColorField } from "@/components/color-field";
-import { UNIT_TEXT } from "@/components/display-live-controls";
+import { UNIT_TEXT } from "@/lib/sensor-units";
 import { HtmlParamsForm } from "@/components/html-params-form";
 import { ValueSlider } from "@/components/value-slider";
 import { Input } from "@/components/ui/input";
 import { Segmented } from "@/components/ui/segmented";
+import { Switch } from "@/components/ui/switch";
+import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { DISPLAY_FITS, MediaPicker } from "@/lib/display-utils";
-import { listHtmlThemes, type HtmlThemeSummary } from "@/lib/html-themes";
+import type { HtmlWidgetSummary } from "@/lib/html-widgets";
 import type {
   BarStyle,
   CanvasLayer,
@@ -34,6 +36,10 @@ interface CanvasPropertiesProps {
   disabled?: boolean;
   onUpdateLayer: (id: string, patch: Partial<CanvasLayer>) => void;
   onUpdateKind: (id: string, updater: (k: CanvasLayer["kind"]) => CanvasLayer["kind"]) => void;
+  /** Open the code editor on an HTML widget. */
+  onEditCode?: (widgetId: string) => void;
+  /** Installed and built-in HTML widgets. */
+  htmlWidgets: HtmlWidgetSummary[];
 }
 
 function Section({
@@ -233,19 +239,17 @@ function PaintControls({
   );
 }
 
-export function CanvasProperties({ layer, sensors, disabled, onUpdateLayer, onUpdateKind }: CanvasPropertiesProps) {
+export function CanvasProperties({
+  layer,
+  sensors,
+  disabled,
+  onUpdateLayer,
+  onUpdateKind,
+  onEditCode,
+  htmlWidgets,
+}: CanvasPropertiesProps) {
   const { t } = useTranslation();
   const [sizeBase, setSizeBase] = useState<{ id: string; w: number; h: number } | null>(null);
-  const [htmlThemes, setHtmlThemes] = useState<HtmlThemeSummary[]>([]);
-
-  useEffect(() => {
-    if (layer?.kind.type === "html" && htmlThemes.length === 0) {
-      listHtmlThemes()
-        .then(setHtmlThemes)
-        .catch(() => {});
-    }
-  }, [layer?.kind.type, htmlThemes.length]);
-
   if (!layer) {
     return <p className="py-6 text-center text-xs text-muted-foreground">{t("displays.canvas.selectLayerHint")}</p>;
   }
@@ -281,6 +285,16 @@ export function CanvasProperties({ layer, sensors, disabled, onUpdateLayer, onUp
               }
             }}
           />
+          {kind.type !== "sensor" && (
+            <label className="flex items-center justify-between gap-2 text-[11px] text-text-secondary">
+              <span>{t("displays.canvas.autoScale")}</span>
+              <Switch
+                checked={kind.source.auto_scale ?? false}
+                disabled={disabled}
+                onCheckedChange={(on) => updateSource({ auto_scale: on })}
+              />
+            </label>
+          )}
           {kind.type !== "sensor" && (
             <div className="grid grid-cols-3 gap-1.5">
               <div className="flex flex-col gap-1 text-[11px] text-text-secondary">
@@ -456,6 +470,23 @@ export function CanvasProperties({ layer, sensors, disabled, onUpdateLayer, onUp
           </div>
         )}
 
+        {(kind.type === "ring" || kind.type === "bar" || kind.type === "value" || kind.type === "clock") && (
+          <label className="flex items-center justify-between gap-2 text-[11px] text-text-secondary">
+            <span>{t("displays.canvas.card")}</span>
+            <Switch
+              checked={kind.card ?? false}
+              disabled={disabled}
+              onCheckedChange={(on) =>
+                onUpdateKind(layer.id, (k) =>
+                  k.type === "ring" || k.type === "bar" || k.type === "value" || k.type === "clock"
+                    ? { ...k, card: on }
+                    : k,
+                )
+              }
+            />
+          </label>
+        )}
+
         {kind.type === "ring" && (
           <>
             <Segmented<RingStyle>
@@ -465,6 +496,7 @@ export function CanvasProperties({ layer, sensors, disabled, onUpdateLayer, onUp
               options={[
                 { value: "full", label: t("displays.canvas.ringFull") },
                 { value: "arc", label: t("displays.canvas.ringArc") },
+                { value: "minimal", label: t("displays.canvas.ringMinimal") },
               ]}
             />
             <PaintControls
@@ -674,23 +706,23 @@ export function CanvasProperties({ layer, sensors, disabled, onUpdateLayer, onUp
       {kind.type === "html" && (
         <Section title={t("displays.html.title")}>
           <div className="flex flex-col gap-1.5">
-            <span className="text-[11px] text-text-secondary">{t("displays.html.theme")}</span>
+            <span className="text-[11px] text-text-secondary">{t("displays.html.widget")}</span>
             <Select
-              value={kind.theme}
+              value={kind.widget}
               disabled={disabled}
               onValueChange={(nextId) => {
                 if (!nextId) return;
-                const found = htmlThemes.find((x) => x.manifest.id === nextId);
+                const found = htmlWidgets.find((x) => x.manifest.id === nextId);
                 const defaults: Record<string, ParamValue> = {};
                 for (const p of found?.manifest.params ?? []) defaults[p.key] = p.default;
-                onUpdateKind(layer.id, () => ({ type: "html", theme: nextId, params: defaults }));
+                onUpdateKind(layer.id, () => ({ type: "html", widget: nextId, params: defaults }));
               }}
             >
               <SelectTrigger className="h-8 text-xs">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {htmlThemes.map((item) => (
+                {htmlWidgets.map((item) => (
                   <SelectItem key={item.manifest.id} value={item.manifest.id} className="text-xs">
                     {item.manifest.name}
                   </SelectItem>
@@ -699,7 +731,7 @@ export function CanvasProperties({ layer, sensors, disabled, onUpdateLayer, onUp
             </Select>
           </div>
           {(() => {
-            const active = htmlThemes.find((x) => x.manifest.id === kind.theme);
+            const active = htmlWidgets.find((x) => x.manifest.id === kind.widget);
             if (!active) return null;
             return (
               <HtmlParamsForm
@@ -713,6 +745,19 @@ export function CanvasProperties({ layer, sensors, disabled, onUpdateLayer, onUp
               />
             );
           })()}
+          {onEditCode && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-7 w-fit text-xs"
+              disabled={disabled}
+              onClick={() => onEditCode(kind.widget)}
+            >
+              <Code2 className="mr-1 size-3.5" />
+              {t("displays.html.editCode")}
+            </Button>
+          )}
         </Section>
       )}
     </div>

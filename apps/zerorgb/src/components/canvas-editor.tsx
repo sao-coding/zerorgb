@@ -11,14 +11,19 @@ import {
   Image as ImageIcon,
   Layers,
   LayoutGrid,
+  Plus,
   Save,
   Trash2,
   Type,
+  Upload,
+  X,
 } from "lucide-react";
+import { open, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { useTranslation } from "react-i18next";
 import { ColorField } from "@/components/color-field";
 import { CanvasGallery } from "@/components/canvas-gallery";
 import { CanvasProperties } from "@/components/canvas-properties";
+import { HtmlWidgetEditor } from "@/components/html-widget-editor";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Segmented } from "@/components/ui/segmented";
@@ -27,14 +32,16 @@ import {
   deleteCanvas,
   displayPreview,
   duplicateCanvas,
+  errorMessage,
+  exportCanvasZip,
   listCanvases,
   previewWidgetSample,
   renameCanvas,
   saveCanvas,
 } from "@/lib/api";
-import { CANVAS_PRESETS, instantiatePreset, presetCategoryFor } from "@/lib/canvas-presets";
+import { instantiateTemplate, listDesignTemplates, templateFits, type DesignTemplate } from "@/lib/design-templates";
 import { effectiveSize, mediaFileName } from "@/lib/display-utils";
-import { listHtmlThemes, type HtmlThemeSummary } from "@/lib/html-themes";
+import { createHtmlWidget, importHtmlWidget, listHtmlWidgets, type HtmlWidgetSummary } from "@/lib/html-widgets";
 import { notify } from "@/lib/notify";
 import type { CanvasLayer, DisplayInfo, ParamValue, Rgb, SavedCanvasSummary } from "@/types/api";
 import { cn } from "cn";
@@ -53,11 +60,13 @@ interface CanvasEditorProps {
   deviceId?: string;
   displayId?: string;
   backgroundColor: Rgb;
+  /** Image or GIF drawn dimmed behind the widgets. */
+  background: string | null;
   layers: CanvasLayer[];
   disabled?: boolean;
   sameSizeCount: number;
-  onApply: (backgroundColor: Rgb, layers: CanvasLayer[]) => void;
-  onApplySameSize: (backgroundColor: Rgb, layers: CanvasLayer[]) => void;
+  onApply: (backgroundColor: Rgb, layers: CanvasLayer[], background: string | null) => void;
+  onApplySameSize: (backgroundColor: Rgb, layers: CanvasLayer[], background: string | null) => void;
 }
 
 interface Snapshot {
@@ -160,6 +169,81 @@ const PALETTE_ITEMS: PaletteItem[] = [
     }),
   },
   {
+    key: "ring_minimal",
+    labelKey: "displays.canvas.palette.ringMinimal",
+    refSize: [200, 200],
+    sampleSize: [160, 160],
+    make: () => ({
+      type: "ring",
+      source: { sensor: "gpu0:temp", min: 0, max: 100, decimals: 0 },
+      style: "minimal",
+      label: "GPU",
+      fill: { type: "gradient", from: "#00e5ff", to: "#3b82f6" },
+      track: "#1e293b",
+      thickness: 0.16,
+      text: { font: "sans", bold: true, color: "#ffffff" },
+    }),
+  },
+  {
+    key: "ring_card",
+    labelKey: "displays.canvas.palette.ringCard",
+    refSize: [200, 200],
+    sampleSize: [160, 160],
+    make: () => ({
+      type: "ring",
+      source: { sensor: "gpu0:load", min: 0, max: 100, decimals: 0 },
+      style: "full",
+      label: "GPU",
+      fill: { type: "gradient", from: "#00e5ff", to: "#3b82f6" },
+      track: "#1e293b",
+      thickness: 0.16,
+      text: { font: "sans", bold: true, color: "#ffffff" },
+      card: true,
+    }),
+  },
+  {
+    key: "bar_card",
+    labelKey: "displays.canvas.palette.barCard",
+    refSize: [360, 90],
+    sampleSize: [240, 72],
+    make: () => ({
+      type: "bar",
+      source: { sensor: "system:ram.load", min: 0, max: 100, decimals: 0 },
+      style: "stacked",
+      label: "RAM",
+      fill: { type: "gradient", from: "#38bdf8", to: "#6366f1" },
+      track: "#1e293b",
+      text: { font: "sans", bold: true, color: "#ffffff" },
+      card: true,
+    }),
+  },
+  {
+    key: "value_card",
+    labelKey: "displays.canvas.palette.valueCard",
+    refSize: [200, 120],
+    sampleSize: [180, 108],
+    make: () => ({
+      type: "value",
+      source: { sensor: "gpu0:power", min: 0, max: 400, decimals: 0 },
+      label: "GPU",
+      accent: "#f59e0b",
+      text: { font: "sans", bold: true, color: "#ffffff" },
+      card: true,
+    }),
+  },
+  {
+    key: "clock_card",
+    labelKey: "displays.canvas.palette.clockCard",
+    refSize: [360, 160],
+    sampleSize: [240, 110],
+    make: () => ({
+      type: "clock",
+      format: "hh_mm",
+      text: { font: "sans", bold: true, color: "#ffffff" },
+      card: true,
+    }),
+  },
+  {
     key: "value",
     labelKey: "displays.canvas.palette.value",
     refSize: [200, 120],
@@ -240,13 +324,6 @@ const PALETTE_ITEMS: PaletteItem[] = [
     sampleSize: [160, 160],
     make: () => ({ type: "image", path: "", fit: "cover" }),
   },
-  {
-    key: "html",
-    labelKey: "displays.canvas.palette.html",
-    refSize: [320, 320],
-    sampleSize: [160, 160],
-    make: () => ({ type: "html", theme: "square-stats", params: {} }),
-  },
 ];
 
 const sampleThumbCache = new Map<string, string>();
@@ -262,7 +339,7 @@ function layerSummary(layer: CanvasLayer, t: (k: string) => string): string {
   if (k.type === "sensor") return k.sensor || t("displays.canvas.emptySensor");
   if (k.type === "ring" || k.type === "bar" || k.type === "value") return k.label || k.source.sensor;
   if (k.type === "clock") return k.format === "hh_mm_ss" ? "HH:MM:SS" : "HH:MM";
-  if (k.type === "html") return k.theme || "HTML";
+  if (k.type === "html") return k.widget || "HTML";
   return t("displays.canvas.palette.date");
 }
 
@@ -280,7 +357,7 @@ function WidgetPaletteCard({ item, disabled, onAdd }: { item: PaletteItem; disab
   const [thumb, setThumb] = useState<string | undefined>(() => sampleThumbCache.get(item.key));
 
   useEffect(() => {
-    if (thumb || item.key === "image" || item.key === "html") return;
+    if (thumb || item.key === "image") return;
     let dead = false;
     const [w, h] = item.sampleSize;
     previewWidgetSample(
@@ -323,6 +400,7 @@ export function CanvasEditor({
   deviceId,
   displayId,
   backgroundColor,
+  background,
   layers,
   disabled,
   sameSizeCount,
@@ -340,6 +418,10 @@ export function CanvasEditor({
   const [selectedId, setSelectedId] = useState<string | null>(() => layers.at(-1)?.id ?? null);
   const [leftTab, setLeftTab] = useState<"widgets" | "layers">("widgets");
   const [showPresets, setShowPresets] = useState(false);
+  const [templates, setTemplates] = useState<DesignTemplate[]>([]);
+  const [localImage, setLocalImage] = useState<string | null>(background);
+  const [htmlWidgets, setHtmlWidgets] = useState<HtmlWidgetSummary[]>([]);
+  const [editingWidgetId, setEditingWidgetId] = useState<string | null>(null);
   const [savedDesigns, setSavedDesigns] = useState<SavedCanvasSummary[]>([]);
   const [dragReorderId, setDragReorderId] = useState<string | null>(null);
   const [snapGuides, setSnapGuides] = useState<{ x: number | null; y: number | null }>({ x: null, y: null });
@@ -382,8 +464,11 @@ export function CanvasEditor({
   const scale = stageWidth / Math.max(1, size.width);
 
   const dirty = useMemo(
-    () => localBg !== backgroundColor || JSON.stringify(localLayers) !== JSON.stringify(layers),
-    [localBg, localLayers, backgroundColor, layers],
+    () =>
+      localBg !== backgroundColor ||
+      localImage !== background ||
+      JSON.stringify(localLayers) !== JSON.stringify(layers),
+    [localBg, localImage, localLayers, backgroundColor, background, layers],
   );
 
   // Backend WYSIWYG preview (150ms debounce)
@@ -394,6 +479,7 @@ export function CanvasEditor({
       displayPreview(deviceId, displayId, "", "cover", rotation, {
         mode: "canvas",
         background_color: localBg,
+        ...(localImage ? { background: localImage } : {}),
         layers: localLayers,
       })
         .then((url) => {
@@ -405,7 +491,7 @@ export function CanvasEditor({
       dead = true;
       clearTimeout(timer);
     };
-  }, [deviceId, displayId, rotation, localBg, localLayers]);
+  }, [deviceId, displayId, rotation, localBg, localImage, localLayers]);
 
   const selectedLayer = useMemo(() => localLayers.find((l) => l.id === selectedId) ?? null, [localLayers, selectedId]);
 
@@ -418,16 +504,36 @@ export function CanvasEditor({
     [commitHistory, localBg, localLayers],
   );
 
-  const [htmlPickerOpen, setHtmlPickerOpen] = useState(false);
-  const [htmlThemes, setHtmlThemes] = useState<HtmlThemeSummary[]>([]);
+  const reloadWidgets = useCallback(() => {
+    listHtmlWidgets()
+      .then((list) => {
+        setHtmlWidgets(list);
+      })
+      .catch(() => {});
+  }, []);
 
-  const insertHtmlLayer = (themeId: string, params: Record<string, ParamValue>) => {
+  useEffect(() => {
+    reloadWidgets();
+  }, [reloadWidgets]);
+
+  useEffect(() => {
+    if (!showPresets || templates.length > 0) return;
+    void listDesignTemplates().then(setTemplates);
+  }, [showPresets, templates.length]);
+
+  /** Add an HTML widget at its default size (shrunk to fit the screen), centered. */
+  const insertHtmlWidget = (item: HtmlWidgetSummary) => {
     if (disabled || localLayers.length >= CANVAS_MAX_LAYERS) return;
-    const w = Math.max(MIN_LAYER_SIZE, Math.round(size.width * 0.4));
-    const h = Math.max(MIN_LAYER_SIZE, Math.round(size.height * 0.4));
+    const defaults: Record<string, ParamValue> = {};
+    for (const p of item.manifest.params ?? []) defaults[p.key] = p.default;
+    const dw = item.manifest.default_size?.w ?? 360;
+    const dh = item.manifest.default_size?.h ?? 360;
+    const fit = Math.min(1, (size.width * 0.9) / Math.max(1, dw), (size.height * 0.9) / Math.max(1, dh));
+    const w = Math.max(MIN_LAYER_SIZE, Math.round(dw * fit));
+    const h = Math.max(MIN_LAYER_SIZE, Math.round(dh * fit));
     const next: CanvasLayer = {
       id: newLayerId(),
-      kind: { type: "html", theme: themeId, params },
+      kind: { type: "html", widget: item.manifest.id, version: item.manifest.version ?? null, params: defaults },
       x: Math.round((size.width - w) / 2),
       y: Math.round((size.height - h) / 2),
       w,
@@ -438,18 +544,58 @@ export function CanvasEditor({
     };
     setScene(localBg, [...localLayers, next]);
     setSelectedId(next.id);
-    setHtmlPickerOpen(false);
+  };
+
+  const handleNewWidget = async () => {
+    const id = `widget-${Date.now().toString(36)}`;
+    try {
+      await createHtmlWidget(id, t("displays.html.newWidgetName"));
+      const list = await listHtmlWidgets();
+      setHtmlWidgets(list);
+      const created = list.find((x) => x.manifest.id === id);
+      if (created) insertHtmlWidget(created);
+      setEditingWidgetId(id);
+    } catch (e) {
+      notify.error(errorMessage(e));
+    }
+  };
+
+  const handleImportWidget = async () => {
+    try {
+      const file = await open({
+        multiple: false,
+        directory: false,
+        filters: [{ name: "ZIP", extensions: ["zip"] }],
+      });
+      if (typeof file !== "string") return;
+      const manifest = await importHtmlWidget(file);
+      reloadWidgets();
+      notify.success(t("displays.html.imported", { name: manifest.name }));
+    } catch (e) {
+      notify.error(errorMessage(e));
+    }
+  };
+
+  /** Built-in examples are read-only: editing one first makes a copy and points the layer at it. */
+  const editWidgetCode = async (layerId: string, widgetId: string) => {
+    const found = htmlWidgets.find((x) => x.manifest.id === widgetId);
+    if (found?.built_in && !found.installed) {
+      const copyId = `${widgetId}-${Date.now().toString(36)}`;
+      try {
+        await createHtmlWidget(copyId, `${found.manifest.name} (${t("displays.html.copy")})`, widgetId);
+        updateLayerKind(layerId, (k) => (k.type === "html" ? { ...k, widget: copyId, version: null } : k));
+        reloadWidgets();
+        setEditingWidgetId(copyId);
+      } catch (e) {
+        notify.error(errorMessage(e));
+      }
+      return;
+    }
+    setEditingWidgetId(widgetId);
   };
 
   const addWidget = (item: PaletteItem) => {
     if (disabled || localLayers.length >= CANVAS_MAX_LAYERS) return;
-    if (item.key === "html") {
-      listHtmlThemes()
-        .then(setHtmlThemes)
-        .catch(() => {});
-      setHtmlPickerOpen(true);
-      return;
-    }
     const [rw, rh] = item.refSize;
     const maxW = size.width * 0.4;
     const maxH = size.height * 0.4;
@@ -676,6 +822,7 @@ export function CanvasEditor({
         height: size.height,
         round,
         background_color: localBg,
+        background: localImage,
         layers: localLayers,
         updated_at: Date.now(),
       });
@@ -686,8 +833,23 @@ export function CanvasEditor({
     }
   };
 
-  const category = presetCategoryFor(size.width, size.height, info.shape);
-  const matchingPresets = CANVAS_PRESETS.filter((p) => p.category === category);
+  const templateName = (tpl: DesignTemplate) =>
+    tpl.nameKey ? t(tpl.nameKey, { defaultValue: tpl.name ?? tpl.id }) : (tpl.name ?? tpl.id);
+  const matchingTemplates = templates.filter((tpl) => templateFits(tpl.targets, size.width, size.height, round));
+
+  const pickBackgroundImage = async () => {
+    try {
+      const chosen = await open({
+        multiple: false,
+        directory: false,
+        title: t("displays.pickTitle"),
+        filters: [{ name: t("displays.pickFilter"), extensions: ["png", "jpg", "jpeg", "gif"] }],
+      });
+      if (typeof chosen === "string") setLocalImage(chosen);
+    } catch (e) {
+      notify.error(errorMessage(e));
+    }
+  };
 
   return (
     <div className="flex flex-col gap-3">
@@ -706,6 +868,32 @@ export function CanvasEditor({
               value={localBg}
               onChange={(c) => setScene(c, localLayers)}
             />
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-7 max-w-44 text-xs"
+              disabled={disabled}
+              title={localImage ?? undefined}
+              onClick={() => void pickBackgroundImage()}
+            >
+              <ImageIcon className="mr-1 size-3.5 shrink-0" />
+              <span className="truncate">
+                {localImage ? mediaFileName(localImage) : t("displays.canvas.backgroundImage")}
+              </span>
+            </Button>
+            {localImage && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label={t("displays.canvas.clearBackgroundImage")}
+                disabled={disabled}
+                onClick={() => setLocalImage(null)}
+              >
+                <X />
+              </Button>
+            )}
             <span className="font-mono text-xs text-muted-foreground">
               {size.width} × {size.height}
             </span>
@@ -720,7 +908,7 @@ export function CanvasEditor({
               onClick={() => setShowPresets((v) => !v)}
             >
               <LayoutGrid className="mr-1 size-3.5" />
-              {t("displays.canvas.startFromPreset")}
+              {t("displays.canvas.templates")}
             </Button>
             <Button
               type="button"
@@ -740,7 +928,7 @@ export function CanvasEditor({
                 size="sm"
                 className="h-7 text-xs"
                 disabled={disabled}
-                onClick={() => onApplySameSize(localBg, localLayers)}
+                onClick={() => onApplySameSize(localBg, localLayers, localImage)}
               >
                 {t("displays.canvas.applySameSize", { count: sameSizeCount })}
               </Button>
@@ -751,7 +939,7 @@ export function CanvasEditor({
               size="sm"
               className="h-7 text-xs"
               disabled={disabled}
-              onClick={() => onApply(localBg, localLayers)}
+              onClick={() => onApply(localBg, localLayers, localImage)}
             >
               {dirty ? t("displays.canvas.applyDirty") : t("displays.canvas.apply")}
             </Button>
@@ -760,20 +948,26 @@ export function CanvasEditor({
 
         {showPresets && (
           <div className="grid grid-cols-2 gap-2 rounded-md border border-border bg-background/60 p-2 sm:grid-cols-4">
-            {matchingPresets.map((p) => (
+            {matchingTemplates.length === 0 && (
+              <p className="col-span-full py-2 text-center text-xs text-muted-foreground">
+                {t("displays.canvas.noTemplates")}
+              </p>
+            )}
+            {matchingTemplates.map((p) => (
               <button
                 key={p.id}
                 type="button"
                 onClick={() => {
-                  const inst = instantiatePreset(p, size.width, size.height);
-                  setDesignName(t(p.nameKey));
+                  const inst = instantiateTemplate(p, size.width, size.height);
+                  setDesignName(templateName(p));
+                  setLocalImage(null);
                   setScene(inst.background_color, inst.layers);
                   setSelectedId(inst.layers.at(-1)?.id ?? null);
                   setShowPresets(false);
                 }}
                 className="flex flex-col items-start gap-0.5 rounded border border-border bg-card px-2.5 py-1.5 text-left text-xs hover:border-ring"
               >
-                <span className="font-medium text-foreground">{t(p.nameKey)}</span>
+                <span className="font-medium text-foreground">{templateName(p)}</span>
                 <span className="text-[11px] text-muted-foreground">
                   {p.layers.length} {t("displays.canvas.layersCount")}
                 </span>
@@ -801,18 +995,75 @@ export function CanvasEditor({
             />
 
             {leftTab === "widgets" ? (
-              <div className="grid max-h-[380px] grid-cols-2 gap-1.5 overflow-y-auto pr-0.5">
-                {PALETTE_ITEMS.map((item) => (
-                  <WidgetPaletteCard
-                    key={item.key}
-                    item={item}
-                    disabled={disabled || localLayers.length >= CANVAS_MAX_LAYERS}
-                    onAdd={() => addWidget(item)}
-                  />
-                ))}
+              <div className="flex max-h-[460px] flex-col gap-2 overflow-y-auto pr-0.5">
+                <div className="flex flex-col gap-2 border-b border-border pb-2">
+                  <div className="flex items-center justify-between gap-1 ">
+                    <span className="text-[11px] font-medium text-text-secondary">{t("displays.html.title")}</span>
+                    <div className="flex items-center gap-1">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        title={t("displays.html.importZip")}
+                        aria-label={t("displays.html.importZip")}
+                        disabled={disabled}
+                        onClick={() => void handleImportWidget()}
+                      >
+                        <Upload />
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-6 text-[11px]"
+                        disabled={disabled}
+                        onClick={() => void handleNewWidget()}
+                      >
+                        <Plus className="mr-1 size-3" />
+                        {t("displays.html.newWidget")}
+                      </Button>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {htmlWidgets.map((item) => (
+                      <button
+                        key={item.manifest.id}
+                        type="button"
+                        disabled={disabled || localLayers.length >= CANVAS_MAX_LAYERS}
+                        onClick={() => insertHtmlWidget(item)}
+                        className="flex flex-col items-center gap-1 rounded-md border border-border bg-card/60 p-1.5 text-center transition-colors hover:border-ring disabled:opacity-40"
+                      >
+                        <div className="flex h-11 w-full items-center justify-center overflow-hidden rounded bg-[#0b0d12]">
+                          {item.thumbnail_data_url ? (
+                            <img
+                              src={item.thumbnail_data_url}
+                              alt=""
+                              className="max-h-full max-w-full object-contain"
+                            />
+                          ) : (
+                            <Code2 className="size-3.5 text-muted-foreground" />
+                          )}
+                        </div>
+                        <span className="w-full truncate text-[10px] font-medium text-text-secondary">
+                          {item.manifest.name}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {PALETTE_ITEMS.map((item) => (
+                    <WidgetPaletteCard
+                      key={item.key}
+                      item={item}
+                      disabled={disabled || localLayers.length >= CANVAS_MAX_LAYERS}
+                      onAdd={() => addWidget(item)}
+                    />
+                  ))}
+                </div>
               </div>
             ) : (
-              <div className="flex max-h-[380px] flex-col gap-1 overflow-y-auto pr-0.5">
+              <div className="flex max-h-[460px] flex-col gap-1 overflow-y-auto pr-0.5">
                 {localLayers.length === 0 && (
                   <p className="py-4 text-center text-xs text-muted-foreground">{t("displays.canvas.noLayers")}</p>
                 )}
@@ -1008,13 +1259,15 @@ export function CanvasEditor({
           </div>
 
           {/* Right: 3-section properties */}
-          <div className="max-h-[420px] overflow-y-auto pr-1">
+          <div className="max-h-[460px] overflow-y-auto pr-1">
             <CanvasProperties
               layer={selectedLayer}
               sensors={sensors}
               disabled={disabled}
               onUpdateLayer={(id, patch) => updateLayer(id, patch)}
               onUpdateKind={updateLayerKind}
+              htmlWidgets={htmlWidgets}
+              onEditCode={(widgetId) => void editWidgetCode(selectedLayer?.id ?? "", widgetId)}
             />
           </div>
         </div>
@@ -1026,17 +1279,27 @@ export function CanvasEditor({
         height={size.height}
         round={round}
         designs={savedDesigns}
-        onLoadDesign={(name, bg, nextLayers) => {
+        onLoadDesign={(name, bg, nextLayers, image) => {
           setDesignName(name);
+          setLocalImage(image);
           setScene(bg, nextLayers);
           setSelectedId(nextLayers.at(-1)?.id ?? null);
-          onApply(bg, nextLayers);
+          onApply(bg, nextLayers, image);
         }}
-        onApplyPreset={(name, bg, nextLayers) => {
-          setDesignName(name);
-          setScene(bg, nextLayers);
-          setSelectedId(nextLayers.at(-1)?.id ?? null);
-          onApply(bg, nextLayers);
+        onExport={(id) => {
+          void (async () => {
+            try {
+              const dest = await saveDialog({
+                defaultPath: `${id}.zip`,
+                filters: [{ name: "ZIP", extensions: ["zip"] }],
+              });
+              if (!dest) return;
+              await exportCanvasZip(id, dest);
+              notify.success(t("displays.canvas.exported"));
+            } catch (e) {
+              notify.error(errorMessage(e));
+            }
+          })();
         }}
         onRename={(id, name) => {
           void renameCanvas(id, name).then(refreshSaved);
@@ -1053,44 +1316,8 @@ export function CanvasEditor({
         }}
       />
 
-      {htmlPickerOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-xs">
-          <div className="flex w-full max-w-md flex-col gap-3 rounded-xl border border-border bg-card p-4 shadow-xl">
-            <div className="flex items-center justify-between">
-              <span className="text-sm font-semibold text-foreground">{t("displays.html.pickTheme")}</span>
-              <Button size="sm" variant="ghost" onClick={() => setHtmlPickerOpen(false)}>
-                {t("common.cancel")}
-              </Button>
-            </div>
-            <div className="grid max-h-[320px] grid-cols-2 gap-2 overflow-y-auto">
-              {htmlThemes.map((item) => (
-                <button
-                  key={item.manifest.id}
-                  type="button"
-                  onClick={() => {
-                    const defaults: Record<string, ParamValue> = {};
-                    for (const p of item.manifest.params ?? []) defaults[p.key] = p.default;
-                    insertHtmlLayer(item.manifest.id, defaults);
-                  }}
-                  className="flex flex-col overflow-hidden rounded-lg border border-border bg-card/60 text-left hover:border-ring"
-                >
-                  <div className="flex aspect-video w-full items-center justify-center bg-black/80 p-1">
-                    {item.thumbnail_data_url ? (
-                      <img
-                        src={item.thumbnail_data_url}
-                        alt={item.manifest.name}
-                        className="max-h-full max-w-full object-contain"
-                      />
-                    ) : (
-                      <Code2 className="size-5 text-muted-foreground" />
-                    )}
-                  </div>
-                  <span className="truncate px-2 py-1.5 text-xs font-medium text-foreground">{item.manifest.name}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
+      {editingWidgetId && (
+        <HtmlWidgetEditor widgetId={editingWidgetId} onClose={() => setEditingWidgetId(null)} onSaved={reloadWidgets} />
       )}
     </div>
   );

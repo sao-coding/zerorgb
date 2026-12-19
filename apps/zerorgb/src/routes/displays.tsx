@@ -1,26 +1,12 @@
 import { useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import {
-  CircleDot,
-  Code2,
-  Gauge,
-  ImageIcon,
-  Layers,
-  LayoutDashboard,
-  LayoutGrid,
-  Monitor,
-  Palette,
-  Power,
-  RotateCw,
-} from "lucide-react";
+import { CircleDot, ImageIcon, Layers, LayoutGrid, Monitor, Palette, Power, RotateCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useTp } from "@/lib/i18n";
 import { Segmented } from "@/components/ui/segmented";
 import { ColorField } from "@/components/color-field";
 import { ValueSlider } from "@/components/value-slider";
-import { GaugeControls, PanelControls } from "@/components/display-live-controls";
 import { CanvasEditor } from "@/components/canvas-editor";
-import { HtmlThemeGallery } from "@/components/html-theme-gallery";
 import { MasterDetail, type MasterDetailItem } from "@/components/workspace/master-detail";
 import { DeviceSettingsSection, HardwareInfoSection, InfoSection } from "@/components/device-info";
 import { useDebouncedCallback } from "@/hooks/use-debounced-callback";
@@ -32,7 +18,6 @@ import {
   effectiveSize,
   FitGlyph,
   MediaPicker,
-  syncDraftToDisplays,
   toDisplayDraft,
   toDisplayState,
   type DisplayDraft,
@@ -203,9 +188,6 @@ function DisplayControls({ targetItems }: { targetItems: DisplayItem[] }) {
   const first = targetItems[0];
   const previewInfo = first?.info ?? { width: 320, height: 320, shape: "rect" as const };
   const previewRotation = first?.status?.state.rotation ?? 0;
-  // "Sync to all": every screen of the selected screen's device (needs one selected screen and a sibling).
-  const siblingIds = count === 1 && first ? (first.device.info.displays ?? []).map((x) => x.id) : [];
-  const syncAll = () => first && syncDraftToDisplays(first.device.info.id, siblingIds, draft);
   const previewMode: DisplayMode =
     draft.kind === "media"
       ? { mode: "media", path: draft.path, fit: draft.fit }
@@ -238,11 +220,8 @@ function DisplayControls({ targetItems }: { targetItems: DisplayItem[] }) {
             options={[
               { value: "off", label: t("displays.off"), icon: <Power /> },
               { value: "color", label: t("displays.color"), icon: <Palette /> },
-              { value: "media", label: t("displays.media"), icon: <ImageIcon /> },
-              { value: "gauge", label: t("displays.gauge"), icon: <Gauge /> },
-              { value: "panel", label: t("displays.panel"), icon: <LayoutDashboard /> },
-              { value: "canvas", label: t("displays.canvasMode"), icon: <Layers /> },
-              { value: "html", label: t("displays.htmlMode"), icon: <Code2 /> },
+              { value: "media", label: t("displays.imageGif"), icon: <ImageIcon /> },
+              { value: "canvas", label: t("displays.design"), icon: <Layers /> },
             ]}
           />
         </div>
@@ -261,37 +240,6 @@ function DisplayControls({ targetItems }: { targetItems: DisplayItem[] }) {
         </div>
       )}
 
-      {draft.kind === "gauge" && (
-        <GaugeControls
-          draft={draft}
-          update={update}
-          disabled={count === 0}
-          onSyncAll={syncAll}
-          syncCount={siblingIds.length}
-        />
-      )}
-      {draft.kind === "panel" && (
-        <PanelControls
-          draft={draft}
-          update={update}
-          disabled={count === 0}
-          onSyncAll={syncAll}
-          syncCount={siblingIds.length}
-        />
-      )}
-      {draft.kind === "html" && (
-        <HtmlThemeGallery
-          selectedThemeId={draft.htmlTheme}
-          params={draft.htmlParams}
-          screenWidth={effectiveSize(previewInfo, previewRotation).width}
-          screenHeight={effectiveSize(previewInfo, previewRotation).height}
-          screenRound={previewInfo.shape === "circle"}
-          deviceMaxFps={first?.info.max_fps ?? 30}
-          disabled={count === 0}
-          onSelectTheme={(themeId, nextParams) => update({ htmlTheme: themeId, htmlParams: nextParams })}
-          onChangeParams={(nextParams) => update({ htmlParams: nextParams }, true)}
-        />
-      )}
       {draft.kind === "canvas" && (
         <CanvasEditor
           key={`${first?.device.info.id ?? ""}::${first?.info.id ?? ""}`}
@@ -300,6 +248,7 @@ function DisplayControls({ targetItems }: { targetItems: DisplayItem[] }) {
           deviceId={first?.device.info.id}
           displayId={first?.info.id}
           backgroundColor={draft.canvasBackgroundColor}
+          background={draft.canvasBackground}
           layers={draft.canvasLayers}
           disabled={count === 0}
           sameSizeCount={(() => {
@@ -315,8 +264,10 @@ function DisplayControls({ targetItems }: { targetItems: DisplayItem[] }) {
             }
             return n;
           })()}
-          onApply={(bg, layers) => update({ canvasBackgroundColor: bg, canvasLayers: layers })}
-          onApplySameSize={(bg, layers) => {
+          onApply={(bg, layers, image) =>
+            update({ canvasBackgroundColor: bg, canvasBackground: image, canvasLayers: layers })
+          }
+          onApplySameSize={(bg, layers, image) => {
             const targetSize = effectiveSize(previewInfo, previewRotation);
             const devs = useAppStore.getState().devices;
             for (const dev of devs) {
@@ -331,7 +282,12 @@ function DisplayControls({ targetItems }: { targetItems: DisplayItem[] }) {
                       device: dev.info.id,
                       display: disp.id,
                       state: {
-                        mode: { mode: "canvas", background_color: bg, layers },
+                        mode: {
+                          mode: "canvas",
+                          background_color: bg,
+                          ...(image ? { background: image } : {}),
+                          layers,
+                        },
                         brightness: cur?.brightness ?? 80,
                         rotation: rot,
                       },

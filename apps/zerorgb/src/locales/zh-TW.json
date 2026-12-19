@@ -9,7 +9,9 @@
     "error": "錯誤",
     "overridden": "已覆寫",
     "loading": "載入中…",
-    "close": "關閉"
+    "close": "關閉",
+    "save": "儲存",
+    "saving": "儲存中…"
   },
   "nav": {
     "primary": "主導覽",
@@ -730,9 +732,6 @@
     "fitNote": "{{hint}}。GIF 動畫會依其速度循環播放。",
     "rotation": "旋轉",
     "rotationAngle": "旋轉角度",
-    "gauge": "儀表",
-    "panel": "面板",
-    "canvasMode": "自訂畫布",
     "canvas": {
       "backgroundColor": "背景顏色",
       "backendPreview": "預覽實際輸出",
@@ -743,7 +742,6 @@
       "applySameSize": "套用到 {{count}} 個同尺寸螢幕",
       "saveDesign": "儲存為設計",
       "savedNotice": "已儲存畫布設計",
-      "startFromPreset": "從範本開始",
       "untitledDesign": "自訂畫布",
       "designName": "設計名稱",
       "leftPanel": "小工具與圖層",
@@ -801,7 +799,6 @@
       "designs": "已儲存設計",
       "filterMatching": "僅顯示同尺寸",
       "showAllDesigns": "顯示全部",
-      "newFromPreset": "從範本新增",
       "noSavedDesigns": "尚無符合此螢幕尺寸的已儲存設計。",
       "palette": {
         "ringFull": "全圓環",
@@ -815,7 +812,11 @@
         "text": "文字",
         "sensor": "感測器數字",
         "image": "圖片 / GIF",
-        "html": "HTML"
+        "ringMinimal": "極簡環",
+        "ringCard": "環形卡片",
+        "barCard": "橫條卡片",
+        "valueCard": "大數值卡片",
+        "clockCard": "時鐘卡片"
       },
       "presets": {
         "wideRings": "五環儀表＋時鐘",
@@ -828,12 +829,25 @@
         "roundRingClock": "弧環＋時鐘",
         "roundTempRing": "溫度環＋日期",
         "roundDualValue": "時鐘＋雙數值"
+      },
+      "templates": "範本",
+      "noTemplates": "沒有符合此螢幕的範本。",
+      "backgroundImage": "背景圖片",
+      "clearBackgroundImage": "移除背景圖片",
+      "exportDesign": "匯出設計（.zip，含用到的 HTML 小工具）",
+      "exported": "設計已匯出。",
+      "ringMinimal": "極簡",
+      "autoScale": "自動範圍",
+      "card": "卡片底板",
+      "designNames": {
+        "wide-dashboard": "寬幅儀表板",
+        "square-stats": "方形數據",
+        "round-ring": "圓形環",
+        "gauge-ring": "儀表環",
+        "gauge-minimal": "極簡儀表",
+        "panel-dashboard": "儀表板面板",
+        "panel-minimal-bar": "極簡橫條面板"
       }
-    },
-    "gaugeStyle": "儀表樣式",
-    "gaugeStyles": {
-      "ring": "圓環",
-      "minimal": "極簡"
     },
     "sensor": "感測器",
     "sensorPlaceholder": "例如 gpu0:temp",
@@ -853,64 +867,34 @@
     "gaugeLabelPlaceholder": "自動（依感測器）",
     "accentColor": "主色",
     "backgroundColor": "底色",
-    "backgroundMedia": "背景圖片 / GIF（選填）",
-    "removeBackground": "移除背景",
-    "backgroundHint": "會調暗並襯在數值後方。GIF 動圖最高以 12 fps 播放（最多保留 60 幀）。",
-    "panelLayout": "版面",
-    "panelLayouts": {
-      "dashboard": "資訊卡",
-      "minimal_bar": "極簡進度條"
-    },
-    "panelHint": "適用寬螢幕（如 8.8 吋 1920×480）：最多可加入 6 個小工具，平均分配寬度。",
-    "panelSlot": "插槽 {{n}} 感測器",
-    "accentEnd": "漸層終色",
-    "autoColor": "自動",
     "textColor": "文字顏色",
-    "gaugeSublabel": "下方副標",
-    "gaugeSublabelPlaceholder": "自動（TEMP / LOAD / RPM…）",
-    "syncAll": "同步到全部 LCD（{{count}} 顆）",
-    "widgets": "小工具",
-    "widgetN": "小工具 {{n}}",
-    "widgetKind": "小工具類型",
-    "widgetKinds": {
-      "ring": "圓環",
-      "bar": "進度條",
-      "clock": "時鐘",
-      "value": "數值"
-    },
-    "widgetAccent": "小工具主色",
-    "panelAccent": "使用面板主色",
-    "addWidget": "＋ 新增小工具",
-    "removeWidget": "刪除小工具",
-    "moveUp": "上移",
-    "moveDown": "下移",
-    "widgetLimit": "最多 {{max}} 個小工具。",
     "brightness": "亮度",
-    "htmlMode": "HTML",
     "html": {
-      "title": "HTML 主題",
-      "theme": "主題",
-      "new": "新增",
-      "edit": "編輯",
-      "duplicate": "複製",
+      "title": "HTML 小工具",
       "importZip": "匯入 .zip",
-      "exportZip": "匯出 .zip",
-      "showAll": "顯示全部",
       "animations": "動畫",
       "fps": "幀率",
       "selectSensor": "選擇感測器",
-      "pickTheme": "選擇 HTML 主題",
       "unsaved": "未儲存",
       "docs": "說明文件",
       "preview": "預覽",
       "problems": "問題",
       "variables": "變數",
       "noProblems": "沒有發現問題。",
-      "saved": "主題已儲存。",
+      "saved": "小工具已儲存。",
       "imported": "已匯入 {{name}}。",
-      "exported": "主題已匯出。",
-      "deleted": "主題已刪除。"
-    }
+      "exported": "小工具已匯出。",
+      "deleted": "小工具已刪除。",
+      "widget": "小工具",
+      "editCode": "編輯程式碼",
+      "newWidget": "新增小工具",
+      "newWidgetName": "我的小工具",
+      "copy": "副本"
+    },
+    "imageGif": "圖片 / GIF",
+    "design": "設計",
+    "designHint": "設計由背景與一組小工具組成，請在「顯示器」頁面編輯。",
+    "openDesigner": "開啟設計編輯器"
   },
   "deviceSettings": {
     "title": "裝置設定",
@@ -989,12 +973,12 @@
     },
     "html": {
       "configUnavailable": "無法取得設定目錄。",
-      "themeNotFound": "找不到 HTML 主題。",
-      "themeExists": "已存在相同 ID 的 HTML 主題。",
       "unsafePath": "已拒絕不安全的資源路徑。",
-      "invalidZip": "無效的主題 zip 封裝。",
-      "invalidTheme": "無效的 HTML 主題。",
-      "renderFailed": "HTML 主題算繪失敗。"
+      "invalidZip": "小工具 zip 套件無效。",
+      "renderFailed": "HTML 小工具繪製失敗。",
+      "widgetNotFound": "找不到此 HTML 小工具。",
+      "widgetExists": "已有相同 ID 的 HTML 小工具。",
+      "invalidWidget": "HTML 小工具無效。"
     }
   }
 }

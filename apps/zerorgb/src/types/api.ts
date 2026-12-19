@@ -162,9 +162,11 @@ export interface ValueSource {
   min?: number;
   max?: number;
   decimals?: number;
+  /** Stretch min/max to the readings seen so far (panel cards). */
+  auto_scale?: boolean;
 }
 export type Paint = { type: "solid"; color: Rgb } | { type: "gradient"; from: Rgb; to: Rgb };
-export type RingStyle = "full" | "arc";
+export type RingStyle = "full" | "arc" | "minimal";
 export type BarStyle = "stacked" | "inline";
 export type ClockFormat = "hh_mm" | "hh_mm_ss" | "h12_mm";
 export type DateFormat = "iso" | "dots" | "weekday" | "long";
@@ -191,6 +193,7 @@ export type CanvasLayerKind =
       track: Rgb;
       thickness?: number;
       text?: TextStyle;
+      card?: boolean;
     }
   | {
       type: "bar";
@@ -201,6 +204,7 @@ export type CanvasLayerKind =
       fill: Paint;
       track: Rgb;
       text?: TextStyle;
+      card?: boolean;
     }
   | {
       type: "value";
@@ -209,11 +213,15 @@ export type CanvasLayerKind =
       unit?: string | null;
       text?: TextStyle;
       accent?: Rgb | null;
+      accent_end?: Rgb | null;
+      card?: boolean;
     }
   | {
       type: "clock";
       format?: ClockFormat;
       text?: TextStyle;
+      card?: boolean;
+      accent?: Paint | null;
     }
   | {
       type: "date";
@@ -222,7 +230,8 @@ export type CanvasLayerKind =
     }
   | {
       type: "html";
-      theme: string;
+      widget: string;
+      version?: string | null;
       params?: Record<string, ParamValue>;
     };
 
@@ -233,6 +242,8 @@ export interface SavedCanvasDesign {
   height: number;
   round: boolean;
   background_color: Rgb;
+  /** Image or animated GIF path drawn dimmed behind the widgets. */
+  background?: string | null;
   layers: CanvasLayer[];
   updated_at: number;
 }
@@ -288,12 +299,8 @@ export type DisplayMode =
   | {
       mode: "canvas";
       background_color?: Rgb;
+      background?: string | null;
       layers: CanvasLayer[];
-    }
-  | {
-      mode: "html";
-      theme: string;
-      params?: Record<string, ParamValue>;
     };
 export interface DisplayState {
   mode: DisplayMode;

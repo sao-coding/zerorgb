@@ -17,7 +17,7 @@ export function useLivePreview(
 ): string | undefined {
   // The frame is tagged with the request it belongs to, so a stale one is never shown.
   const [frame, setFrame] = useState<{ key: string; url: string | undefined }>();
-  const live = mode?.mode === "gauge" || mode?.mode === "panel" || mode?.mode === "canvas" || mode?.mode === "html";
+  const live = mode?.mode === "canvas";
   const modeKey = live ? JSON.stringify(mode) : "";
   const device = target?.device;
   const display = target?.display;

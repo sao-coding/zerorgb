@@ -9,7 +9,9 @@
     "error": "错误",
     "overridden": "已覆盖",
     "loading": "加载中…",
-    "close": "关闭"
+    "close": "关闭",
+    "save": "保存",
+    "saving": "保存中…"
   },
   "nav": {
     "primary": "主导航",
@@ -730,9 +732,6 @@
     "fitNote": "{{hint}}。GIF 动画会按其速度循环播放。",
     "rotation": "旋转",
     "rotationAngle": "旋转角度",
-    "gauge": "仪表",
-    "panel": "面板",
-    "canvasMode": "自定义画布",
     "canvas": {
       "backgroundColor": "背景颜色",
       "backendPreview": "预览实际输出",
@@ -743,7 +742,6 @@
       "applySameSize": "应用到 {{count}} 个同尺寸屏幕",
       "saveDesign": "保存为设计",
       "savedNotice": "已保存画布设计",
-      "startFromPreset": "从模板开始",
       "untitledDesign": "自定义画布",
       "designName": "设计名称",
       "leftPanel": "小工具与图层",
@@ -801,7 +799,6 @@
       "designs": "已保存设计",
       "filterMatching": "仅显示同尺寸",
       "showAllDesigns": "显示全部",
-      "newFromPreset": "从模板新建",
       "noSavedDesigns": "暂无符合此屏幕尺寸的已保存设计。",
       "palette": {
         "ringFull": "全圆环",
@@ -815,7 +812,11 @@
         "text": "文字",
         "sensor": "传感器数字",
         "image": "图片 / GIF",
-        "html": "HTML"
+        "ringMinimal": "极简环",
+        "ringCard": "环形卡片",
+        "barCard": "横条卡片",
+        "valueCard": "大数值卡片",
+        "clockCard": "时钟卡片"
       },
       "presets": {
         "wideRings": "五环仪表＋时钟",
@@ -828,12 +829,25 @@
         "roundRingClock": "弧环＋时钟",
         "roundTempRing": "温度环＋日期",
         "roundDualValue": "时钟＋双数值"
+      },
+      "templates": "模板",
+      "noTemplates": "没有符合此屏幕的模板。",
+      "backgroundImage": "背景图片",
+      "clearBackgroundImage": "移除背景图片",
+      "exportDesign": "导出设计（.zip，含用到的 HTML 小组件）",
+      "exported": "设计已导出。",
+      "ringMinimal": "极简",
+      "autoScale": "自动范围",
+      "card": "卡片底板",
+      "designNames": {
+        "wide-dashboard": "宽幅仪表板",
+        "square-stats": "方形数据",
+        "round-ring": "圆形环",
+        "gauge-ring": "仪表环",
+        "gauge-minimal": "极简仪表",
+        "panel-dashboard": "仪表板面板",
+        "panel-minimal-bar": "极简横条面板"
       }
-    },
-    "gaugeStyle": "仪表样式",
-    "gaugeStyles": {
-      "ring": "圆环",
-      "minimal": "极简"
     },
     "sensor": "传感器",
     "sensorPlaceholder": "例如 gpu0:temp",
@@ -853,64 +867,34 @@
     "gaugeLabelPlaceholder": "自动（依传感器）",
     "accentColor": "主色",
     "backgroundColor": "底色",
-    "backgroundMedia": "背景图片 / GIF（可选）",
-    "removeBackground": "移除背景",
-    "backgroundHint": "会调暗并衬在数值后方。GIF 动图最高以 12 fps 播放（最多保留 60 帧）。",
-    "panelLayout": "版面",
-    "panelLayouts": {
-      "dashboard": "信息卡",
-      "minimal_bar": "极简进度条"
-    },
-    "panelHint": "适用于宽屏（如 8.8 英寸 1920×480）：最多可添加 6 个小组件，平均分配宽度。",
-    "panelSlot": "插槽 {{n}} 传感器",
-    "accentEnd": "渐变终色",
-    "autoColor": "自动",
     "textColor": "文字颜色",
-    "gaugeSublabel": "下方副标",
-    "gaugeSublabelPlaceholder": "自动（TEMP / LOAD / RPM…）",
-    "syncAll": "同步到全部 LCD（{{count}} 块）",
-    "widgets": "小组件",
-    "widgetN": "小组件 {{n}}",
-    "widgetKind": "小组件类型",
-    "widgetKinds": {
-      "ring": "圆环",
-      "bar": "进度条",
-      "clock": "时钟",
-      "value": "数值"
-    },
-    "widgetAccent": "小组件主色",
-    "panelAccent": "使用面板主色",
-    "addWidget": "＋ 添加小组件",
-    "removeWidget": "删除小组件",
-    "moveUp": "上移",
-    "moveDown": "下移",
-    "widgetLimit": "最多 {{max}} 个小组件。",
     "brightness": "亮度",
-    "htmlMode": "HTML",
     "html": {
-      "title": "HTML 主题",
-      "theme": "主题",
-      "new": "新建",
-      "edit": "编辑",
-      "duplicate": "复制",
+      "title": "HTML 小组件",
       "importZip": "导入 .zip",
-      "exportZip": "导出 .zip",
-      "showAll": "显示全部",
       "animations": "动画",
       "fps": "帧率",
       "selectSensor": "选择传感器",
-      "pickTheme": "选择 HTML 主题",
       "unsaved": "未保存",
       "docs": "文档",
       "preview": "预览",
       "problems": "问题",
       "variables": "变量",
       "noProblems": "未发现问题。",
-      "saved": "主题已保存。",
+      "saved": "小组件已保存。",
       "imported": "已导入 {{name}}。",
-      "exported": "主题已导出。",
-      "deleted": "主题已删除。"
-    }
+      "exported": "小组件已导出。",
+      "deleted": "小组件已删除。",
+      "widget": "小组件",
+      "editCode": "编辑代码",
+      "newWidget": "新建小组件",
+      "newWidgetName": "我的小组件",
+      "copy": "副本"
+    },
+    "imageGif": "图片 / GIF",
+    "design": "设计",
+    "designHint": "设计由背景与一组小组件组成，请在“显示器”页面编辑。",
+    "openDesigner": "打开设计编辑器"
   },
   "deviceSettings": {
     "title": "设备设置",
@@ -989,12 +973,12 @@
     },
     "html": {
       "configUnavailable": "无法访问配置目录。",
-      "themeNotFound": "未找到 HTML 主题。",
-      "themeExists": "已存在相同 ID 的 HTML 主题。",
       "unsafePath": "已拒绝不安全的资源路径。",
-      "invalidZip": "无效的主题 zip 包。",
-      "invalidTheme": "无效的 HTML 主题。",
-      "renderFailed": "HTML 主题渲染失败。"
+      "invalidZip": "小组件 zip 包无效。",
+      "renderFailed": "HTML 小组件渲染失败。",
+      "widgetNotFound": "找不到此 HTML 小组件。",
+      "widgetExists": "已有相同 ID 的 HTML 小组件。",
+      "invalidWidget": "HTML 小组件无效。"
     }
   }
 }
