@@ -785,7 +785,9 @@
     "imageGif": "画像 / GIF",
     "design": "デザイン",
     "designHint": "デザインは背景とウィジェットの一覧です。「ディスプレイ」ページで編集します。",
-    "openDesigner": "デザインエディターを開く"
+    "openDesigner": "デザインエディターを開く",
+    "min": "最小",
+    "max": "最大"
   },
   "deviceSettings": {
     "title": "デバイス設定",

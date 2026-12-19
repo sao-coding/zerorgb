@@ -894,7 +894,9 @@
     "imageGif": "图片 / GIF",
     "design": "设计",
     "designHint": "设计由背景与一组小组件组成，请在“显示器”页面编辑。",
-    "openDesigner": "打开设计编辑器"
+    "openDesigner": "打开设计编辑器",
+    "min": "最小值",
+    "max": "最大值"
   },
   "deviceSettings": {
     "title": "设备设置",

@@ -698,3 +698,116 @@ mod tests {
         assert!(design_from_mode(&i, 0, &bad).is_err());
     }
 }
+
+/// Example themes that became example designs. A canvas layer that still names one of them
+/// is replaced by the design's widgets, laid out inside the layer's rectangle.
+const RETIRED_THEMES: &[(&str, &str)] = &[
+    (
+        "square-stats",
+        include_str!("../../../designs/square-stats/design.json"),
+    ),
+    (
+        "wide-dashboard",
+        include_str!("../../../designs/wide-dashboard/design.json"),
+    ),
+    (
+        "round-ring",
+        include_str!("../../../designs/round-ring/design.json"),
+    ),
+];
+
+#[derive(serde::Deserialize)]
+struct DesignWidget {
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    kind: CanvasLayerKind,
+}
+
+#[derive(serde::Deserialize)]
+struct DesignFile {
+    widgets: Vec<DesignWidget>,
+}
+
+/// `Some(design)` when `mode` is a canvas with a layer naming a retired example theme; `None`
+/// when nothing needs replacing. A setup must never go blank because a theme became a design.
+pub fn expand_retired_themes(mode: &DisplayMode) -> Option<DisplayMode> {
+    let DisplayMode::Canvas {
+        background_color,
+        background,
+        layers,
+    } = mode
+    else {
+        return None;
+    };
+    let retired = |l: &CanvasLayer| -> Option<&'static str> {
+        match &l.kind {
+            CanvasLayerKind::Html { widget, .. } => RETIRED_THEMES
+                .iter()
+                .find(|(id, _)| id == widget)
+                .map(|(_, json)| *json),
+            _ => None,
+        }
+    };
+    if !layers.iter().any(|l| retired(l).is_some()) {
+        return None;
+    }
+    let mut out = Vec::new();
+    for l in layers {
+        let Some(json) = retired(l) else {
+            out.push(l.clone());
+            continue;
+        };
+        let Ok(design) = serde_json::from_str::<DesignFile>(json) else {
+            out.push(l.clone());
+            continue;
+        };
+        for (i, w) in design.widgets.into_iter().enumerate() {
+            let mut nl = layer(
+                &format!("{}-{}", l.id, i + 1),
+                w.kind,
+                l.x + w.x * l.w,
+                l.y + w.y * l.h,
+                w.w * l.w,
+                w.h * l.h,
+            );
+            nl.rotation = l.rotation;
+            nl.opacity = l.opacity;
+            nl.visible = l.visible;
+            out.push(nl);
+        }
+    }
+    Some(DisplayMode::Canvas {
+        background_color: *background_color,
+        background: background.clone(),
+        layers: out,
+    })
+}
+
+#[cfg(test)]
+mod retired_tests {
+    use super::*;
+
+    #[test]
+    fn a_retired_theme_layer_becomes_its_widgets() {
+        let json = r##"{"mode":"canvas","background_color":"#020617","layers":[
+            {"id":"html-1","kind":{"type":"html","theme":"square-stats","params":{}},"x":8,"y":40,"w":152,"h":240},
+            {"id":"r","kind":{"type":"clock"},"x":0,"y":0,"w":10,"h":10}]}"##;
+        let mode: DisplayMode = serde_json::from_str(json).unwrap();
+        let DisplayMode::Canvas { layers, .. } = expand_retired_themes(&mode).unwrap() else {
+            panic!("canvas");
+        };
+        assert_eq!(layers.len(), 4);
+        assert_eq!(layers[0].id, "html-1-1");
+        assert!(layers[0].x >= 8.0 && layers[0].x + layers[0].w <= 160.5);
+        assert!(layers[2].y + layers[2].h <= 280.5);
+        assert_eq!(layers[3].id, "r");
+        assert!(expand_retired_themes(&DisplayMode::Off).is_none());
+        let plain: DisplayMode = serde_json::from_str(
+            r#"{"mode":"canvas","layers":[{"kind":{"type":"html","widget":"ring"}}]}"#,
+        )
+        .unwrap();
+        assert!(expand_retired_themes(&plain).is_none());
+    }
+}

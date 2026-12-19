@@ -411,6 +411,8 @@ export function CanvasEditor({
   const sensors = useSensors();
   const size = effectiveSize(info, rotation);
   const round = info.shape === "circle";
+  /** Wide bars get the whole row for the stage; palette and properties sit below it. */
+  const wideScreen = size.width / size.height > 1.6;
 
   const [designName, setDesignName] = useState(() => t("displays.canvas.untitledDesign"));
   const [localBg, setLocalBg] = useState<Rgb>(backgroundColor);
@@ -977,7 +979,12 @@ export function CanvasEditor({
         )}
 
         {/* 3-column editor */}
-        <div className="grid grid-cols-1 gap-3 lg:grid-cols-[240px_minmax(0,1fr)_300px]">
+        <div
+          className={cn(
+            "grid grid-cols-1 gap-3",
+            wideScreen ? "lg:grid-cols-[240px_minmax(0,1fr)]" : "lg:grid-cols-[240px_minmax(0,1fr)_300px]",
+          )}
+        >
           {/* Left: Widgets / Layers tabs */}
           <div className="flex flex-col gap-2">
             <Segmented<"widgets" | "layers">
@@ -1149,13 +1156,18 @@ export function CanvasEditor({
           </div>
 
           {/* Center: Backend-rendered WYSIWYG canvas + HTML hit/resize overlay */}
-          <div className="flex items-center justify-center rounded-lg bg-[#0F0F11] p-3">
+          <div
+            className={cn(
+              "flex items-start justify-center self-start rounded-lg bg-[#0F0F11] p-3",
+              wideScreen && "lg:order-first lg:col-span-2",
+            )}
+          >
             <div
               ref={stageRef}
               onPointerDown={() => setSelectedId(null)}
               className={cn("relative select-none overflow-hidden border border-border-subtle", !round && "rounded-md")}
               style={{
-                width: size.width / size.height > 1.6 ? "min(620px, 100%)" : "min(360px, 100%)",
+                width: wideScreen ? "100%" : "min(360px, 100%)",
                 aspectRatio: `${size.width} / ${size.height}`,
                 borderRadius: round ? "50%" : undefined,
                 backgroundColor: localBg,
@@ -1259,7 +1271,7 @@ export function CanvasEditor({
           </div>
 
           {/* Right: 3-section properties */}
-          <div className="max-h-[460px] overflow-y-auto pr-1">
+          <div className="min-w-0">
             <CanvasProperties
               layer={selectedLayer}
               sensors={sensors}

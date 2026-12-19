@@ -75,6 +75,10 @@ fn sample_reading(sensor: &str) -> (f32, SensorUnit) {
 }
 
 fn render_thumbnail_jpeg(design: &SavedCanvasDesign) -> Result<Vec<u8>, ApiError> {
+    render_design_jpeg(design, THUMB_MAX_EDGE)
+}
+
+fn render_design_jpeg(design: &SavedCanvasDesign, max_edge: u32) -> Result<Vec<u8>, ApiError> {
     let info = DisplayInfo {
         id: "preview".into(),
         name: "Preview".into(),
@@ -115,7 +119,7 @@ fn render_thumbnail_jpeg(design: &SavedCanvasDesign) -> Result<Vec<u8>, ApiError
     let overlays = zerorgb_runtime::html_overlays(&design.layers, |screen, p| {
         super::html_widgets::sample_context(None, screen, p)
     });
-    preview_canvas_jpeg(&info, &params, 0, &key, THUMB_MAX_EDGE, &overlays)
+    preview_canvas_jpeg(&info, &params, 0, &key, max_edge, &overlays)
         .map_err(|e| ApiError::from(zerorgb_core::Error::from(e)))
 }
 
@@ -368,4 +372,27 @@ pub fn list_design_templates() -> Vec<serde_json::Value> {
         .iter()
         .filter_map(|s| serde_json::from_str(s).ok())
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Renders the designs listed in `DUMP_IN` (a JSON array of `SavedCanvasDesign`) with the real
+    /// thumbnail path and writes `<index>.jpg` into `DUMP_OUT`. Used to produce trustworthy
+    /// screenshots of the editor with a stubbed backend.
+    #[test]
+    #[ignore = "writes JPEGs; set DUMP_IN and DUMP_OUT"]
+    fn dump_design_renders() {
+        let input = std::env::var("DUMP_IN").expect("DUMP_IN");
+        let out = PathBuf::from(std::env::var("DUMP_OUT").expect("DUMP_OUT"));
+        std::fs::create_dir_all(&out).unwrap();
+        let designs: Vec<SavedCanvasDesign> =
+            serde_json::from_str(&std::fs::read_to_string(input).unwrap()).unwrap();
+        for (i, d) in designs.iter().enumerate() {
+            let edge = d.width.max(d.height).min(1920);
+            let jpeg = render_design_jpeg(d, edge).unwrap();
+            std::fs::write(out.join(format!("{i}.jpg")), jpeg).unwrap();
+        }
+    }
 }

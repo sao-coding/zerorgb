@@ -894,7 +894,9 @@
     "imageGif": "圖片 / GIF",
     "design": "設計",
     "designHint": "設計由背景與一組小工具組成，請在「顯示器」頁面編輯。",
-    "openDesigner": "開啟設計編輯器"
+    "openDesigner": "開啟設計編輯器",
+    "min": "最小值",
+    "max": "最大值"
   },
   "deviceSettings": {
     "title": "裝置設定",

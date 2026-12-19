@@ -912,7 +912,9 @@
     "imageGif": "Image / GIF",
     "design": "Design",
     "designHint": "A design is a background plus a list of widgets. Build it in the Displays page.",
-    "openDesigner": "Open the design editor"
+    "openDesigner": "Open the design editor",
+    "min": "Min",
+    "max": "Max"
   },
   "deviceSettings": {
     "title": "Device settings",

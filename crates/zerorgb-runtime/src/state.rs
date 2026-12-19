@@ -210,7 +210,11 @@ impl StateStore {
         let state = state.map(|mut st| {
             match zerorgb_display::design_from_mode(info, st.rotation, &st.mode) {
                 Ok(Some(design)) => st.mode = design,
-                Ok(None) => {}
+                Ok(None) => {
+                    if let Some(design) = zerorgb_display::expand_retired_themes(&st.mode) {
+                        st.mode = design;
+                    }
+                }
                 // Keep the old mode: the engine reports why it cannot be drawn.
                 Err(e) => tracing::debug!("{}: display {}: {e}", dev, info.id),
             }
