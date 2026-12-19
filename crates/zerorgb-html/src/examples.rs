@@ -221,18 +221,12 @@ const WIDE_CSS: &str = r#"* {
   gap: 12px;
 }
 
-/* Subtle 3-second breathing status dot */
-@keyframes pulse {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.35; transform: scale(0.82); }
-}
-
+/* Subtle glowing status dot */
 .pulse-dot {
   width: 12px;
   height: 12px;
   border-radius: 999px;
   background: var(--accent);
-  animation: pulse 3s ease-in-out infinite;
 }
 
 .title {
@@ -557,7 +551,7 @@ const ROUND_MANIFEST: &str = r##"{
   "name": "Round Ring",
   "author": "zerorgb",
   "version": "1.0.0",
-  "fps": 15,
+  "fps": 3,
   "targets": [
     { "width": 400, "height": 400 },
     { "aspect": "round" }
