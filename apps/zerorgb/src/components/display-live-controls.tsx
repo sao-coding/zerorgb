@@ -1,10 +1,12 @@
-import { useId } from "react";
+import { useId, useState } from "react";
 import { ArrowDown, ArrowUp, Info, Monitor, Plus, Trash2, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Segmented } from "@/components/ui/segmented";
 import { ColorField } from "@/components/color-field";
+import { formatApiError, installPawnio } from "@/lib/api";
+import { notify } from "@/lib/notify";
 import { MediaPicker, type DisplayDraft } from "@/lib/display-utils";
 import { GAUGE_STYLES, PANEL_MAX_WIDGETS, WIDGET_KINDS, newWidgetDraft, type WidgetDraft } from "@/lib/display-live";
 import { useSensorProblems, useSensors } from "@/hooks/use-sensors";
@@ -33,12 +35,31 @@ const PAWNIO_URL = "https://pawnio.eu/";
 function SensorProblems() {
   const { t } = useTranslation();
   const problems = useSensorProblems();
+  const [installing, setInstalling] = useState(false);
   if (problems.length === 0) return null;
+
+  const handleInstallPawnio = async () => {
+    setInstalling(true);
+    try {
+      const res = await installPawnio();
+      notify.success(
+        res.reboot_required
+          ? t("settings.adminAutostart.pawnioInstalledReboot")
+          : t("settings.adminAutostart.pawnioInstalled"),
+      );
+    } catch (e) {
+      notify.error(formatApiError(e, t));
+    } finally {
+      setInstalling(false);
+    }
+  };
+
   return (
     <div className="flex flex-col gap-1.5">
       {problems.map(({ source, status }) => {
         const what = t(`displays.sensorStatus.source.${source}`, { defaultValue: source });
-        const showLink = status.state === "pawn_io_missing" || status.state === "not_elevated";
+        const showInstall = status.state === "pawn_io_missing";
+        const showLink = status.state === "not_elevated";
         return (
           <p key={source} className="flex items-start gap-1.5 text-xs text-muted-foreground">
             <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden />
@@ -47,6 +68,18 @@ function SensorProblems() {
                 what,
                 detail: status.state === "error" ? status.detail : "",
               })}{" "}
+              {showInstall && (
+                <button
+                  type="button"
+                  disabled={installing}
+                  onClick={() => void handleInstallPawnio()}
+                  className="cursor-pointer underline underline-offset-2 hover:text-foreground disabled:opacity-50"
+                >
+                  {installing
+                    ? t("settings.adminAutostart.installingPawnio")
+                    : t("settings.adminAutostart.installPawnio")}
+                </button>
+              )}
               {showLink && (
                 <a
                   href={PAWNIO_URL}

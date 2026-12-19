@@ -3,7 +3,7 @@ use tauri::State;
 use zerorgb_api::ApiError;
 use zerorgb_openrgb::{ClientInfo, OpenRgbConfig, OpenRgbStatus};
 
-use crate::error::invalid;
+use crate::error::invalid_key;
 use crate::state::AppState;
 
 #[derive(Serialize)]
@@ -38,7 +38,9 @@ pub fn set_openrgb_server_config(
     state: State<'_, AppState>,
     config: OpenRgbConfig,
 ) -> Result<OpenRgbInfo, ApiError> {
-    let config = config.normalized_and_validated().map_err(invalid)?;
+    let config = config.normalized_and_validated().map_err(|e| {
+        invalid_key("errors.openrgb.invalidConfig", e.clone()).with_param("detail", e)
+    })?;
     state.profiles.set_openrgb_config(&config)?;
     if let Some(h) = &state.openrgb {
         h.update_config(config);

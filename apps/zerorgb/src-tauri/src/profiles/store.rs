@@ -5,7 +5,7 @@ use std::sync::{Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::types::{ConfigFile, DeviceProfile, Profile, ProfileMeta, PROFILE_FORMAT, VERSION};
-use crate::error::{internal, invalid, not_found, Result};
+use crate::error::{internal_key, invalid_key, not_found_key, Result};
 
 /// Payload of the `zerorgb://profiles` event.
 #[derive(Debug, Clone, Serialize)]
@@ -38,18 +38,37 @@ fn new_id(taken: &dyn Fn(&str) -> bool) -> String {
 
 fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
     if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir)
-            .map_err(|e| internal(format!("create {}: {e}", dir.display())))?;
+        std::fs::create_dir_all(dir).map_err(|e| {
+            internal_key(
+                "errors.config.ioFailed",
+                format!("create {}: {e}", dir.display()),
+            )
+            .with_param("detail", e.to_string())
+        })?;
     }
     let mut tmp = path.as_os_str().to_owned();
     tmp.push(".tmp");
     let tmp = PathBuf::from(tmp);
-    std::fs::write(&tmp, bytes).map_err(|e| internal(format!("write {}: {e}", tmp.display())))?;
-    std::fs::rename(&tmp, path).map_err(|e| internal(format!("rename to {}: {e}", path.display())))
+    std::fs::write(&tmp, bytes).map_err(|e| {
+        internal_key(
+            "errors.config.ioFailed",
+            format!("write {}: {e}", tmp.display()),
+        )
+        .with_param("detail", e.to_string())
+    })?;
+    std::fs::rename(&tmp, path).map_err(|e| {
+        internal_key(
+            "errors.config.ioFailed",
+            format!("rename to {}: {e}", path.display()),
+        )
+        .with_param("detail", e.to_string())
+    })
 }
 
 fn to_json<T: Serialize>(v: &T) -> Result<Vec<u8>> {
-    serde_json::to_vec_pretty(v).map_err(|e| internal(e.to_string()))
+    serde_json::to_vec_pretty(v).map_err(|e| {
+        internal_key("errors.config.ioFailed", e.to_string()).with_param("detail", e.to_string())
+    })
 }
 
 fn read_cfg(p: &Path) -> Option<ConfigFile> {
@@ -103,6 +122,22 @@ impl ProfileStore {
     pub fn set_locale(&self, locale: Option<String>) -> Result<()> {
         let mut c = self.lock();
         c.locale = locale;
+        self.persist(&c)
+    }
+    pub fn run_as_admin(&self) -> bool {
+        self.lock().run_as_admin
+    }
+    pub fn set_run_as_admin(&self, enabled: bool) -> Result<()> {
+        let mut c = self.lock();
+        c.run_as_admin = enabled;
+        self.persist(&c)
+    }
+    pub fn skipped_update_version(&self) -> Option<String> {
+        self.lock().skipped_update_version.clone()
+    }
+    pub fn set_skipped_update_version(&self, version: Option<String>) -> Result<()> {
+        let mut c = self.lock();
+        c.skipped_update_version = version;
         self.persist(&c)
     }
     /// Saved and recent picker colours.
@@ -199,7 +234,10 @@ impl ProfileStore {
             .iter()
             .find(|p| p.id == id)
             .cloned()
-            .ok_or_else(|| not_found(format!("no such profile: {id}")))
+            .ok_or_else(|| {
+                not_found_key("errors.profile.notFound", format!("no such profile: {id}"))
+                    .with_param("id", id)
+            })
     }
 
     pub fn save(
@@ -210,15 +248,17 @@ impl ProfileStore {
     ) -> Result<ProfileMeta> {
         let name = name.trim().to_owned();
         if name.is_empty() {
-            return Err(invalid("profile name is empty"));
+            return Err(invalid_key(
+                "errors.profile.emptyName",
+                "profile name is empty",
+            ));
         }
         let mut c = self.lock();
         let meta = if let Some(id) = id {
-            let p = c
-                .profiles
-                .iter_mut()
-                .find(|p| p.id == id)
-                .ok_or_else(|| not_found(format!("no such profile: {id}")))?;
+            let p = c.profiles.iter_mut().find(|p| p.id == id).ok_or_else(|| {
+                not_found_key("errors.profile.notFound", format!("no such profile: {id}"))
+                    .with_param("id", id.clone())
+            })?;
             p.name = name;
             p.devices = devices;
             p.updated_at = now_ms();
@@ -250,14 +290,16 @@ impl ProfileStore {
     pub fn rename(&self, id: &str, name: String) -> Result<ProfileMeta> {
         let name = name.trim().to_owned();
         if name.is_empty() {
-            return Err(invalid("profile name is empty"));
+            return Err(invalid_key(
+                "errors.profile.emptyName",
+                "profile name is empty",
+            ));
         }
         let mut c = self.lock();
-        let p = c
-            .profiles
-            .iter_mut()
-            .find(|p| p.id == id)
-            .ok_or_else(|| not_found(format!("no such profile: {id}")))?;
+        let p = c.profiles.iter_mut().find(|p| p.id == id).ok_or_else(|| {
+            not_found_key("errors.profile.notFound", format!("no such profile: {id}"))
+                .with_param("id", id)
+        })?;
         p.name = name;
         p.updated_at = now_ms();
         let m = p.meta();
@@ -270,7 +312,10 @@ impl ProfileStore {
         let before = c.profiles.len();
         c.profiles.retain(|p| p.id != id);
         if c.profiles.len() == before {
-            return Err(not_found(format!("no such profile: {id}")));
+            return Err(
+                not_found_key("errors.profile.notFound", format!("no such profile: {id}"))
+                    .with_param("id", id),
+            );
         }
         if c.active_profile.as_deref() == Some(id) {
             c.active_profile = None;
@@ -289,8 +334,13 @@ impl ProfileStore {
     }
 
     pub fn import_profile(&self, path: &Path) -> Result<ProfileMeta> {
-        let bytes =
-            std::fs::read(path).map_err(|e| invalid(format!("read {}: {e}", path.display())))?;
+        let bytes = std::fs::read(path).map_err(|e| {
+            invalid_key(
+                "errors.profile.invalidFormat",
+                format!("read {}: {e}", path.display()),
+            )
+            .with_param("detail", e.to_string())
+        })?;
         let p = parse_profile(&bytes)?;
         let mut c = self.lock();
         let m = Self::insert(&mut c, p);
@@ -304,11 +354,23 @@ impl ProfileStore {
 
     /// Merge profiles from another config file; the current active profile is kept.
     pub fn import_config(&self, path: &Path) -> Result<()> {
-        let bytes =
-            std::fs::read(path).map_err(|e| invalid(format!("read {}: {e}", path.display())))?;
-        let cfg: ConfigFile =
-            serde_json::from_slice(&bytes).map_err(|e| invalid(format!("invalid config: {e}")))?;
-        cfg.validate().map_err(invalid)?;
+        let bytes = std::fs::read(path).map_err(|e| {
+            invalid_key(
+                "errors.config.invalidFormat",
+                format!("read {}: {e}", path.display()),
+            )
+            .with_param("detail", e.to_string())
+        })?;
+        let cfg: ConfigFile = serde_json::from_slice(&bytes).map_err(|e| {
+            invalid_key(
+                "errors.config.invalidFormat",
+                format!("invalid config: {e}"),
+            )
+            .with_param("detail", e.to_string())
+        })?;
+        cfg.validate().map_err(|e| {
+            invalid_key("errors.config.invalidFormat", e.clone()).with_param("detail", e)
+        })?;
         let mut c = self.lock();
         for p in cfg.profiles {
             Self::insert(&mut c, p);
@@ -359,9 +421,16 @@ fn clean_colors(colors: &[String], max: usize) -> Vec<String> {
 }
 
 pub fn parse_profile(bytes: &[u8]) -> Result<Profile> {
-    let p: Profile =
-        serde_json::from_slice(bytes).map_err(|e| invalid(format!("invalid profile: {e}")))?;
-    p.validate().map_err(invalid)?;
+    let p: Profile = serde_json::from_slice(bytes).map_err(|e| {
+        invalid_key(
+            "errors.profile.invalidFormat",
+            format!("invalid profile: {e}"),
+        )
+        .with_param("detail", e.to_string())
+    })?;
+    p.validate().map_err(|e| {
+        invalid_key("errors.profile.invalidFormat", e.clone()).with_param("detail", e)
+    })?;
     Ok(p)
 }
 

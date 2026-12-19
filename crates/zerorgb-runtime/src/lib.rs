@@ -723,11 +723,19 @@ impl Drop for Runtime {
 }
 
 fn not_found(what: impl Into<String>) -> ApiError {
-    ApiError::new(ErrorCode::NotFound, what)
+    let msg = what.into();
+    ApiError::with_key(ErrorCode::NotFound, "errors.code.not_found", msg.clone())
+        .with_param("detail", msg)
 }
 
 fn invalid(what: impl Into<String>) -> ApiError {
-    ApiError::new(ErrorCode::InvalidArgument, what)
+    let msg = what.into();
+    ApiError::with_key(
+        ErrorCode::InvalidArgument,
+        "errors.code.invalid_argument",
+        msg.clone(),
+    )
+    .with_param("detail", msg)
 }
 
 impl Inner {
@@ -993,7 +1001,11 @@ impl ControlPlane for Runtime {
         tracing::debug!(?origin, ?cmd, "execute");
         let inner = &self.inner;
         if self.stopped.load(Ordering::SeqCst) {
-            return Err(ApiError::new(ErrorCode::Internal, "runtime is shut down"));
+            return Err(ApiError::with_key(
+                ErrorCode::Internal,
+                "errors.runtime.shutDown",
+                "runtime is shut down",
+            ));
         }
         let now = Instant::now();
         match cmd {
@@ -1158,7 +1170,11 @@ impl ControlPlane for Runtime {
                         zerorgb_engine::effects::list_effects(&providers)
                     }))
                     .map_err(|_| {
-                        ApiError::new(ErrorCode::Internal, "effect registry unavailable")
+                        ApiError::with_key(
+                            ErrorCode::Internal,
+                            "errors.runtime.effectRegistryUnavailable",
+                            "effect registry unavailable",
+                        )
                     })?,
                 )
             }

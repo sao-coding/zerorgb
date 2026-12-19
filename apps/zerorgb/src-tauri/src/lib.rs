@@ -59,7 +59,10 @@ fn spawn_startup_checks(app: tauri::AppHandle) {
         if settings.auto_check_app_updates && commands::app_update::is_configured(&app) {
             match commands::app_update::check(&app).await {
                 Ok(Some(update)) => {
-                    let _ = app.emit(APP_UPDATE_AVAILABLE_EVENT, update);
+                    let skipped = app.state::<AppState>().profiles.skipped_update_version();
+                    if skipped.as_deref() != Some(update.version.as_str()) {
+                        let _ = app.emit(APP_UPDATE_AVAILABLE_EVENT, update);
+                    }
                 }
                 Ok(None) => {}
                 Err(e) => tracing::info!("app update check: {}", e.message),
@@ -75,13 +78,50 @@ pub fn run() {
         std::process::exit(zerorgb_mqtt::broker::run_child());
     }
     let _log_guard = system::init_logging();
-    tracing::info!("zerorgb {} starting", env!("CARGO_PKG_VERSION"));
+    tracing::info!(
+        "zerorgb {} starting (pid {})",
+        env!("CARGO_PKG_VERSION"),
+        std::process::id()
+    );
+    if std::env::args().any(|a| a == system::admin::INSTALL_PAWNIO_ARG) {
+        tracing::info!("running headless PawnIO installation");
+        std::process::exit(system::admin::install_pawnio_headless());
+    }
+    if let Some(parent_pid) = system::admin::parse_relaunch_from_arg() {
+        system::admin::wait_for_parent_exit(parent_pid, std::time::Duration::from_secs(10));
+    }
     let minimized = std::env::args().any(|a| a == "--minimized");
+
+    let initial_profiles =
+        profiles::store::ProfileStore::load(system::config_dir().map(|d| d.join("config.json")));
+    let elevated = system::admin::is_elevated();
+    tracing::info!(
+        elevated,
+        run_as_admin = initial_profiles.run_as_admin(),
+        minimized,
+        "startup privilege check"
+    );
+    if initial_profiles.run_as_admin() && !elevated {
+        tracing::info!("run_as_admin is enabled and process is not elevated; relaunching as admin");
+        match system::admin::relaunch_as_admin() {
+            Ok(()) => {
+                tracing::info!("relaunched as administrator, exiting unelevated process");
+                std::process::exit(0);
+            }
+            Err(e) => {
+                tracing::warn!("auto-elevation skipped: {}", e.message);
+            }
+        }
+    }
 
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
             system::open_window(app);
         }))
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            Some(vec![system::admin::AUTOSTART_ARG]),
+        ))
         .manage(commands::region::PickerState::default())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -149,6 +189,12 @@ pub fn run() {
             commands::app_update::app_update_check,
             commands::app_update::app_update_download,
             commands::app_update::app_update_install,
+            commands::app_update::app_update_skip,
+            commands::admin::get_admin_autostart_status,
+            commands::admin::set_run_as_admin,
+            commands::admin::set_autostart,
+            commands::admin::relaunch_as_admin,
+            commands::admin::install_pawnio,
         ])
         .setup(move |app| {
             let (runtime, startup_error) = match Runtime::start(RuntimeConfig::from_env()) {
@@ -177,6 +223,27 @@ pub fn run() {
                     loop {
                         match rx.recv().await {
                             Ok(ev) => {
+                                if let zerorgb_api::Event::DeviceAdded(ref snap) = ev {
+                                    if let Some(st) = handle.try_state::<AppState>() {
+                                        if let (Some(rt), Some(active_id)) =
+                                            (&st.runtime, st.profiles.active())
+                                        {
+                                            if let Ok(profile) = st.profiles.get(&active_id) {
+                                                if profiles::apply::apply_device(
+                                                    rt,
+                                                    &profile,
+                                                    &snap.info.id,
+                                                ) {
+                                                    profiles::emit_device_states(
+                                                        &handle,
+                                                        rt,
+                                                        std::slice::from_ref(&snap.info.id),
+                                                    );
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                                 let _ = handle.emit(EVENT_NAME, ev);
                             }
                             Err(RecvError::Lagged(_)) => {}
@@ -185,9 +252,33 @@ pub fn run() {
                     }
                 });
             }
-            let profiles = profiles::store::ProfileStore::load(
-                system::config_dir().map(|d| d.join("config.json")),
-            );
+            let profiles = initial_profiles;
+            if system::admin::is_elevated() && profiles.run_as_admin() {
+                use tauri_plugin_autostart::ManagerExt;
+                let mgr = app.autolaunch();
+                if mgr.is_enabled().unwrap_or(false) && !system::admin::schtasks_exists() {
+                    if let Ok(exe) = std::env::current_exe() {
+                        if let Err(e) = system::admin::schtasks_create(&exe) {
+                            tracing::warn!(
+                                "autostart migration to Task Scheduler failed: {}",
+                                e.message
+                            );
+                        } else {
+                            let _ = mgr.disable();
+                        }
+                    }
+                }
+            }
+            if let (Some(rt), Some(active_id)) = (&runtime, profiles.active()) {
+                if let Ok(profile) = profiles.get(&active_id) {
+                    let touched = profiles::apply::apply(rt, &profile);
+                    tracing::info!(
+                        "applied active profile {:?} to {} device(s) on startup",
+                        profile.name,
+                        touched.len()
+                    );
+                }
+            }
             let locale = profiles.locale();
             let mqtt_cfg = profiles.mqtt_config();
             let mqtt = runtime.as_ref().map(|rt| {

@@ -1,6 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import type { TFunction } from "i18next";
+import i18n from "@/lib/i18n";
 import type {
+  AdminAutostartStatus,
   ApiError,
   CanvasLayer,
   Command,
@@ -12,6 +15,7 @@ import type {
   HttpApiConfig,
   HttpApiInfo,
   HttpApiStatus,
+  InstallPawnioResult,
   DisplayMode,
   EffectDescriptor,
   FitMode,
@@ -49,9 +53,30 @@ export const MQTT_STATUS_EVENT = "zerorgb://mqtt-status";
 export const MQTT_DISCOVERED_EVENT = "zerorgb://mqtt-discovered";
 export const MQTT_BROKER_EVENT = "zerorgb://mqtt-broker";
 
+export function formatApiError(err: unknown, translate: TFunction = i18n.t.bind(i18n)): string {
+  if (err && typeof err === "object" && "message" in err) {
+    const api = err as Partial<ApiError>;
+    const message = typeof api.message === "string" ? api.message : "";
+    if (typeof api.key === "string" && api.key.length > 0) {
+      const translated = translate(api.key, {
+        ...api.params,
+        detail: api.params?.detail ?? message,
+        defaultValue: "",
+      });
+      if (translated && translated !== api.key) return translated;
+    }
+    if (typeof api.code === "string" && api.code.length > 0) {
+      const codeKey = `errors.code.${api.code}`;
+      const translated = translate(codeKey, { detail: message, defaultValue: "" });
+      if (translated && translated !== codeKey) return translated;
+    }
+    return message;
+  }
+  return String(err);
+}
+
 export function errorMessage(e: unknown): string {
-  if (e && typeof e === "object" && "message" in e) return (e as ApiError).message;
-  return String(e);
+  return formatApiError(e);
 }
 
 export const query = (q: Query) => invoke<Response>("query", { q });
@@ -194,6 +219,7 @@ export const appUpdateInfo = () => invoke<AppUpdateInfo>("app_update_info");
 export const appUpdateCheck = () => invoke<AvailableUpdate | null>("app_update_check");
 export const appUpdateDownload = () => invoke<AvailableUpdate>("app_update_download");
 export const appUpdateInstall = () => invoke<void>("app_update_install");
+export const appUpdateSkip = (version: string | null) => invoke<void>("app_update_skip", { version });
 
 export function onStoreEvent(cb: (p: { updates: number; recommendations: number }) => void): Promise<UnlistenFn> {
   return listen<{ updates: number; recommendations: number }>(STORE_EVENT, (e) => cb(e.payload));
@@ -239,3 +265,8 @@ export const applyCanvasToScreen = (device: string, display: string, id: string)
   invoke<void>("apply_canvas_to_screen", { device, display, id });
 export const previewWidgetSample = (layer: CanvasLayer, width: number, height: number) =>
   invoke<string>("preview_widget_sample", { layer, width, height });
+export const getAdminAutostartStatus = () => invoke<AdminAutostartStatus>("get_admin_autostart_status");
+export const setRunAsAdmin = (enabled: boolean) => invoke<AdminAutostartStatus>("set_run_as_admin", { enabled });
+export const setAutostart = (enabled: boolean) => invoke<AdminAutostartStatus>("set_autostart", { enabled });
+export const relaunchAsAdmin = () => invoke<void>("relaunch_as_admin");
+export const installPawnio = () => invoke<InstallPawnioResult>("install_pawnio");
