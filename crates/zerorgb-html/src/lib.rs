@@ -1,0 +1,28 @@
+//! HTML/CSS template rendering for zerorgb LCD screens (MiniJinja + Takumi).
+
+pub mod context;
+pub mod error;
+pub mod examples;
+pub mod fonts;
+pub mod renderer;
+pub mod theme;
+
+pub use context::{
+    CpuCtx, FanCtx, GpuCtx, NetCtx, NowCtx, RamCtx, ScreenCtx, SensorCtx, SensorInput,
+    TemplateContext,
+};
+pub use error::{Diagnostic, DiagnosticKind, HtmlError, Result};
+pub use examples::{example_themes, load_example_theme, seed_example_themes, ExampleThemeDef};
+pub use renderer::{
+    analyze_css_animations, apply_round_mask, flatten_rgba_to_rgb, preview_html_jpeg,
+    AnimationPlan, HtmlRenderer, MAX_HTML_FPS, MAX_HTML_OUTPUT_BYTES, MAX_PERIODIC_CYCLE_MS,
+    RENDER_TIMEOUT, TEMPLATE_FUEL_LIMIT,
+};
+pub use theme::{
+    export_theme_zip, import_theme_zip, load_theme, resolve_asset_path, save_theme,
+    validate_asset_url, validate_relative_path, validate_theme_id, ParamType, ThemeManifest,
+    ThemePackage, ThemeParam, ThemeTarget, MAX_DATA_URL_BYTES, MAX_THEME_ZIP_BYTES,
+};
+
+#[cfg(test)]
+mod tests;

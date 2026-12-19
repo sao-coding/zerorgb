@@ -1,0 +1,24 @@
+[package]
+name = "zerorgb-html"
+description = "HTML/CSS template rendering for zerorgb LCD screens (MiniJinja + Takumi)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version = "1.91"
+repository.workspace = true
+
+[dependencies]
+zerorgb-core.workspace = true
+zerorgb-display.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+chrono = "0.4"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif"] }
+minijinja = { version = "3.1", features = ["fuel", "serde", "speedups"] }
+takumi = { version = "2.23.2", features = ["from-html"] }
+zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
+
+[lints]
+workspace = true

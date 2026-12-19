@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/zerorgb-core",
     "crates/zerorgb-display",
+    "crates/zerorgb-html",
     "crates/zerorgb-api",
     "crates/zerorgb-transport",
     "crates/zerorgb-engine",

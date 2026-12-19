@@ -1,0 +1,485 @@
+//! Unit tests for `zerorgb-html`.
+
+use crate::context::{NowCtx, ScreenCtx, SensorInput, TemplateContext};
+use crate::examples::load_example_theme;
+use crate::renderer::{analyze_css_animations, AnimationPlan, HtmlRenderer};
+use crate::theme::{
+    import_theme_zip, validate_asset_url, validate_relative_path, ThemeManifest, ThemePackage,
+};
+use chrono::NaiveDateTime;
+use std::io::Write;
+use std::time::Instant;
+use zerorgb_core::display::{DisplayInfo, DisplayShape, ImageFormat};
+use zerorgb_core::sensor::SensorUnit;
+use zip::write::SimpleFileOptions;
+use zip::ZipWriter;
+
+fn sample_now(sec: u32) -> NowCtx {
+    let dt =
+        NaiveDateTime::parse_from_str(&format!("2026-12-19 14:35:{sec:02}"), "%Y-%m-%d %H:%M:%S")
+            .unwrap();
+    NowCtx::from_naive(dt)
+}
+
+fn sample_readings() -> Vec<SensorInput> {
+    vec![
+        SensorInput {
+            key: "system:cpu.temp".into(),
+            value: 54.2,
+            unit: SensorUnit::Celsius,
+            label: "CPU Temp".into(),
+        },
+        SensorInput {
+            key: "system:cpu.load".into(),
+            value: 32.5,
+            unit: SensorUnit::Percent,
+            label: "CPU Load".into(),
+        },
+        SensorInput {
+            key: "system:cpu.power".into(),
+            value: 65.0,
+            unit: SensorUnit::Watts,
+            label: "CPU Power".into(),
+        },
+        SensorInput {
+            key: "gpu0:temp".into(),
+            value: 61.8,
+            unit: SensorUnit::Celsius,
+            label: "GPU Temp".into(),
+        },
+        SensorInput {
+            key: "gpu0:load".into(),
+            value: 48.0,
+            unit: SensorUnit::Percent,
+            label: "GPU Load".into(),
+        },
+        SensorInput {
+            key: "gpu0:power".into(),
+            value: 145.0,
+            unit: SensorUnit::Watts,
+            label: "GPU Power".into(),
+        },
+        SensorInput {
+            key: "system:ram.load".into(),
+            value: 52.0,
+            unit: SensorUnit::Percent,
+            label: "RAM Load".into(),
+        },
+        SensorInput {
+            key: "system:ram.used_mb".into(),
+            value: 16384.0,
+            unit: SensorUnit::Megabytes,
+            label: "RAM Used".into(),
+        },
+        SensorInput {
+            key: "mobo:fan1.rpm".into(),
+            value: 1240.0,
+            unit: SensorUnit::Rpm,
+            label: "Chassis Fan".into(),
+        },
+    ]
+}
+
+fn inline_theme(html: &str, css: &str) -> ThemePackage {
+    ThemePackage {
+        manifest: ThemeManifest {
+            id: "test-theme".into(),
+            name: "Test".into(),
+            author: String::new(),
+            version: "1.0.0".into(),
+            fps: None,
+            targets: Vec::new(),
+            params: Vec::new(),
+        },
+        html: html.to_owned(),
+        css: css.to_owned(),
+        dir: None,
+    }
+}
+
+fn test_display_info(w: u32, h: u32, round: bool) -> DisplayInfo {
+    DisplayInfo {
+        id: "lcd".into(),
+        name: "LCD".into(),
+        width: w,
+        height: h,
+        shape: if round {
+            DisplayShape::Circle
+        } else {
+            DisplayShape::Rect
+        },
+        format: ImageFormat::Jpeg,
+        max_fps: 30,
+        max_bytes: None,
+        has_brightness: false,
+        keepalive_ms: None,
+        rotation_offset: 0,
+    }
+}
+
+#[test]
+fn context_missing_sensors_never_show_undefined() {
+    let ctx = TemplateContext::build(
+        ScreenCtx {
+            width: 200,
+            height: 100,
+            round: false,
+        },
+        sample_now(10),
+        &[],
+        serde_json::Map::new(),
+    );
+    assert!(ctx.cpu.temp.is_none());
+    assert!(ctx.gpu.temp.is_none());
+    assert!(ctx.fans.is_empty());
+
+    let mut env = minijinja::Environment::new();
+    env.set_undefined_behavior(minijinja::UndefinedBehavior::Chainable);
+    crate::context::register_helpers(&mut env);
+    env.add_template(
+        "t",
+        "{% if cpu.temp %}YES{% else %}NO{% endif %}|{{ cpu.temp.value | default('--') }}|{{ cpu.temp }}",
+    )
+    .unwrap();
+    let out = env
+        .get_template("t")
+        .unwrap()
+        .render(minijinja::value::Serde(&ctx))
+        .unwrap();
+    assert_eq!(out, "NO|--|");
+    assert!(!out.contains("undefined"));
+}
+
+#[test]
+fn filters_and_ring_work() {
+    let ctx = TemplateContext::build(
+        ScreenCtx {
+            width: 200,
+            height: 100,
+            round: false,
+        },
+        sample_now(42),
+        &sample_readings(),
+        serde_json::Map::new(),
+    );
+
+    let mut env = minijinja::Environment::new();
+    env.set_undefined_behavior(minijinja::UndefinedBehavior::Chainable);
+    crate::context::register_helpers(&mut env);
+    env.add_template(
+        "t",
+        "{{ cpu.temp.value | fixed(1) }}|{{ cpu.temp.value | int }}|{{ cpu.load | pct | int }}|{{ 150 | clamp(0, 100) }}|{{ cpu.temp | unit }}|{{ now | strftime('%H:%M:%S') }}|{{ ring(0.5, 40, 8) }}",
+    )
+    .unwrap();
+    let out = env
+        .get_template("t")
+        .unwrap()
+        .render(minijinja::value::Serde(&ctx))
+        .unwrap();
+    let parts: Vec<&str> = out.split('|').collect();
+    assert_eq!(parts[0], "54.2");
+    assert_eq!(parts[1], "54");
+    assert_eq!(parts[2], "32");
+    assert_eq!(parts[3], "100.0");
+    assert_eq!(parts[4], "54.2℃");
+    assert_eq!(parts[5], "14:35:42");
+    assert!(parts[6].starts_with("M 44.00 4.00 A 40.00 40.00"));
+}
+
+#[test]
+fn cache_key_ignores_seconds_when_template_does_not_use_seconds() {
+    let theme = inline_theme(
+        "<div>{{ now.hour }}:{{ now.minute }} {{ cpu.temp.value | fixed(0) }}</div>",
+        "",
+    );
+    let screen = ScreenCtx {
+        width: 200,
+        height: 100,
+        round: false,
+    };
+    let renderer = HtmlRenderer::new(theme, screen.clone(), 20).unwrap();
+    assert!(renderer.uses_minute());
+    assert!(!renderer.uses_second());
+
+    let ctx1 = TemplateContext::build(
+        screen.clone(),
+        sample_now(10),
+        &sample_readings(),
+        serde_json::Map::new(),
+    );
+    let ctx2 = TemplateContext::build(
+        screen.clone(),
+        sample_now(55),
+        &sample_readings(),
+        serde_json::Map::new(),
+    );
+    assert_eq!(renderer.data_key(&ctx1), renderer.data_key(&ctx2));
+
+    let dt_next_min =
+        NaiveDateTime::parse_from_str("2026-12-19 14:36:10", "%Y-%m-%d %H:%M:%S").unwrap();
+    let ctx3 = TemplateContext::build(
+        screen,
+        NowCtx::from_naive(dt_next_min),
+        &sample_readings(),
+        serde_json::Map::new(),
+    );
+    assert_ne!(renderer.data_key(&ctx1), renderer.data_key(&ctx3));
+}
+
+#[test]
+fn path_traversal_and_urls_rejected() {
+    assert!(validate_relative_path("../secret.png").is_err());
+    assert!(validate_relative_path("assets/../../secret.png").is_err());
+    assert!(validate_relative_path("/etc/passwd").is_err());
+    assert!(validate_relative_path("C:\\Windows\\win.ini").is_err());
+    assert!(validate_relative_path("http://example.com/a.png").is_err());
+    assert!(validate_relative_path("https://example.com/a.png").is_err());
+    assert!(validate_relative_path("file:///c:/a.png").is_err());
+    assert!(validate_relative_path("assets/bg.png").is_ok());
+
+    let huge_data = format!("data:image/png;base64,{}", "A".repeat(1_100_000));
+    assert!(validate_asset_url(&huge_data).is_err());
+    assert!(validate_asset_url("data:image/png;base64,AAAA").is_ok());
+}
+
+#[test]
+fn zip_import_validation() {
+    let dir = std::env::temp_dir().join("zerorgb_html_zip_test");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+
+    // 1. Zip with .exe should be rejected
+    let bad_exe_zip = dir.join("bad_exe.zip");
+    {
+        let f = std::fs::File::create(&bad_exe_zip).unwrap();
+        let mut w = ZipWriter::new(f);
+        let opts = SimpleFileOptions::default();
+        w.start_file("theme.html", opts).unwrap();
+        w.write_all(b"<div>hi</div>").unwrap();
+        w.start_file("theme.json", opts).unwrap();
+        w.write_all(br#"{"id":"bad","name":"Bad"}"#).unwrap();
+        w.start_file("assets/evil.exe", opts).unwrap();
+        w.write_all(b"MZ").unwrap();
+        w.finish().unwrap();
+    }
+    assert!(import_theme_zip(&bad_exe_zip, &dir.join("out")).is_err());
+
+    // 2. Zip with path traversal should be rejected
+    let bad_trav_zip = dir.join("bad_trav.zip");
+    {
+        let f = std::fs::File::create(&bad_trav_zip).unwrap();
+        let mut w = ZipWriter::new(f);
+        let opts = SimpleFileOptions::default();
+        w.start_file("../escape.txt", opts).unwrap();
+        w.write_all(b"nope").unwrap();
+        w.finish().unwrap();
+    }
+    assert!(import_theme_zip(&bad_trav_zip, &dir.join("out")).is_err());
+
+    // 3. Valid zip should succeed
+    let good_zip = dir.join("good.zip");
+    {
+        let f = std::fs::File::create(&good_zip).unwrap();
+        let mut w = ZipWriter::new(f);
+        let opts = SimpleFileOptions::default();
+        w.start_file("theme.html", opts).unwrap();
+        w.write_all(b"<div>{{ cpu.temp.value | default('--') }}</div>")
+            .unwrap();
+        w.start_file("theme.json", opts).unwrap();
+        w.write_all(br#"{"id":"good-theme","name":"Good"}"#)
+            .unwrap();
+        w.finish().unwrap();
+    }
+    let manifest = import_theme_zip(&good_zip, &dir.join("out")).unwrap();
+    assert_eq!(manifest.id, "good-theme");
+    assert!(dir.join("out/good-theme/theme.html").is_file());
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn fuel_limit_stops_runaway_loop() {
+    let theme = inline_theme("{% for i in range(100000) %}x{% endfor %}", "");
+    let screen = ScreenCtx {
+        width: 100,
+        height: 100,
+        round: false,
+    };
+    let ctx = TemplateContext::build(screen.clone(), sample_now(0), &[], serde_json::Map::new());
+    let mut renderer = HtmlRenderer::new(theme, screen, 20).unwrap();
+    let res = renderer.render_rgba(&ctx, 0);
+    assert!(res.is_err());
+}
+
+#[test]
+fn sample_render_and_cjk_celsius_produce_non_empty_pixels() {
+    let theme = inline_theme(
+        r#"<div style="width:320px;height:120px;background:#0f172a;color:#ffffff;font-size:32px;display:flex;align-items:center;justify-content:center;font-family:'Segoe UI','Microsoft JhengHei',sans-serif;">CPU 溫度 {{ cpu.temp.value | fixed(1) }}℃</div>"#,
+        "",
+    );
+    let screen = ScreenCtx {
+        width: 320,
+        height: 120,
+        round: false,
+    };
+    let ctx = TemplateContext::build(
+        screen.clone(),
+        sample_now(0),
+        &sample_readings(),
+        serde_json::Map::new(),
+    );
+    let mut renderer = HtmlRenderer::new(theme, screen, 20).unwrap();
+    let img = renderer.render_rgba(&ctx, 0).unwrap();
+    assert_eq!(img.dimensions(), (320, 120));
+
+    // Verify we have both background pixels and bright white text pixels
+    let bright_pixels = img
+        .pixels()
+        .filter(|p| p[0] > 200 && p[1] > 200 && p[2] > 200)
+        .count();
+    assert!(
+        bright_pixels > 100,
+        "expected rendered CJK + ℃ text pixels, got {bright_pixels}"
+    );
+}
+
+#[test]
+fn css_keyframes_animations_and_cycle_detection() {
+    let css = r#"
+        @keyframes pulse { 0% { opacity: 0.2; } 50% { opacity: 1.0; } 100% { opacity: 0.2; } }
+        @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+        .a { animation: pulse 2s linear infinite; }
+        .b { animation: spin 3s linear infinite; }
+    "#;
+    assert_eq!(
+        analyze_css_animations(&[css]),
+        AnimationPlan::Periodic { cycle_ms: 6000 }
+    );
+
+    // Test actual pixel difference at t=0 vs t=500ms for transform, opacity, background-color
+    let theme = inline_theme(
+        r#"<div style="width:100px;height:100px;background:#000;display:flex;align-items:center;justify-content:center;"><div class="box"></div></div>"#,
+        r#"
+        @keyframes move {
+            from { opacity: 0.1; transform: translateX(-20px); background-color: rgb(255, 0, 0); }
+            to   { opacity: 1.0; transform: translateX(20px);  background-color: rgb(0, 255, 0); }
+        }
+        .box { width: 30px; height: 30px; animation: move 1000ms linear infinite; }
+        "#,
+    );
+    let screen = ScreenCtx {
+        width: 100,
+        height: 100,
+        round: false,
+    };
+    let ctx = TemplateContext::build(screen.clone(), sample_now(0), &[], serde_json::Map::new());
+    let mut renderer = HtmlRenderer::new(theme, screen, 20).unwrap();
+    let f0 = renderer.render_rgba(&ctx, 0).unwrap();
+    let f500 = renderer.render_rgba(&ctx, 500).unwrap();
+    assert_ne!(
+        f0.as_raw(),
+        f500.as_raw(),
+        "keyframe animation should change pixels over time"
+    );
+
+    // Test background-position and conic-gradient via @property
+    let bg_theme = inline_theme(
+        r#"<div style="width:100px;height:100px;" class="grad"></div>"#,
+        r#"
+        @property --angle { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+        @keyframes sweep { from { --angle: 0deg; background-position: 0px 0px; } to { --angle: 180deg; background-position: 50px 0px; } }
+        .grad { background: conic-gradient(from var(--angle), #ff0000, #0000ff); animation: sweep 1000ms linear infinite; }
+        "#,
+    );
+    let mut bg_renderer = HtmlRenderer::new(
+        bg_theme,
+        ScreenCtx {
+            width: 100,
+            height: 100,
+            round: false,
+        },
+        20,
+    )
+    .unwrap();
+    let g0 = bg_renderer.render_rgba(&ctx, 0).unwrap();
+    let g500 = bg_renderer.render_rgba(&ctx, 500).unwrap();
+    assert_ne!(
+        g0.as_raw(),
+        g500.as_raw(),
+        "conic-gradient + @property angle should animate"
+    );
+}
+
+/// Renders the three example themes + animated frames to PNG/GIF in `scratch/` and prints timing stats.
+/// Run with: `cargo test -p zerorgb-html render_checkpoint_a_examples -- --ignored --nocapture`
+#[test]
+#[ignore]
+fn render_checkpoint_a_examples() {
+    let out_dir = std::path::PathBuf::from(
+        r"C:\Users\only\AppData\Roaming\orca\agy-sessions\cdd5d41310ca4e9ba88c6468b5ce5f87\brain\54b6c6b0-ea7e-4629-bc84-228e618d46af\scratch\checkpoint_a",
+    );
+    std::fs::create_dir_all(&out_dir).unwrap();
+
+    let cases = [
+        ("wide-dashboard", 1920u32, 480u32, false),
+        ("square-stats", 320u32, 320u32, false),
+        ("round-ring", 400u32, 400u32, true),
+    ];
+
+    for (id, w, h, round) in cases {
+        let theme = load_example_theme(id).unwrap();
+        let params = theme.manifest.default_params_map();
+        let screen = ScreenCtx {
+            width: w,
+            height: h,
+            round,
+        };
+        let ctx =
+            TemplateContext::build(screen.clone(), sample_now(42), &sample_readings(), params);
+        let mut renderer = HtmlRenderer::new(theme, screen, 30).unwrap();
+
+        let iters = 5;
+        let t0 = Instant::now();
+        let mut last_img = None;
+        for i in 0..iters {
+            last_img = Some(renderer.render_rgba(&ctx, i as u64 * 100).unwrap());
+        }
+        let avg_ms = t0.elapsed().as_secs_f64() * 1000.0 / iters as f64;
+        println!(
+            "{id} ({w}x{h}, round={round}): avg render = {avg_ms:.2} ms/frame, plan = {:?}",
+            renderer.animation_plan()
+        );
+
+        let png_path = out_dir.join(format!("{id}.png"));
+        last_img.unwrap().save(&png_path).unwrap();
+        println!("  saved {}", png_path.display());
+
+        let info = test_display_info(w, h, round);
+        let enc = renderer.frame(&ctx, &info, 0, 0).unwrap();
+        println!("  encoded JPEG bytes = {}", enc.data.len());
+    }
+
+    // Render animated round-ring as a short GIF (16 frames across 8s cycle)
+    let theme = load_example_theme("round-ring").unwrap();
+    let params = theme.manifest.default_params_map();
+    let screen = ScreenCtx {
+        width: 400,
+        height: 400,
+        round: true,
+    };
+    let ctx = TemplateContext::build(screen.clone(), sample_now(42), &sample_readings(), params);
+    let mut renderer = HtmlRenderer::new(theme, screen, 15).unwrap();
+    let gif_path = out_dir.join("round-ring-anim.gif");
+    let gif_file = std::fs::File::create(&gif_path).unwrap();
+    let mut encoder = image::codecs::gif::GifEncoder::new_with_speed(gif_file, 10);
+    encoder
+        .set_repeat(image::codecs::gif::Repeat::Infinite)
+        .unwrap();
+    for i in 0..16 {
+        let t_ms = i * 500;
+        let rgba = renderer.render_rgba(&ctx, t_ms).unwrap();
+        let frame = image::Frame::from_parts(rgba, 0, 0, image::Delay::from_numer_denom_ms(100, 1));
+        encoder.encode_frame(frame).unwrap();
+    }
+    println!("  saved animated GIF {}", gif_path.display());
+}
