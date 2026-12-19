@@ -83,15 +83,56 @@ export function rotatedBounds(rect: LayerRect): RotatedBounds {
   };
 }
 
+export function isRectInsideCircle(
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  screenW: number,
+  screenH: number,
+  rotation = 0,
+): boolean {
+  const rx = screenW / 2;
+  const ry = screenH / 2;
+  if (rx <= 0 || ry <= 0) return false;
+  const cx = rx;
+  const cy = ry;
+  const bcx = x + w / 2;
+  const bcy = y + h / 2;
+  const corners =
+    Math.abs(rotation) < 1e-4
+      ? [
+          [x, y],
+          [x + w, y],
+          [x, y + h],
+          [x + w, y + h],
+        ]
+      : (() => {
+          const rad = (rotation * Math.PI) / 180;
+          const c = Math.cos(rad);
+          const s = Math.sin(rad);
+          const hw = w / 2;
+          const hh = h / 2;
+          return [
+            [-hw, -hh],
+            [hw, -hh],
+            [-hw, hh],
+            [hw, hh],
+          ].map(([lx, ly]) => [bcx + lx * c - ly * s, bcy + lx * s + ly * c]);
+        })();
+  return corners.every(([px, py]) => ((px - cx) / rx) ** 2 + ((py - cy) / ry) ** 2 <= 1.001);
+}
+
 /**
  * Clamps a layer's size and position so that its rotated axis-aligned bounding box
- * stays completely inside `[0, screenW] x [0, screenH]`.
+ * stays completely inside `[0, screenW] x [0, screenH]` (and the visible ellipse when `round` is true).
  */
 export function clampLayerToScreen(
   rect: LayerRect,
   screenW: number,
   screenH: number,
   minSize = MIN_LAYER_SIZE,
+  round = false,
 ): { x: number; y: number; w: number; h: number } {
   const safeMinW = Math.min(minSize, Math.max(1, screenW));
   const safeMinH = Math.min(minSize, Math.max(1, screenH));
@@ -101,29 +142,61 @@ export function clampLayerToScreen(
   const normalizedRot = ((rot % 180) + 180) % 180;
   const axisAligned = normalizedRot < 1e-4 || Math.abs(normalizedRot - 180) < 1e-4;
 
+  let x: number;
+  let y: number;
   if (axisAligned) {
-    const x = clampNum(Math.round(rect.x), 0, Math.max(0, screenW - w));
-    const y = clampNum(Math.round(rect.y), 0, Math.max(0, screenH - h));
-    return { x, y, w, h };
+    x = clampNum(Math.round(rect.x), 0, Math.max(0, screenW - w));
+    y = clampNum(Math.round(rect.y), 0, Math.max(0, screenH - h));
+  } else {
+    let b = rotatedBounds({ x: rect.x, y: rect.y, w, h, rotation: rot });
+    if (b.aabbW > screenW || b.aabbH > screenH) {
+      const fit = Math.min(screenW / Math.max(1, b.aabbW), screenH / Math.max(1, b.aabbH));
+      w = Math.max(safeMinW, Math.floor(w * fit));
+      h = Math.max(safeMinH, Math.floor(h * fit));
+      b = rotatedBounds({ x: rect.x, y: rect.y, w, h, rotation: rot });
+    }
+
+    const minAllowedX = Math.ceil(b.ex - w / 2);
+    const maxAllowedX = Math.floor(screenW - b.ex - w / 2);
+    const minAllowedY = Math.ceil(b.ey - h / 2);
+    const maxAllowedY = Math.floor(screenH - b.ey - h / 2);
+
+    x =
+      minAllowedX <= maxAllowedX
+        ? clampNum(Math.round(rect.x), minAllowedX, maxAllowedX)
+        : Math.round((screenW - w) / 2);
+    y =
+      minAllowedY <= maxAllowedY
+        ? clampNum(Math.round(rect.y), minAllowedY, maxAllowedY)
+        : Math.round((screenH - h) / 2);
   }
 
-  let b = rotatedBounds({ x: rect.x, y: rect.y, w, h, rotation: rot });
-  if (b.aabbW > screenW || b.aabbH > screenH) {
-    const fit = Math.min(screenW / Math.max(1, b.aabbW), screenH / Math.max(1, b.aabbH));
-    w = Math.max(safeMinW, Math.floor(w * fit));
-    h = Math.max(safeMinH, Math.floor(h * fit));
-    b = rotatedBounds({ x: rect.x, y: rect.y, w, h, rotation: rot });
+  if (round && screenW > 0 && screenH > 0) {
+    const rx = screenW / 2;
+    const ry = screenH / 2;
+    const b = rotatedBounds({ x, y, w, h, rotation: rot });
+    const inscribedSq = (b.aabbW / (2 * rx)) ** 2 + (b.aabbH / (2 * ry)) ** 2;
+    if (inscribedSq <= 1.0) {
+      const maxDy = ry * Math.sqrt(Math.max(0, 1 - (b.aabbW / (2 * rx)) ** 2));
+      const allowedHalfY = Math.max(0, maxDy - b.aabbH / 2);
+      const targetCy = clampNum(b.cy, ry - allowedHalfY, ry + allowedHalfY);
+      const worstDy = Math.max(Math.abs(targetCy - b.aabbH / 2 - ry), Math.abs(targetCy + b.aabbH / 2 - ry));
+      const maxDx = rx * Math.sqrt(Math.max(0, 1 - Math.min(1, (worstDy / ry) ** 2)));
+      const allowedHalfX = Math.max(0, maxDx - b.aabbW / 2);
+      const targetCx = clampNum(b.cx, rx - allowedHalfX, rx + allowedHalfX);
+      x = Math.round(targetCx - w / 2);
+      y = Math.round(targetCy - h / 2);
+      // Guard integer rounding edge by nudging 1px toward center if needed
+      for (let i = 0; i < 4 && !isRectInsideCircle(x, y, w, h, screenW, screenH, rot); i++) {
+        const curCx = x + w / 2;
+        const curCy = y + h / 2;
+        if (Math.abs(curCx - rx) > 0.5) x += curCx > rx ? -1 : 1;
+        if (Math.abs(curCy - ry) > 0.5) y += curCy > ry ? -1 : 1;
+      }
+      x = clampNum(x, 0, Math.max(0, screenW - w));
+      y = clampNum(y, 0, Math.max(0, screenH - h));
+    }
   }
-
-  const minAllowedX = Math.ceil(b.ex - w / 2);
-  const maxAllowedX = Math.floor(screenW - b.ex - w / 2);
-  const minAllowedY = Math.ceil(b.ey - h / 2);
-  const maxAllowedY = Math.floor(screenH - b.ey - h / 2);
-
-  const x =
-    minAllowedX <= maxAllowedX ? clampNum(Math.round(rect.x), minAllowedX, maxAllowedX) : Math.round((screenW - w) / 2);
-  const y =
-    minAllowedY <= maxAllowedY ? clampNum(Math.round(rect.y), minAllowedY, maxAllowedY) : Math.round((screenH - h) / 2);
 
   return { x, y, w, h };
 }
@@ -238,8 +311,9 @@ export function computeMoveSnap(
   screenH: number,
   threshold: number,
   disableSnap: boolean,
+  round = false,
 ): SnapResult {
-  const clampedRaw = clampLayerToScreen(moving, screenW, screenH);
+  const clampedRaw = clampLayerToScreen(moving, screenW, screenH, MIN_LAYER_SIZE, round);
   if (disableSnap) {
     return { x: clampedRaw.x, y: clampedRaw.y, xGuides: [], yGuides: [], spacingGuides: [] };
   }
@@ -311,6 +385,8 @@ export function computeMoveSnap(
     { ...moving, x: snappedMinX - xOffset, y: snappedMinY - yOffset },
     screenW,
     screenH,
+    MIN_LAYER_SIZE,
+    round,
   );
   const fb = rotatedBounds({ ...moving, x: finalClamped.x, y: finalClamped.y });
 
@@ -350,7 +426,7 @@ export function computeResizeSnap(
   screenW: number,
   screenH: number,
   threshold: number,
-  opts: { keepAspect: boolean; disableSnap: boolean },
+  opts: { keepAspect: boolean; disableSnap: boolean; round?: boolean },
 ): ResizeSnapResult {
   const rot = orig.rotation ?? 0;
   const normalizedRot = ((rot % 180) + 180) % 180;
@@ -475,7 +551,13 @@ export function computeResizeSnap(
     }
   }
 
-  const clamped = clampLayerToScreen({ x: nx, y: ny, w: nw, h: nh, rotation: rot }, screenW, screenH);
+  const clamped = clampLayerToScreen(
+    { x: nx, y: ny, w: nw, h: nh, rotation: rot },
+    screenW,
+    screenH,
+    MIN_LAYER_SIZE,
+    Boolean(opts.round),
+  );
   const xGuides: number[] = [];
   const yGuides: number[] = [];
   if (!opts.disableSnap && axisAligned) {
@@ -512,6 +594,7 @@ export function alignLayerToScreen(
   align: ScreenAlign,
   screenW: number,
   screenH: number,
+  round = false,
 ): { x: number; y: number; w: number; h: number } {
   const b = rotatedBounds(layer);
   const xOff = b.minX - layer.x;
@@ -538,12 +621,13 @@ export function alignLayerToScreen(
       targetY = screenH - b.aabbH - yOff;
       break;
   }
-  return clampLayerToScreen({ ...layer, x: targetX, y: targetY }, screenW, screenH);
+  return clampLayerToScreen({ ...layer, x: targetX, y: targetY }, screenW, screenH, MIN_LAYER_SIZE, round);
 }
 
 /**
  * Places a newly added layer (`w x h`) in the largest free region that fits without overlapping
- * existing layers, or cleanly offset with minimal overlap when crowded, clamped inside the screen.
+ * existing layers (respecting the visible circle when `round` is true), scaling the widget down
+ * proportionally if needed to fit, or choosing the spot with least overlap when completely full.
  */
 export function findNonOverlappingPosition(
   w: number,
@@ -551,89 +635,170 @@ export function findNonOverlappingPosition(
   existing: readonly LayerRect[],
   screenW: number,
   screenH: number,
+  opts?: { round?: boolean },
 ): { x: number; y: number; w: number; h: number } {
-  const clampedSize = clampLayerToScreen({ x: 0, y: 0, w, h, rotation: 0 }, screenW, screenH);
-  const bw = clampedSize.w;
-  const bh = clampedSize.h;
-  const maxX = Math.max(0, screenW - bw);
-  const maxY = Math.max(0, screenH - bh);
-  const centerX = Math.round(maxX / 2);
-  const centerY = Math.round(maxY / 2);
+  const round = Boolean(opts?.round);
+  const minW = Math.min(w, Math.max(MIN_LAYER_SIZE, Math.round(screenW * 0.08)));
+  const minH = Math.min(h, Math.max(MIN_LAYER_SIZE, Math.round(screenH * 0.08)));
+  const baseClamped = clampLayerToScreen({ x: 0, y: 0, w, h, rotation: 0 }, screenW, screenH, MIN_LAYER_SIZE, round);
 
   if (existing.length === 0) {
-    return { x: centerX, y: centerY, w: bw, h: bh };
+    let fw = baseClamped.w;
+    let fh = baseClamped.h;
+    if (round) {
+      const rx = screenW / 2;
+      const ry = screenH / 2;
+      const norm = Math.hypot(fw / (2 * rx), fh / (2 * ry));
+      if (norm > 1.0) {
+        fw = Math.max(minW, Math.floor((fw / norm) * 0.96));
+        fh = Math.max(minH, Math.floor((fh / norm) * 0.96));
+      }
+    }
+    return clampLayerToScreen(
+      { x: Math.round((screenW - fw) / 2), y: Math.round((screenH - fh) / 2), w: fw, h: fh, rotation: 0 },
+      screenW,
+      screenH,
+      MIN_LAYER_SIZE,
+      round,
+    );
   }
 
   const boxes = existing.map((l) => rotatedBounds(l));
   const last = existing.at(-1);
-  const xs = new Set<number>([0, centerX, maxX]);
-  const ys = new Set<number>([0, centerY, maxY]);
-  const steps = 16;
-  for (let i = 0; i <= steps; i++) {
-    xs.add(Math.round((maxX * i) / steps));
-    ys.add(Math.round((maxY * i) / steps));
-  }
-  const margin = 8;
-  for (const b of boxes) {
-    xs.add(clampNum(Math.round(b.minX - bw - margin), 0, maxX));
-    xs.add(clampNum(Math.round(b.maxX + margin), 0, maxX));
-    xs.add(clampNum(Math.round(b.minX), 0, maxX));
-    ys.add(clampNum(Math.round(b.minY - bh - margin), 0, maxY));
-    ys.add(clampNum(Math.round(b.maxY + margin), 0, maxY));
-    ys.add(clampNum(Math.round(b.minY), 0, maxY));
-  }
-  if (last) {
-    xs.add(clampNum(Math.round(last.x + 24), 0, maxX));
-    ys.add(clampNum(Math.round(last.y + 24), 0, maxY));
-  }
+  const scales = [1.0, 0.85, 0.72, 0.6, 0.5, 0.42, 0.35, 0.28, 0.22];
+  let bestOverlapFallback: { x: number; y: number; w: number; h: number; score: [number, number, number] } | null =
+    null;
 
-  let bestX = centerX;
-  let bestY = centerY;
-  let bestTuple: [number, number, number] | null = null;
-
-  for (const x of xs) {
-    for (const y of ys) {
-      let overlapArea = 0;
-      let minClearance = Math.min(x, maxX - x, y, maxY - y);
-      let nearDuplicatePenalty = 0;
-      const candCx = x + bw / 2;
-      const candCy = y + bh / 2;
-
-      for (const b of boxes) {
-        const ix = Math.max(0, Math.min(x + bw, b.maxX) - Math.max(x, b.minX));
-        const iy = Math.max(0, Math.min(y + bh, b.maxY) - Math.max(y, b.minY));
-        overlapArea += ix * iy;
-
-        const gapX = Math.max(0, b.minX - (x + bw), x - b.maxX);
-        const gapY = Math.max(0, b.minY - (y + bh), y - b.maxY);
-        const gap = Math.hypot(gapX, gapY);
-        if (gap < minClearance) minClearance = gap;
-
-        const cDist = Math.hypot(candCx - b.cx, candCy - b.cy);
-        if (cDist < 16) nearDuplicatePenalty += 1000;
+  for (const s of scales) {
+    let bw = Math.max(minW, Math.round(w * s));
+    let bh = Math.max(minH, Math.round(h * s));
+    if (round) {
+      const rx = screenW / 2;
+      const ry = screenH / 2;
+      const norm = Math.hypot(bw / (2 * rx), bh / (2 * ry));
+      if (norm > 0.98) {
+        bw = Math.max(minW, Math.floor((bw / norm) * 0.95));
+        bh = Math.max(minH, Math.floor((bh / norm) * 0.95));
       }
+    } else {
+      bw = Math.min(bw, screenW);
+      bh = Math.min(bh, screenH);
+    }
 
-      const centerDist = Math.hypot(candCx - screenW / 2, candCy - screenH / 2);
-      // Tuple to MINIMIZE:
-      // 1. overlapArea (plus heavy penalty if nearly coincident with an existing layer)
-      // 2. negative clearance (maximize breathing room in free region)
-      // 3. distance to screen center (natural tie-breaker)
-      const primary = overlapArea + nearDuplicatePenalty;
-      const secondary = -minClearance;
-      const tertiary = centerDist;
+    const maxX = Math.max(0, screenW - bw);
+    const maxY = Math.max(0, screenH - bh);
+    const centerX = Math.round(maxX / 2);
+    const centerY = Math.round(maxY / 2);
 
-      if (
-        !bestTuple ||
-        primary < bestTuple[0] - 0.5 ||
-        (Math.abs(primary - bestTuple[0]) <= 0.5 &&
-          (secondary < bestTuple[1] - 0.5 || (Math.abs(secondary - bestTuple[1]) <= 0.5 && tertiary < bestTuple[2])))
-      ) {
-        bestTuple = [primary, secondary, tertiary];
-        bestX = x;
-        bestY = y;
+    const xs = new Set<number>([0, centerX, maxX]);
+    const ys = new Set<number>([0, centerY, maxY]);
+    const steps = 18;
+    for (let i = 0; i <= steps; i++) {
+      xs.add(Math.round((maxX * i) / steps));
+      ys.add(Math.round((maxY * i) / steps));
+    }
+    const margin = 6;
+    for (const b of boxes) {
+      xs.add(clampNum(Math.round(b.minX - bw - margin), 0, maxX));
+      xs.add(clampNum(Math.round(b.maxX + margin), 0, maxX));
+      xs.add(clampNum(Math.round(b.minX), 0, maxX));
+      ys.add(clampNum(Math.round(b.minY - bh - margin), 0, maxY));
+      ys.add(clampNum(Math.round(b.maxY + margin), 0, maxY));
+      ys.add(clampNum(Math.round(b.minY), 0, maxY));
+    }
+    if (last) {
+      xs.add(clampNum(Math.round(last.x + 20), 0, maxX));
+      ys.add(clampNum(Math.round(last.y + 20), 0, maxY));
+    }
+
+    let bestZeroSpot: { x: number; y: number; clearance: number; centerDist: number } | null = null;
+
+    for (const rawX of xs) {
+      for (const rawY of ys) {
+        const clamped = round
+          ? clampLayerToScreen({ x: rawX, y: rawY, w: bw, h: bh, rotation: 0 }, screenW, screenH, MIN_LAYER_SIZE, true)
+          : { x: rawX, y: rawY, w: bw, h: bh };
+        const x = clamped.x;
+        const y = clamped.y;
+        if (round && !isRectInsideCircle(x, y, bw, bh, screenW, screenH, 0)) continue;
+
+        let overlapArea = 0;
+        let minClearance = Math.min(x, maxX - x, y, maxY - y);
+        let nearDuplicatePenalty = 0;
+        const candCx = x + bw / 2;
+        const candCy = y + bh / 2;
+
+        if (round) {
+          const rx = screenW / 2;
+          const ry = screenH / 2;
+          const worstD = Math.max(
+            Math.hypot((x - rx) / rx, (y - ry) / ry),
+            Math.hypot((x + bw - rx) / rx, (y - ry) / ry),
+            Math.hypot((x - rx) / rx, (y + bh - ry) / ry),
+            Math.hypot((x + bw - rx) / rx, (y + bh - ry) / ry),
+          );
+          const circleMargin = Math.max(0, (1 - worstD) * Math.min(rx, ry));
+          if (circleMargin < minClearance) minClearance = circleMargin;
+        }
+
+        for (const b of boxes) {
+          const ix = Math.max(0, Math.min(x + bw, b.maxX) - Math.max(x, b.minX));
+          const iy = Math.max(0, Math.min(y + bh, b.maxY) - Math.max(y, b.minY));
+          overlapArea += ix * iy;
+
+          const gapX = Math.max(0, b.minX - (x + bw), x - b.maxX);
+          const gapY = Math.max(0, b.minY - (y + bh), y - b.maxY);
+          const gap = Math.hypot(gapX, gapY);
+          if (gap < minClearance) minClearance = gap;
+
+          const cDist = Math.hypot(candCx - b.cx, candCy - b.cy);
+          if (cDist < 16) nearDuplicatePenalty += 1000;
+        }
+
+        const centerDist = Math.hypot(candCx - screenW / 2, candCy - screenH / 2);
+
+        if (overlapArea === 0 && nearDuplicatePenalty === 0) {
+          if (
+            !bestZeroSpot ||
+            minClearance > bestZeroSpot.clearance + 0.5 ||
+            (Math.abs(minClearance - bestZeroSpot.clearance) <= 0.5 && centerDist < bestZeroSpot.centerDist)
+          ) {
+            bestZeroSpot = { x, y, clearance: minClearance, centerDist };
+          }
+        } else {
+          const tuple: [number, number, number] = [overlapArea + nearDuplicatePenalty, -minClearance, centerDist];
+          if (
+            !bestOverlapFallback ||
+            tuple[0] < bestOverlapFallback.score[0] - 0.5 ||
+            (Math.abs(tuple[0] - bestOverlapFallback.score[0]) <= 0.5 &&
+              (tuple[1] < bestOverlapFallback.score[1] - 0.5 ||
+                (Math.abs(tuple[1] - bestOverlapFallback.score[1]) <= 0.5 && tuple[2] < bestOverlapFallback.score[2])))
+          ) {
+            bestOverlapFallback = { x, y, w: bw, h: bh, score: tuple };
+          }
+        }
       }
+    }
+
+    if (bestZeroSpot) {
+      return { x: bestZeroSpot.x, y: bestZeroSpot.y, w: bw, h: bh };
     }
   }
 
-  return clampLayerToScreen({ x: bestX, y: bestY, w: bw, h: bh, rotation: 0 }, screenW, screenH);
+  if (bestOverlapFallback) {
+    return clampLayerToScreen(
+      {
+        x: bestOverlapFallback.x,
+        y: bestOverlapFallback.y,
+        w: bestOverlapFallback.w,
+        h: bestOverlapFallback.h,
+        rotation: 0,
+      },
+      screenW,
+      screenH,
+      MIN_LAYER_SIZE,
+      round,
+    );
+  }
+  return baseClamped;
 }

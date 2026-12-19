@@ -5,6 +5,7 @@ import {
   computeMoveSnap,
   computeResizeSnap,
   findNonOverlappingPosition,
+  isRectInsideCircle,
   rotatedBounds,
   snapRotation,
 } from "./canvas-geometry";
@@ -111,6 +112,23 @@ describe("canvas-geometry", () => {
     for (const o of existing) {
       const ix = Math.max(0, Math.min(placed.x + placed.w, o.x + o.w) - Math.max(placed.x, o.x));
       const iy = Math.max(0, Math.min(placed.y + placed.h, o.y + o.h) - Math.max(placed.y, o.y));
+      expect(ix * iy).toBe(0);
+    }
+
+    // Round 400x400 screen with 3 existing widgets: clamps inside visible circle & scales down to zero-overlap free spot
+    const draggedCorner = clampLayerToScreen({ x: 0, y: 0, w: 100, h: 100 }, 400, 400, 12, true);
+    expect(isRectInsideCircle(draggedCorner.x, draggedCorner.y, draggedCorner.w, draggedCorner.h, 400, 400)).toBe(true);
+
+    const roundExisting = [
+      { x: 40, y: 25, w: 150, h: 150 },
+      { x: 210, y: 25, w: 150, h: 150 },
+      { x: 80, y: 230, w: 240, h: 90 },
+    ];
+    const roundPlaced = findNonOverlappingPosition(160, 160, roundExisting, 400, 400, { round: true });
+    expect(isRectInsideCircle(roundPlaced.x, roundPlaced.y, roundPlaced.w, roundPlaced.h, 400, 400)).toBe(true);
+    for (const o of roundExisting) {
+      const ix = Math.max(0, Math.min(roundPlaced.x + roundPlaced.w, o.x + o.w) - Math.max(roundPlaced.x, o.x));
+      const iy = Math.max(0, Math.min(roundPlaced.y + roundPlaced.h, o.y + o.h) - Math.max(roundPlaced.y, o.y));
       expect(ix * iy).toBe(0);
     }
   });

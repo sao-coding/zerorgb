@@ -44,6 +44,7 @@ interface CanvasPropertiesProps {
   layer: CanvasLayer | null;
   screenWidth: number;
   screenHeight: number;
+  screenRound?: boolean;
   sensors: SystemSensorInfo[];
   disabled?: boolean;
   onUpdateLayer: (id: string, patch: Partial<CanvasLayer>) => void;
@@ -261,6 +262,7 @@ export function CanvasProperties({
   layer,
   screenWidth,
   screenHeight,
+  screenRound = false,
   sensors,
   disabled,
   onUpdateLayer,
@@ -299,6 +301,8 @@ export function CanvasProperties({
       },
       screenWidth,
       screenHeight,
+      MIN_LAYER_SIZE,
+      screenRound,
     );
     onUpdateLayer(layer.id, {
       ...clamped,
