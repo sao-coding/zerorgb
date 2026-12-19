@@ -138,7 +138,10 @@ pub fn run() {
             commands::canvases::duplicate_canvas,
             commands::canvases::delete_canvas,
             commands::canvases::export_canvas_zip,
+            commands::canvases::import_design_zip,
+            commands::canvases::import_package_zip,
             commands::canvases::list_design_templates,
+            commands::canvases::list_local_designs,
             commands::canvases::apply_canvas_to_screen,
             commands::canvases::preview_widget_sample,
             commands::profiles::profile_list,
@@ -176,6 +179,10 @@ pub fn run() {
             commands::store::store_install,
             commands::store::store_uninstall,
             commands::store::store_installed,
+            commands::store::store_install_widget,
+            commands::store::store_uninstall_widget,
+            commands::store::store_install_design,
+            commands::store::store_uninstall_design,
             commands::store::store_get_settings,
             commands::store::store_set_settings,
             commands::app_settings::get_app_settings,
@@ -371,11 +378,26 @@ pub fn run() {
                     )
                 })
             });
+            let built_in_widgets = zerorgb_html::example_widgets()
+                .into_iter()
+                .filter_map(|w| {
+                    zerorgb_html::load_example_widget(w.id).map(|pkg| {
+                        zerorgb_store::BuiltInPackage {
+                            id: pkg.manifest.id,
+                            version: pkg.manifest.version,
+                        }
+                    })
+                })
+                .collect();
+            let built_in_designs = commands::canvases::built_in_design_packages();
             app.manage(commands::store::StoreState(Arc::new(
-                zerorgb_store::Store::new(zerorgb_store::StoreConfig::from_env(
-                    env!("CARGO_PKG_VERSION"),
-                    zerorgb_plugin_host::HOST_API_VERSION,
-                )),
+                zerorgb_store::Store::new(
+                    zerorgb_store::StoreConfig::from_env(
+                        env!("CARGO_PKG_VERSION"),
+                        zerorgb_plugin_host::HOST_API_VERSION,
+                    )
+                    .with_built_ins(built_in_widgets, built_in_designs),
+                ),
             )));
             app.manage(commands::app_update::AppUpdateState::default());
             app.manage(AppState {

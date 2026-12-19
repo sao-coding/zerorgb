@@ -9,17 +9,19 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PageHeader } from "@/components/layout/page-header";
+import { DesignsTab } from "@/components/plugins/designs-tab";
 import { InstalledTab } from "@/components/plugins/installed-tab";
 import { StoreTab } from "@/components/plugins/store-tab";
 import { UpdatesTab } from "@/components/plugins/updates-tab";
 import { usePluginStore } from "@/components/plugins/use-plugin-store";
+import { WidgetsTab } from "@/components/plugins/widgets-tab";
 import { errorMessage, execute } from "@/lib/api";
 import { refreshCatalog } from "@/lib/i18n";
 import { refreshDevices } from "@/store/app-store";
 
 export const Route = createFileRoute("/plugins")({ component: PluginsPage });
 
-type Tab = "installed" | "store" | "updates";
+type Tab = "installed" | "store" | "widgets" | "designs" | "updates";
 
 function PluginsPage() {
   const { t } = useTranslation();
@@ -68,6 +70,8 @@ function PluginsPage() {
                   </Badge>
                 )}
               </TabsTrigger>
+              <TabsTrigger value="widgets">{t("plugins.tabs.widgets")}</TabsTrigger>
+              <TabsTrigger value="designs">{t("plugins.tabs.designs")}</TabsTrigger>
               <TabsTrigger value="updates">
                 {t("plugins.tabs.updates")}
                 {updateCount > 0 && (
@@ -82,6 +86,12 @@ function PluginsPage() {
             </TabsContent>
             <TabsContent value="store" className="flex flex-col gap-4 pt-2">
               <StoreTab store={store} />
+            </TabsContent>
+            <TabsContent value="widgets" className="flex flex-col gap-4 pt-2">
+              <WidgetsTab store={store} />
+            </TabsContent>
+            <TabsContent value="designs" className="flex flex-col gap-4 pt-2">
+              <DesignsTab store={store} />
             </TabsContent>
             <TabsContent value="updates" className="flex flex-col gap-4 pt-2">
               <UpdatesTab store={store} />

@@ -10,8 +10,8 @@ use tauri::State;
 use zerorgb_api::{ApiError, Command, ControlPlane, Origin, Query, Response};
 use zerorgb_runtime::Runtime;
 use zerorgb_store::{
-    ErrorKind, IndexView, InstalledRecord, InstalledView, Loaded, LoadedPlugin, Recommendation,
-    Store, StoreError, StoreSettings, UpdateInfo,
+    ErrorKind, IndexView, InstallDesignOutcome, InstalledRecord, InstalledView, Loaded,
+    LoadedPlugin, Recommendation, Store, StoreError, StoreSettings, UpdateInfo,
 };
 
 use crate::state::AppState;
@@ -242,4 +242,38 @@ pub struct StoreSettingsView {
 pub fn store_set_settings(store: State<'_, StoreState>, settings: StoreSettings) -> CmdResult<()> {
     store.0.save_settings(&settings)?;
     Ok(())
+}
+
+/// Download, verify and install a widget package into `%APPDATA%\zerorgb\widgets\<id>`.
+#[tauri::command]
+pub async fn store_install_widget(
+    store: State<'_, StoreState>,
+    id: String,
+) -> CmdResult<InstalledRecord> {
+    let store = store.0.clone();
+    blocking(move || Ok(store.install_widget(&id)?)).await
+}
+
+/// Remove a store-installed widget (never local or built-in).
+#[tauri::command]
+pub async fn store_uninstall_widget(store: State<'_, StoreState>, id: String) -> CmdResult<()> {
+    let store = store.0.clone();
+    blocking(move || Ok(store.uninstall_widget(&id)?)).await
+}
+
+/// Download, verify and install a design package and all widget packages it needs.
+#[tauri::command]
+pub async fn store_install_design(
+    store: State<'_, StoreState>,
+    id: String,
+) -> CmdResult<InstallDesignOutcome> {
+    let store = store.0.clone();
+    blocking(move || Ok(store.install_design(&id)?)).await
+}
+
+/// Remove a store-installed design (never local or built-in).
+#[tauri::command]
+pub async fn store_uninstall_design(store: State<'_, StoreState>, id: String) -> CmdResult<()> {
+    let store = store.0.clone();
+    blocking(move || Ok(store.uninstall_design(&id)?)).await
 }

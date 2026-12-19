@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { AlignCenter, AlignLeft, AlignRight, ChevronDown, ChevronRight, Code2 } from "lucide-react";
+import { AlignCenter, AlignLeft, AlignRight, ChevronDown, ChevronRight, Code2, Download } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { ColorField } from "@/components/color-field";
 import { UNIT_TEXT } from "@/lib/sensor-units";
@@ -38,6 +38,8 @@ interface CanvasPropertiesProps {
   onUpdateKind: (id: string, updater: (k: CanvasLayer["kind"]) => CanvasLayer["kind"]) => void;
   /** Open the code editor on an HTML widget. */
   onEditCode?: (widgetId: string) => void;
+  /** Export an HTML widget as a `.zip` package. */
+  onExportWidget?: (widgetId: string) => void;
   /** Installed and built-in HTML widgets. */
   htmlWidgets: HtmlWidgetSummary[];
 }
@@ -246,6 +248,7 @@ export function CanvasProperties({
   onUpdateLayer,
   onUpdateKind,
   onEditCode,
+  onExportWidget,
   htmlWidgets,
 }: CanvasPropertiesProps) {
   const { t } = useTranslation();
@@ -745,18 +748,35 @@ export function CanvasProperties({
               />
             );
           })()}
-          {onEditCode && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="h-7 w-fit text-xs"
-              disabled={disabled}
-              onClick={() => onEditCode(kind.widget)}
-            >
-              <Code2 className="mr-1 size-3.5" />
-              {t("displays.html.editCode")}
-            </Button>
+          {(onEditCode ?? onExportWidget) && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {onEditCode && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-7 w-fit text-xs"
+                  disabled={disabled}
+                  onClick={() => onEditCode(kind.widget)}
+                >
+                  <Code2 className="mr-1 size-3.5" />
+                  {t("displays.html.editCode")}
+                </Button>
+              )}
+              {onExportWidget && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-7 w-fit text-xs"
+                  disabled={disabled}
+                  onClick={() => onExportWidget(kind.widget)}
+                >
+                  <Download className="mr-1 size-3.5" />
+                  {t("displays.html.exportZip")}
+                </Button>
+              )}
+            </div>
           )}
         </Section>
       )}

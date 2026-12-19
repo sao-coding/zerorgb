@@ -42,6 +42,12 @@ fn canvases_dir() -> Result<PathBuf, ApiError> {
     Ok(base.join("canvases"))
 }
 
+pub(crate) fn designs_dir() -> Result<PathBuf, ApiError> {
+    let base = system::config_dir()
+        .ok_or_else(|| ApiError::new(ErrorCode::Internal, "config directory unavailable"))?;
+    Ok(base.join("designs"))
+}
+
 fn validate_id(id: &str) -> Result<(), ApiError> {
     if id.is_empty()
         || id.len() > 80
@@ -356,22 +362,353 @@ pub async fn export_canvas_zip(id: String, zip_path: String) -> Result<(), ApiEr
     .map_err(|e| ApiError::new(ErrorCode::Internal, e.to_string()))?
 }
 
-/// Built-in example designs (`designs/*/design.json`), as raw JSON for the template picker.
+const BUILT_IN_DESIGNS: &[&str] = &[
+    include_str!("../../../../../designs/wide-dashboard/design.json"),
+    include_str!("../../../../../designs/square-stats/design.json"),
+    include_str!("../../../../../designs/round-ring/design.json"),
+    include_str!("../../../../../designs/gauge-ring/design.json"),
+    include_str!("../../../../../designs/gauge-minimal/design.json"),
+    include_str!("../../../../../designs/panel-dashboard/design.json"),
+    include_str!("../../../../../designs/panel-minimal-bar/design.json"),
+];
+
+pub(crate) fn built_in_design_packages() -> Vec<zerorgb_store::BuiltInPackage> {
+    BUILT_IN_DESIGNS
+        .iter()
+        .filter_map(|s| serde_json::from_str::<serde_json::Value>(s).ok())
+        .filter_map(|v| {
+            let id = v.get("id")?.as_str()?.to_owned();
+            let version = v
+                .get("version")
+                .and_then(|s| s.as_str())
+                .unwrap_or("1.0.0")
+                .to_owned();
+            Some(zerorgb_store::BuiltInPackage { id, version })
+        })
+        .collect()
+}
+
+fn resolve_design_background(val: &mut serde_json::Value, dir: &std::path::Path) {
+    if let Some(bg) = val.get("background").and_then(|v| v.as_str()) {
+        let p = dir.join(bg);
+        if p.is_file() {
+            if let Some(obj) = val.as_object_mut() {
+                obj.insert(
+                    "background".into(),
+                    serde_json::Value::String(p.to_string_lossy().into_owned()),
+                );
+            }
+        }
+    }
+}
+
+/// Built-in example designs plus installed/imported designs (`%APPDATA%\zerorgb\designs\*/design.json`).
 #[tauri::command]
 pub fn list_design_templates() -> Vec<serde_json::Value> {
-    const DESIGNS: &[&str] = &[
-        include_str!("../../../../../designs/wide-dashboard/design.json"),
-        include_str!("../../../../../designs/square-stats/design.json"),
-        include_str!("../../../../../designs/round-ring/design.json"),
-        include_str!("../../../../../designs/gauge-ring/design.json"),
-        include_str!("../../../../../designs/gauge-minimal/design.json"),
-        include_str!("../../../../../designs/panel-dashboard/design.json"),
-        include_str!("../../../../../designs/panel-minimal-bar/design.json"),
-    ];
-    DESIGNS
-        .iter()
-        .filter_map(|s| serde_json::from_str(s).ok())
-        .collect()
+    let mut list: Vec<serde_json::Value> = Vec::new();
+    if let Ok(root) = designs_dir() {
+        if let Ok(entries) = std::fs::read_dir(&root) {
+            for entry in entries.flatten() {
+                let dir = entry.path();
+                let json_path = dir.join("design.json");
+                if !json_path.is_file() {
+                    continue;
+                }
+                if let Ok(raw) = std::fs::read_to_string(&json_path) {
+                    if let Ok(mut val) = serde_json::from_str::<serde_json::Value>(&raw) {
+                        resolve_design_background(&mut val, &dir);
+                        list.push(val);
+                    }
+                }
+            }
+        }
+    }
+    for s in BUILT_IN_DESIGNS {
+        if let Ok(val) = serde_json::from_str::<serde_json::Value>(s) {
+            let id = val.get("id").and_then(|v| v.as_str());
+            if id.is_some_and(|i| {
+                !list
+                    .iter()
+                    .any(|x| x.get("id").and_then(|v| v.as_str()) == Some(i))
+            }) {
+                list.push(val);
+            }
+        }
+    }
+    list
+}
+
+/// Import a design `.zip` into `%APPDATA%\zerorgb\designs\<id>` (and any bundled widgets into
+/// `%APPDATA%\zerorgb\widgets\<wid>`, never overwriting local widgets).
+#[tauri::command]
+pub async fn import_design_zip(
+    store: State<'_, super::store::StoreState>,
+    zip_path: String,
+) -> Result<zerorgb_html::ImportedDesign, ApiError> {
+    let d_root = designs_dir()?;
+    let w_root = super::html_widgets::widgets_dir()?;
+    let path = PathBuf::from(zip_path);
+    let store = store.0.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let installed =
+            zerorgb_store::InstalledFile::load(&store.config().store_dir().join("installed.json"));
+        let res = zerorgb_html::import_design_zip(&path, &d_root, &w_root, |wid| {
+            matches!(
+                store.widget_status(wid, &installed),
+                Some((zerorgb_store::Source::Local, _))
+            )
+        })
+        .map_err(|e| ApiError::new(ErrorCode::InvalidArgument, e.to_string()))?;
+        let _ = store.mark_design_local(&res.id);
+        for wid in &res.imported_widgets {
+            let _ = store.mark_widget_local(wid);
+        }
+        Ok(res)
+    })
+    .await
+    .map_err(|e| ApiError::new(ErrorCode::Internal, format!("task failed: {e}")))?
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ImportedPackageSummary {
+    pub kind: String,
+    pub id: String,
+    pub name: String,
+}
+
+/// Auto-detect whether a `.zip` is a widget or design package and import it as `local`.
+#[tauri::command]
+pub async fn import_package_zip(
+    store: State<'_, super::store::StoreState>,
+    zip_path: String,
+) -> Result<ImportedPackageSummary, ApiError> {
+    let d_root = designs_dir()?;
+    let w_root = super::html_widgets::widgets_dir()?;
+    let path = PathBuf::from(zip_path);
+    let store = store.0.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let kind = zerorgb_html::detect_zip_package_kind(&path)
+            .map_err(|e| ApiError::new(ErrorCode::InvalidArgument, e.to_string()))?;
+        match kind {
+            zerorgb_html::ZipPackageKind::Design => {
+                let installed = zerorgb_store::InstalledFile::load(
+                    &store.config().store_dir().join("installed.json"),
+                );
+                let res = zerorgb_html::import_design_zip(&path, &d_root, &w_root, |wid| {
+                    matches!(
+                        store.widget_status(wid, &installed),
+                        Some((zerorgb_store::Source::Local, _))
+                    )
+                })
+                .map_err(|e| ApiError::new(ErrorCode::InvalidArgument, e.to_string()))?;
+                let _ = store.mark_design_local(&res.id);
+                for wid in &res.imported_widgets {
+                    let _ = store.mark_widget_local(wid);
+                }
+                Ok(ImportedPackageSummary {
+                    kind: "design".into(),
+                    id: res.id,
+                    name: res.name,
+                })
+            }
+            zerorgb_html::ZipPackageKind::Widget => {
+                let m = zerorgb_html::import_widget_zip(&path, &w_root)
+                    .map_err(|e| ApiError::new(ErrorCode::InvalidArgument, e.to_string()))?;
+                let _ = store.mark_widget_local(&m.id);
+                Ok(ImportedPackageSummary {
+                    kind: "widget".into(),
+                    id: m.id,
+                    name: m.name,
+                })
+            }
+        }
+    })
+    .await
+    .map_err(|e| ApiError::new(ErrorCode::Internal, format!("task failed: {e}")))?
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct LocalDesignSummary {
+    pub id: String,
+    pub name: String,
+    pub version: String,
+    pub author: String,
+    pub license: String,
+    pub targets: Vec<zerorgb_store::DesignTarget>,
+    pub widgets: Vec<zerorgb_store::DesignWidgetDep>,
+    pub source: zerorgb_store::Source,
+    pub thumbnail_data_url: Option<String>,
+}
+
+fn render_design_package_thumbnail(val: &serde_json::Value) -> Option<String> {
+    let targets = val.get("targets").and_then(|v| v.as_array());
+    let (w, h, round) = targets
+        .and_then(|arr| arr.first())
+        .map_or((320, 320, false), |t| {
+            if let (Some(w), Some(h)) = (
+                t.get("width").and_then(serde_json::Value::as_u64),
+                t.get("height").and_then(serde_json::Value::as_u64),
+            ) {
+                (w as u32, h as u32, false)
+            } else {
+                match t.get("aspect").and_then(|v| v.as_str()) {
+                    Some("wide") => (1920, 480, false),
+                    Some("round") => (400, 400, true),
+                    Some("portrait") => (320, 480, false),
+                    _ => (320, 320, false),
+                }
+            }
+        });
+    let bg_color: Rgb = val
+        .get("background_color")
+        .and_then(|v| serde_json::from_value(v.clone()).ok())
+        .unwrap_or_default();
+    let background = val
+        .get("background")
+        .and_then(|v| v.as_str())
+        .map(str::to_owned);
+    let raw_widgets = val.get("widgets").and_then(|v| v.as_array())?;
+    let mut layers = Vec::with_capacity(raw_widgets.len());
+    for (idx, item) in raw_widgets.iter().enumerate() {
+        let kind: CanvasLayerKind = serde_json::from_value(item.get("kind")?.clone()).ok()?;
+        let x = item
+            .get("x")
+            .and_then(serde_json::Value::as_f64)
+            .unwrap_or(0.0) as f32
+            * w as f32;
+        let y = item
+            .get("y")
+            .and_then(serde_json::Value::as_f64)
+            .unwrap_or(0.0) as f32
+            * h as f32;
+        let lw = (item
+            .get("w")
+            .and_then(serde_json::Value::as_f64)
+            .unwrap_or(1.0) as f32
+            * w as f32)
+            .max(12.0);
+        let lh = (item
+            .get("h")
+            .and_then(serde_json::Value::as_f64)
+            .unwrap_or(1.0) as f32
+            * h as f32)
+            .max(12.0);
+        layers.push(CanvasLayer {
+            id: format!("p{idx}"),
+            kind,
+            x,
+            y,
+            w: lw,
+            h: lh,
+            rotation: item
+                .get("rotation")
+                .and_then(serde_json::Value::as_f64)
+                .unwrap_or(0.0) as f32,
+            opacity: item
+                .get("opacity")
+                .and_then(serde_json::Value::as_f64)
+                .unwrap_or(1.0) as f32,
+            visible: item
+                .get("visible")
+                .and_then(serde_json::Value::as_bool)
+                .unwrap_or(true),
+        });
+    }
+    let design = SavedCanvasDesign {
+        id: "preview".into(),
+        name: "Preview".into(),
+        width: w,
+        height: h,
+        round,
+        background_color: bg_color,
+        background,
+        layers,
+        updated_at: 0,
+    };
+    render_thumbnail_jpeg(&design).ok().map(|b| to_data_url(&b))
+}
+
+#[tauri::command]
+pub async fn list_local_designs(
+    store: State<'_, super::store::StoreState>,
+) -> Result<Vec<LocalDesignSummary>, ApiError> {
+    let store = store.0.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let installed =
+            zerorgb_store::InstalledFile::load(&store.config().store_dir().join("installed.json"));
+        let mut out = Vec::new();
+        for mut val in list_design_templates() {
+            let Some(id) = val.get("id").and_then(|v| v.as_str()).map(str::to_owned) else {
+                continue;
+            };
+            let source = store
+                .design_status(&id, &installed)
+                .map_or(zerorgb_store::Source::Bundled, |(s, _)| s);
+            let name = val
+                .get("name")
+                .and_then(|v| v.as_str())
+                .unwrap_or(&id)
+                .to_owned();
+            let version = val
+                .get("version")
+                .and_then(|v| v.as_str())
+                .unwrap_or("1.0.0")
+                .to_owned();
+            let author = val
+                .get("author")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_owned();
+            let license = val
+                .get("license")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_owned();
+            let targets: Vec<zerorgb_store::DesignTarget> = val
+                .get("targets")
+                .and_then(|v| serde_json::from_value(v.clone()).ok())
+                .unwrap_or_default();
+            let widgets = serde_json::to_vec(&val)
+                .ok()
+                .and_then(|b| zerorgb_store::DesignManifestLite::parse(&b).ok())
+                .map(|m| m.widget_deps())
+                .unwrap_or_default();
+            // Prefer disk preview.png if present, else render thumbnail.
+            let disk_preview = designs_dir()
+                .ok()
+                .map(|d| d.join(&id).join("preview.png"))
+                .filter(|p| p.is_file())
+                .and_then(|p| std::fs::read(p).ok())
+                .map(|b| {
+                    format!(
+                        "data:image/png;base64,{}",
+                        base64::engine::general_purpose::STANDARD.encode(b)
+                    )
+                });
+            if let Ok(d) = designs_dir() {
+                let dir = d.join(&id);
+                if dir.is_dir() {
+                    resolve_design_background(&mut val, &dir);
+                }
+            }
+            let thumbnail_data_url = disk_preview.or_else(|| render_design_package_thumbnail(&val));
+            out.push(LocalDesignSummary {
+                id,
+                name,
+                version,
+                author,
+                license,
+                targets,
+                widgets,
+                source,
+                thumbnail_data_url,
+            });
+        }
+        out.sort_by(|a, b| a.name.cmp(&b.name));
+        Ok(out)
+    })
+    .await
+    .map_err(|e| ApiError::new(ErrorCode::Internal, format!("task failed: {e}")))?
 }
 
 #[cfg(test)]
