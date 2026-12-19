@@ -246,6 +246,9 @@ enum PreparedKind {
         format: DateFormat,
         text: TextStyle,
     },
+    Html {
+        layer_idx: usize,
+    },
 }
 
 struct PreparedLayer {
@@ -276,6 +279,7 @@ pub struct CanvasRenderer {
     frame_indices: Vec<Vec<usize>>,
     cache: CanvasCache,
     renders: usize,
+    html_overlays: std::collections::HashMap<usize, Pixmap>,
 }
 
 impl CanvasRenderer {
@@ -309,7 +313,7 @@ impl CanvasRenderer {
             }
         };
 
-        for layer in &params.layers {
+        for (layer_idx, layer) in params.layers.iter().enumerate() {
             if !layer.visible || layer.opacity <= 0.0 || layer.w < 1.0 || layer.h < 1.0 {
                 continue;
             }
@@ -412,6 +416,7 @@ impl CanvasRenderer {
                     format: *format,
                     text: text.clone(),
                 },
+                CanvasLayerKind::Html { .. } => PreparedKind::Html { layer_idx },
             };
             layers.push(PreparedLayer {
                 kind,
@@ -444,7 +449,51 @@ impl CanvasRenderer {
             frame_indices,
             cache: CanvasCache::new(GAUGE_CACHE_CAP),
             renders: 0,
+            html_overlays: std::collections::HashMap::new(),
         })
+    }
+
+    /// Returns `(layer_idx, theme, width, height)` for every visible HTML layer.
+    pub fn html_layers(&self) -> Vec<(usize, String, u32, u32)> {
+        self.params
+            .layers
+            .iter()
+            .enumerate()
+            .filter(|(_, l)| l.visible)
+            .filter_map(|(idx, l)| match &l.kind {
+                CanvasLayerKind::Html { theme, .. } => Some((
+                    idx,
+                    theme.clone(),
+                    (l.w.round().max(1.0)) as u32,
+                    (l.h.round().max(1.0)) as u32,
+                )),
+                _ => None,
+            })
+            .collect()
+    }
+
+    pub fn params(&self) -> &CanvasParams {
+        &self.params
+    }
+
+    /// Updates the pre-rendered RGBA image for an HTML layer and invalidates the frame cache.
+    pub fn set_html_overlay(&mut self, layer_idx: usize, rgba: &RgbaImage) {
+        let (w, h) = rgba.dimensions();
+        let Some(size) = tiny_skia::IntSize::from_wh(w, h) else {
+            return;
+        };
+        let mut premul = Vec::with_capacity(rgba.as_raw().len());
+        for px in rgba.pixels() {
+            let a = u16::from(px[3]);
+            premul.push(((u16::from(px[0]) * a) / 255) as u8);
+            premul.push(((u16::from(px[1]) * a) / 255) as u8);
+            premul.push(((u16::from(px[2]) * a) / 255) as u8);
+            premul.push(px[3]);
+        }
+        if let Some(pm) = Pixmap::from_vec(premul, size) {
+            self.html_overlays.insert(layer_idx, pm);
+            self.cache = CanvasCache::new(GAUGE_CACHE_CAP);
+        }
     }
 
     pub fn sensors(&self) -> &[String] {
@@ -499,7 +548,7 @@ impl CanvasRenderer {
         let indices = &self.frame_indices[idx];
         for (layer_idx, layer) in self.layers.iter().enumerate() {
             let frame_idx = indices[layer_idx];
-            draw_layer(&mut pm, layer, key, frame_idx);
+            draw_layer(&mut pm, layer, key, frame_idx, &self.html_overlays);
         }
         Ok(pm)
     }
@@ -607,7 +656,13 @@ fn slot_fraction(key: GaugeKey, min: f32, max: f32) -> Option<f32> {
     Some(((v - min) / (max - min)).clamp(0.0, 1.0))
 }
 
-fn draw_layer(pm: &mut Pixmap, layer: &PreparedLayer, key: &CanvasKey, frame_idx: usize) {
+fn draw_layer(
+    pm: &mut Pixmap,
+    layer: &PreparedLayer,
+    key: &CanvasKey,
+    frame_idx: usize,
+    html_overlays: &std::collections::HashMap<usize, Pixmap>,
+) {
     let paint = PixmapPaint {
         opacity: layer.opacity,
         ..PixmapPaint::default()
@@ -746,6 +801,18 @@ fn draw_layer(pm: &mut Pixmap, layer: &PreparedLayer, key: &CanvasKey, frame_idx
             draw_widget_scaled(pm, layer, REF_DATE, |ref_pm| {
                 draw_date_widget(ref_pm, date, *format, text);
             });
+        }
+        PreparedKind::Html { layer_idx } => {
+            if let Some(overlay) = html_overlays.get(layer_idx) {
+                let ow = overlay.width().max(1) as f32;
+                let oh = overlay.height().max(1) as f32;
+                let mut tf = tiny_skia::Transform::from_scale(layer.w / ow, layer.h / oh);
+                if layer.rotation.abs() > 1e-4 {
+                    tf = tf.post_rotate_at(layer.rotation, layer.w / 2.0, layer.h / 2.0);
+                }
+                tf = tf.post_translate(layer.x, layer.y);
+                pm.draw_pixmap(0, 0, overlay.as_ref(), &paint, tf, None);
+            }
         }
     }
 }

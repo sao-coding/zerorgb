@@ -970,6 +970,7 @@ fn describe_display_mode(m: &DisplayMode) -> String {
             layout, sensors, ..
         } => format!("panel {layout} {}", sensors.join(",")),
         DisplayMode::Canvas { layers, .. } => format!("canvas ({} layers)", layers.len()),
+        DisplayMode::Html { theme, .. } => format!("html {theme}"),
     }
 }
 

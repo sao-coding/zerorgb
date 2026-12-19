@@ -146,6 +146,12 @@ pub enum DisplayMode {
         #[serde(default)]
         layers: Vec<CanvasLayer>,
     },
+    /// HTML/CSS template theme rendered by `zerorgb-html`.
+    Html {
+        theme: String,
+        #[serde(default)]
+        params: serde_json::Map<String, serde_json::Value>,
+    },
 }
 
 /// Maximum number of layers allowed in a [`DisplayMode::Canvas`].
@@ -334,6 +340,11 @@ pub enum CanvasLayerKind {
         format: DateFormat,
         #[serde(default)]
         text: TextStyle,
+    },
+    Html {
+        theme: String,
+        #[serde(default)]
+        params: serde_json::Map<String, serde_json::Value>,
     },
 }
 
@@ -652,5 +663,30 @@ mod tests {
         ));
         let back: DisplayMode = serde_json::from_str(&serde_json::to_string(&v2).unwrap()).unwrap();
         assert_eq!(back, v2);
+    }
+
+    #[test]
+    fn html_mode_and_layer_serde_round_trip() {
+        let mode: DisplayMode =
+            serde_json::from_str(r#"{"mode":"html","theme":"wide-dashboard"}"#).unwrap();
+        assert!(matches!(
+            &mode,
+            DisplayMode::Html { theme, params } if theme == "wide-dashboard" && params.is_empty()
+        ));
+        let back: DisplayMode =
+            serde_json::from_str(&serde_json::to_string(&mode).unwrap()).unwrap();
+        assert_eq!(back, mode);
+
+        let canvas: DisplayMode = serde_json::from_str(
+            r##"{"mode":"canvas","layers":[{"kind":{"type":"html","theme":"round-ring","params":{"accent":"#00e5ff"}}}]}"##,
+        )
+        .unwrap();
+        let DisplayMode::Canvas { layers, .. } = &canvas else {
+            panic!("canvas")
+        };
+        assert!(matches!(
+            &layers[0].kind,
+            CanvasLayerKind::Html { theme, params } if theme == "round-ring" && params.get("accent").and_then(|v| v.as_str()) == Some("#00e5ff")
+        ));
     }
 }

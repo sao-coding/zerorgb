@@ -17,6 +17,7 @@ zerorgb-api.workspace = true
 zerorgb-runtime.workspace = true
 zerorgb-pipe.workspace = true
 zerorgb-display.workspace = true
+zerorgb-html.workspace = true
 zerorgb-mqtt.workspace = true
 zerorgb-http.workspace = true
 zerorgb-openrgb.workspace = true

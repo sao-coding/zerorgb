@@ -22,19 +22,23 @@ use chrono::{Datelike, Timelike};
 use crossbeam_channel::{Receiver, RecvTimeoutError, Sender};
 use parking_lot::Mutex;
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 use tokio::sync::broadcast;
 use zerorgb_api::{AlertLevel, Event};
 use zerorgb_core::device::DeviceId;
-use zerorgb_core::display::{DisplayInfo, DisplayMode, EncodedImage};
+use zerorgb_core::display::{DisplayInfo, DisplayMode, DisplayShape, EncodedImage};
 use zerorgb_core::sensor::SensorUnit;
 use zerorgb_core::Rgb;
 use zerorgb_display::{
     CanvasKey, CanvasParams, CanvasRenderer, GaugeKey, GaugeParams, GaugeRenderer, MediaFrame,
     PanelKey, PanelParams, PanelRenderer, RenderError,
+};
+use zerorgb_html::{
+    load_example_theme, load_theme, preview_html_jpeg, AnimationPlan, HtmlRenderer, NowCtx,
+    ScreenCtx, SensorInput, TemplateContext, ThemePackage, MAX_HTML_FPS,
 };
 
 /// Sensor readings older than this count as missing.
@@ -218,6 +222,31 @@ struct Play {
     keepalive: Option<Duration>,
     /// Set for gauges: they poll a sensor instead of walking `frames`.
     live: Option<Live>,
+    /// Set for `DisplayMode::Html`.
+    html: Option<HtmlPlay>,
+}
+
+struct CanvasHtmlLayer {
+    layer_idx: usize,
+    renderer: HtmlRenderer,
+    params: serde_json::Map<String, serde_json::Value>,
+    screen: ScreenCtx,
+    last_key: Option<u64>,
+    animations_enabled: bool,
+}
+
+struct HtmlPlay {
+    renderer: HtmlRenderer,
+    info: DisplayInfo,
+    rotation: u16,
+    screen: ScreenCtx,
+    params: serde_json::Map<String, serde_json::Value>,
+    animations_enabled: bool,
+    fps: u32,
+    tweens: HashMap<String, Option<SlotTween>>,
+    started_at: Instant,
+    last: Option<(u64, Instant)>,
+    failing: bool,
 }
 
 /// Live gauge / panel state of one display.
@@ -236,6 +265,11 @@ struct Live {
     last: Option<(LiveKey, Instant)>,
     /// The last render failed (alert once per streak).
     failing: bool,
+    /// HTML layers inside a Canvas mode, if any.
+    canvas_html: Vec<CanvasHtmlLayer>,
+    /// Tween state for canvas HTML layers.
+    canvas_html_tweens: HashMap<String, Option<SlotTween>>,
+    canvas_html_started: Instant,
 }
 
 /// Everything the picture of a live screen depends on besides its animated background.
@@ -398,6 +432,10 @@ impl Runner {
             .map(|(d, _)| d.clone())
             .collect();
         for display in due {
+            if self.plays.get(&display).is_some_and(|p| p.html.is_some()) {
+                self.tick_html(&display, now);
+                continue;
+            }
             if self.plays.get(&display).is_some_and(|p| p.live.is_some()) {
                 self.tick_gauge(&display, now);
                 continue;
@@ -435,6 +473,44 @@ impl Runner {
         };
         let snapshot = self.sensors.snapshot();
         let mut any_animating = false;
+        // Update any Canvas HTML layers
+        if let Renderer::Canvas(canvas_r) = renderer {
+            if !live.canvas_html.is_empty() {
+                let (ctx, tween_anim) = build_html_context_from_snapshot(
+                    &snapshot,
+                    Some(&mut live.canvas_html_tweens),
+                    ScreenCtx {
+                        width: 100,
+                        height: 100,
+                        round: false,
+                    },
+                    serde_json::Map::new(),
+                    now,
+                );
+                any_animating |= tween_anim;
+                let t_ms = now
+                    .saturating_duration_since(live.canvas_html_started)
+                    .as_millis() as u64;
+                for layer in &mut live.canvas_html {
+                    let mut layer_ctx = ctx.clone();
+                    layer_ctx.screen = layer.screen.clone();
+                    layer_ctx.params = layer.params.clone();
+                    let dk = layer.renderer.data_key(&layer_ctx);
+                    let animated = layer.animations_enabled
+                        && layer.renderer.animation_plan() != AnimationPlan::Static;
+                    if animated {
+                        any_animating = true;
+                    }
+                    if animated || layer.last_key != Some(dk) {
+                        let sample_t = if animated { t_ms } else { 0 };
+                        if let Ok(rgba) = layer.renderer.render_rgba(&layer_ctx, sample_t) {
+                            canvas_r.set_html_overlay(layer.layer_idx, &rgba);
+                            layer.last_key = Some(dk);
+                        }
+                    }
+                }
+            }
+        }
         let slots = live
             .sensors
             .iter()
@@ -487,6 +563,64 @@ impl Runner {
             Err(e) => {
                 let first = !live.failing;
                 live.failing = true;
+                if first {
+                    self.alert(display, e.to_string());
+                }
+            }
+        }
+    }
+
+    fn tick_html(&mut self, display: &str, now: Instant) {
+        let Some(play) = self.plays.get_mut(display) else {
+            return;
+        };
+        let Some(html) = play.html.as_mut() else {
+            return;
+        };
+        let snapshot = self.sensors.snapshot();
+        let (ctx, tween_anim) = build_html_context_from_snapshot(
+            &snapshot,
+            Some(&mut html.tweens),
+            html.screen.clone(),
+            html.params.clone(),
+            now,
+        );
+        let data_key = html.renderer.data_key(&ctx);
+        let css_anim =
+            html.animations_enabled && html.renderer.animation_plan() != AnimationPlan::Static;
+        let idle_step = play.keepalive.map_or(GAUGE_POLL, |k| k.min(GAUGE_POLL));
+        let fps = html.fps.min(html.renderer.effective_fps()).max(1);
+        let anim_step = Duration::from_secs_f64(1.0 / f64::from(fps));
+
+        let step = if css_anim || tween_anim {
+            anim_step.min(idle_step)
+        } else {
+            idle_step
+        };
+        play.due = Some(now + step);
+
+        let keepalive_due = match (html.last.as_ref().map(|l| l.1), play.keepalive) {
+            (Some(at), Some(k)) => now.saturating_duration_since(at) >= k,
+            _ => false,
+        };
+        if !css_anim && html.last.as_ref().is_some_and(|(k, _)| *k == data_key) && !keepalive_due {
+            return;
+        }
+
+        let t_ms = if css_anim {
+            now.saturating_duration_since(html.started_at).as_millis() as u64
+        } else {
+            0
+        };
+        match html.renderer.frame(&ctx, &html.info, html.rotation, t_ms) {
+            Ok(frame) => {
+                html.last = Some((data_key, now));
+                html.failing = false;
+                self.publish(display, &frame);
+            }
+            Err(e) => {
+                let first = !html.failing;
+                html.failing = true;
                 if first {
                     self.alert(display, e.to_string());
                 }
@@ -593,6 +727,73 @@ impl Runner {
                 );
                 return Ok(());
             }
+            DisplayMode::Html { theme, params } => {
+                let pkg = match load_html_theme_pkg(theme) {
+                    Ok(p) => p,
+                    Err(e) => {
+                        self.alert(display, e);
+                        self.plays.remove(display);
+                        self.drop_unused_gauges();
+                        return Ok(());
+                    }
+                };
+                let merged_params = pkg.manifest.merged_params(params);
+                let animations_enabled = merged_params
+                    .get("__animations")
+                    .and_then(serde_json::Value::as_bool)
+                    .unwrap_or(true);
+                let default_fps = pkg.manifest.fps.unwrap_or(10);
+                let requested_fps = merged_params
+                    .get("__fps")
+                    .and_then(serde_json::Value::as_u64)
+                    .map_or(default_fps, |v| v as u32);
+                let fps = requested_fps.min(info.max_fps).clamp(1, MAX_HTML_FPS);
+                let (w, h) = upright_dimensions(&info, spec.rotation);
+                let screen = ScreenCtx {
+                    width: w,
+                    height: h,
+                    round: info.shape == DisplayShape::Circle,
+                };
+                let renderer = match HtmlRenderer::new(pkg, screen.clone(), fps) {
+                    Ok(r) => r,
+                    Err(e) => {
+                        self.alert(display, e.to_string());
+                        self.plays.remove(display);
+                        self.drop_unused_gauges();
+                        return Ok(());
+                    }
+                };
+                let keepalive = info
+                    .keepalive_ms
+                    .map(|ms| Duration::from_millis(u64::from(ms)));
+                let rot = spec.rotation;
+                self.plays.insert(
+                    display.to_owned(),
+                    Play {
+                        spec,
+                        frames: Vec::new(),
+                        next_idx: 0,
+                        due: Some(Instant::now()),
+                        keepalive,
+                        live: None,
+                        html: Some(HtmlPlay {
+                            renderer,
+                            info,
+                            rotation: rot,
+                            screen,
+                            params: merged_params,
+                            animations_enabled,
+                            fps,
+                            tweens: HashMap::new(),
+                            started_at: Instant::now(),
+                            last: None,
+                            failing: false,
+                        }),
+                    },
+                );
+                self.drop_unused_gauges();
+                return Ok(());
+            }
             _ => {}
         }
         let cancel = || !rx.is_empty();
@@ -601,7 +802,10 @@ impl Runner {
             DisplayMode::Color { color } => {
                 zerorgb_display::render_solid(&info, *color).map(single)
             }
-            DisplayMode::Gauge { .. } | DisplayMode::Panel { .. } | DisplayMode::Canvas { .. } => {
+            DisplayMode::Gauge { .. }
+            | DisplayMode::Panel { .. }
+            | DisplayMode::Canvas { .. }
+            | DisplayMode::Html { .. } => {
                 unreachable!("handled above")
             }
             DisplayMode::Media { path, fit } => zerorgb_display::render_media_with(
@@ -633,6 +837,7 @@ impl Runner {
                         due: Some(Instant::now()),
                         keepalive,
                         live: None,
+                        html: None,
                     },
                 );
                 self.drop_unused_gauges();
@@ -695,6 +900,47 @@ impl Runner {
                 }
             }
         }
+        let canvas_html = match self.gauges.get(&renderer) {
+            Some(Renderer::Canvas(canvas_r)) => canvas_r
+                .html_layers()
+                .into_iter()
+                .filter_map(|(layer_idx, theme, w, h)| {
+                    let layer_params = match &canvas_r.params().layers.get(layer_idx)?.kind {
+                        zerorgb_core::display::CanvasLayerKind::Html { params, .. } => {
+                            params.clone()
+                        }
+                        _ => serde_json::Map::new(),
+                    };
+                    let pkg = load_html_theme_pkg(&theme).ok()?;
+                    let merged = pkg.manifest.merged_params(&layer_params);
+                    let animations_enabled = merged
+                        .get("__animations")
+                        .and_then(serde_json::Value::as_bool)
+                        .unwrap_or(true);
+                    let screen = ScreenCtx {
+                        width: w,
+                        height: h,
+                        round: false,
+                    };
+                    let fps = pkg
+                        .manifest
+                        .fps
+                        .unwrap_or(10)
+                        .min(info.max_fps)
+                        .clamp(1, MAX_HTML_FPS);
+                    let html_r = HtmlRenderer::new(pkg, screen.clone(), fps).ok()?;
+                    Some(CanvasHtmlLayer {
+                        layer_idx,
+                        renderer: html_r,
+                        params: merged,
+                        screen,
+                        last_key: None,
+                        animations_enabled,
+                    })
+                })
+                .collect(),
+            _ => Vec::new(),
+        };
         let keepalive = info
             .keepalive_ms
             .map(|ms| Duration::from_millis(u64::from(ms)));
@@ -714,7 +960,11 @@ impl Runner {
                     renderer,
                     last: None,
                     failing: false,
+                    canvas_html,
+                    canvas_html_tweens: HashMap::new(),
+                    canvas_html_started: Instant::now(),
                 }),
+                html: None,
             },
         );
         self.drop_unused_gauges();
@@ -854,8 +1104,90 @@ pub fn preview_live_jpeg(
             );
             zerorgb_display::preview_canvas_jpeg(info, &params, rotation, &key, max_edge).map(Some)
         }
+        DisplayMode::Html { theme, params } => {
+            let pkg = load_html_theme_pkg(theme).map_err(RenderError::Invalid)?;
+            let merged = pkg.manifest.merged_params(params);
+            let (w, h) = upright_dimensions(info, rotation);
+            let screen = ScreenCtx {
+                width: w,
+                height: h,
+                round: info.shape == DisplayShape::Circle,
+            };
+            let (ctx, _) = build_html_context_from_snapshot(&snapshot, None, screen, merged, now);
+            let (jpeg, _) = preview_html_jpeg(pkg, &ctx, 0, 85)
+                .map_err(|e| RenderError::Invalid(e.to_string()))?;
+            Ok(Some(jpeg))
+        }
         _ => Ok(None),
     }
+}
+
+fn upright_dimensions(info: &DisplayInfo, rotation: u16) -> (u32, u32) {
+    let total = (rotation + info.rotation_offset) % 360;
+    if total == 90 || total == 270 {
+        (info.height.max(1), info.width.max(1))
+    } else {
+        (info.width.max(1), info.height.max(1))
+    }
+}
+
+pub fn default_html_themes_dir() -> Option<PathBuf> {
+    directories::BaseDirs::new().map(|d| d.config_dir().join("zerorgb").join("html-themes"))
+}
+
+pub fn load_html_theme_pkg(id: &str) -> Result<ThemePackage, String> {
+    if let Some(dir) = default_html_themes_dir() {
+        let theme_dir = dir.join(id);
+        if theme_dir.join("theme.html").is_file() {
+            return load_theme(&theme_dir).map_err(|e| e.to_string());
+        }
+    }
+    load_example_theme(id).ok_or_else(|| format!("html theme not found: {id}"))
+}
+
+pub fn build_html_context(
+    sensors: &SensorHub,
+    screen: ScreenCtx,
+    params: serde_json::Map<String, serde_json::Value>,
+) -> TemplateContext {
+    let snapshot = sensors.snapshot();
+    let (ctx, _) =
+        build_html_context_from_snapshot(&snapshot, None, screen, params, Instant::now());
+    ctx
+}
+
+fn build_html_context_from_snapshot(
+    snapshot: &zerorgb_core::sensor::SensorSnapshot,
+    mut tweens: Option<&mut HashMap<String, Option<SlotTween>>>,
+    screen: ScreenCtx,
+    params: serde_json::Map<String, serde_json::Value>,
+    now: Instant,
+) -> (TemplateContext, bool) {
+    let mut any_animating = false;
+    let mut readings = Vec::with_capacity(snapshot.readings.len());
+    for (key, r) in &snapshot.readings {
+        if now.saturating_duration_since(r.at) > SENSOR_MAX_AGE {
+            continue;
+        }
+        let (val, unit) = if let Some(ref mut map) = tweens {
+            let slot = map.entry(key.clone()).or_insert(None);
+            let (interp, anim) = SlotTween::sample(slot, Some((r.value, r.unit)), now);
+            any_animating |= anim;
+            interp.unwrap_or((r.value, r.unit))
+        } else {
+            (r.value, r.unit)
+        };
+        readings.push(SensorInput {
+            key: key.clone(),
+            value: val,
+            unit,
+            label: key.clone(),
+        });
+    }
+    (
+        TemplateContext::build(screen, NowCtx::from_local(), &readings, params),
+        any_animating,
+    )
 }
 
 #[cfg(test)]

@@ -35,6 +35,7 @@ repository = "https://github.com/sao-coding/zerorgb"
 [workspace.dependencies]
 zerorgb-core = { path = "crates/zerorgb-core" }
 zerorgb-display = { path = "crates/zerorgb-display" }
+zerorgb-html = { path = "crates/zerorgb-html" }
 zerorgb-api = { path = "crates/zerorgb-api" }
 zerorgb-transport = { path = "crates/zerorgb-transport" }
 zerorgb-engine = { path = "crates/zerorgb-engine" }

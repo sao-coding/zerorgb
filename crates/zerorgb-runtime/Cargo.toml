@@ -14,6 +14,7 @@ zerorgb-engine.workspace = true
 zerorgb-transport.workspace = true
 zerorgb-plugin-host.workspace = true
 zerorgb-display.workspace = true
+zerorgb-html.workspace = true
 zerorgb-ram.workspace = true
 serde.workspace = true
 serde_json.workspace = true

@@ -14,9 +14,9 @@ pub use context::{
 pub use error::{Diagnostic, DiagnosticKind, HtmlError, Result};
 pub use examples::{example_themes, load_example_theme, seed_example_themes, ExampleThemeDef};
 pub use renderer::{
-    analyze_css_animations, apply_round_mask, flatten_rgba_to_rgb, preview_html_jpeg,
-    AnimationPlan, HtmlRenderer, MAX_HTML_FPS, MAX_HTML_OUTPUT_BYTES, MAX_PERIODIC_CYCLE_MS,
-    RENDER_TIMEOUT, TEMPLATE_FUEL_LIMIT,
+    analyze_css_animations, apply_round_mask, encode_rgba_jpeg, flatten_rgba_to_rgb,
+    preview_html_jpeg, AnimationPlan, HtmlRenderer, MAX_HTML_FPS, MAX_HTML_OUTPUT_BYTES,
+    MAX_PERIODIC_CYCLE_MS, RENDER_TIMEOUT, TEMPLATE_FUEL_LIMIT,
 };
 pub use theme::{
     export_theme_zip, import_theme_zip, load_theme, resolve_asset_path, save_theme,

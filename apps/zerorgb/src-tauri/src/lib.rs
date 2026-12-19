@@ -195,6 +195,15 @@ pub fn run() {
             commands::admin::set_autostart,
             commands::admin::relaunch_as_admin,
             commands::admin::install_pawnio,
+            commands::html_themes::list_html_themes,
+            commands::html_themes::get_html_theme,
+            commands::html_themes::save_html_theme,
+            commands::html_themes::create_html_theme,
+            commands::html_themes::import_html_theme,
+            commands::html_themes::export_html_theme,
+            commands::html_themes::delete_html_theme,
+            commands::html_themes::preview_html,
+            commands::html_themes::html_context_sample,
         ])
         .setup(move |app| {
             let (runtime, startup_error) = match Runtime::start(RuntimeConfig::from_env()) {

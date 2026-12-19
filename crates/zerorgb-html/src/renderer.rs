@@ -747,6 +747,16 @@ pub fn apply_round_mask(rgba: &mut RgbaImage) {
     }
 }
 
+/// Encodes an `RgbaImage` (flattened onto black) to JPEG bytes.
+pub fn encode_rgba_jpeg(rgba: &RgbaImage, quality: u8) -> Result<Vec<u8>> {
+    let rgb = flatten_rgba_to_rgb(rgba);
+    let mut buf = Vec::new();
+    let mut enc = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut buf, quality);
+    enc.encode_image(&rgb)
+        .map_err(|e| HtmlError::Render(format!("jpeg encode: {e}")))?;
+    Ok(buf)
+}
+
 /// Renders a theme preview to JPEG bytes, returning `(jpeg_bytes, diagnostics)`.
 pub fn preview_html_jpeg(
     theme: ThemePackage,
@@ -754,12 +764,8 @@ pub fn preview_html_jpeg(
     time_ms: u64,
     quality: u8,
 ) -> Result<(Vec<u8>, Vec<Diagnostic>)> {
-    let mut renderer = HtmlRenderer::new(theme, ctx.screen.clone(), 30)?;
+    let mut renderer = HtmlRenderer::new(theme, ctx.screen.clone(), 10)?;
     let rgba = renderer.render_rgba(ctx, time_ms)?;
-    let rgb = flatten_rgba_to_rgb(&rgba);
-    let mut buf = Vec::new();
-    let mut enc = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut buf, quality);
-    enc.encode_image(&rgb)
-        .map_err(|e| HtmlError::Render(format!("jpeg encode: {e}")))?;
+    let buf = encode_rgba_jpeg(&rgba, quality)?;
     Ok((buf, renderer.diagnostics().to_vec()))
 }
