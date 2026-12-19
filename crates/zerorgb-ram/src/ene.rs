@@ -463,6 +463,10 @@ fn init_controller(
         max_fps: 15,
     };
 
+    // The chip keeps its direct flag across sessions (a crashed or killed run, other software):
+    // a static or effect mode written while it is still set is ignored. Start from what it says.
+    let direct = ene_read_u8(bus.as_ref(), addr, REG_DIRECT)? != 0;
+
     Ok(Some(Box::new(EneDramDriver {
         info,
         bus,
@@ -471,7 +475,7 @@ fn init_controller(
         led_count,
         supports_mode_14,
         block_write_failed,
-        direct: false,
+        direct,
         last_direct: vec![None; led_count],
         last_hw: None,
     })))
@@ -816,6 +820,26 @@ mod tests {
 
         drivers[0].shutdown();
         assert_eq!(ene_read_u8(bus.as_ref(), 0x71, REG_DIRECT).unwrap(), 0);
+    }
+
+    #[test]
+    fn static_mode_clears_a_direct_flag_left_on_by_an_earlier_session() {
+        let mut fake = FakeEneDram::new(0x71, "AUDA0-E6K5-0101", 8);
+        fake.regs.insert(REG_DIRECT, 1);
+        let bus: Arc<dyn SmbusBus> = VirtualSmbusBus::new(amd_bus_info(), Box::new(fake));
+        let mut claimed = Vec::new();
+        let mut drivers = detect(&bus, &mut claimed);
+        assert_eq!(drivers.len(), 1);
+        assert!(drivers[0]
+            .apply_hardware_mode(
+                "dram",
+                &LightingMode::Static {
+                    color: Rgb::new(255, 0, 0)
+                }
+            )
+            .unwrap());
+        assert_eq!(ene_read_u8(bus.as_ref(), 0x71, REG_DIRECT).unwrap(), 0);
+        assert_eq!(ene_read_u8(bus.as_ref(), 0x71, REG_MODE).unwrap(), 1);
     }
 
     struct BlockFailEneDram {

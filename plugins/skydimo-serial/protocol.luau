@@ -169,6 +169,15 @@ function P.fill_frame(frame, leds, colors)
 	end
 end
 
+-- The last frame is written again when nothing was sent for this long: the strip stops
+-- showing a frame it is not refreshed.
+P.KEEPALIVE_MS = 500
+
+-- `now` and `last_write` are zrgb.clock() milliseconds; `last_write` is nil before the first frame.
+function P.keepalive_due(now, last_write)
+	return last_write ~= nil and now - last_write >= P.KEEPALIVE_MS
+end
+
 -- Highest frame rate the serial link carries: 8N1 at `baud`, with 25% and 2 ms of slack.
 function P.max_fps(leds, baud)
 	local bytes = P.HEADER_LEN + leds * 3
