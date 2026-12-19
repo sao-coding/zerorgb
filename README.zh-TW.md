@@ -43,9 +43,11 @@ zerorgb 用來取代 Armoury Crate、L-Connect 3 這類原廠軟體。關閉視�
 | [`lianli-wireless`](plugins/lianli-wireless) | Lian Li 無線 TX/RX、TL V2 / SL V3 LCD 風扇 | 燈效、風扇曲線、轉速、400×400 LCD |
 | [`lianli-universal-screen`](plugins/lianli-universal-screen) | Lian Li Universal Screen 8.8" | 480×1920 LCD、60 顆 LED 燈環 |
 | [`asus-aura`](plugins/asus-aura) | ASUS Aura USB 主機板 | 多區燈效 |
+| [`gigabyte-fusion2-usb`](plugins/gigabyte-fusion2-usb) | 技嘉 RGB Fusion 2 USB 主機板（IT8297 / IT5702） | 多區燈效、D_LED 接頭逐顆燈珠、硬體燈效 |
 | [`msi-mysticlight`](plugins/msi-mysticlight) | MSI Mystic Light USB 主機板（JRGB / JRAINBOW 接頭） | 多區燈效、硬體燈效 |
 | [`asus-ene-gpu`](plugins/asus-ene-gpu) | ASUS 顯示卡（ENE，經 GPU I2C） | 燈效 |
 | [`asus-tuf-lc3-lcd`](plugins/asus-tuf-lc3-lcd) | ASUS TUF GAMING LC III 360 ARGB LCD | 320×320 LCD |
+| [`logitech-hidpp20-perkey`](plugins/logitech-hidpp20-perkey) | 使用 LIGHTSPEED 接收器的羅技逐鍵燈光鍵盤（PRO X TKL、G915 TKL…） | 逐鍵燈效 |
 | [`keychron-qmk`](plugins/keychron-qmk) | Keychron QMK/ZMK 鍵盤 | 逐鍵燈效、硬體效果 |
 | [`royuan-keyboard`](plugins/royuan-keyboard) | Royuan 鍵盤（POJUN PK02、Epomaker TH80 Pro），有線與 2.4G | 硬體效果、逐鍵燈效 |
 | 內建 `zerorgb-ram` | DDR4/DDR5 記憶體（ENE / Kingston / Corsair） | 燈效，需要 PawnIO |

@@ -1,0 +1,35 @@
+id = "community.gigabyte-fusion2-usb"
+name = "Gigabyte RGB Fusion 2 (USB mainboard lighting)"
+version = "0.1.0"
+api = "1"
+license = "AGPL-3.0-or-later"
+# Protocol knowledge: OpenRGB (GPL-2.0-or-later, compatible with AGPL-3.0-or-later), reimplemented
+# in Luau; see NOTICE.
+protocol_provenance = "gpl:OpenRGB@672e0667ef4ade3f3683af014200b13b6049e9aa"
+entry = "main.luau"
+permissions = ["hid"]
+# A frame is up to 2 x 54 header packets plus one register per on-board LED, and the first switch
+# of a header to streaming waits 50 ms; the default 100 ms (at 30 fps) is too tight.
+call_budget_ms = 300
+
+# The controller is the collection with usage 0xCC on usage page 0xFF89 (as OpenRGB detects it).
+# Windows also lists a usage 0x10 collection on the same page, which has no 0xCC feature report.
+
+# ITE IT8297 (e.g. X570 AORUS ELITE / ELITE WIFI / PRO, Z390 AORUS boards).
+[[match]]
+vid = 0x048D
+pid = 0x8297
+usage_page = 0xFF89
+usage = 0xCC
+display_name = "Gigabyte RGB Fusion 2 (IT8297)"
+
+# ITE IT5702 (same protocol and generic layout as the IT8297). Not verified on hardware.
+[[match]]
+vid = 0x048D
+pid = 0x5702
+usage_page = 0xFF89
+usage = 0xCC
+display_name = "Gigabyte RGB Fusion 2 (IT5702)"
+
+# Not matched on purpose: 0x8950, 0x5711 (IT5711, more headers and a second calibration
+# report) and 0x0414:0xA100 (GC-USB). They use other layouts; see README.md.

@@ -1,0 +1,19 @@
+{
+  "description": "Synthetic IT5702 info report (not a capture): LampArray supported (flag 0x02), LED-count classes already 64/64, both calibrations unset.",
+  "endpoints": [
+    {
+      "transport": "hid",
+      "name": "fusion2",
+      "vid": "0x048D",
+      "pid": "0x5702",
+      "usage_page": "0xFF89",
+      "usage": "0xCC",
+      "interface": 0,
+      "serial": "GBFUSION2TEST",
+      "product": "IT8297BX-GBX570",
+      "feature_responses": {
+        "0xCC": "cc01000002050001110000034954353730322d47494741425954452056332e302e31302e30000000000000000000000000000000020100007856341200000000"
+      }
+    }
+  ]
+}
