@@ -4378,8 +4378,14 @@ dependencies = [
  "anyhow",
  "chrono",
  "clap",
+ "image",
  "minisign",
+ "serde",
  "serde_json",
+ "tempfile",
+ "zerorgb-core",
+ "zerorgb-display",
+ "zerorgb-html",
  "zerorgb-store",
 ]
 

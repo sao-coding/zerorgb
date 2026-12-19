@@ -9,7 +9,7 @@ use tauri::State;
 use zerorgb_api::{ApiError, ErrorCode};
 use zerorgb_core::sensor::SensorUnit;
 use zerorgb_html::{
-    export_widget_zip, import_widget_zip, load_example_widget, load_widget, preview_html_jpeg,
+    export_widget_package, import_widget_zip, load_example_widget, load_widget, preview_html_jpeg,
     save_widget, validate_widget_id, AnimationPlan, Diagnostic, HtmlError, HtmlRenderer, NowCtx,
     ScreenCtx, SensorInput, TemplateContext, WidgetManifest, WidgetPackage,
 };
@@ -21,6 +21,8 @@ pub struct HtmlWidgetSummary {
     pub built_in: bool,
     /// An installed copy exists (so the widget can be edited and reset).
     pub installed: bool,
+    /// Origin classification (`bundled`, `store`, or `local`).
+    pub source: zerorgb_store::Source,
     pub thumbnail_data_url: Option<String>,
     pub has_animations: bool,
 }
@@ -179,10 +181,14 @@ fn widget_screen(manifest: &WidgetManifest) -> ScreenCtx {
 #[tauri::command]
 pub async fn list_html_widgets(
     state: State<'_, AppState>,
+    store: State<'_, super::store::StoreState>,
 ) -> Result<Vec<HtmlWidgetSummary>, ApiError> {
     let dir = widgets_dir()?;
     let rt = state.runtime.clone();
+    let store = store.0.clone();
     tauri::async_runtime::spawn_blocking(move || {
+        let store_installed =
+            zerorgb_store::InstalledFile::load(&store.config().store_dir().join("installed.json"));
         let mut found: Vec<(WidgetPackage, bool, bool)> = Vec::new();
         if let Ok(entries) = std::fs::read_dir(&dir) {
             for entry in entries.flatten() {
@@ -225,6 +231,15 @@ pub async fn list_html_widgets(
             let has_animations = zerorgb_html::analyze_css_animations(&[&pkg.css, &pkg.html])
                 != AnimationPlan::Static;
             let manifest = pkg.manifest.clone();
+            let source = if installed {
+                if store_installed.widgets.iter().any(|r| r.id == manifest.id) {
+                    zerorgb_store::Source::Store
+                } else {
+                    zerorgb_store::Source::Local
+                }
+            } else {
+                zerorgb_store::Source::Bundled
+            };
             let thumbnail_data_url = preview_html_jpeg(pkg, &ctx, 0, 75)
                 .ok()
                 .map(|(jpeg, _)| to_data_url(&jpeg));
@@ -232,6 +247,7 @@ pub async fn list_html_widgets(
                 manifest,
                 built_in,
                 installed,
+                source,
                 thumbnail_data_url,
                 has_animations,
             });
@@ -257,12 +273,14 @@ pub async fn get_html_widget(id: String) -> Result<HtmlWidgetSource, ApiError> {
 
 #[tauri::command]
 pub async fn save_html_widget(
+    store: State<'_, super::store::StoreState>,
     manifest: WidgetManifest,
     html: String,
     css: String,
 ) -> Result<Vec<Diagnostic>, ApiError> {
     let dir = widgets_dir()?.join(&manifest.id);
     save_widget(&dir, &manifest, &html, &css).map_err(map_html_err)?;
+    let _ = store.0.mark_widget_local(&manifest.id);
 
     let pkg = WidgetPackage {
         manifest,
@@ -324,11 +342,17 @@ pub async fn create_html_widget(
 }
 
 #[tauri::command]
-pub async fn import_html_widget(zip_path: String) -> Result<WidgetManifest, ApiError> {
+pub async fn import_html_widget(
+    store: State<'_, super::store::StoreState>,
+    zip_path: String,
+) -> Result<WidgetManifest, ApiError> {
     let root = widgets_dir()?;
     let path = PathBuf::from(zip_path);
+    let store = store.0.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        import_widget_zip(&path, &root).map_err(map_html_err)
+        let manifest = import_widget_zip(&path, &root).map_err(map_html_err)?;
+        let _ = store.mark_widget_local(&manifest.id);
+        Ok(manifest)
     })
     .await
     .map_err(|e| ApiError::new(ErrorCode::Internal, format!("task failed: {e}")))?
@@ -337,16 +361,10 @@ pub async fn import_html_widget(zip_path: String) -> Result<WidgetManifest, ApiE
 #[tauri::command]
 pub async fn export_html_widget(id: String, zip_path: String) -> Result<(), ApiError> {
     validate_widget_id(&id).map_err(map_html_err)?;
-    let (pkg, _, installed) = find_widget(&id)?;
+    let (pkg, _, _) = find_widget(&id)?;
     let out = PathBuf::from(zip_path);
     tauri::async_runtime::spawn_blocking(move || {
-        if installed {
-            let dir = pkg.dir.clone().unwrap_or_default();
-            export_widget_zip(&dir, &out).map_err(map_html_err)
-        } else {
-            // A built-in example has no folder: bundle it like a one-widget design.
-            zerorgb_html::export_design_bundle("{}", &[pkg], &out).map_err(map_html_err)
-        }
+        export_widget_package(&pkg, &out).map_err(map_html_err)
     })
     .await
     .map_err(|e| ApiError::new(ErrorCode::Internal, format!("task failed: {e}")))?

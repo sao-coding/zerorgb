@@ -428,6 +428,30 @@ pub fn export_widget_zip(widget_dir: &Path, zip_path: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Exports any [`WidgetPackage`] (on disk or built-in in-memory) to a `.zip` file at `zip_path`.
+pub fn export_widget_package(pkg: &WidgetPackage, zip_path: &Path) -> Result<()> {
+    if let Some(dir) = pkg.dir.as_deref().filter(|d| d.is_dir()) {
+        return export_widget_zip(dir, zip_path);
+    }
+    validate_widget_id(&pkg.manifest.id)?;
+    let file = fs::File::create(zip_path)?;
+    let mut writer = ZipWriter::new(file);
+    let options = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+    let zip_err = |e: zip::result::ZipError| HtmlError::InvalidZip(e.to_string());
+    let manifest = serde_json::to_string_pretty(&pkg.manifest)
+        .map_err(|e| HtmlError::InvalidWidget(format!("serialize widget.json: {e}")))?;
+    for (name, text) in [
+        ("widget.json", manifest.as_str()),
+        ("widget.html", pkg.html.as_str()),
+        ("style.css", pkg.css.as_str()),
+    ] {
+        writer.start_file(name, options).map_err(zip_err)?;
+        writer.write_all(text.as_bytes())?;
+    }
+    writer.finish().map_err(zip_err)?;
+    Ok(())
+}
+
 fn add_dir_to_zip<W: Write + std::io::Seek>(
     root: &Path,
     dir: &Path,
@@ -495,6 +519,340 @@ pub fn export_design_bundle(
     }
     writer.finish().map_err(zip_err)?;
     Ok(())
+}
+
+/// Summary returned after importing a design `.zip` bundle.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ImportedDesign {
+    pub id: String,
+    pub name: String,
+    pub imported_widgets: Vec<String>,
+    pub skipped_local_widgets: Vec<String>,
+}
+
+/// Kind of package contained in a `.zip` file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ZipPackageKind {
+    Widget,
+    Design,
+}
+
+/// Detects whether a `.zip` file contains a widget package or a design package.
+pub fn detect_zip_package_kind(zip_path: &Path) -> Result<ZipPackageKind> {
+    let file = fs::File::open(zip_path)?;
+    let mut archive =
+        ZipArchive::new(file).map_err(|e| HtmlError::InvalidZip(format!("bad zip: {e}")))?;
+    let mut has_design = false;
+    let mut has_widget = false;
+    for i in 0..archive.len() {
+        let entry = archive
+            .by_index(i)
+            .map_err(|e| HtmlError::InvalidZip(e.to_string()))?;
+        let name = entry
+            .name()
+            .map_err(|e| HtmlError::InvalidZip(e.to_string()))?
+            .replace('\\', "/");
+        let base = name.trim_matches('/');
+        if base == "design.json" || base.ends_with("/design.json") && base.matches('/').count() == 1
+        {
+            has_design = true;
+        }
+        if base == "widget.html" || base == "widget.json" {
+            has_widget = true;
+        }
+    }
+    if has_design {
+        Ok(ZipPackageKind::Design)
+    } else if has_widget {
+        Ok(ZipPackageKind::Widget)
+    } else {
+        // Fallback: check 1-level nested widget.html / widget.json
+        for i in 0..archive.len() {
+            let entry = archive
+                .by_index(i)
+                .map_err(|e| HtmlError::InvalidZip(e.to_string()))?;
+            let name = entry
+                .name()
+                .map_err(|e| HtmlError::InvalidZip(e.to_string()))?
+                .replace('\\', "/");
+            if (name.ends_with("/widget.html") || name.ends_with("/widget.json"))
+                && name.matches('/').count() == 1
+            {
+                return Ok(ZipPackageKind::Widget);
+            }
+        }
+        Err(HtmlError::InvalidZip(
+            "zip does not contain design.json or widget.json/widget.html".into(),
+        ))
+    }
+}
+
+/// Normalize a `SavedCanvasDesign` JSON (`layers` in pixels) into a `DesignPackage` JSON
+/// (`widgets` in normalized 0..1 coordinates) when importing user-exported design zips.
+fn normalize_design_json(bytes: &[u8]) -> Result<(String, String, Vec<u8>)> {
+    let mut val: serde_json::Value = serde_json::from_slice(bytes)
+        .map_err(|e| HtmlError::InvalidZip(format!("invalid design.json: {e}")))?;
+    let id = val
+        .get("id")
+        .and_then(|v| v.as_str())
+        .ok_or_else(|| HtmlError::InvalidZip("design.json missing id".into()))?
+        .to_owned();
+    validate_widget_id(&id)?;
+    let name = val
+        .get("name")
+        .and_then(|v| v.as_str())
+        .unwrap_or(&id)
+        .to_owned();
+
+    // If exported from SavedCanvasDesign (`layers` + `width` + `height`), normalize into `widgets`.
+    if val.get("widgets").is_none() {
+        if let Some(layers) = val.get("layers").and_then(|v| v.as_array()).cloned() {
+            let width = val
+                .get("width")
+                .and_then(serde_json::Value::as_f64)
+                .unwrap_or(320.0)
+                .max(1.0);
+            let height = val
+                .get("height")
+                .and_then(serde_json::Value::as_f64)
+                .unwrap_or(320.0)
+                .max(1.0);
+            let round = val
+                .get("round")
+                .and_then(serde_json::Value::as_bool)
+                .unwrap_or(false);
+            let w_u32 = width.round() as u32;
+            let h_u32 = height.round() as u32;
+            let mut targets = vec![serde_json::json!({ "width": w_u32, "height": h_u32 })];
+            if round {
+                targets.push(serde_json::json!({ "aspect": "round" }));
+            } else if w_u32 == h_u32 {
+                targets.push(serde_json::json!({ "aspect": "square" }));
+            } else if w_u32 > h_u32 * 2 {
+                targets.push(serde_json::json!({ "aspect": "wide" }));
+            } else if h_u32 > w_u32 {
+                targets.push(serde_json::json!({ "aspect": "portrait" }));
+            }
+            let norm_widgets: Vec<serde_json::Value> = layers
+                .into_iter()
+                .map(|mut l| {
+                    let x = l
+                        .get("x")
+                        .and_then(serde_json::Value::as_f64)
+                        .unwrap_or(0.0)
+                        / width;
+                    let y = l
+                        .get("y")
+                        .and_then(serde_json::Value::as_f64)
+                        .unwrap_or(0.0)
+                        / height;
+                    let w = l
+                        .get("w")
+                        .and_then(serde_json::Value::as_f64)
+                        .unwrap_or(width)
+                        / width;
+                    let h = l
+                        .get("h")
+                        .and_then(serde_json::Value::as_f64)
+                        .unwrap_or(height)
+                        / height;
+                    if let Some(obj) = l.as_object_mut() {
+                        obj.remove("id");
+                        obj.insert("x".into(), serde_json::json!(x));
+                        obj.insert("y".into(), serde_json::json!(y));
+                        obj.insert("w".into(), serde_json::json!(w));
+                        obj.insert("h".into(), serde_json::json!(h));
+                    }
+                    l
+                })
+                .collect();
+            let obj = val
+                .as_object_mut()
+                .ok_or_else(|| HtmlError::InvalidZip("design.json must be a JSON object".into()))?;
+            obj.remove("layers");
+            obj.remove("width");
+            obj.remove("height");
+            obj.remove("round");
+            obj.remove("updated_at");
+            obj.entry("version")
+                .or_insert_with(|| serde_json::json!("1.0.0"));
+            obj.entry("targets")
+                .or_insert_with(|| serde_json::json!(targets));
+            obj.insert("widgets".into(), serde_json::json!(norm_widgets));
+        } else {
+            return Err(HtmlError::InvalidZip(
+                "design.json must contain `widgets` or `layers`".into(),
+            ));
+        }
+    }
+
+    let out_bytes = serde_json::to_vec_pretty(&val)
+        .map_err(|e| HtmlError::InvalidZip(format!("serialize design.json: {e}")))?;
+    Ok((id, name, out_bytes))
+}
+
+/// Imports a design `.zip` (with `design.json` and optional `widgets/<id>/...` bundles) into
+/// `designs_root/<id>/` and `widgets_root/<wid>/`, never overwriting widgets for which
+/// `is_local_widget(wid)` returns true.
+pub fn import_design_zip(
+    zip_path: &Path,
+    designs_root: &Path,
+    widgets_root: &Path,
+    is_local_widget: impl Fn(&str) -> bool,
+) -> Result<ImportedDesign> {
+    let file = fs::File::open(zip_path)?;
+    let mut archive =
+        ZipArchive::new(file).map_err(|e| HtmlError::InvalidZip(format!("bad zip: {e}")))?;
+
+    if archive.len() > MAX_ZIP_ENTRIES {
+        return Err(HtmlError::InvalidZip(format!(
+            "too many zip entries (max {MAX_ZIP_ENTRIES})"
+        )));
+    }
+
+    let mut has_root_design = false;
+    let mut top_dirs = std::collections::HashSet::new();
+    for i in 0..archive.len() {
+        let entry = archive
+            .by_index(i)
+            .map_err(|e| HtmlError::InvalidZip(e.to_string()))?;
+        let name = entry
+            .name()
+            .map_err(|e| HtmlError::InvalidZip(e.to_string()))?
+            .replace('\\', "/");
+        if name == "design.json" {
+            has_root_design = true;
+        }
+        if let Some(first) = name.split('/').next() {
+            if !first.is_empty() {
+                top_dirs.insert(first.to_owned());
+            }
+        }
+    }
+    let strip_prefix = if !has_root_design && top_dirs.len() == 1 {
+        top_dirs.into_iter().next()
+    } else {
+        None
+    };
+
+    let mut total_bytes: u64 = 0;
+    let mut design_files: Vec<(PathBuf, Vec<u8>)> = Vec::new();
+    let mut widget_files: HashMap<String, Vec<(PathBuf, Vec<u8>)>> = HashMap::new();
+    let mut design_json_bytes: Option<Vec<u8>> = None;
+
+    for i in 0..archive.len() {
+        let mut entry = archive
+            .by_index(i)
+            .map_err(|e| HtmlError::InvalidZip(e.to_string()))?;
+        if entry.is_dir() {
+            continue;
+        }
+        let raw_name = entry
+            .name()
+            .map_err(|e| HtmlError::InvalidZip(e.to_string()))?
+            .replace('\\', "/");
+        let trimmed = match &strip_prefix {
+            Some(prefix) => raw_name
+                .strip_prefix(prefix)
+                .and_then(|s| s.strip_prefix('/'))
+                .unwrap_or(&raw_name),
+            None => &raw_name,
+        };
+        if trimmed.is_empty() {
+            continue;
+        }
+        let rel = validate_relative_path(trimmed)?;
+        check_zip_entry_allowed(&rel)?;
+
+        let declared = entry.size();
+        if total_bytes.saturating_add(declared) > MAX_WIDGET_ZIP_BYTES {
+            return Err(HtmlError::InvalidZip(format!(
+                "design exceeds {} MB limit",
+                MAX_WIDGET_ZIP_BYTES / (1024 * 1024)
+            )));
+        }
+        let mut buf = Vec::with_capacity(declared.min(1024 * 1024) as usize);
+        let mut limited = (&mut entry).take(MAX_WIDGET_ZIP_BYTES - total_bytes + 1);
+        limited.read_to_end(&mut buf)?;
+        total_bytes = total_bytes.saturating_add(buf.len() as u64);
+        if total_bytes > MAX_WIDGET_ZIP_BYTES {
+            return Err(HtmlError::InvalidZip(format!(
+                "design exceeds {} MB limit",
+                MAX_WIDGET_ZIP_BYTES / (1024 * 1024)
+            )));
+        }
+
+        let norm_rel = rel.to_string_lossy().replace('\\', "/");
+        if norm_rel == "preview.png" && buf.len() > MAX_DATA_URL_BYTES {
+            return Err(HtmlError::InvalidZip(
+                "preview.png exceeds 1 MB limit".into(),
+            ));
+        }
+
+        if let Some(rest) = norm_rel.strip_prefix("widgets/") {
+            let mut parts = rest.splitn(2, '/');
+            let wid = parts.next().unwrap_or("");
+            let sub = parts.next().unwrap_or("");
+            if !wid.is_empty() && !sub.is_empty() {
+                validate_widget_id(wid)?;
+                let sub_rel = validate_relative_path(sub)?;
+                widget_files
+                    .entry(wid.to_owned())
+                    .or_default()
+                    .push((sub_rel, buf));
+            }
+        } else if norm_rel == "design.json" {
+            design_json_bytes = Some(buf);
+        } else {
+            design_files.push((rel, buf));
+        }
+    }
+
+    let raw_design = design_json_bytes
+        .ok_or_else(|| HtmlError::InvalidZip("missing design.json in zip".into()))?;
+    let (id, name, normalized_json) = normalize_design_json(&raw_design)?;
+
+    let dest_dir = designs_root.join(&id);
+    fs::create_dir_all(&dest_dir)?;
+    fs::write(dest_dir.join("design.json"), normalized_json)?;
+    for (rel, data) in design_files {
+        let out = dest_dir.join(&rel);
+        if let Some(parent) = out.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        fs::write(out, data)?;
+    }
+
+    let mut imported_widgets = Vec::new();
+    let mut skipped_local_widgets = Vec::new();
+    for (wid, wfiles) in widget_files {
+        if !wfiles.iter().any(|(p, _)| p == Path::new("widget.html")) {
+            continue;
+        }
+        if is_local_widget(&wid) {
+            skipped_local_widgets.push(wid);
+            continue;
+        }
+        let w_dest = widgets_root.join(&wid);
+        fs::create_dir_all(&w_dest)?;
+        for (rel, data) in wfiles {
+            let out = w_dest.join(&rel);
+            if let Some(parent) = out.parent() {
+                fs::create_dir_all(parent)?;
+            }
+            fs::write(out, data)?;
+        }
+        imported_widgets.push(wid);
+    }
+    imported_widgets.sort();
+    skipped_local_widgets.sort();
+
+    Ok(ImportedDesign {
+        id,
+        name,
+        imported_widgets,
+        skipped_local_widgets,
+    })
 }
 
 fn add_assets<W: Write + std::io::Seek>(

@@ -36,6 +36,10 @@ import type {
   StoreSettings,
   StoreSettingsView,
   StoreUpdate,
+  InstallDesignOutcome,
+  ImportedDesignResult,
+  ImportedPackageSummary,
+  LocalDesignSummary,
   ProfileMeta,
   ProfilesPayload,
   Query,
@@ -211,7 +215,15 @@ export const storeUpdates = () => invoke<StoreUpdate[]>("store_updates");
 export const storeRecommendations = () => invoke<{ entry: StoreEntry }[]>("store_recommendations");
 export const storeInstall = (id: string) => invoke<{ id: string; version: string }>("store_install", { id });
 export const storeUninstall = (id: string) => invoke<void>("store_uninstall", { id });
+export const storeInstallWidget = (id: string) =>
+  invoke<{ id: string; version: string }>("store_install_widget", { id });
+export const storeUninstallWidget = (id: string) => invoke<void>("store_uninstall_widget", { id });
+export const storeInstallDesign = (id: string) => invoke<InstallDesignOutcome>("store_install_design", { id });
+export const storeUninstallDesign = (id: string) => invoke<void>("store_uninstall_design", { id });
 export const storeInstalled = () => invoke<StoreInstalled[]>("store_installed");
+export const listLocalDesigns = () => invoke<LocalDesignSummary[]>("list_local_designs");
+export const importDesignZip = (zipPath: string) => invoke<ImportedDesignResult>("import_design_zip", { zipPath });
+export const importPackageZip = (zipPath: string) => invoke<ImportedPackageSummary>("import_package_zip", { zipPath });
 export const storeGetSettings = () => invoke<StoreSettingsView>("store_get_settings");
 export const storeSetSettings = (settings: StoreSettings) => invoke<void>("store_set_settings", { settings });
 

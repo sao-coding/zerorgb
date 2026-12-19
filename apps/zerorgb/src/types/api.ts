@@ -724,7 +724,90 @@ export interface StoreEntry {
   compat: StoreCompat;
   matched_devices: StoreDeviceHint[];
 }
+export type PackageKind = "plugin" | "widget" | "design";
+export interface StoreWidgetSize {
+  w: number;
+  h: number;
+}
+export type DesignTarget = { width: number; height: number } | { aspect: string };
+export interface DesignWidgetDep {
+  id: string;
+  version?: string | null;
+}
+export interface StoreWidgetEntry {
+  id: string;
+  name: string;
+  names?: Record<string, string>;
+  version: string;
+  author: string;
+  license: string;
+  description?: Record<string, string>;
+  tags: string[];
+  default_size: StoreWidgetSize;
+  min_size?: StoreWidgetSize | null;
+  aspect?: number | null;
+  fps?: number | null;
+  min_app_version: string;
+  preview_url?: string | null;
+  url: string;
+  sha256: string;
+  size: number;
+  content_hash: string;
+  source: PluginSource | null;
+  installed_version: string | null;
+  update_available: boolean;
+  compat: StoreCompat;
+}
+export interface StoreDesignEntry {
+  id: string;
+  name: string;
+  names?: Record<string, string>;
+  version: string;
+  author: string;
+  license: string;
+  description?: Record<string, string>;
+  targets: DesignTarget[];
+  widgets: DesignWidgetDep[];
+  min_app_version: string;
+  preview_url?: string | null;
+  url: string;
+  sha256: string;
+  size: number;
+  content_hash: string;
+  source: PluginSource | null;
+  installed_version: string | null;
+  update_available: boolean;
+  compat: StoreCompat;
+}
+export interface LocalDesignSummary {
+  id: string;
+  name: string;
+  version: string;
+  author: string;
+  license: string;
+  targets: DesignTarget[];
+  widgets: DesignWidgetDep[];
+  source: PluginSource;
+  thumbnail_data_url?: string | null;
+}
+export interface InstallDesignOutcome {
+  design: { id: string; version: string };
+  installed_widgets: string[];
+  skipped_local_widgets: string[];
+}
+export interface ImportedDesignResult {
+  id: string;
+  name: string;
+  imported_widgets: string[];
+  skipped_local_widgets: string[];
+}
+export interface ImportedPackageSummary {
+  kind: "widget" | "design";
+  id: string;
+  name: string;
+}
 export interface StoreUpdate {
+  kind?: PackageKind;
   id: string;
   name: string;
   installed_version: string;
@@ -736,6 +819,8 @@ export interface StoreIndexView {
   fetched_from_cache: boolean;
   refresh_error: string | null;
   entries: StoreEntry[];
+  widgets?: StoreWidgetEntry[];
+  designs?: StoreDesignEntry[];
   recommendations: { entry: StoreEntry }[];
   updates: StoreUpdate[];
 }

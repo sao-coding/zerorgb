@@ -34,6 +34,7 @@ import {
   duplicateCanvas,
   errorMessage,
   exportCanvasZip,
+  importDesignZip,
   listCanvases,
   previewWidgetSample,
   renameCanvas,
@@ -41,7 +42,13 @@ import {
 } from "@/lib/api";
 import { instantiateTemplate, listDesignTemplates, templateFits, type DesignTemplate } from "@/lib/design-templates";
 import { effectiveSize, mediaFileName } from "@/lib/display-utils";
-import { createHtmlWidget, importHtmlWidget, listHtmlWidgets, type HtmlWidgetSummary } from "@/lib/html-widgets";
+import {
+  createHtmlWidget,
+  exportHtmlWidget,
+  importHtmlWidget,
+  listHtmlWidgets,
+  type HtmlWidgetSummary,
+} from "@/lib/html-widgets";
 import { notify } from "@/lib/notify";
 import type { CanvasLayer, DisplayInfo, ParamValue, Rgb, SavedCanvasSummary } from "@/types/api";
 import { cn } from "cn";
@@ -519,9 +526,9 @@ export function CanvasEditor({
   }, [reloadWidgets]);
 
   useEffect(() => {
-    if (!showPresets || templates.length > 0) return;
+    if (!showPresets) return;
     void listDesignTemplates().then(setTemplates);
-  }, [showPresets, templates.length]);
+  }, [showPresets]);
 
   /** Add an HTML widget at its default size (shrunk to fit the screen), centered. */
   const insertHtmlWidget = (item: HtmlWidgetSummary) => {
@@ -573,6 +580,46 @@ export function CanvasEditor({
       const manifest = await importHtmlWidget(file);
       reloadWidgets();
       notify.success(t("displays.html.imported", { name: manifest.name }));
+    } catch (e) {
+      notify.error(errorMessage(e));
+    }
+  };
+
+  const handleExportWidget = async (widgetId: string) => {
+    try {
+      const dest = await saveDialog({
+        defaultPath: `${widgetId}.zip`,
+        filters: [{ name: "ZIP", extensions: ["zip"] }],
+      });
+      if (!dest) return;
+      await exportHtmlWidget(widgetId, dest);
+      notify.success(t("displays.html.exported"));
+    } catch (e) {
+      notify.error(errorMessage(e));
+    }
+  };
+
+  const handleImportDesign = async () => {
+    try {
+      const file = await open({
+        multiple: false,
+        directory: false,
+        filters: [{ name: "ZIP", extensions: ["zip"] }],
+      });
+      if (typeof file !== "string") return;
+      const res = await importDesignZip(file);
+      reloadWidgets();
+      const nextTemplates = await listDesignTemplates();
+      setTemplates(nextTemplates);
+      const tpl = nextTemplates.find((x) => x.id === `design:${res.id}`);
+      if (tpl) {
+        const inst = instantiateTemplate(tpl, size.width, size.height);
+        setDesignName(res.name);
+        setLocalImage(null);
+        setScene(inst.background_color, inst.layers);
+        setSelectedId(inst.layers.at(-1)?.id ?? null);
+      }
+      notify.success(t("displays.canvas.importedDesign", { name: res.name }));
     } catch (e) {
       notify.error(errorMessage(e));
     }
@@ -1280,6 +1327,7 @@ export function CanvasEditor({
               onUpdateKind={updateLayerKind}
               htmlWidgets={htmlWidgets}
               onEditCode={(widgetId) => void editWidgetCode(selectedLayer?.id ?? "", widgetId)}
+              onExportWidget={(widgetId) => void handleExportWidget(widgetId)}
             />
           </div>
         </div>
@@ -1313,6 +1361,7 @@ export function CanvasEditor({
             }
           })();
         }}
+        onImport={() => void handleImportDesign()}
         onRename={(id, name) => {
           void renameCanvas(id, name).then(refreshSaved);
         }}

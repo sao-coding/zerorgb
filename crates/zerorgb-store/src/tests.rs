@@ -262,6 +262,7 @@ fn version_compare_and_bump_rule() {
         schema: 1,
         generated_at: String::new(),
         plugins: vec![],
+        items: vec![],
     };
     assert_eq!(
         check_version_bumps(&empty, &cur),
@@ -486,6 +487,7 @@ fn recommendation_matching() {
         schema: 1,
         generated_at: String::new(),
         plugins: vec![entry.clone()],
+        items: vec![],
     };
     let views = |loaded: &[LoadedPlugin], app: &str, api: &str| {
         entry_views(&index, loaded, &present, app, api)
@@ -555,6 +557,8 @@ fn setup(pubkey: &str) -> (tempfile::TempDir, Store, Net) {
         pubkey: pubkey.to_owned(),
         app_version: "0.1.0".into(),
         supported_api: "1".into(),
+        built_in_widgets: vec![],
+        built_in_designs: vec![],
     };
     (dir, Store::with_fetch(cfg, Box::new(net.clone())), net)
 }
@@ -777,4 +781,309 @@ fn settings_default_and_roundtrip() {
             ..StoreSettings::default()
         })
         .is_err());
+}
+
+// ---- Phase E: mixed-kind index, widgets, designs, dependencies, local protection -------------
+
+fn write_widget(root: &Path, id: &str, version: &str) {
+    let d = root.join(id);
+    std::fs::create_dir_all(&d).unwrap();
+    std::fs::write(
+        d.join("widget.json"),
+        serde_json::json!({
+            "id": id,
+            "name": format!("Widget {id}"),
+            "author": "zerorgb",
+            "version": version,
+            "license": "MIT",
+            "default_size": { "w": 240, "h": 160 },
+            "min_size": { "w": 120, "h": 80 },
+            "tags": ["card"],
+            "min_app_version": "0.1.0"
+        })
+        .to_string(),
+    )
+    .unwrap();
+    std::fs::write(
+        d.join("widget.html"),
+        "<div>{{ cpu.temp.value | default('--') }}</div>",
+    )
+    .unwrap();
+    std::fs::write(d.join("style.css"), "div { color: #fff; }").unwrap();
+}
+
+fn write_design(root: &Path, id: &str, version: &str, widget_id: &str) {
+    let d = root.join(id);
+    std::fs::create_dir_all(&d).unwrap();
+    std::fs::write(
+        d.join("design.json"),
+        serde_json::json!({
+            "id": id,
+            "name": format!("Design {id}"),
+            "author": "zerorgb",
+            "version": version,
+            "license": "MIT",
+            "targets": [{ "width": 1920, "height": 480 }, { "aspect": "wide" }],
+            "background_color": "#050a18",
+            "widgets": [
+                {
+                    "x": 0.1, "y": 0.1, "w": 0.4, "h": 0.8,
+                    "kind": { "type": "html", "widget": widget_id, "version": "1.0.0", "params": {} }
+                }
+            ]
+        })
+        .to_string(),
+    )
+    .unwrap();
+}
+
+fn publish_full(
+    net: &Net,
+    kp: &minisign::KeyPair,
+    plugins: Option<&Path>,
+    widgets: Option<&Path>,
+    designs: Option<&Path>,
+    base: &str,
+) -> Index {
+    let b = build_full_index(
+        plugins,
+        widgets,
+        designs,
+        &std::collections::BTreeMap::new(),
+        &BuildOptions {
+            base_url: base.into(),
+            ..opts()
+        },
+    )
+    .unwrap();
+    let bytes = index_to_bytes(&b.index);
+    let mut m = net.0.lock().unwrap();
+    m.insert(DEFAULT_INDEX_URL.into(), bytes.clone());
+    m.insert(
+        format!("{DEFAULT_INDEX_URL}.minisig"),
+        sign(kp, &bytes).into_bytes(),
+    );
+    for (n, z) in b.zips {
+        m.insert(format!("{base}/{n}"), z);
+    }
+    for (n, p) in b.previews {
+        m.insert(format!("{base}/{n}"), p);
+    }
+    b.index
+}
+
+#[test]
+fn mixed_kind_index_parsing_and_legacy_compatibility() {
+    /// Exact shape of the released v0.1/v0.2 `Index` before Phase E (no `items`, no `kind`).
+    #[derive(serde::Deserialize)]
+    struct LegacyIndex {
+        schema: u32,
+        generated_at: String,
+        plugins: Vec<IndexEntry>,
+    }
+
+    let plugins_dir = tempfile::tempdir().unwrap();
+    let widgets_dir = tempfile::tempdir().unwrap();
+    let designs_dir = tempfile::tempdir().unwrap();
+    write_plugin(plugins_dir.path(), "p", MANIFEST);
+    write_widget(widgets_dir.path(), "stat-card", "1.0.0");
+    write_design(designs_dir.path(), "wide-dash", "1.0.0", "stat-card");
+
+    let built = build_full_index(
+        Some(plugins_dir.path()),
+        Some(widgets_dir.path()),
+        Some(designs_dir.path()),
+        &std::collections::BTreeMap::new(),
+        &opts(),
+    )
+    .unwrap();
+    let bytes = index_to_bytes(&built.index);
+
+    // 1. Released parser ignores `items` (widgets/designs) and keeps only plugins.
+    let legacy: LegacyIndex = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(legacy.schema, 1);
+    assert!(!legacy.generated_at.is_empty());
+    assert_eq!(legacy.plugins.len(), 1);
+    assert_eq!(legacy.plugins[0].id, "community.test-kbd");
+
+    // 2. Current parser preserves plugins, widgets, designs AND ignores unknown future kinds.
+    let mut raw: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    raw["items"]
+        .as_array_mut()
+        .unwrap()
+        .push(serde_json::json!({
+            "kind": "shader_pack",
+            "id": "future-thing",
+            "version": "1.0.0",
+            "extra_field": [1, 2, 3]
+        }));
+    let mixed_bytes = serde_json::to_vec(&raw).unwrap();
+    let parsed = parse_index(&mixed_bytes).unwrap();
+    assert_eq!(parsed.plugins.len(), 1);
+    assert_eq!(parsed.widgets().count(), 1);
+    assert_eq!(parsed.designs().count(), 1);
+    assert_eq!(parsed.widgets().next().unwrap().id, "stat-card");
+    assert_eq!(parsed.designs().next().unwrap().id, "wide-dash");
+}
+
+#[test]
+fn widget_and_design_install_dependency_update_uninstall_and_local_protection() {
+    let plugins_dir = tempfile::tempdir().unwrap();
+    let widgets_dir = tempfile::tempdir().unwrap();
+    let designs_dir = tempfile::tempdir().unwrap();
+    write_plugin(plugins_dir.path(), "p", MANIFEST);
+    write_widget(widgets_dir.path(), "dep-card", "1.0.0");
+    write_widget(widgets_dir.path(), "local-card", "1.0.0");
+    write_design(designs_dir.path(), "my-dash", "1.0.0", "dep-card");
+    write_design(designs_dir.path(), "local-dash", "1.0.0", "local-card");
+
+    let (kp, pk) = keypair();
+    let (dir, store, net) = setup(&pk);
+
+    // Pre-seed `local-card` on disk without a store record -> must be classified Local and never overwritten.
+    let local_widget_dir = dir.path().join("widgets/local-card");
+    std::fs::create_dir_all(&local_widget_dir).unwrap();
+    std::fs::write(
+        local_widget_dir.join("widget.html"),
+        "<div>CUSTOM LOCAL</div>",
+    )
+    .unwrap();
+    std::fs::write(
+        local_widget_dir.join("widget.json"),
+        br#"{"id":"local-card","name":"My Local Card","version":"0.9.0","license":"MIT"}"#,
+    )
+    .unwrap();
+
+    publish_full(
+        &net,
+        &kp,
+        Some(plugins_dir.path()),
+        Some(widgets_dir.path()),
+        Some(designs_dir.path()),
+        "https://dl.invalid/x",
+    );
+    let loaded = store.refresh().unwrap();
+
+    // Local widget is marked Local and update_available is false even though store has 1.0.0 > 0.9.0.
+    let w_views = store.widget_views(&loaded.index);
+    let local_view = w_views.iter().find(|w| w.entry.id == "local-card").unwrap();
+    assert_eq!(local_view.source, Some(Source::Local));
+    assert!(!local_view.update_available);
+
+    // Direct store install refuses to overwrite a Local widget.
+    assert!(matches!(
+        store.install_widget("local-card"),
+        Err(StoreError::Package(_))
+    ));
+    assert_eq!(
+        std::fs::read_to_string(local_widget_dir.join("widget.html")).unwrap(),
+        "<div>CUSTOM LOCAL</div>"
+    );
+
+    // Installing `my-dash` also installs its dependency `dep-card`.
+    let outcome = store.install_design("my-dash").unwrap();
+    assert_eq!(outcome.design.id, "my-dash");
+    assert_eq!(outcome.installed_widgets, ["dep-card"]);
+    assert!(outcome.skipped_local_widgets.is_empty());
+    assert!(dir.path().join("designs/my-dash/design.json").is_file());
+    assert!(dir.path().join("widgets/dep-card/widget.html").is_file());
+
+    // Installing `local-dash` (which depends on `local-card`) installs the design and skips overwriting `local-card`.
+    let outcome2 = store.install_design("local-dash").unwrap();
+    assert!(outcome2.installed_widgets.is_empty());
+    assert_eq!(outcome2.skipped_local_widgets, ["local-card"]);
+    assert_eq!(
+        std::fs::read_to_string(local_widget_dir.join("widget.html")).unwrap(),
+        "<div>CUSTOM LOCAL</div>"
+    );
+
+    // Publish v1.1.0 for `dep-card` and `my-dash`: updates appear and install cleanly.
+    write_widget(widgets_dir.path(), "dep-card", "1.1.0");
+    write_design(designs_dir.path(), "my-dash", "1.1.0", "dep-card");
+    publish_full(
+        &net,
+        &kp,
+        Some(plugins_dir.path()),
+        Some(widgets_dir.path()),
+        Some(designs_dir.path()),
+        "https://dl.invalid/x",
+    );
+    let loaded2 = store.refresh().unwrap();
+    let view = store.view(&loaded2, &[], &[]);
+    assert!(view.updates.iter().any(|u| u.kind == PackageKind::Widget
+        && u.id == "dep-card"
+        && u.available_version == "1.1.0"));
+    assert!(view.updates.iter().any(|u| u.kind == PackageKind::Design
+        && u.id == "my-dash"
+        && u.available_version == "1.1.0"));
+    assert!(!view.updates.iter().any(|u| u.id == "local-card"));
+
+    store.install_design("my-dash").unwrap();
+    let rec_w = store.widget_views(&loaded2.index);
+    let dep_v = rec_w.iter().find(|w| w.entry.id == "dep-card").unwrap();
+    assert_eq!(dep_v.installed_version.as_deref(), Some("1.1.0"));
+    assert!(!dep_v.update_available);
+
+    // Uninstall store-installed widget and design; local widget cannot be uninstalled through store.
+    assert!(matches!(
+        store.uninstall_widget("local-card"),
+        Err(StoreError::NotFound(_))
+    ));
+    assert!(local_widget_dir.is_dir());
+
+    store.uninstall_design("my-dash").unwrap();
+    assert!(!dir.path().join("designs/my-dash").exists());
+    store.uninstall_widget("dep-card").unwrap();
+    assert!(!dir.path().join("widgets/dep-card").exists());
+}
+
+#[test]
+fn widget_and_design_version_bump_rule() {
+    let widgets_dir = tempfile::tempdir().unwrap();
+    let designs_dir = tempfile::tempdir().unwrap();
+    write_widget(widgets_dir.path(), "card", "1.0.0");
+    write_design(designs_dir.path(), "dash", "1.0.0", "card");
+
+    let prev = build_full_index(
+        None,
+        Some(widgets_dir.path()),
+        Some(designs_dir.path()),
+        &std::collections::BTreeMap::new(),
+        &opts(),
+    )
+    .unwrap()
+    .index;
+    assert!(check_version_bumps(&prev, &prev).is_empty());
+
+    // Modify widget html without bumping version -> error.
+    std::fs::write(
+        widgets_dir.path().join("card/widget.html"),
+        "<div>changed</div>",
+    )
+    .unwrap();
+    let cur = build_full_index(
+        None,
+        Some(widgets_dir.path()),
+        Some(designs_dir.path()),
+        &std::collections::BTreeMap::new(),
+        &opts(),
+    )
+    .unwrap()
+    .index;
+    let errs = check_version_bumps(&prev, &cur);
+    assert_eq!(errs.len(), 1);
+    assert!(errs[0].contains("widget card"));
+
+    // Bump version -> ok.
+    write_widget(widgets_dir.path(), "card", "1.0.1");
+    let bumped = build_full_index(
+        None,
+        Some(widgets_dir.path()),
+        Some(designs_dir.path()),
+        &std::collections::BTreeMap::new(),
+        &opts(),
+    )
+    .unwrap()
+    .index;
+    assert!(check_version_bumps(&prev, &bumped).is_empty());
 }

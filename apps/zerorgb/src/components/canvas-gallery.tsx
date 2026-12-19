@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { Copy, Download, Pencil, Trash2 } from "lucide-react";
+import { Copy, Download, Pencil, Trash2, Upload } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { CanvasLayer, Rgb, SavedCanvasSummary } from "@/types/api";
 import { cn } from "cn";
@@ -13,6 +14,7 @@ interface CanvasGalleryProps {
   onLoadDesign: (name: string, bg: Rgb, layers: CanvasLayer[], background: string | null) => void;
   /** Save the design (with the HTML widgets it uses) as a zip. */
   onExport: (id: string) => void;
+  onImport?: () => void;
   onRename: (id: string, name: string) => void;
   onDuplicate: (id: string) => void;
   onDelete: (id: string) => void;
@@ -38,6 +40,7 @@ export function CanvasGallery({
   designs,
   onLoadDesign,
   onExport,
+  onImport,
   onRename,
   onDuplicate,
   onDelete,
@@ -64,6 +67,12 @@ export function CanvasGallery({
             {showAll ? t("displays.canvas.filterMatching") : t("displays.canvas.showAllDesigns")}
           </button>
         </div>
+        {onImport && (
+          <Button type="button" variant="outline" size="sm" className="h-6 text-[11px]" onClick={onImport}>
+            <Upload className="mr-1 size-3" />
+            {t("displays.canvas.importDesign")}
+          </Button>
+        )}
       </div>
 
       {visibleDesigns.length === 0 ? (

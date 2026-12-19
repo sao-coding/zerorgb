@@ -30,6 +30,7 @@ export interface HtmlWidgetSummary {
   manifest: HtmlWidgetManifest;
   built_in: boolean;
   installed: boolean;
+  source?: "bundled" | "store" | "local";
   thumbnail_data_url?: string | null;
   has_animations: boolean;
 }

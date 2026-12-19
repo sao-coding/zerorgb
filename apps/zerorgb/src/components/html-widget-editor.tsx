@@ -6,10 +6,12 @@ import { html as htmlLang } from "@codemirror/lang-html";
 import { css as cssLang } from "@codemirror/lang-css";
 import { json as jsonLang } from "@codemirror/lang-json";
 import { oneDark } from "@codemirror/theme-one-dark";
-import { AlertCircle, BookOpen, Braces, Save, X } from "lucide-react";
+import { save } from "@tauri-apps/plugin-dialog";
+import { AlertCircle, BookOpen, Braces, Download, Save, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import {
+  exportHtmlWidget,
   getHtmlWidget,
   htmlContextSample,
   previewHtml,
@@ -260,8 +262,22 @@ export function HtmlWidgetEditor({ widgetId, onClose, onSaved }: HtmlWidgetEdito
   }, [contextSample]);
 
   const docsUrl = i18n.language.startsWith("zh-TW")
-    ? "https://github.com/sao-coding/zerorgb/blob/main/docs/html-themes.zh-TW.md"
-    : "https://github.com/sao-coding/zerorgb/blob/main/docs/html-themes.md";
+    ? "https://github.com/sao-coding/zerorgb/blob/main/docs/widgets.zh-TW.md"
+    : "https://github.com/sao-coding/zerorgb/blob/main/docs/widgets.md";
+
+  const handleExport = async () => {
+    try {
+      const dest = await save({
+        defaultPath: `${widgetId}.zip`,
+        filters: [{ name: "ZIP", extensions: ["zip"] }],
+      });
+      if (!dest) return;
+      await exportHtmlWidget(widgetId, dest);
+      notify.success(t("displays.html.exported"));
+    } catch (e) {
+      notify.error(errorMessage(e));
+    }
+  };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs">
@@ -289,6 +305,10 @@ export function HtmlWidgetEditor({ widgetId, onClose, onSaved }: HtmlWidgetEdito
               <BookOpen className="size-3.5" />
               {t("displays.html.docs")}
             </a>
+            <Button size="sm" variant="outline" disabled={loading} onClick={() => void handleExport()}>
+              <Download className="mr-1.5 size-3.5" />
+              {t("displays.html.exportZip")}
+            </Button>
             <Button size="sm" disabled={saving || loading} onClick={() => void handleSave()}>
               <Save className="mr-1.5 size-3.5" />
               {saving ? t("common.saving") : t("common.save")}

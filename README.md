@@ -34,7 +34,7 @@ Download from [Releases](https://github.com/sao-coding/zerorgb/releases):
 | `zerorgb-*-windows-x64-portable.zip` | `zerorgb-app.exe` (GUI) + `zerorgb.exe` (CLI) + `plugins/` |
 | `zerorgb-*-windows-x64-cli.zip` | CLI only |
 
-No admin rights or drivers are needed, except for RAM RGB, which needs PawnIO and admin. See [docs/pawnio-and-ram.md](docs/pawnio-and-ram.md). For custom LCD screens in HTML/CSS, see [docs/html-themes.md](docs/html-themes.md) ([繁體中文](docs/html-themes.zh-TW.md)).
+No admin rights or drivers are needed, except for RAM RGB, which needs PawnIO and admin. See [docs/pawnio-and-ram.md](docs/pawnio-and-ram.md). For custom LCD screens, HTML widgets and sharing designs, see [docs/widgets.md](docs/widgets.md) ([繁體中文](docs/widgets.zh-TW.md)) and [docs/widgets-contributing.md](docs/widgets-contributing.md).
 
 ## Supported hardware
 
@@ -154,6 +154,8 @@ Copy `plugins/` next to the exe, or set `ZERORGB_PLUGIN_DIRS`.
 | `crates/zerorgb-display` | LCD rendering |
 | `crates/zerorgb-{api,pipe,http,mqtt,openrgb}` | Control API and integrations |
 | `plugins/` | Bundled hardware plugins |
+| `widgets/` | Built-in & Store HTML widgets |
+| `designs/` | Built-in & Store screen designs |
 | `examples/plugins/` | Virtual demo devices |
 
 More: [CONTRIBUTING.md](CONTRIBUTING.md) · [HTTP/WS API](docs/api.md) · [OpenRGB server](docs/openrgb.md) · [MQTT](docs/mqtt.md) · [Home Assistant](integrations/home-assistant/README.md) · [Sensors and displays](docs/sensors-and-displays.md)

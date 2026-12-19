@@ -298,6 +298,41 @@ fn zip_import_validation() {
     assert_eq!(manifest.id, "good-widget");
     assert!(dir.join("out/good-widget/widget.html").is_file());
 
+    // 4. export_widget_package roundtrip for built-in in-memory widget
+    let ring = load_example_widget("ring").unwrap();
+    let exported_ring = dir.join("ring.zip");
+    crate::export_widget_package(&ring, &exported_ring).unwrap();
+    let reimported = import_widget_zip(&exported_ring, &dir.join("out2")).unwrap();
+    assert_eq!(reimported.id, "ring");
+    assert!(dir.join("out2/ring/widget.html").is_file());
+
+    // 5. import_design_zip normalizes SavedCanvasDesign and respects local widgets
+    let design_zip = dir.join("bundle.zip");
+    let saved_json = serde_json::json!({
+        "id": "my-design",
+        "name": "My Design",
+        "width": 400,
+        "height": 400,
+        "round": true,
+        "background_color": "#050a18",
+        "layers": [
+            { "id": "l1", "x": 0.0, "y": 0.0, "w": 400.0, "h": 400.0, "kind": { "type": "html", "widget": "ring", "params": {} } }
+        ],
+        "updated_at": 1
+    });
+    crate::export_design_bundle(&saved_json.to_string(), &[ring], &design_zip).unwrap();
+    let res = crate::import_design_zip(
+        &design_zip,
+        &dir.join("designs"),
+        &dir.join("widgets"),
+        |wid| wid == "ring",
+    )
+    .unwrap();
+    assert_eq!(res.id, "my-design");
+    assert_eq!(res.skipped_local_widgets, vec!["ring"]);
+    assert!(dir.join("designs/my-design/design.json").is_file());
+    assert!(!dir.join("widgets/ring").exists());
+
     let _ = std::fs::remove_dir_all(&dir);
 }
 
