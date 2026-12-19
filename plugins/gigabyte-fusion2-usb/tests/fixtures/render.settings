@@ -1,0 +1,4 @@
+layout=x570_aorus_elite
+dled1_leds=40
+dled2_order=BGR
+dled2_leds=2000

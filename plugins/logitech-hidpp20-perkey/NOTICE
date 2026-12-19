@@ -1,0 +1,26 @@
+zerorgb plugin: Logitech HID++ 2.0 per-key keyboards (LIGHTSPEED receiver)
+
+This plugin is licensed AGPL-3.0-or-later (see LICENSE). Its protocol knowledge comes from
+OpenRGB, which is licensed GPL-2.0-or-later (compatible with AGPL-3.0-or-later). The original
+notices follow.
+
+----------------------------------------------------------------------------
+OpenRGB
+https://gitlab.com/CalcProgrammer1/OpenRGB
+Ported from commit 672e0667ef4ade3f3683af014200b13b6049e9aa (2026-12-06)
+
+Source files:
+  Controllers/LogitechController/LogitechHIDPP20Controller/LogitechHIDPP20Controller.cpp / .h
+  Controllers/LogitechController/LogitechHIDPP20Controller/RGBController_LogitechHIDPP20.cpp / .h
+
+Authors: those files name no individual author; they carry "This file is part of the
+OpenRGB project", so the copyright is held by the OpenRGB contributors.
+
+Parts ported: the HID++ 2.0 long-report framing and error frame, IRoot feature lookup,
+device name (0x0005), RGB effects (0x8071) cluster / effect discovery, effect-card probe,
+SetEffectByIndex, SetSWControl and power mode, the per-key (0x8081) zone bitmap, the
+individual / range / single-value writes and FrameEnd with BUSY retry, the write pacing
+(window of 8, ACK wait, tail), the colour grouping of DeviceUpdateLEDs, the three per-key
+prep variants, the claim sequence, host mode via 0x8100 / 0x8101 and the release sequence.
+The per-key zone numbering follows Solaar's KEYCODES table, as OpenRGB does.
+No OpenRGB source code is copied verbatim; main.luau is a new implementation in Luau.

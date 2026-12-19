@@ -1,0 +1,19 @@
+{
+  "description": "Real X570 AORUS ELITE WIFI captured read-only (2026-12-07): 048D:8297, two HID collections on usage page 0xFF89. Col01 (usage 0x10) has no 0xCC feature report and is declined; Col02 (usage 0xCC) is the controller. Firmware 1.0.6.0, strip_detect 1, LED-count classes 0x33, both D_LED calibrations GRB. Only Col02 is enumerated here, as when the runtime retries it after Col01 was declined.",
+  "endpoints": [
+    {
+      "transport": "hid",
+      "name": "col02",
+      "vid": "0x048D",
+      "pid": "0x8297",
+      "usage_page": "0xFF89",
+      "usage": "0xCC",
+      "interface": 0,
+      "serial": "",
+      "product": "ITE Device(8595)",
+      "feature_responses": {
+        "0xCC": "00010001010006003300000049543832393742582d47425835373000000000000000000000000000000000000200010002000100000102000001978200000000"
+      }
+    }
+  ]
+}

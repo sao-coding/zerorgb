@@ -1,0 +1,61 @@
+{
+  "_meta": {
+    "name": "繁體中文"
+  },
+  "plugin": {
+    "name": "技嘉 RGB Fusion 2（USB 主機板燈光）"
+  },
+  "effect": {
+    "hw:breathing": {
+      "name": "呼吸"
+    },
+    "hw:flashing": {
+      "name": "閃爍"
+    },
+    "hw:double_flash": {
+      "name": "雙閃"
+    },
+    "hw:color_cycle": {
+      "name": "色彩循環"
+    },
+    "hw:random": {
+      "name": "隨機"
+    }
+  },
+  "zone": {
+    "dled1": "D_LED1（5V ARGB）",
+    "dled2": "D_LED2（5V ARGB）"
+  },
+  "setting": {
+    "layout": {
+      "label": "主機板配置",
+      "description": "板載燈的名稱和數量。主機板型號無法透過 USB 讀取。",
+      "option": {
+        "generic": "通用 IT8297 / IT5702",
+        "x570_aorus_elite": "X570 AORUS ELITE / ELITE WIFI / PRO"
+      }
+    },
+    "dled1_leds": {
+      "label": "D_LED1 燈珠數量",
+      "description": "接在 D_LED1 上的燈珠數量（主機板無法自動偵測）。"
+    },
+    "dled2_leds": {
+      "label": "D_LED2 燈珠數量",
+      "description": "接在 D_LED2 上的燈珠數量（主機板無法自動偵測）。"
+    },
+    "dled1_order": {
+      "label": "D_LED1 色彩順序",
+      "description": "只有紅綠（或藍）顏色對調時才需要更改。",
+      "option": {
+        "auto": "自動（依主機板設定）"
+      }
+    },
+    "dled2_order": {
+      "label": "D_LED2 色彩順序",
+      "description": "只有紅綠（或藍）顏色對調時才需要更改。",
+      "option": {
+        "auto": "自動（依主機板設定）"
+      }
+    }
+  }
+}
