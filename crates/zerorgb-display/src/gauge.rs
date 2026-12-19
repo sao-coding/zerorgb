@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 use tiny_skia::{Color, LineCap, LineJoin, Paint, Pixmap, Stroke};
-use zerorgb_core::display::{DisplayInfo, EncodedImage, GAUGE_STYLES};
+use zerorgb_core::display::{DisplayInfo, EncodedImage, ImageFormat, GAUGE_STYLES};
 use zerorgb_core::sensor::SensorUnit;
 use zerorgb_core::Rgb;
 
@@ -455,8 +455,73 @@ pub(crate) fn upright_size(info: &DisplayInfo, rotation: u16) -> (u32, u32) {
     }
 }
 
+/// `rgba` (`w` x `h`, 4 bytes a pixel) turned clockwise by `deg` (0, 90, 180 or 270); the
+/// result is `(pixels, width, height)`. Works in tiles so the transposes stay in cache.
+fn rotate_rgba(
+    rgba: &[u8],
+    w: usize,
+    h: usize,
+    deg: u16,
+) -> (std::borrow::Cow<'_, [u8]>, usize, usize) {
+    use std::borrow::Cow;
+    const TILE: usize = 32;
+    let px = |buf: &mut [u8], di: usize, si: usize| {
+        buf[di * 4..di * 4 + 4].copy_from_slice(&rgba[si * 4..si * 4 + 4]);
+    };
+    match deg {
+        90 | 270 => {
+            let mut out = vec![0u8; rgba.len()];
+            for ty in (0..h).step_by(TILE) {
+                for tx in (0..w).step_by(TILE) {
+                    for y in ty..(ty + TILE).min(h) {
+                        for x in tx..(tx + TILE).min(w) {
+                            // The destination is `h` wide and `w` tall.
+                            let (dx, dy) = if deg == 90 {
+                                (h - 1 - y, x)
+                            } else {
+                                (y, w - 1 - x)
+                            };
+                            px(&mut out, dy * h + dx, y * w + x);
+                        }
+                    }
+                }
+            }
+            (Cow::Owned(out), h, w)
+        }
+        180 => {
+            let mut out = vec![0u8; rgba.len()];
+            for (i, p) in rgba.as_chunks::<4>().0.iter().enumerate() {
+                let d = (w * h - 1 - i) * 4;
+                out[d..d + 4].copy_from_slice(p);
+            }
+            (Cow::Owned(out), w, h)
+        }
+        _ => (Cow::Borrowed(rgba), w, h),
+    }
+}
+
 /// Pixmap -> upright RGB image -> rotated into the panel's native orientation -> encoded.
 pub(crate) fn finish_frame(info: &DisplayInfo, rotation: u16, pm: &Pixmap) -> Result<EncodedImage> {
+    // An opaque pixmap goes to the JPEG encoder as it is (alpha is ignored), turned into the
+    // panel's orientation first. Two quarter turns in a row are one turn by their sum.
+    let turn = (rotation % 360 + info.rotation_offset % 360) % 360;
+    if info.format == ImageFormat::Jpeg && turn.is_multiple_of(90) {
+        let (pixels, w, h) =
+            rotate_rgba(pm.data(), pm.width() as usize, pm.height() as usize, turn);
+        let data = crate::encode_jpeg_raw(
+            &pixels,
+            w as u32,
+            h as u32,
+            jpeg_encoder::ColorType::Rgba,
+            info.max_bytes,
+        )?;
+        return Ok(EncodedImage {
+            format: info.format,
+            width: w as u32,
+            height: h as u32,
+            data,
+        });
+    }
     let mut img = RgbImage::new(pm.width(), pm.height());
     let data = pm.data();
     for (i, dst) in img.pixels_mut().enumerate() {
@@ -770,6 +835,14 @@ pub(crate) fn sweep_arc(
     fill_sdf(pm, (cx - ext, cy - ext, cx + ext, cy + ext), 1.0, |x, y| {
         let (dx, dy) = (x - cx, y - cy);
         let band = ((dx * dx + dy * dy).sqrt() - r).abs() - half;
+        // Farther than half a pixel from the band: transparent whatever the angle is (the
+        // caps lie on the band's centerline, so they are never closer).
+        if band >= 0.5 {
+            return (band, from);
+        }
+        if closed && from == to {
+            return (band, from);
+        }
         let rel = (dy.atan2(dx) - start_angle).rem_euclid(TAU);
         if closed {
             return (band, lerp(from, to, rel / TAU));
@@ -1437,5 +1510,102 @@ mod gif_tests {
         let one = write_gif("gauge-one", 1, 100);
         assert_eq!(renderer(&one).frame_count(), 1);
         let _ = std::fs::remove_file(one);
+    }
+}
+
+#[cfg(test)]
+mod sweep_arc_tests {
+    use super::*;
+    use std::f32::consts::{FRAC_PI_2, FRAC_PI_4, TAU};
+
+    /// The arc as it was drawn before the shortcuts for pixels outside the band.
+    #[allow(clippy::too_many_arguments)]
+    fn reference(
+        pm: &mut Pixmap,
+        (cx, cy, r, thick): (f32, f32, f32, f32),
+        (start_angle, max_sweep, frac): (f32, f32, f32),
+        from: Rgb,
+        to: Rgb,
+    ) {
+        let sweep = frac.clamp(0.0, 1.0) * max_sweep.clamp(0.0, TAU);
+        if sweep <= 0.0 {
+            return;
+        }
+        let closed = sweep >= TAU - 1e-3;
+        let half = thick / 2.0;
+        let cap = |a: f32| (cx + r * a.cos(), cy + r * a.sin());
+        let (c0, c1) = (cap(start_angle), cap(start_angle + sweep));
+        let ext = r + half + 1.0;
+        fill_sdf(pm, (cx - ext, cy - ext, cx + ext, cy + ext), 1.0, |x, y| {
+            let (dx, dy) = (x - cx, y - cy);
+            let band = ((dx * dx + dy * dy).sqrt() - r).abs() - half;
+            let rel = (dy.atan2(dx) - start_angle).rem_euclid(TAU);
+            if closed {
+                return (band, lerp(from, to, rel / TAU));
+            }
+            if rel <= sweep {
+                return (band, lerp(from, to, rel / sweep));
+            }
+            let (d0, d1) = ((x - c0.0).hypot(y - c0.1), (x - c1.0).hypot(y - c1.1));
+            if d0 < d1 {
+                (d0 - half, from)
+            } else {
+                (d1 - half, to)
+            }
+        });
+    }
+
+    #[test]
+    fn skipping_pixels_outside_the_band_changes_nothing() {
+        let (a, b) = (Rgb::new(0, 229, 255), Rgb::new(13, 49, 255));
+        for (size, r, thick) in [
+            (120u32, 40.0f32, 12.0f32),
+            (400, 150.7, 50.0),
+            (321, 90.3, 9.5),
+        ] {
+            for (start, max) in [(-FRAC_PI_2, TAU), (3.0 * FRAC_PI_4, 3.0 * FRAC_PI_2)] {
+                for frac in [0.0, 0.03, 0.37, 0.5, 0.999, 1.0] {
+                    for (from, to) in [(a, b), (a, a)] {
+                        let c = size as f32 / 2.0 + 0.3;
+                        let mut want = Pixmap::new(size, size).unwrap();
+                        want.fill(tiny_skia::Color::from_rgba8(11, 13, 18, 255));
+                        let mut got = want.clone();
+                        reference(&mut want, (c, c, r, thick), (start, max, frac), from, to);
+                        sweep_arc(&mut got, c, c, r, thick, start, max, frac, from, to);
+                        assert_eq!(want.data(), got.data(), "size {size} frac {frac}");
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod rotate_rgba_tests {
+    use super::*;
+
+    #[test]
+    fn matches_the_image_crate_turns() {
+        for (w, h) in [(5usize, 3usize), (70, 33), (33, 70)] {
+            let rgb = RgbImage::from_fn(w as u32, h as u32, |x, y| {
+                image::Rgb([(x * 7 + y) as u8, (y * 5) as u8, (x ^ y) as u8])
+            });
+            let rgba: Vec<u8> = rgb
+                .pixels()
+                .flat_map(|p| [p.0[0], p.0[1], p.0[2], 255])
+                .collect();
+            for deg in [0u16, 90, 180, 270] {
+                let want = rotate(rgb.clone(), deg);
+                let (got, gw, gh) = rotate_rgba(&rgba, w, h, deg);
+                assert_eq!((gw as u32, gh as u32), want.dimensions(), "{w}x{h} {deg}");
+                let got_rgb: Vec<u8> = got
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .flat_map(|p| [p[0], p[1], p[2]])
+                    .collect();
+                assert_eq!(got_rgb, want.as_raw().as_slice(), "{w}x{h} {deg}");
+            }
+        }
     }
 }

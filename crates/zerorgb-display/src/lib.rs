@@ -353,15 +353,34 @@ fn check_size(data: Vec<u8>, max: Option<u32>) -> Result<Vec<u8>> {
 }
 
 fn encode_jpeg(img: &RgbImage, max_bytes: Option<u32>) -> Result<Vec<u8>> {
+    encode_jpeg_raw(
+        img.as_raw(),
+        img.width(),
+        img.height(),
+        jpeg_encoder::ColorType::Rgb,
+        max_bytes,
+    )
+}
+
+/// JPEG from raw pixels (`Rgba` ignores alpha, so an opaque pixmap needs no conversion).
+pub(crate) fn encode_jpeg_raw(
+    data: &[u8],
+    width: u32,
+    height: u32,
+    color: jpeg_encoder::ColorType,
+    max_bytes: Option<u32>,
+) -> Result<Vec<u8>> {
     let mut last = 0usize;
+    let (w, h) = (
+        u16::try_from(width).map_err(decode_err)?,
+        u16::try_from(height).map_err(decode_err)?,
+    );
+    // The first quality usually fits, so size the buffer for it once.
+    let mut out = Vec::with_capacity(((width * height / 8) as usize).max(32 * 1024));
     for q in JPEG_QUALITIES {
-        let mut out = Vec::with_capacity(32 * 1024);
-        let (w, h) = (
-            u16::try_from(img.width()).map_err(decode_err)?,
-            u16::try_from(img.height()).map_err(decode_err)?,
-        );
+        out.clear();
         jpeg_encoder::Encoder::new(&mut out, q)
-            .encode(img.as_raw(), w, h, jpeg_encoder::ColorType::Rgb)
+            .encode(data, w, h, color)
             .map_err(decode_err)?;
         match max_bytes {
             Some(max) if out.len() > max as usize => last = out.len(),

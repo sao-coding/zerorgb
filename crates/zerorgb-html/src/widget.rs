@@ -68,7 +68,7 @@ pub struct WidgetManifest {
     pub author: String,
     #[serde(default = "default_version")]
     pub version: String,
-    /// Optional target FPS for CSS `@keyframes` animations (defaults to device `max_fps`, capped at 30).
+    /// Optional target FPS for CSS `@keyframes` animations (defaults to 15, capped at the device `max_fps` and at 30).
     #[serde(default)]
     pub fps: Option<u32>,
     #[serde(default)]

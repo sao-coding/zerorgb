@@ -21,7 +21,9 @@ use crate::worker::WorkerCmd;
 use chrono::{Datelike, Timelike};
 use crossbeam_channel::{Receiver, RecvTimeoutError, Sender};
 use parking_lot::Mutex;
+use std::collections::hash_map::DefaultHasher;
 use std::collections::HashMap;
+use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::thread::JoinHandle;
@@ -44,6 +46,8 @@ use zerorgb_html::{
 const SENSOR_MAX_AGE: Duration = Duration::from_secs(5);
 /// How often a gauge looks at the sensor hub.
 const GAUGE_POLL: Duration = Duration::from_secs(1);
+/// Frame rate of CSS animations in widgets that do not ask for one.
+const DEFAULT_WIDGET_FPS: u32 = 15;
 /// Duration of smooth ease-out transitions when a live sensor value changes.
 pub const VALUE_TRANSITION_DURATION: Duration = Duration::from_millis(500);
 /// Upper bound for the frame rate of value transitions (devices cap it further with `max_fps`).
@@ -193,6 +197,8 @@ impl DisplayEngine {
                     sensors,
                     plays: HashMap::new(),
                     gauges: HashMap::new(),
+                    html_frames: HashMap::new(),
+                    html_epoch: Instant::now(),
                 }
                 .run(&rx);
             })
@@ -244,8 +250,13 @@ struct CanvasHtmlLayer {
     renderer: HtmlRenderer,
     params: serde_json::Map<String, serde_json::Value>,
     screen: ScreenCtx,
-    last_key: Option<u64>,
     animations_enabled: bool,
+    /// Frame rate of its CSS animations: the widget's own, capped at the device's.
+    fps: u32,
+    /// Same widget, size and settings = same picture: screens with an equal layer share renders.
+    fingerprint: u64,
+    /// Data key and frame period of the last frame drawn for this layer.
+    drawn: Option<(u64, u64)>,
 }
 
 /// Live design state of one display.
@@ -268,7 +279,6 @@ struct Live {
     canvas_html: Vec<CanvasHtmlLayer>,
     /// Tween state for canvas HTML layers.
     canvas_html_tweens: HashMap<String, Option<SlotTween>>,
-    canvas_html_started: Instant,
 }
 
 /// Everything the picture of a live screen depends on besides its animated background.
@@ -333,6 +343,11 @@ struct Runner {
     plays: HashMap<String, Play>,
     /// Gauge renderers (with their frame caches) by configuration, shared between displays.
     gauges: HashMap<String, Renderer>,
+    /// Rendered HTML widget bitmaps by (layer fingerprint, data and animation step), so every
+    /// screen showing the same widget on the same data takes one render between them.
+    html_frames: HashMap<(u64, u64), Arc<zerorgb_html::RgbaImage>>,
+    /// Zero of the animation clock, shared so equal widgets on different screens stay in step.
+    html_epoch: Instant,
 }
 
 impl Runner {
@@ -437,6 +452,10 @@ impl Runner {
         };
         let snapshot = self.sensors.snapshot();
         let mut any_animating = false;
+        // Fastest CSS animation among the widgets that are drawing one.
+        let mut css_fps: Option<u32> = None;
+        // An HTML layer got a new bitmap, so the picture changed whatever the sensors did.
+        let mut html_changed = false;
         // Update any Canvas HTML layers
         {
             let canvas_r = &mut renderer.0;
@@ -453,9 +472,10 @@ impl Runner {
                     now,
                 );
                 any_animating |= tween_anim;
-                let t_ms = now
-                    .saturating_duration_since(live.canvas_html_started)
-                    .as_millis() as u64;
+                let t_ms = now.saturating_duration_since(self.html_epoch).as_millis() as u64;
+                if self.html_frames.len() > 64 {
+                    self.html_frames.clear();
+                }
                 for layer in &mut live.canvas_html {
                     let mut layer_ctx = ctx.clone();
                     layer_ctx.screen = layer.screen.clone();
@@ -464,14 +484,39 @@ impl Runner {
                     let animated = layer.animations_enabled
                         && layer.renderer.animation_plan() != AnimationPlan::Static;
                     if animated {
-                        any_animating = true;
+                        css_fps = Some(css_fps.map_or(layer.fps, |f| f.max(layer.fps)));
                     }
-                    if animated || layer.last_key != Some(dk) {
-                        let sample_t = if animated { t_ms } else { 0 };
-                        if let Ok(rgba) = layer.renderer.render_rgba(&layer_ctx, sample_t) {
-                            canvas_r.set_html_overlay(layer.layer_idx, &rgba);
-                            layer.last_key = Some(dk);
-                        }
+                    // A widget redraws at most once per frame period of the shared clock, however
+                    // fast the value moves; an animated one moves on every period.
+                    let period = (1000 / u64::from(layer.fps.max(1))).max(1);
+                    let frame_no = t_ms / period;
+                    if !animated && layer.drawn.is_some_and(|(d, n)| d != dk && n == frame_no) {
+                        // Too soon after the last frame: keep it and look again next tick.
+                        any_animating = true;
+                        continue;
+                    }
+                    let step = if animated { frame_no * period } else { 0 };
+                    layer.drawn = Some((dk, frame_no));
+                    let id = {
+                        let mut hasher = DefaultHasher::new();
+                        (dk, step, animated).hash(&mut hasher);
+                        hasher.finish()
+                    };
+                    let slot = (layer.fingerprint, id);
+                    let image = match self.html_frames.get(&slot) {
+                        Some(img) => Some(Arc::clone(img)),
+                        None => layer
+                            .renderer
+                            .render_rgba(&layer_ctx, step)
+                            .ok()
+                            .map(|rgba| {
+                                let img = Arc::new(rgba);
+                                self.html_frames.insert(slot, Arc::clone(&img));
+                                img
+                            }),
+                    };
+                    if let Some(img) = image {
+                        html_changed |= canvas_r.set_html_overlay_keyed(layer.layer_idx, id, &img);
                     }
                 }
             }
@@ -508,13 +553,10 @@ impl Runner {
             play.due = Some(now + renderer.frame_delay(idx));
         } else {
             let idle_step = play.keepalive.map_or(GAUGE_POLL, |k| k.min(GAUGE_POLL));
-            let step = if any_animating {
-                frame_step(idle_step, None, Some(live.max_fps))
-            } else {
-                idle_step
-            };
+            let step = frame_step(idle_step, css_fps, any_animating.then_some(live.max_fps));
             play.due = Some(now + step);
-            if live.last.as_ref().is_some_and(|(k, _)| *k == key) && !keepalive_due {
+            if !html_changed && live.last.as_ref().is_some_and(|(k, _)| *k == key) && !keepalive_due
+            {
                 return;
             }
         }
@@ -649,6 +691,8 @@ impl Runner {
         decimals: Vec<u8>,
         build: impl FnOnce() -> Result<Renderer, RenderError>,
     ) {
+        // A widget may have been edited since its bitmaps were drawn.
+        self.html_frames.clear();
         // Screens with the same panel geometry and settings share one renderer + cache.
         let renderer = format!(
             "{}x{} {:?} {:?} off{} {:?} rot{}",
@@ -698,17 +742,24 @@ impl Runner {
                     let fps = pkg
                         .manifest
                         .fps
-                        .unwrap_or(10)
+                        .unwrap_or(DEFAULT_WIDGET_FPS)
                         .min(info.max_fps)
                         .clamp(1, MAX_HTML_FPS);
+                    let params_json = serde_json::Value::Object(merged.clone()).to_string();
                     let html_r = HtmlRenderer::new(pkg, screen.clone(), fps).ok()?;
                     Some(CanvasHtmlLayer {
                         layer_idx,
                         renderer: html_r,
                         params: merged,
                         screen,
-                        last_key: None,
                         animations_enabled,
+                        fps,
+                        drawn: None,
+                        fingerprint: {
+                            let mut hasher = DefaultHasher::new();
+                            (&theme, w, h, params_json).hash(&mut hasher);
+                            hasher.finish()
+                        },
                     })
                 })
                 .collect(),
@@ -735,7 +786,6 @@ impl Runner {
                     failing: false,
                     canvas_html,
                     canvas_html_tweens: HashMap::new(),
-                    canvas_html_started: Instant::now(),
                 }),
             },
         );

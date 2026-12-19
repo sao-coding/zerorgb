@@ -16,6 +16,8 @@ use crate::{
 };
 use image::imageops::FilterType;
 use image::RgbaImage;
+use std::collections::hash_map::DefaultHasher;
+use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -205,6 +207,71 @@ impl CanvasKey {
 
 type CanvasCache = FrameCache<(CanvasKey, usize)>;
 
+/// A pixel rectangle `[x0, x1) x [y0, y1)` on the canvas.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct PixRect {
+    x0: i32,
+    y0: i32,
+    x1: i32,
+    y1: i32,
+}
+
+impl PixRect {
+    fn area(&self) -> i64 {
+        i64::from(self.x1 - self.x0) * i64::from(self.y1 - self.y0)
+    }
+
+    fn union(self, o: PixRect) -> PixRect {
+        PixRect {
+            x0: self.x0.min(o.x0),
+            y0: self.y0.min(o.y0),
+            x1: self.x1.max(o.x1),
+            y1: self.y1.max(o.y1),
+        }
+    }
+
+    fn intersects(&self, o: &PixRect) -> bool {
+        self.x0 < o.x1 && o.x0 < self.x1 && self.y0 < o.y1 && o.y0 < self.y1
+    }
+}
+
+/// Where a layer can leave pixels: its rectangle turned by its rotation, plus a margin for
+/// anti-aliasing and strokes, clipped to the canvas.
+fn layer_bounds(layer: &PreparedLayer, canvas_w: i32, canvas_h: i32) -> PixRect {
+    let (sin, cos) = layer.rotation.to_radians().sin_cos();
+    let (hw, hh) = (layer.w / 2.0, layer.h / 2.0);
+    let ex = hw * cos.abs() + hh * sin.abs();
+    let ey = hw * sin.abs() + hh * cos.abs();
+    let margin = 3.0 + layer.w.max(layer.h) * 0.01;
+    let (cx, cy) = (layer.x + hw, layer.y + hh);
+    PixRect {
+        x0: ((cx - ex - margin).floor() as i32).clamp(0, canvas_w),
+        y0: ((cy - ey - margin).floor() as i32).clamp(0, canvas_h),
+        x1: ((cx + ex + margin).ceil() as i32).clamp(0, canvas_w),
+        y1: ((cy + ey + margin).ceil() as i32).clamp(0, canvas_h),
+    }
+}
+
+/// Copies `rect` from one pixmap to the same place in another of the same size.
+fn copy_rect(from: &Pixmap, rect: PixRect, dst: &mut Pixmap) {
+    let stride = from.width() as usize * 4;
+    let row = (rect.x1 - rect.x0).max(0) as usize * 4;
+    let sdata = from.data();
+    let ddata = dst.data_mut();
+    for y in rect.y0.max(0) as usize..rect.y1.max(0) as usize {
+        let at = y * stride + rect.x0 as usize * 4;
+        ddata[at..at + row].copy_from_slice(&sdata[at..at + row]);
+    }
+}
+
+/// The last composited canvas and what each layer looked like in it.
+struct Composite {
+    backdrop_idx: usize,
+    layer_keys: Vec<u64>,
+    pm: Pixmap,
+    frame: Arc<EncodedImage>,
+}
+
 struct ImageLayerFrames {
     /// `(pixmap, start_time)` pairs for this layer. Non-empty.
     frames: Vec<(Pixmap, Duration)>,
@@ -278,8 +345,9 @@ enum PreparedKind {
     },
 }
 
+#[derive(Clone)]
 struct PreparedLayer {
-    kind: PreparedKind,
+    kind: Arc<PreparedKind>,
     x: f32,
     y: f32,
     w: f32,
@@ -307,6 +375,15 @@ pub struct CanvasRenderer {
     cache: CanvasCache,
     renders: usize,
     html_overlays: std::collections::HashMap<usize, Pixmap>,
+    /// Bumped each time an HTML layer's bitmap is replaced.
+    html_revs: std::collections::HashMap<usize, u64>,
+    rev_counter: u64,
+    /// Id of the bitmap each HTML layer shows, when the caller named it.
+    html_ids: std::collections::HashMap<usize, u64>,
+    /// The last composited canvas, so a frame only redraws what changed since it.
+    last: Option<Composite>,
+    /// Canvas-sized working pixmap for repainting part of `last`.
+    scratch: Option<Pixmap>,
 }
 
 impl CanvasRenderer {
@@ -463,7 +540,7 @@ impl CanvasRenderer {
                 CanvasLayerKind::Html { .. } => PreparedKind::Html { layer_idx },
             };
             layers.push(PreparedLayer {
-                kind,
+                kind: Arc::new(kind),
                 x: layer.x,
                 y: layer.y,
                 w: layer.w,
@@ -504,6 +581,11 @@ impl CanvasRenderer {
             cache: CanvasCache::new(GAUGE_CACHE_CAP),
             renders: 0,
             html_overlays: std::collections::HashMap::new(),
+            html_revs: std::collections::HashMap::new(),
+            rev_counter: 0,
+            html_ids: std::collections::HashMap::new(),
+            last: None,
+            scratch: None,
         })
     }
 
@@ -530,8 +612,20 @@ impl CanvasRenderer {
         &self.params
     }
 
+    /// Like [`Self::set_html_overlay`] for a bitmap named `id`: nothing happens (and `false` is
+    /// returned) when the layer already shows the bitmap with that id.
+    pub fn set_html_overlay_keyed(&mut self, layer_idx: usize, id: u64, rgba: &RgbaImage) -> bool {
+        if self.html_ids.get(&layer_idx) == Some(&id) {
+            return false;
+        }
+        self.set_html_overlay(layer_idx, rgba);
+        self.html_ids.insert(layer_idx, id);
+        true
+    }
+
     /// Updates the pre-rendered RGBA image for an HTML layer and invalidates the frame cache.
     pub fn set_html_overlay(&mut self, layer_idx: usize, rgba: &RgbaImage) {
+        self.html_ids.remove(&layer_idx);
         let (w, h) = rgba.dimensions();
         let Some(size) = tiny_skia::IntSize::from_wh(w, h) else {
             return;
@@ -546,6 +640,8 @@ impl CanvasRenderer {
         }
         if let Some(pm) = Pixmap::from_vec(premul, size) {
             self.html_overlays.insert(layer_idx, pm);
+            self.rev_counter += 1;
+            self.html_revs.insert(layer_idx, self.rev_counter);
             self.cache = CanvasCache::new(GAUGE_CACHE_CAP);
         }
     }
@@ -583,7 +679,7 @@ impl CanvasRenderer {
         if let Some(hit) = self.cache.get(&(key.clone(), idx)) {
             return Ok(hit);
         }
-        let frame = Arc::new(self.render_uncached(key, idx)?);
+        let frame = self.render_incremental(key, idx)?;
         self.renders += 1;
         self.cache.put((key.clone(), idx), Arc::clone(&frame));
         Ok(frame)
@@ -602,6 +698,100 @@ impl CanvasRenderer {
             draw_layer(&mut pm, layer, key, frame_idx, &self.html_overlays);
         }
         pm
+    }
+
+    /// What layer `i` looks like for `key`: equal values draw the same pixels.
+    fn layer_key(&self, i: usize, key: &CanvasKey, frame_idx: usize) -> u64 {
+        let mut h = DefaultHasher::new();
+        match &*self.layers[i].kind {
+            PreparedKind::Image(img) => (frame_idx % img.frames.len()).hash(&mut h),
+            PreparedKind::Text { .. } => {}
+            PreparedKind::Sensor { slot, .. }
+            | PreparedKind::Ring { slot, .. }
+            | PreparedKind::Bar { slot, .. }
+            | PreparedKind::Value { slot, .. } => {
+                slot.and_then(|s| key.slots.get(s)).hash(&mut h);
+            }
+            PreparedKind::Clock { .. } => (key.minute, key.second, key.date).hash(&mut h),
+            PreparedKind::Date { .. } => key.date.hash(&mut h),
+            PreparedKind::Html { layer_idx } => self.html_revs.get(layer_idx).hash(&mut h),
+        }
+        h.finish()
+    }
+
+    /// Draws `key` on top of the previous frame, repainting only the part of the canvas whose
+    /// layers changed, then encodes once. Falls back to a full draw when most of the canvas
+    /// changed or the background moved.
+    fn render_incremental(&mut self, key: &CanvasKey, idx: usize) -> Result<Arc<EncodedImage>> {
+        let idx = idx % self.timeline.len();
+        let indices = &self.frame_indices[idx];
+        let backdrop_idx = indices[self.layers.len()];
+        let layer_keys: Vec<u64> = (0..self.layers.len())
+            .map(|i| self.layer_key(i, key, indices[i]))
+            .collect();
+        let canvas = self.backdrop.frame(backdrop_idx);
+        let (cw, ch) = (canvas.width() as i32, canvas.height() as i32);
+        let pm = match self.last.take() {
+            Some(mut last)
+                if last.backdrop_idx == backdrop_idx
+                    && last.layer_keys.len() == layer_keys.len() =>
+            {
+                let dirty = (0..layer_keys.len())
+                    .filter(|&i| last.layer_keys[i] != layer_keys[i])
+                    .map(|i| layer_bounds(&self.layers[i], cw, ch))
+                    .reduce(PixRect::union);
+                match dirty {
+                    // A different key that draws the same pixels: nothing to repaint or encode.
+                    None => {
+                        let frame = Arc::clone(&last.frame);
+                        last.layer_keys = layer_keys;
+                        self.last = Some(last);
+                        return Ok(frame);
+                    }
+                    Some(rect) if rect.area() * 2 <= i64::from(cw) * i64::from(ch) => {
+                        self.repaint(&mut last.pm, rect, key, idx);
+                        last.pm
+                    }
+                    Some(_) => self.render_pixmap(key, idx),
+                }
+            }
+            _ => self.render_pixmap(key, idx),
+        };
+        let frame = Arc::new(finish_frame(&self.info, self.rotation, &pm)?);
+        self.last = Some(Composite {
+            backdrop_idx,
+            layer_keys,
+            pm,
+            frame: Arc::clone(&frame),
+        });
+        Ok(frame)
+    }
+
+    /// Redraws `rect` of `pm` from the background up: every layer that touches it is drawn
+    /// again, at its real position, on a scratch canvas that starts as the background there;
+    /// only `rect` is copied back, so the pixels match a full draw exactly.
+    fn repaint(&mut self, pm: &mut Pixmap, rect: PixRect, key: &CanvasKey, idx: usize) {
+        let indices = &self.frame_indices[idx];
+        let (cw, ch) = (pm.width(), pm.height());
+        let mut scratch = match self.scratch.take() {
+            Some(s) if (s.width(), s.height()) == (cw, ch) => s,
+            _ => match Pixmap::new(cw, ch) {
+                Some(s) => s,
+                None => return,
+            },
+        };
+        copy_rect(
+            self.backdrop.frame(indices[self.layers.len()]),
+            rect,
+            &mut scratch,
+        );
+        for (i, layer) in self.layers.iter().enumerate() {
+            if layer_bounds(layer, cw as i32, ch as i32).intersects(&rect) {
+                draw_layer(&mut scratch, layer, key, indices[i], &self.html_overlays);
+            }
+        }
+        copy_rect(&scratch, rect, pm);
+        self.scratch = Some(scratch);
     }
 
     fn render_uncached(&self, key: &CanvasKey, idx: usize) -> Result<EncodedImage> {
@@ -775,7 +965,7 @@ fn draw_layer(
     };
     let transform = layer_transform(layer.x, layer.y, layer.w, layer.h, layer.rotation);
 
-    match &layer.kind {
+    match &*layer.kind {
         PreparedKind::Image(img) => {
             let (src, _) = &img.frames[frame_idx % img.frames.len()];
             pm.draw_pixmap(0, 0, src.as_ref(), &paint, transform, None);
@@ -1400,7 +1590,7 @@ fn build_timeline(
     let mut animated: Vec<Anim> = layers
         .iter()
         .enumerate()
-        .filter_map(|(i, l)| match &l.kind {
+        .filter_map(|(i, l)| match &*l.kind {
             PreparedKind::Image(img) if img.frames.len() > 1 => Some(Anim {
                 slot: i,
                 starts: img.frames.iter().map(|f| f.1).collect(),
@@ -2190,5 +2380,133 @@ mod tests {
         }
         rgba.save(out_dir.join("round_widgets_400x400.png"))
             .unwrap();
+    }
+
+    /// Canvas layers of an example design file, scaled to a `w` x `h` screen.
+    fn design_layers(json: &str, w: u32, h: u32) -> Vec<CanvasLayer> {
+        let v: serde_json::Value = serde_json::from_str(json).unwrap();
+        v["widgets"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .enumerate()
+            .map(|(i, wd)| {
+                let g = |k: &str| wd[k].as_f64().unwrap() as f32;
+                serde_json::from_value(serde_json::json!({
+                    "id": format!("w{i}"), "kind": wd["kind"],
+                    "x": g("x") * w as f32, "y": g("y") * h as f32,
+                    "w": g("w") * w as f32, "h": g("h") * h as f32,
+                }))
+                .unwrap()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn incremental_frames_match_full_redraws() {
+        let designs = [
+            (
+                include_str!("../../../designs/wide-dashboard/design.json"),
+                1920,
+                480,
+            ),
+            (
+                include_str!("../../../designs/square-stats/design.json"),
+                320,
+                320,
+            ),
+            (
+                include_str!("../../../designs/round-ring/design.json"),
+                400,
+                400,
+            ),
+            (
+                include_str!("../../../designs/panel-dashboard/design.json"),
+                1920,
+                480,
+            ),
+            (
+                include_str!("../../../designs/gauge-ring/design.json"),
+                400,
+                400,
+            ),
+        ];
+        for (json, w, h) in designs {
+            let layers = design_layers(json, w, h);
+            let params = CanvasParams::new(Rgb::new(5, 10, 24), layers.clone()).unwrap();
+            let mut r = CanvasRenderer::new(&test_info(w, h), params.clone(), 0).unwrap();
+            let slots = params.sensors().len();
+            let overlay = |shade: u8, l: &CanvasLayer| {
+                RgbaImage::from_pixel(l.w as u32, l.h as u32, Rgba([shade, 120, 200, 200]))
+            };
+            for (idx, l) in layers.iter().enumerate() {
+                if matches!(l.kind, CanvasLayerKind::Html { .. }) {
+                    r.set_html_overlay(idx, &overlay(10, l));
+                }
+            }
+            for step in 0..14usize {
+                // Move one or two sensors per step, and the clock every fifth.
+                let key = CanvasKey::new(
+                    (0..slots)
+                        .map(|s| {
+                            let moved = step * 3 + s * 7;
+                            let v =
+                                if s == step % slots.max(1) || s == (step * 2 + 1) % slots.max(1) {
+                                    (moved % 97) as f32
+                                } else {
+                                    (s * 11 % 90) as f32
+                                };
+                            GaugeKey::from_reading_decimals(Some((v, SensorUnit::Percent)), 0)
+                        })
+                        .collect(),
+                )
+                .with_clock(Some((step / 5) as u16 + 600), None, Some(20261218));
+                if step == 8 {
+                    for (idx, l) in layers.iter().enumerate() {
+                        if matches!(l.kind, CanvasLayerKind::Html { .. }) {
+                            r.set_html_overlay(idx, &overlay(200, l));
+                            break;
+                        }
+                    }
+                }
+                r.frame_at(&key, 0).unwrap();
+                let want = r.render_pixmap(&key, 0);
+                let got = &r.last.as_ref().unwrap().pm;
+                let worst = want
+                    .data()
+                    .iter()
+                    .zip(got.data())
+                    .map(|(a, b)| a.abs_diff(*b))
+                    .max()
+                    .unwrap();
+                assert_eq!(
+                    worst, 0,
+                    "{w}x{h} step {step}: repainted canvas differs from a full draw"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_named_html_bitmap_is_only_uploaded_once() {
+        let layer: CanvasLayer = serde_json::from_value(serde_json::json!({
+            "id": "h", "kind": {"type": "html", "widget": "ring", "params": {}},
+            "x": 0, "y": 0, "w": 40, "h": 40,
+        }))
+        .unwrap();
+        let params = CanvasParams::new(Rgb::new(0, 0, 0), vec![layer]).unwrap();
+        let mut r = CanvasRenderer::new(&test_info(64, 64), params, 0).unwrap();
+        let red = RgbaImage::from_pixel(40, 40, Rgba([255, 0, 0, 255]));
+        let green = RgbaImage::from_pixel(40, 40, Rgba([0, 255, 0, 255]));
+        let key = CanvasKey::new(vec![]);
+        assert!(r.set_html_overlay_keyed(0, 1, &red));
+        let first = r.frame_at(&key, 0).unwrap();
+        assert!(
+            !r.set_html_overlay_keyed(0, 1, &green),
+            "same id keeps the bitmap"
+        );
+        assert_eq!(first.data, r.frame_at(&key, 0).unwrap().data);
+        assert!(r.set_html_overlay_keyed(0, 2, &green));
+        assert_ne!(first.data, r.frame_at(&key, 0).unwrap().data);
     }
 }
