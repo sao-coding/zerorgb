@@ -290,6 +290,7 @@ fn render_design_target(
             rotation: item.rotation,
             opacity: item.opacity,
             visible: item.visible,
+            locked: false,
         })
         .collect();
 
