@@ -85,6 +85,47 @@ pub trait DeviceDriver: Send {
         Err(crate::Error::Unsupported("displays".into()))
     }
 
+    /// Push a static background frame for hardware two-layer compositing.
+    fn display_background_frame(
+        &mut self,
+        _display: &str,
+        _image: &crate::display::EncodedImage,
+    ) -> Result<()> {
+        Err(crate::Error::Unsupported("display layers".into()))
+    }
+
+    /// Push a full-frame transparent PNG overlay (`width x height` in native orientation).
+    fn display_overlay_png(&mut self, _display: &str, _png: &[u8]) -> Result<()> {
+        Err(crate::Error::Unsupported("display layers".into()))
+    }
+
+    /// Start H.264 background streaming on a two-layer display at `fps`.
+    fn start_display_h264(&mut self, _display: &str, _fps: u8) -> Result<()> {
+        Err(crate::Error::Unsupported("display h264".into()))
+    }
+
+    /// Push one H.264 Annex-B chunk, returning the device buffer level (`> 3` = wait).
+    fn push_display_h264_chunk(
+        &mut self,
+        _display: &str,
+        _chunk: &[u8],
+        _is_last: bool,
+        _play_count: u8,
+        _play_tick: u32,
+    ) -> Result<u8> {
+        Err(crate::Error::Unsupported("display h264".into()))
+    }
+
+    /// Query the H.264 buffer level for flow control.
+    fn query_display_h264_buffer(&mut self, _display: &str) -> Result<u8> {
+        Err(crate::Error::Unsupported("display h264".into()))
+    }
+
+    /// Stop H.264 background playback and clear any active overlay.
+    fn stop_display_h264(&mut self, _display: &str) -> Result<()> {
+        Ok(())
+    }
+
     /// Screen backlight, 0..=100. Only called when `DisplayInfo::has_brightness`.
     fn set_display_brightness(&mut self, _display: &str, _percent: u8) -> Result<()> {
         Err(crate::Error::Unsupported("display brightness".into()))

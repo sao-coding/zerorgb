@@ -18,6 +18,9 @@ zerorgb-html.workspace = true
 zerorgb-ram.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2 = "0.11"
+hex.workspace = true
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif"] }
 anyhow.workspace = true
 tracing.workspace = true
 parking_lot.workspace = true
@@ -30,7 +33,6 @@ chrono = { version = "0.4", default-features = false, features = ["clock"] }
 [dev-dependencies]
 clap.workspace = true
 tracing-subscriber.workspace = true
-image = { version = "0.25", default-features = false, features = ["png", "gif"] }
 
 [lints]
 workspace = true
@@ -45,4 +47,8 @@ windows = { version = "0.62", features = [
     "Win32_Graphics_Dxgi",
     "Win32_Graphics_Dxgi_Common",
     "Win32_Graphics_Gdi",
+    "Win32_Media_MediaFoundation",
+    "Win32_System_Com",
+    "Win32_System_Ole",
+    "Win32_System_Variant",
 ] }

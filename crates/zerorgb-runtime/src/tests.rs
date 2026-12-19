@@ -259,6 +259,7 @@ impl DriverFactory for FakeFactory {
                     has_brightness: true,
                     keepalive_ms: self.keepalive_ms,
                     rotation_offset: 0,
+                    layers: None,
                 }],
                 settings: vec![SettingDescriptor {
                     key: "leds".into(),
@@ -1427,6 +1428,7 @@ fn color_state(c: Rgb, brightness: u8) -> DisplayState {
         mode: DisplayMode::Color { color: c },
         brightness,
         rotation: 0,
+        hardware_layers: None,
     }
 }
 
@@ -1486,6 +1488,7 @@ fn display_color_off_and_brightness_reach_the_driver() {
             mode: DisplayMode::Off,
             brightness: 70,
             rotation: 0,
+            hardware_layers: None,
         },
         None,
     )
@@ -1584,6 +1587,7 @@ fn display_media_still_gif_and_errors() {
         },
         brightness: 80,
         rotation: 90,
+        hardware_layers: None,
     };
     set_display(&h, media(&png), None).unwrap();
     wait_until("green frame", Duration::from_secs(3), || {
@@ -1705,6 +1709,7 @@ fn display_media_gif_persists_and_restores_across_restart() {
         },
         brightness: 65,
         rotation: 90,
+        hardware_layers: None,
     };
 
     // Session 1: configure animated GIF; persisted right away and streamed to the driver.
@@ -1828,6 +1833,7 @@ fn demo_plugin_settings_and_displays_end_to_end() {
                 mode: DisplayMode::Color { color: RED },
                 brightness: 40,
                 rotation: 0,
+                hardware_layers: None,
             },
             ttl_secs: None,
         },
@@ -2018,6 +2024,7 @@ impl DriverFactory for ScreensFactory {
                 has_brightness: true,
                 keepalive_ms: None,
                 rotation_offset: 0,
+                layers: None,
             })
             .collect();
         let info = DeviceInfo {
@@ -2432,6 +2439,7 @@ fn suspend_and_resume_is_idempotent_and_restores_static_display_and_lighting() {
         },
         brightness: 75,
         rotation: 0,
+        hardware_layers: None,
     };
     set_display(&h, static_media, None).unwrap();
     h.rt.execute(
@@ -2852,6 +2860,7 @@ fn gauge_state(sensor: &str) -> DisplayState {
         },
         brightness: 80,
         rotation: 0,
+        hardware_layers: None,
     }
 }
 
@@ -3056,6 +3065,7 @@ fn panel_state(layout: &str, sensors: &[&str]) -> DisplayState {
         },
         brightness: 80,
         rotation: 0,
+        hardware_layers: None,
     }
 }
 
@@ -3430,4 +3440,441 @@ fn plugin_effect_ids_are_accepted_and_render() {
     assert!(list.iter().any(|e| e.id == "fx.Comet"));
     assert!(!list.iter().any(|e| e.id == "comet"));
     h.rt.shutdown();
+}
+
+mod two_layer_tests {
+    use super::*;
+    use std::collections::VecDeque;
+    use zerorgb_core::display::{CanvasLayer, CanvasLayerKind, DisplayLayersCapability, TextAlign};
+
+    #[derive(Default)]
+    struct LayerLog {
+        full_frames: Vec<EncodedImage>,
+        bg_frames: Vec<EncodedImage>,
+        overlays: Vec<Vec<u8>>,
+        h264_starts: Vec<u8>,
+        h264_chunks: Vec<(Vec<u8>, bool)>,
+        h264_queries: usize,
+        h264_stops: usize,
+        fail_overlay: bool,
+        fail_h264_chunk: bool,
+        chunk_levels: VecDeque<u8>,
+        query_levels: VecDeque<u8>,
+    }
+
+    struct LayerDriver {
+        info: DeviceInfo,
+        log: Arc<Mutex<LayerLog>>,
+    }
+
+    impl DeviceDriver for LayerDriver {
+        fn info(&self) -> &DeviceInfo {
+            &self.info
+        }
+        fn render(&mut self, _frame: &LightingFrame) -> zerorgb_core::Result<()> {
+            Ok(())
+        }
+        fn display_frame(
+            &mut self,
+            _display: &str,
+            image: &EncodedImage,
+        ) -> zerorgb_core::Result<()> {
+            self.log.lock().full_frames.push(image.clone());
+            Ok(())
+        }
+        fn display_background_frame(
+            &mut self,
+            _display: &str,
+            image: &EncodedImage,
+        ) -> zerorgb_core::Result<()> {
+            self.log.lock().bg_frames.push(image.clone());
+            Ok(())
+        }
+        fn display_overlay_png(&mut self, _display: &str, png: &[u8]) -> zerorgb_core::Result<()> {
+            let mut log = self.log.lock();
+            if log.fail_overlay {
+                return Err(Error::Plugin {
+                    plugin: "test.layers".into(),
+                    message: "simulated overlay error".into(),
+                });
+            }
+            log.overlays.push(png.to_vec());
+            Ok(())
+        }
+        fn start_display_h264(&mut self, _display: &str, fps: u8) -> zerorgb_core::Result<()> {
+            self.log.lock().h264_starts.push(fps);
+            Ok(())
+        }
+        fn push_display_h264_chunk(
+            &mut self,
+            _display: &str,
+            chunk: &[u8],
+            is_last: bool,
+            _play_count: u8,
+            _play_tick: u32,
+        ) -> zerorgb_core::Result<u8> {
+            let mut log = self.log.lock();
+            if log.fail_h264_chunk {
+                return Err(Error::Plugin {
+                    plugin: "test.layers".into(),
+                    message: "simulated h264 write error".into(),
+                });
+            }
+            log.h264_chunks.push((chunk.to_vec(), is_last));
+            Ok(log.chunk_levels.pop_front().unwrap_or(1))
+        }
+        fn query_display_h264_buffer(&mut self, _display: &str) -> zerorgb_core::Result<u8> {
+            let mut log = self.log.lock();
+            log.h264_queries += 1;
+            Ok(log.query_levels.pop_front().unwrap_or(1))
+        }
+        fn stop_display_h264(&mut self, _display: &str) -> zerorgb_core::Result<()> {
+            self.log.lock().h264_stops += 1;
+            Ok(())
+        }
+    }
+
+    struct LayerFactory {
+        log: Arc<Mutex<LayerLog>>,
+        overlay_max_fps: u32,
+    }
+
+    impl DriverFactory for LayerFactory {
+        fn id(&self) -> &'static str {
+            "test.layers"
+        }
+        fn matches(&self, primary: &TransportInfo) -> bool {
+            matches!(primary, TransportInfo::Hid(h) if h.vendor_id == VID)
+        }
+        fn plan(&self, primary: &TransportInfo, _unclaimed: &[TransportInfo]) -> Option<ClaimPlan> {
+            Some(single_plan(primary))
+        }
+        fn device_id(&self, plan: &ClaimPlan) -> DeviceId {
+            DeviceId::new(
+                self.id(),
+                plan.endpoints[0].info.serial_number().unwrap_or("tx"),
+            )
+        }
+        fn create(
+            &self,
+            endpoints: Vec<OpenedEndpoint>,
+            _settings: &zerorgb_core::settings::DeviceSettings,
+        ) -> zerorgb_core::Result<Box<dyn DeviceDriver>> {
+            let serial = endpoints[0]
+                .info
+                .serial_number()
+                .unwrap_or_default()
+                .to_owned();
+            Ok(Box::new(LayerDriver {
+                info: DeviceInfo {
+                    id: DeviceId::new("test.layers", &serial),
+                    name: "LayerScreen".into(),
+                    vendor: "Test".into(),
+                    plugin_id: "test.layers".into(),
+                    device_type: Some(zerorgb_core::DeviceType::Display),
+                    zones: vec![],
+                    fans: vec![],
+                    sensors: vec![],
+                    displays: vec![DisplayInfo {
+                        id: "lcd".into(),
+                        name: "LCD".into(),
+                        width: 48,
+                        height: 96,
+                        shape: Default::default(),
+                        format: ImageFormat::Jpeg,
+                        max_fps: 30,
+                        max_bytes: Some(512_000),
+                        has_brightness: false,
+                        keepalive_ms: None,
+                        rotation_offset: 90,
+                        layers: Some(DisplayLayersCapability {
+                            overlay_max_fps: self.overlay_max_fps,
+                            overlay_max_bytes: Some(1_048_576),
+                            h264: true,
+                            h264_chunk_bytes: Some(202_752),
+                            default_enabled: true,
+                        }),
+                    }],
+                    settings: vec![],
+                    max_fps: 30,
+                },
+                log: Arc::clone(&self.log),
+            }))
+        }
+    }
+
+    struct LayerHarness {
+        rt: Arc<Runtime>,
+        log: Arc<Mutex<LayerLog>>,
+        temp: Arc<Mutex<Option<f32>>>,
+        state_path: PathBuf,
+    }
+
+    fn start_layer_rt(tag: &str, overlay_max_fps: u32) -> LayerHarness {
+        let backend = Arc::new(FakeBackend::default());
+        backend.plug("s1");
+        let log = Arc::new(Mutex::new(LayerLog::default()));
+        let temp = Arc::new(Mutex::new(Some(45.0f32)));
+        let state_path = temp_state_path(tag);
+        let config = RuntimeConfig {
+            plugin_dirs: vec![],
+            state_path: state_path.clone(),
+            enable_hidapi: false,
+            enable_usb: false,
+            enable_gpu_i2c: false,
+            enable_smbus_ram: false,
+            enable_serial: false,
+            enable_virtual_demo: false,
+        };
+        let rt = Runtime::start_with_sensors(
+            config,
+            vec![backend as Arc<dyn HidBackend>],
+            vec![],
+            vec![Arc::new(LayerFactory {
+                log: Arc::clone(&log),
+                overlay_max_fps,
+            }) as Arc<dyn DriverFactory>],
+            vec![],
+            vec![Box::new(FakeSensor(Arc::clone(&temp)))],
+        )
+        .unwrap();
+        wait_until("layer device", Duration::from_secs(5), || {
+            devices(&rt).len() == 1
+        });
+        LayerHarness {
+            rt,
+            log,
+            temp,
+            state_path,
+        }
+    }
+
+    fn sensor_design(background: Option<String>) -> DisplayMode {
+        DisplayMode::Canvas {
+            background_color: Rgb::new(10, 20, 60),
+            background,
+            layers: vec![CanvasLayer {
+                id: "s1".into(),
+                kind: CanvasLayerKind::Sensor {
+                    sensor: "system:cpu.temp".into(),
+                    format: None,
+                    unit: None,
+                    font_size: 16.0,
+                    color: Rgb::WHITE,
+                    align: TextAlign::Center,
+                },
+                x: 8.0,
+                y: 8.0,
+                w: 40.0,
+                h: 24.0,
+                rotation: 0.0,
+                opacity: 1.0,
+                visible: true,
+            }],
+        }
+    }
+
+    #[test]
+    fn static_background_pushes_bg_once_and_only_rerenders_transparent_overlay() {
+        let LayerHarness {
+            rt,
+            log,
+            temp,
+            state_path,
+        } = start_layer_rt("layer-static", 10);
+        let dev = DeviceId::new("test.layers", "s1");
+
+        rt.execute(
+            Command::SetDisplay {
+                device: dev.clone(),
+                display: "lcd".into(),
+                state: DisplayState {
+                    mode: sensor_design(None),
+                    brightness: 80,
+                    rotation: 0,
+                    hardware_layers: None,
+                },
+                ttl_secs: None,
+            },
+            Origin::Ui,
+        )
+        .unwrap();
+
+        wait_until("bg and initial overlay", Duration::from_secs(5), || {
+            let l = log.lock();
+            l.bg_frames.len() == 1 && !l.overlays.is_empty()
+        });
+        assert_eq!(log.lock().full_frames.len(), 0);
+
+        let initial_overlays = log.lock().overlays.len();
+        let png = log.lock().overlays[0].clone();
+        assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
+
+        // Trigger sensor value updates; only overlay should be pushed, background stays 1.
+        *temp.lock() = Some(65.0);
+        wait_until(
+            "overlay updated on sensor change",
+            Duration::from_secs(5),
+            || log.lock().overlays.len() > initial_overlays,
+        );
+        assert_eq!(log.lock().bg_frames.len(), 1);
+        assert_eq!(log.lock().full_frames.len(), 0);
+
+        rt.shutdown();
+        let _ = std::fs::remove_dir_all(state_path.parent().unwrap());
+    }
+
+    #[test]
+    fn overlay_error_falls_back_automatically_to_full_frame_jpeg() {
+        let LayerHarness {
+            rt,
+            log,
+            temp: _temp,
+            state_path,
+        } = start_layer_rt("layer-fallback", 10);
+        log.lock().fail_overlay = true;
+        let dev = DeviceId::new("test.layers", "s1");
+
+        rt.execute(
+            Command::SetDisplay {
+                device: dev,
+                display: "lcd".into(),
+                state: DisplayState {
+                    mode: sensor_design(None),
+                    brightness: 80,
+                    rotation: 0,
+                    hardware_layers: Some(true),
+                },
+                ttl_secs: None,
+            },
+            Origin::Ui,
+        )
+        .unwrap();
+
+        wait_until("fallback full-frame JPEG", Duration::from_secs(5), || {
+            !log.lock().full_frames.is_empty()
+        });
+        assert_eq!(log.lock().overlays.len(), 0);
+        assert_eq!(log.lock().full_frames[0].format, ImageFormat::Jpeg);
+
+        rt.shutdown();
+        let _ = std::fs::remove_dir_all(state_path.parent().unwrap());
+    }
+
+    #[test]
+    fn hardware_layers_false_uses_single_full_frame_jpeg_directly() {
+        let LayerHarness {
+            rt,
+            log,
+            temp: _temp,
+            state_path,
+        } = start_layer_rt("layer-disabled", 10);
+        let dev = DeviceId::new("test.layers", "s1");
+
+        rt.execute(
+            Command::SetDisplay {
+                device: dev,
+                display: "lcd".into(),
+                state: DisplayState {
+                    mode: sensor_design(None),
+                    brightness: 80,
+                    rotation: 0,
+                    hardware_layers: Some(false),
+                },
+                ttl_secs: None,
+            },
+            Origin::Ui,
+        )
+        .unwrap();
+
+        wait_until("single-layer JPEG", Duration::from_secs(5), || {
+            !log.lock().full_frames.is_empty()
+        });
+        assert_eq!(log.lock().bg_frames.len(), 0);
+        assert_eq!(log.lock().overlays.len(), 0);
+
+        rt.shutdown();
+        let _ = std::fs::remove_dir_all(state_path.parent().unwrap());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn animated_gif_background_streams_h264_interleaved_with_overlays() {
+        use image::codecs::gif::{GifEncoder, Repeat};
+        use image::{Delay, Frame, Rgba, RgbaImage};
+
+        let LayerHarness {
+            rt,
+            log,
+            temp,
+            state_path,
+        } = start_layer_rt("layer-h264", 10);
+        std::fs::create_dir_all(state_path.parent().unwrap()).unwrap();
+        let gif_path = state_path.parent().unwrap().join("bg.gif");
+        {
+            let mut enc = GifEncoder::new(std::fs::File::create(&gif_path).unwrap());
+            enc.set_repeat(Repeat::Infinite).unwrap();
+            for i in 0..4u8 {
+                let img = RgbaImage::from_pixel(32, 16, Rgba([i * 50, 40, 200 - i * 40, 255]));
+                enc.encode_frame(Frame::from_parts(
+                    img,
+                    0,
+                    0,
+                    Delay::from_numer_denom_ms(100, 1),
+                ))
+                .unwrap();
+            }
+        }
+        {
+            let mut l = log.lock();
+            l.chunk_levels = VecDeque::from([4, 1]);
+            l.query_levels = VecDeque::from([4, 1]);
+        }
+
+        let dev = DeviceId::new("test.layers", "s1");
+        rt.execute(
+            Command::SetDisplay {
+                device: dev,
+                display: "lcd".into(),
+                state: DisplayState {
+                    mode: sensor_design(Some(gif_path.display().to_string())),
+                    brightness: 80,
+                    rotation: 0,
+                    hardware_layers: Some(true),
+                },
+                ttl_secs: None,
+            },
+            Origin::Ui,
+        )
+        .unwrap();
+
+        wait_until(
+            "h264 stream + queries + overlays",
+            Duration::from_secs(10),
+            || {
+                let l = log.lock();
+                !l.h264_starts.is_empty()
+                    && l.h264_chunks.len() >= 2
+                    && l.h264_queries >= 2
+                    && !l.overlays.is_empty()
+            },
+        );
+        assert_eq!(log.lock().full_frames.len(), 0);
+
+        // Trigger a sensor change while H.264 is streaming; overlay must be delivered promptly.
+        let prev_ov = log.lock().overlays.len();
+        *temp.lock() = Some(72.0);
+        wait_until("overlay during h264 stream", Duration::from_secs(5), || {
+            log.lock().overlays.len() > prev_ov
+        });
+
+        // Verify fallback on H.264 error too.
+        log.lock().fail_h264_chunk = true;
+        wait_until("fallback after h264 error", Duration::from_secs(5), || {
+            !log.lock().full_frames.is_empty() && log.lock().h264_stops >= 1
+        });
+
+        rt.shutdown();
+        let _ = std::fs::remove_dir_all(state_path.parent().unwrap());
+    }
 }

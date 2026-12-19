@@ -358,6 +358,7 @@ fn render_design_target(
         has_brightness: false,
         keepalive_ms: None,
         rotation_offset: 0,
+        layers: None,
     };
 
     let params = CanvasParams::new(doc.background_color, layers)

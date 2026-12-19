@@ -1,12 +1,14 @@
 //! One worker thread per device. The worker exclusively owns the `DeviceDriver`; all other
 //! threads talk to it through a crossbeam channel and read its telemetry from shared state.
 
-use crate::display::{DisplayEngine, Spec};
+use crate::display::{BackgroundOutput, DisplayEngine, Spec};
+use crate::h264::H264Clip;
 use crate::state::{Desired, Telemetry};
 use crossbeam_channel::{Receiver, RecvTimeoutError, Sender};
 use parking_lot::Mutex;
 use std::collections::HashMap;
 use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -79,6 +81,8 @@ pub(crate) struct WorkerCtx {
     pub busy: Arc<AtomicBool>,
     /// Runtime-side cache of `read_direct` results per zone.
     pub direct_cache: Arc<std::sync::RwLock<HashMap<String, Vec<Rgb>>>>,
+    /// Disk cache directory for transcoded H.264 backgrounds.
+    pub h264_cache_dir: PathBuf,
 }
 
 struct BusyGuard<'a>(&'a AtomicBool);
@@ -140,6 +144,15 @@ struct FanChan {
     reason: Option<String>,
 }
 
+struct H264StreamState {
+    clip: H264Clip,
+    chunk_bytes: usize,
+    offset: usize,
+    waiting_buffer: bool,
+    polls: u32,
+    next_at: Instant,
+}
+
 /// What the worker knows about one screen.
 #[derive(Default)]
 struct DisplayRun {
@@ -150,6 +163,30 @@ struct DisplayRun {
     stats: SendStats,
     /// The last `display_frame` failed (log once per streak).
     failing: bool,
+    /// Hardware two-layer mode failed for the current spec; fell back to full-frame JPEG.
+    layers_fallback: bool,
+    /// Active H.264 background stream, if streaming.
+    h264: Option<H264StreamState>,
+    /// Pending overlay PNG waiting for `next_overlay_at`.
+    pending_overlay: Option<Arc<Vec<u8>>>,
+    /// Earliest time the next overlay PNG may be pushed (from `overlay_max_fps`).
+    next_overlay_at: Option<Instant>,
+    /// True if hardware layers were used on this screen (so switching away stops/clears them).
+    layers_active: bool,
+}
+
+fn next_display_deadline(displays: &HashMap<String, DisplayRun>) -> Option<Instant> {
+    displays
+        .values()
+        .flat_map(|run| {
+            let ov = run
+                .pending_overlay
+                .as_ref()
+                .map(|_| run.next_overlay_at.unwrap_or_else(Instant::now));
+            let h264 = run.h264.as_ref().map(|h| h.next_at);
+            ov.into_iter().chain(h264)
+        })
+        .min()
 }
 
 pub(crate) fn run(mut ctx: WorkerCtx) {
@@ -171,6 +208,7 @@ pub(crate) fn run(mut ctx: WorkerCtx) {
             ctx.self_tx.clone(),
             ctx.events.clone(),
             Arc::clone(&ctx.sensors),
+            ctx.h264_cache_dir.clone(),
         )
     };
     let mut displays: HashMap<String, DisplayRun> = HashMap::new();
@@ -198,11 +236,14 @@ pub(crate) fn run(mut ctx: WorkerCtx) {
         // Sleep until the next deadline or a command.
         let now = Instant::now();
         let render_due = zones.values().any(ZoneRender::wants_frame);
-        let deadline = if render_due {
+        let mut deadline = if render_due {
             next_render.min(next_fan)
         } else {
             next_fan
         };
+        if let Some(disp_due) = next_display_deadline(&displays) {
+            deadline = deadline.min(disp_due);
+        }
         let wait = deadline.saturating_duration_since(now);
         match ctx.rx.recv_timeout(wait) {
             Ok(cmd) => match process_commands(
@@ -423,13 +464,25 @@ fn sync_displays(
             if run.spec.take().is_some() {
                 engine.set(&d.id, None);
             }
+            if run.h264.take().is_some() || run.layers_active {
+                let _ = guarded(|| ctx.driver.stop_display_h264(&d.id));
+                run.layers_active = false;
+            }
+            run.pending_overlay = None;
+            run.next_overlay_at = None;
+            run.layers_fallback = false;
             continue;
         };
         let spec = Spec {
             mode: state.mode.clone(),
             rotation: state.rotation,
+            hardware_layers: state.use_hardware_layers(&d),
         };
         if run.spec.as_ref() != Some(&spec) {
+            run.layers_fallback = false;
+            run.h264 = None;
+            run.pending_overlay = None;
+            run.next_overlay_at = None;
             engine.set(&d.id, Some(spec.clone()));
             run.spec = Some(spec);
         }
@@ -466,32 +519,229 @@ fn sync_displays(
     Ok(())
 }
 
-/// Hand ready frames (at most one per display) to the driver.
+fn fallback_to_single_layer(
+    ctx: &mut WorkerCtx,
+    engine: &DisplayEngine,
+    screen: &str,
+    run: &mut DisplayRun,
+    err: Error,
+) {
+    tracing::warn!(
+        "{}: display {screen}: hardware layers failed ({err}), falling back to full-frame JPEG",
+        ctx.info.id
+    );
+    let _ = ctx.events.send(Event::Alert {
+        level: AlertLevel::Warning,
+        message: format!(
+            "{} display {screen}: hardware layers failed ({err}), falling back to full-frame JPEG",
+            ctx.info.id
+        ),
+    });
+    run.layers_fallback = true;
+    run.h264 = None;
+    run.pending_overlay = None;
+    run.next_overlay_at = None;
+    if run.layers_active {
+        let _ = guarded(|| ctx.driver.stop_display_h264(screen));
+        run.layers_active = false;
+    }
+    engine.fallback_single_layer(screen);
+}
+
+/// Hand ready frames (full-frame, or interleaved two-layer background + overlay) to the driver.
 fn pump_displays(
     ctx: &mut WorkerCtx,
     engine: &DisplayEngine,
     runs: &mut HashMap<String, DisplayRun>,
 ) -> Result<()> {
+    const DEFAULT_H264_CHUNK_BYTES: usize = 202_752;
+    const H264_BUSY_LEVEL: u8 = 3;
+    const H264_READY_LEVEL: u8 = 2;
+    const H264_POLL_MS: u64 = 50;
+    const H264_MAX_POLLS: u32 = 40;
+
     for (screen, slot) in engine.slots() {
-        let Some(frame) = slot.take() else { continue };
         let run = runs.entry(screen.clone()).or_default();
-        let sent_at = Instant::now();
-        let result = guarded(|| ctx.driver.display_frame(screen, &frame));
-        if result.is_ok() {
-            run.stats
-                .record(screen, &ctx.info.id, frame.data.len(), sent_at.elapsed());
+        if let Some(frame) = slot.take() {
+            if run.h264.take().is_some() || run.layers_active {
+                let _ = guarded(|| ctx.driver.stop_display_h264(screen));
+                run.layers_active = false;
+            }
+            run.pending_overlay = None;
+            run.next_overlay_at = None;
+            let sent_at = Instant::now();
+            let result = guarded(|| ctx.driver.display_frame(screen, &frame));
+            if result.is_ok() {
+                run.stats
+                    .record(screen, &ctx.info.id, frame.data.len(), sent_at.elapsed());
+            }
+            match result {
+                Ok(()) => run.failing = false,
+                Err(Error::Disconnected) => return Err(Error::Disconnected),
+                Err(e) => {
+                    if !run.failing {
+                        run.failing = true;
+                        tracing::warn!("{}: display {screen}: frame failed: {e}", ctx.info.id);
+                        let _ = ctx.events.send(Event::Alert {
+                            level: AlertLevel::Warning,
+                            message: format!("{} display {screen}: {e}", ctx.info.id),
+                        });
+                    }
+                }
+            }
+            continue;
         }
-        match result {
-            Ok(()) => run.failing = false,
-            Err(Error::Disconnected) => return Err(Error::Disconnected),
-            Err(e) => {
-                if !run.failing {
-                    run.failing = true;
-                    tracing::warn!("{}: display {screen}: frame failed: {e}", ctx.info.id);
-                    let _ = ctx.events.send(Event::Alert {
-                        level: AlertLevel::Warning,
-                        message: format!("{} display {screen}: {e}", ctx.info.id),
-                    });
+
+        let Some(layer_slot) = engine.layer_slot(screen) else {
+            continue;
+        };
+        if run.layers_fallback {
+            layer_slot.clear();
+            continue;
+        }
+
+        if let Some(bg) = layer_slot.take_background() {
+            match bg {
+                BackgroundOutput::Static(img) => {
+                    run.h264 = None;
+                    let res = guarded(|| ctx.driver.display_background_frame(screen, &img));
+                    match res {
+                        Ok(()) => {
+                            run.layers_active = true;
+                            run.failing = false;
+                        }
+                        Err(Error::Disconnected) => return Err(Error::Disconnected),
+                        Err(e) => {
+                            fallback_to_single_layer(ctx, engine, screen, run, e);
+                        }
+                    }
+                }
+                BackgroundOutput::H264(clip) => {
+                    let res = guarded(|| ctx.driver.start_display_h264(screen, clip.fps));
+                    match res {
+                        Ok(()) => {
+                            let chunk_bytes = ctx
+                                .info
+                                .displays
+                                .iter()
+                                .find(|d| d.id == *screen)
+                                .and_then(|d| d.layers.as_ref())
+                                .and_then(|l| l.h264_chunk_bytes)
+                                .map_or(DEFAULT_H264_CHUNK_BYTES, |v| v as usize);
+                            run.layers_active = true;
+                            run.failing = false;
+                            run.h264 = Some(H264StreamState {
+                                clip,
+                                chunk_bytes,
+                                offset: 0,
+                                waiting_buffer: false,
+                                polls: 0,
+                                next_at: Instant::now(),
+                            });
+                        }
+                        Err(Error::Disconnected) => return Err(Error::Disconnected),
+                        Err(e) => {
+                            fallback_to_single_layer(ctx, engine, screen, run, e);
+                        }
+                    }
+                }
+            }
+        }
+
+        if let Some(ov) = layer_slot.take_overlay() {
+            run.pending_overlay = Some(ov);
+        }
+
+        // Send due overlay PNG before advancing H.264 so overlay updates are never starved.
+        let now = Instant::now();
+        if run.pending_overlay.is_some() && run.next_overlay_at.is_none_or(|t| now >= t) {
+            let png = run.pending_overlay.take().expect("checked Some");
+            let sent_at = Instant::now();
+            let res = guarded(|| ctx.driver.display_overlay_png(screen, &png));
+            match res {
+                Ok(()) => {
+                    run.layers_active = true;
+                    run.failing = false;
+                    let cap_fps = ctx
+                        .info
+                        .displays
+                        .iter()
+                        .find(|d| d.id == *screen)
+                        .and_then(|d| d.layers.as_ref())
+                        .map_or(10, |l| l.overlay_max_fps)
+                        .max(1);
+                    let gap = Duration::from_secs_f64(1.0 / f64::from(cap_fps));
+                    run.next_overlay_at = Some(Instant::now() + gap);
+                    run.stats
+                        .record(screen, &ctx.info.id, png.len(), sent_at.elapsed());
+                }
+                Err(Error::Disconnected) => return Err(Error::Disconnected),
+                Err(e) => {
+                    fallback_to_single_layer(ctx, engine, screen, run, e);
+                    continue;
+                }
+            }
+        }
+
+        // Advance at most one H.264 chunk or flow-control poll per worker pass.
+        let now = Instant::now();
+        if let Some(h) = run.h264.as_mut() {
+            if now >= h.next_at {
+                if h.waiting_buffer {
+                    match guarded(|| ctx.driver.query_display_h264_buffer(screen)) {
+                        Ok(level) => {
+                            if level <= H264_READY_LEVEL {
+                                h.waiting_buffer = false;
+                                h.polls = 0;
+                                h.next_at = Instant::now();
+                            } else {
+                                h.polls += 1;
+                                if h.polls >= H264_MAX_POLLS {
+                                    fallback_to_single_layer(
+                                        ctx,
+                                        engine,
+                                        screen,
+                                        run,
+                                        Error::Other("H.264 buffer stalled".into()),
+                                    );
+                                } else {
+                                    h.next_at =
+                                        Instant::now() + Duration::from_millis(H264_POLL_MS);
+                                }
+                            }
+                        }
+                        Err(Error::Disconnected) => return Err(Error::Disconnected),
+                        Err(e) => {
+                            fallback_to_single_layer(ctx, engine, screen, run, e);
+                        }
+                    }
+                } else {
+                    let end = (h.offset + h.chunk_bytes).min(h.clip.data.len());
+                    let is_last = end == h.clip.data.len();
+                    let chunk = &h.clip.data[h.offset..end];
+                    let bg_fps = h.clip.fps;
+                    match guarded(|| {
+                        ctx.driver
+                            .push_display_h264_chunk(screen, chunk, is_last, 1, 0)
+                    }) {
+                        Ok(level) => {
+                            h.offset = if is_last { 0 } else { end };
+                            run.stats.record_h264_chunk(bg_fps);
+                            if level > H264_BUSY_LEVEL {
+                                h.waiting_buffer = true;
+                                h.polls = 0;
+                                h.next_at = Instant::now() + Duration::from_millis(H264_POLL_MS);
+                            } else {
+                                let gap = Duration::from_secs_f64(1.0 / f64::from(bg_fps.max(1)))
+                                    .clamp(Duration::from_millis(30), Duration::from_millis(100));
+                                h.next_at = Instant::now() + gap;
+                            }
+                        }
+                        Err(Error::Disconnected) => return Err(Error::Disconnected),
+                        Err(e) => {
+                            fallback_to_single_layer(ctx, engine, screen, run, e);
+                        }
+                    }
                 }
             }
         }
@@ -901,11 +1151,19 @@ struct SendStats {
     bytes: u64,
     total: Duration,
     max: Duration,
+    h264_chunks: u32,
+    bg_fps: u8,
 }
 
 const SEND_STATS_WINDOW: Duration = Duration::from_secs(10);
 
 impl SendStats {
+    fn record_h264_chunk(&mut self, bg_fps: u8) {
+        self.since.get_or_insert_with(Instant::now);
+        self.h264_chunks += 1;
+        self.bg_fps = bg_fps;
+    }
+
     fn record(&mut self, screen: &str, device: &DeviceId, bytes: usize, took: Duration) {
         let now = Instant::now();
         let since = *self.since.get_or_insert(now);
@@ -920,13 +1178,15 @@ impl SendStats {
                 return;
             }
             tracing::info!(
-                "{device}: display {screen}: {} frames in {:.1}s = {:.1} fps, send avg {:.1} ms max {:.1} ms, avg {} KiB",
+                "{device}: display {screen}: {} frames in {:.1}s = {:.1} fps, send avg {:.1} ms max {:.1} ms, avg {} KiB (h264 chunks {}, bg_fps {})",
                 self.frames,
                 window.as_secs_f64(),
                 f64::from(self.frames) / window.as_secs_f64(),
                 self.total.as_secs_f64() * 1000.0 / f64::from(self.frames),
                 self.max.as_secs_f64() * 1000.0,
                 self.bytes / u64::from(self.frames) / 1024,
+                self.h264_chunks,
+                self.bg_fps,
             );
             *self = Self::default();
         }

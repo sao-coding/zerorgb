@@ -7,9 +7,9 @@
 -- is called out with "ref:" comments (crates/lianli-devices/src/winusb/lcd/{slv3,core}.rs,
 -- crypto.rs).
 --
--- Scope: show JPEG frames, set brightness, clear overlay layers once at init (transparent PNG)
--- and drive the LED ring. H.264 streaming, startup-image upload, desktop-mode switching, reboot
--- and clock setting are never sent.
+-- Scope: show JPEG frames, hardware two-layer background (JPEG / H.264) + transparent PNG
+-- overlay, set brightness, clear overlay layers once at init (transparent PNG) and drive the LED
+-- ring. Startup-image upload, desktop-mode switching, reboot and clock setting are never sent.
 
 local M = {}
 
@@ -31,6 +31,7 @@ local CMD_GET_H264_BLOCK = 0x11
 local CMD_STOP_CLOCK = 0x34
 local CMD_PUSH_JPG = 0x65
 local CMD_PUSH_PNG = 0x66
+local CMD_PUSH_H264 = 0x79
 local CMD_QUERY_BLOCK = 0x7A
 local CMD_STOP_PLAY = 0x7B
 
@@ -39,6 +40,9 @@ local WIDTH = 480
 local HEIGHT = 1920
 local MAX_FPS = 30 -- the screen allows more (ScreenInfo.max_fps = 120, meant for H.264)
 local MAX_PAYLOAD = 512000
+local MAX_OVERLAY_FPS = 10
+local MAX_OVERLAY_BYTES = 1048576
+local H264_CHUNK_BYTES = 202752
 local HEADER_SIZE = 512
 local DEVICE_FPS = 120 -- ref: slv3.rs SLV3_FRAME_RATE
 
@@ -132,6 +136,8 @@ end
 
 local initialized = false
 local firmware = nil
+local h264_active = false
+local overlay_active = false
 
 -- ref: slv3.rs do_init() for a non-flex panel, which the driver runs at open:
 --   stop_playback()  StopPlay, reply, flush, 150 ms pause
@@ -223,6 +229,16 @@ local function send_frame(dev, jpeg)
 	end
 end
 
+local function stop_h264_if_active(dev)
+	if not h264_active then
+		return
+	end
+	exchange(dev, build_header(CMD_STOP_PLAY, nil))
+	zrgb.sleep(WAKE_STEP_MS)
+	exchange(dev, build_header(CMD_FRAME_RATE, { DEVICE_FPS }))
+	h264_active = false
+end
+
 -- ===========================================================================
 -- module API
 -- ===========================================================================
@@ -261,6 +277,13 @@ function M.probe(dev, companions)
 				-- The panel is mounted as a landscape bar; native frames appear turned 90 degrees
 				-- counter-clockwise (verified on hardware 2026-12-06), so the host pre-rotates by 90.
 				rotation = 90,
+				layers = {
+					overlay_max_fps = MAX_OVERLAY_FPS,
+					overlay_max_bytes = MAX_OVERLAY_BYTES,
+					h264 = true,
+					h264_chunk_bytes = H264_CHUNK_BYTES,
+					default_enabled = true,
+				},
 			},
 		},
 	}
@@ -290,7 +313,118 @@ function M.display(dev, display_id, image)
 	if display_id ~= DISPLAY_ID then
 		error("unknown display " .. tostring(display_id))
 	end
+	ensure_init(dev)
+	stop_h264_if_active(dev)
+	if overlay_active then
+		clear_overlay(dev)
+		overlay_active = false
+	end
 	send_frame(dev, image)
+end
+
+function M.display_background(dev, display_id, image)
+	if display_id ~= DISPLAY_ID then
+		error("unknown display " .. tostring(display_id))
+	end
+	ensure_init(dev)
+	stop_h264_if_active(dev)
+	send_frame(dev, image)
+end
+
+function M.display_overlay(dev, display_id, png)
+	if display_id ~= DISPLAY_ID then
+		error("unknown display " .. tostring(display_id))
+	end
+	local n = buffer.len(png)
+	if n == 0 then
+		error("empty overlay")
+	end
+	if n > MAX_OVERLAY_BYTES then
+		error("overlay payload " .. n .. " exceeds limit " .. MAX_OVERLAY_BYTES)
+	end
+	ensure_init(dev)
+	local header = build_header(CMD_PUSH_PNG, {
+		bit32.rshift(n, 24) % 256,
+		bit32.rshift(n, 16) % 256,
+		bit32.rshift(n, 8) % 256,
+		n % 256,
+	})
+	local packet = buffer.create(HEADER_SIZE + n)
+	buffer.copy(packet, 0, header, 0, HEADER_SIZE)
+	buffer.copy(packet, HEADER_SIZE, png, 0, n)
+	exchange(dev, packet, 500)
+	overlay_active = true
+end
+
+function M.start_h264(dev, display_id, fps)
+	if display_id ~= DISPLAY_ID then
+		error("unknown display " .. tostring(display_id))
+	end
+	ensure_init(dev)
+	if h264_active then
+		exchange(dev, build_header(CMD_STOP_PLAY, nil))
+		zrgb.sleep(WAKE_STEP_MS)
+	end
+	local target_fps = math.max(1, math.min(120, math.floor(fps + 0.5)))
+	exchange(dev, build_header(CMD_FRAME_RATE, { target_fps }))
+	exchange(dev, build_header(CMD_GET_H264_BLOCK, nil))
+	h264_active = true
+end
+
+function M.push_h264_chunk(dev, display_id, chunk, is_last, play_count, play_tick)
+	if display_id ~= DISPLAY_ID then
+		error("unknown display " .. tostring(display_id))
+	end
+	local n = buffer.len(chunk)
+	if n == 0 then
+		error("empty h264 chunk")
+	end
+	if n > H264_CHUNK_BYTES then
+		error("h264 chunk " .. n .. " exceeds limit " .. H264_CHUNK_BYTES)
+	end
+	ensure_init(dev)
+	local tick = math.floor(play_tick or 0)
+	local header = build_header(CMD_PUSH_H264, {
+		bit32.rshift(n, 24) % 256,
+		bit32.rshift(n, 16) % 256,
+		bit32.rshift(n, 8) % 256,
+		n % 256,
+		is_last and 1 or 0,
+		math.max(0, math.min(255, math.floor(play_count or 1))),
+		bit32.rshift(tick, 24) % 256,
+		bit32.rshift(tick, 16) % 256,
+		bit32.rshift(tick, 8) % 256,
+		tick % 256,
+	})
+	local packet = buffer.create(HEADER_SIZE + n)
+	buffer.copy(packet, 0, header, 0, HEADER_SIZE)
+	buffer.copy(packet, HEADER_SIZE, chunk, 0, n)
+	local level = buffer_level(exchange(dev, packet))
+	h264_active = true
+	return level or 0
+end
+
+function M.query_h264_buffer(dev, display_id)
+	if display_id ~= DISPLAY_ID then
+		error("unknown display " .. tostring(display_id))
+	end
+	ensure_init(dev)
+	local level = buffer_level(exchange(dev, build_header(CMD_QUERY_BLOCK, nil)))
+	return level or 0
+end
+
+function M.stop_h264(dev, display_id)
+	if display_id ~= DISPLAY_ID then
+		error("unknown display " .. tostring(display_id))
+	end
+	if not initialized then
+		return
+	end
+	stop_h264_if_active(dev)
+	if overlay_active then
+		clear_overlay(dev)
+		overlay_active = false
+	end
 end
 
 -- ref: core.rs set_brightness_val(): header 0x0E with the percentage as is (no lookup table on

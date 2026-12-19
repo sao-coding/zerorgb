@@ -62,7 +62,7 @@ type ResizeHandle = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
 const HANDLES: ResizeHandle[] = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
 
 interface CanvasEditorProps {
-  info: Pick<DisplayInfo, "width" | "height" | "shape" | "rotation_offset">;
+  info: Pick<DisplayInfo, "width" | "height" | "shape" | "rotation_offset" | "layers">;
   rotation: number;
   deviceId?: string;
   displayId?: string;
@@ -888,11 +888,14 @@ export function CanvasEditor({
 
   const pickBackgroundImage = async () => {
     try {
+      const extensions = info.layers?.h264
+        ? ["png", "jpg", "jpeg", "gif", "mp4", "mov", "wmv", "avi", "mkv"]
+        : ["png", "jpg", "jpeg", "gif"];
       const chosen = await open({
         multiple: false,
         directory: false,
         title: t("displays.pickTitle"),
-        filters: [{ name: t("displays.pickFilter"), extensions: ["png", "jpg", "jpeg", "gif"] }],
+        filters: [{ name: t("displays.pickFilter"), extensions }],
       });
       if (typeof chosen === "string") setLocalImage(chosen);
     } catch (e) {

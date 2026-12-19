@@ -101,6 +101,7 @@ fn render_design_jpeg(design: &SavedCanvasDesign, max_edge: u32) -> Result<Vec<u
         has_brightness: false,
         keepalive_ms: None,
         rotation_offset: 0,
+        layers: None,
     };
     let params = CanvasParams::new(design.background_color, design.layers.clone())
         .map(|p| p.with_background(design.background.as_deref()))
@@ -301,6 +302,7 @@ pub async fn apply_canvas_to_screen(
                 },
                 brightness: cur_state.brightness,
                 rotation: cur_state.rotation,
+                hardware_layers: cur_state.hardware_layers,
             },
             ttl_secs: None,
         },

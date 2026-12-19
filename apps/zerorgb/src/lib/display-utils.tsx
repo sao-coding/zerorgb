@@ -22,6 +22,7 @@ export interface DisplayDraft {
   fit: FitMode;
   rotation: number;
   brightness: number;
+  hardwareLayers?: boolean | null;
   canvasBackgroundColor: Rgb;
   canvasBackground: string | null;
   canvasLayers: CanvasLayer[];
@@ -55,6 +56,7 @@ export function toDisplayDraft(state?: DisplayState): DisplayDraft {
     fit: "cover",
     rotation: state?.rotation ?? 0,
     brightness: state?.brightness ?? 80,
+    hardwareLayers: state?.hardware_layers ?? null,
     canvasBackgroundColor: "#000000",
     canvasBackground: null,
     canvasLayers: [],
@@ -76,7 +78,11 @@ export function toDisplayDraft(state?: DisplayState): DisplayDraft {
 }
 
 export function toDisplayState(d: DisplayDraft): DisplayState | null {
-  const base = { brightness: d.brightness, rotation: d.rotation };
+  const base = {
+    brightness: d.brightness,
+    rotation: d.rotation,
+    ...(d.hardwareLayers != null ? { hardware_layers: d.hardwareLayers } : {}),
+  };
   if (d.kind === "off") return { mode: { mode: "off" }, ...base };
   if (d.kind === "color") return { mode: { mode: "color", color: d.color }, ...base };
   if (d.kind === "canvas") {

@@ -16,11 +16,15 @@ mod glyphs;
 mod migrate;
 mod panel;
 
-pub use canvas::{preview_canvas_jpeg, render_canvas, CanvasKey, CanvasParams, CanvasRenderer};
+pub use canvas::{
+    preview_canvas_jpeg, preview_canvas_jpeg_with_bg, render_canvas,
+    render_canvas_background_still, render_canvas_overlay_png, CanvasKey, CanvasParams,
+    CanvasRenderer,
+};
 pub use font::has_system_font;
 pub use gauge::{
-    default_gauge_label, preview_gauge_jpeg, render_gauge, FrameCache, GaugeCache, GaugeKey,
-    GaugeParams, GaugeRenderer, GAUGE_CACHE_CAP, MAX_BACKGROUND_FRAMES,
+    default_gauge_label, preview_gauge_jpeg, render_gauge, upright_size, FrameCache, GaugeCache,
+    GaugeKey, GaugeParams, GaugeRenderer, BACKGROUND_DIM, GAUGE_CACHE_CAP, MAX_BACKGROUND_FRAMES,
 };
 pub use migrate::{design_from_mode, expand_retired_themes};
 pub use panel::{preview_panel_jpeg, render_panel, PanelKey, PanelParams, PanelRenderer};
@@ -188,8 +192,44 @@ pub(crate) fn open_rgba_source(path: &Path) -> Result<RgbaFrameIter> {
     }
 }
 
+/// Whether a canvas background path is a single still image or an animation (GIF / video).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BackgroundKind {
+    Still,
+    Animated,
+}
+
+/// Returns true if `path` has a common video container extension.
+pub fn is_video_path(path: &Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_ascii_lowercase)
+        .is_some_and(|ext| {
+            matches!(
+                ext.as_str(),
+                "mp4" | "mov" | "wmv" | "avi" | "mkv" | "webm" | "m4v"
+            )
+        })
+}
+
+/// Inspects a background file to tell a static image apart from an animated GIF or video.
+pub fn inspect_background_source(path: &Path) -> Result<BackgroundKind> {
+    if is_video_path(path) {
+        return Ok(BackgroundKind::Animated);
+    }
+    let mut frames = open_source(path)?;
+    if frames.next().is_none() {
+        return Err(RenderError::Decode("image has no frames".into()));
+    }
+    if frames.next().is_some() {
+        Ok(BackgroundKind::Animated)
+    } else {
+        Ok(BackgroundKind::Still)
+    }
+}
+
 /// Open `path` as a lazily decoded frame sequence. Stills yield exactly one frame with zero delay.
-fn open_source(path: &Path) -> Result<FrameIter> {
+pub fn open_source(path: &Path) -> Result<FrameIter> {
     let frames = open_rgba_source(path)?;
     Ok(Box::new(
         frames.map(|r| r.map(|(img, d)| (flatten(img), d))),
@@ -585,6 +625,7 @@ mod tests {
             has_brightness: false,
             keepalive_ms: None,
             rotation_offset: 0,
+            layers: None,
         }
     }
 
@@ -926,6 +967,7 @@ mod rotation_offset_tests {
             has_brightness: false,
             keepalive_ms: None,
             rotation_offset: 270,
+            layers: None,
         };
         let out = render_media(&info, &path, FitMode::Stretch, 0).unwrap();
         let data = &out.frames[0].image.data;

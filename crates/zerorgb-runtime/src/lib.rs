@@ -26,6 +26,7 @@
 
 pub mod audio;
 mod display;
+mod h264;
 mod screen;
 pub use display::{
     build_html_context, default_widgets_dir, html_overlays, load_widget_pkg, preview_live_jpeg,
@@ -97,6 +98,15 @@ pub struct RuntimeConfig {
 }
 
 impl RuntimeConfig {
+    /// Directory where transcoded H.264 backgrounds are cached on disk.
+    pub fn h264_cache_dir(&self) -> PathBuf {
+        self.state_path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or_else(|| std::path::Path::new("."))
+            .join("cache")
+            .join("h264")
+    }
     /// `%APPDATA%\zerorgb\{plugins, state.json}`; virtual demo enabled if env `ZERORGB_DEMO=1`.
     ///
     /// Plugin dirs: `<exe dir>/plugins`, `%APPDATA%\zerorgb\plugins`, then each entry of the
@@ -2033,6 +2043,7 @@ impl Manager {
             sensors: Arc::clone(&inner.sensors),
             signals: inner.signals.clone(),
             effects: Arc::clone(&inner.effects),
+            h264_cache_dir: inner.config.h264_cache_dir(),
         };
         let generation = ctx.generation;
         let id = &info.id;

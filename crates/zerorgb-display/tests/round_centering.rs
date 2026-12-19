@@ -40,6 +40,7 @@ fn info(size: u32, round: bool) -> DisplayInfo {
         has_brightness: false,
         keepalive_ms: None,
         rotation_offset: 0,
+        layers: None,
     }
 }
 

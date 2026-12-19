@@ -3,7 +3,9 @@ import { createFileRoute } from "@tanstack/react-router";
 import { CircleDot, ImageIcon, Layers, LayoutGrid, Monitor, Palette, Power, RotateCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useTp } from "@/lib/i18n";
+import { Label } from "@/components/ui/label";
 import { Segmented } from "@/components/ui/segmented";
+import { Switch } from "@/components/ui/switch";
 import { ColorField } from "@/components/color-field";
 import { ValueSlider } from "@/components/value-slider";
 import { CanvasEditor } from "@/components/canvas-editor";
@@ -124,6 +126,7 @@ function DisplaysWorkspacePage() {
         selectedItem ? (
           <>
             <OrientationSection item={selectedItem} />
+            <HardwareLayersSection item={selectedItem} />
             <DeviceSettingsSection device={selectedItem.device} />
             <HardwareInfoSection device={selectedItem.device} />
           </>
@@ -157,6 +160,7 @@ function DisplayControls({ targetItems }: { targetItems: DisplayItem[] }) {
         ?.state;
       const currentRotation = latestState?.rotation ?? item.status?.state.rotation ?? 0;
       const currentBrightness = latestState?.brightness ?? item.status?.state.brightness ?? 80;
+      const currentLayers = latestState?.hardware_layers ?? item.status?.state.hardware_layers;
       void send(
         {
           cmd: "set_display",
@@ -166,6 +170,7 @@ function DisplayControls({ targetItems }: { targetItems: DisplayItem[] }) {
             ...baseState,
             brightness: allHaveBrightness ? baseState.brightness : currentBrightness,
             rotation: currentRotation,
+            ...(currentLayers != null ? { hardware_layers: currentLayers } : {}),
           },
         },
         item.device.info.id,
@@ -290,6 +295,7 @@ function DisplayControls({ targetItems }: { targetItems: DisplayItem[] }) {
                         },
                         brightness: cur?.brightness ?? 80,
                         rotation: rot,
+                        ...(cur?.hardware_layers != null ? { hardware_layers: cur.hardware_layers } : {}),
                       },
                     },
                     dev.info.id,
@@ -367,6 +373,7 @@ function OrientationSection({ item }: { item: DisplayItem }) {
           mode: base.mode,
           brightness: base.brightness,
           rotation: nextRotation,
+          ...(base.hardware_layers != null ? { hardware_layers: base.hardware_layers } : {}),
         },
       },
       item.device.info.id,
@@ -390,6 +397,48 @@ function OrientationSection({ item }: { item: DisplayItem }) {
         </div>
       </div>
       <p className="text-xs text-muted-foreground">{t("displays.orientationHint")}</p>
+    </InfoSection>
+  );
+}
+
+function HardwareLayersSection({ item }: { item: DisplayItem }) {
+  const { t } = useTranslation();
+  const layers = item.info.layers;
+  if (!layers) return null;
+
+  const defaultOn = layers.default_enabled ?? true;
+  const enabled = item.status?.state.hardware_layers ?? defaultOn;
+
+  const setEnabled = (next: boolean) => {
+    const latestState = useAppStore.getState().devices.find((d) => d.info.id === item.device.info.id)?.displays?.[
+      item.info.id
+    ]?.state;
+    const base = latestState ?? item.status?.state ?? { mode: { mode: "off" as const }, brightness: 80, rotation: 0 };
+    void send(
+      {
+        cmd: "set_display",
+        device: item.device.info.id,
+        display: item.info.id,
+        state: {
+          mode: base.mode,
+          brightness: base.brightness,
+          rotation: base.rotation,
+          hardware_layers: next,
+        },
+      },
+      item.device.info.id,
+    );
+  };
+
+  return (
+    <InfoSection title={t("displays.hardwareLayers")}>
+      <div className="flex items-center justify-between gap-3">
+        <Label htmlFor={`hw-layers-${item.key}`} className="text-xs text-text-secondary">
+          {t("displays.hardwareLayersLabel")}
+        </Label>
+        <Switch id={`hw-layers-${item.key}`} checked={enabled} onCheckedChange={setEnabled} />
+      </div>
+      <p className="text-xs text-muted-foreground">{t("displays.hardwareLayersHint")}</p>
     </InfoSection>
   );
 }

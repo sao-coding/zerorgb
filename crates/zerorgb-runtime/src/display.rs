@@ -16,6 +16,7 @@
 //!   when that integer changed (or the keepalive is due). Frames come from a [`GaugeRenderer`]
 //!   LRU shared by every screen of the device with identical gauge settings.
 
+use crate::h264::{transcode_or_load, H264Clip, H264TranscodeSettings};
 use crate::sensors::SensorHub;
 use crate::worker::WorkerCmd;
 use chrono::{Datelike, Timelike};
@@ -35,7 +36,8 @@ use zerorgb_core::display::{DisplayInfo, DisplayMode, EncodedImage};
 use zerorgb_core::sensor::SensorUnit;
 use zerorgb_core::Rgb;
 use zerorgb_display::{
-    design_from_mode, CanvasKey, CanvasParams, CanvasRenderer, GaugeKey, MediaFrame, RenderError,
+    design_from_mode, render_canvas_background_still, BackgroundKind, CanvasKey, CanvasParams,
+    CanvasRenderer, GaugeKey, MediaFrame, RenderError,
 };
 use zerorgb_html::{
     load_example_widget, load_widget, AnimationPlan, HtmlRenderer, NowCtx, ScreenCtx, SensorInput,
@@ -134,14 +136,15 @@ impl SlotTween {
     }
 }
 
-/// What a screen should show: the user's mode plus rotation (brightness is handled by the worker).
+/// What a screen should show: the user's mode, rotation, and whether hardware layers are enabled.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Spec {
     pub mode: DisplayMode,
     pub rotation: u16,
+    pub hardware_layers: bool,
 }
 
-/// Mailbox between the engine (producer) and the device worker (consumer).
+/// Mailbox between the engine (producer) and the device worker (consumer) for single-layer frames.
 #[derive(Default)]
 pub(crate) struct FrameSlot {
     frame: Mutex<Option<Arc<EncodedImage>>>,
@@ -153,11 +156,44 @@ impl FrameSlot {
     }
 }
 
+/// Background layer produced by the engine for hardware two-layer displays.
+#[derive(Debug, Clone)]
+pub(crate) enum BackgroundOutput {
+    Static(Arc<EncodedImage>),
+    H264(H264Clip),
+}
+
+/// Mailbox between the engine (producer) and the device worker (consumer) for two-layer frames.
+#[derive(Default)]
+pub(crate) struct LayerSlot {
+    background: Mutex<Option<BackgroundOutput>>,
+    overlay: Mutex<Option<Arc<Vec<u8>>>>,
+}
+
+impl LayerSlot {
+    pub fn take_background(&self) -> Option<BackgroundOutput> {
+        self.background.lock().take()
+    }
+
+    pub fn take_overlay(&self) -> Option<Arc<Vec<u8>>> {
+        self.overlay.lock().take()
+    }
+
+    pub fn clear(&self) {
+        *self.background.lock() = None;
+        *self.overlay.lock() = None;
+    }
+}
+
 enum EngineCmd {
     /// `None` stops managing the screen (it keeps showing the last frame).
     Set {
         display: String,
         spec: Option<Spec>,
+    },
+    /// Worker hit an error in two-layer mode; switch this screen to full-frame JPEG.
+    FallbackSingleLayer {
+        display: String,
     },
     Stop,
 }
@@ -165,6 +201,7 @@ enum EngineCmd {
 pub(crate) struct DisplayEngine {
     tx: Sender<EngineCmd>,
     slots: HashMap<String, Arc<FrameSlot>>,
+    layer_slots: HashMap<String, Arc<LayerSlot>>,
     join: Option<JoinHandle<()>>,
 }
 
@@ -177,13 +214,19 @@ impl DisplayEngine {
         notify: Sender<WorkerCmd>,
         events: broadcast::Sender<Event>,
         sensors: Arc<SensorHub>,
+        h264_cache_dir: PathBuf,
     ) -> Option<Self> {
         let slots: HashMap<String, Arc<FrameSlot>> = displays
             .iter()
             .map(|d| (d.id.clone(), Arc::new(FrameSlot::default())))
             .collect();
+        let layer_slots: HashMap<String, Arc<LayerSlot>> = displays
+            .iter()
+            .map(|d| (d.id.clone(), Arc::new(LayerSlot::default())))
+            .collect();
         let (tx, rx) = crossbeam_channel::unbounded();
         let thread_slots = slots.clone();
+        let thread_layer_slots = layer_slots.clone();
         let infos = displays.to_vec();
         let join = std::thread::Builder::new()
             .name(format!("zerorgb-disp-{device}"))
@@ -192,9 +235,11 @@ impl DisplayEngine {
                     device,
                     infos,
                     slots: thread_slots,
+                    layer_slots: thread_layer_slots,
                     notify,
                     events,
                     sensors,
+                    h264_cache_dir,
                     plays: HashMap::new(),
                     gauges: HashMap::new(),
                     html_frames: HashMap::new(),
@@ -207,6 +252,7 @@ impl DisplayEngine {
         Some(Self {
             tx,
             slots,
+            layer_slots,
             join: Some(join),
         })
     }
@@ -218,8 +264,18 @@ impl DisplayEngine {
         });
     }
 
+    pub fn fallback_single_layer(&self, display: &str) {
+        let _ = self.tx.send(EngineCmd::FallbackSingleLayer {
+            display: display.to_owned(),
+        });
+    }
+
     pub fn slots(&self) -> impl Iterator<Item = (&String, &Arc<FrameSlot>)> {
         self.slots.iter()
+    }
+
+    pub fn layer_slot(&self, display: &str) -> Option<&Arc<LayerSlot>> {
+        self.layer_slots.get(display)
     }
 }
 
@@ -267,8 +323,11 @@ struct Live {
     decimals: Vec<u8>,
     /// Per-slot value transition state.
     tweens: Vec<Option<SlotTween>>,
-    /// Display's `max_fps` (clamped >= 1) used to pace intermediate transition frames.
+    /// Effective max FPS used to pace intermediate transition frames (for overlays, capped at
+    /// the device's `overlay_max_fps`).
     max_fps: u32,
+    /// True when rendering transparent PNG overlays onto the hardware overlay layer.
+    overlay_only: bool,
     /// Key into `Runner::gauges`.
     renderer: String,
     /// What was published last, and when.
@@ -311,15 +370,22 @@ impl Renderer {
         self.0.frame_delay(idx)
     }
 
-    fn frame_at(&mut self, key: &LiveKey, idx: usize) -> Result<Arc<EncodedImage>, RenderError> {
-        let r = &mut self.0;
+    fn canvas_key(&self, key: &LiveKey) -> CanvasKey {
+        let r = &self.0;
         let minute = r.needs_minute().then(|| key.minute.map_or(0, |m| m.0));
         let date = r.needs_date().then(|| key.minute.map_or(0, |m| m.1));
         let second = r.needs_second().then(|| key.second.unwrap_or(0));
-        r.frame_at(
-            &CanvasKey::new(key.slots.clone()).with_clock(minute, second, date),
-            idx,
-        )
+        CanvasKey::new(key.slots.clone()).with_clock(minute, second, date)
+    }
+
+    fn frame_at(&mut self, key: &LiveKey, idx: usize) -> Result<Arc<EncodedImage>, RenderError> {
+        let ck = self.canvas_key(key);
+        self.0.frame_at(&ck, idx)
+    }
+
+    fn overlay_png_at(&mut self, key: &LiveKey, idx: usize) -> Result<Arc<Vec<u8>>, RenderError> {
+        let ck = self.canvas_key(key);
+        self.0.overlay_png_at(&ck, idx)
     }
 }
 
@@ -337,9 +403,11 @@ struct Runner {
     device: DeviceId,
     infos: Vec<DisplayInfo>,
     slots: HashMap<String, Arc<FrameSlot>>,
+    layer_slots: HashMap<String, Arc<LayerSlot>>,
     notify: Sender<WorkerCmd>,
     events: broadcast::Sender<Event>,
     sensors: Arc<SensorHub>,
+    h264_cache_dir: PathBuf,
     plays: HashMap<String, Play>,
     /// Gauge renderers (with their frame caches) by configuration, shared between displays.
     gauges: HashMap<String, Renderer>,
@@ -377,6 +445,15 @@ impl Runner {
                     EngineCmd::Set { display, spec } => {
                         pending.insert(display, spec);
                     }
+                    EngineCmd::FallbackSingleLayer { display } => {
+                        if let Some(play) = self.plays.get(&display) {
+                            if play.spec.hardware_layers {
+                                let mut fallback = play.spec.clone();
+                                fallback.hardware_layers = false;
+                                pending.insert(display, Some(fallback));
+                            }
+                        }
+                    }
                 }
             }
             if let Some(display) = pending.keys().next().cloned() {
@@ -402,6 +479,20 @@ impl Runner {
         dump_frame(&self.device.to_string(), display, frame);
         if let Some(slot) = self.slots.get(display) {
             *slot.frame.lock() = Some(Arc::clone(frame));
+            let _ = self.notify.send(WorkerCmd::DisplayReady);
+        }
+    }
+
+    fn publish_background(&self, display: &str, bg: BackgroundOutput) {
+        if let Some(slot) = self.layer_slots.get(display) {
+            *slot.background.lock() = Some(bg);
+            let _ = self.notify.send(WorkerCmd::DisplayReady);
+        }
+    }
+
+    fn publish_overlay(&self, display: &str, png: &Arc<Vec<u8>>) {
+        if let Some(slot) = self.layer_slots.get(display) {
+            *slot.overlay.lock() = Some(Arc::clone(png));
             let _ = self.notify.send(WorkerCmd::DisplayReady);
         }
     }
@@ -560,6 +651,30 @@ impl Runner {
                 return;
             }
         }
+        let overlay_only = live.overlay_only;
+        if overlay_only {
+            let mut fallback = play.spec.clone();
+            match renderer.overlay_png_at(&key, idx) {
+                Ok(png) => {
+                    live.last = Some((key, now));
+                    live.failing = false;
+                    self.publish_overlay(display, &png);
+                }
+                Err(e) => {
+                    self.alert(
+                        display,
+                        format!("overlay render failed ({e}), falling back to full-frame JPEG"),
+                    );
+                    if let Some(slot) = self.layer_slots.get(display) {
+                        slot.clear();
+                    }
+                    fallback.hardware_layers = false;
+                    let dummy = crossbeam_channel::never();
+                    let _ = self.apply(display, Some(fallback), &dummy);
+                }
+            }
+            return;
+        }
         match renderer.frame_at(&key, idx) {
             Ok(frame) => {
                 live.last = Some((key, now));
@@ -584,6 +699,12 @@ impl Runner {
     ) -> Result<(), RenderError> {
         let Some(spec) = spec else {
             self.plays.remove(display);
+            if let Some(slot) = self.layer_slots.get(display) {
+                slot.clear();
+            }
+            if let Some(slot) = self.slots.get(display) {
+                *slot.frame.lock() = None;
+            }
             self.drop_unused_gauges();
             return Ok(());
         };
@@ -612,20 +733,94 @@ impl Runner {
         } = &spec.mode
         {
             let rotation = spec.rotation;
-            let params = CanvasParams::new(*background_color, layers.clone())
-                .map(|p| p.with_background(background.as_deref()));
-            let slots = params
-                .as_ref()
-                .map(CanvasParams::sensors)
-                .unwrap_or_default();
-            let decimals = params
-                .as_ref()
-                .map(CanvasParams::slot_decimals)
-                .unwrap_or_default();
-            self.apply_live(display, &info, spec.clone(), slots, decimals, || {
-                CanvasRenderer::new(&info, params?, rotation).map(Renderer)
-            });
+            let params = match CanvasParams::new(*background_color, layers.clone()) {
+                Ok(p) => p.with_background(background.as_deref()),
+                Err(e) => {
+                    self.alert(display, e.to_string());
+                    self.plays.remove(display);
+                    self.drop_unused_gauges();
+                    return Ok(());
+                }
+            };
+            let slots = params.sensors();
+            let decimals = params.slot_decimals();
+
+            if spec.hardware_layers {
+                if let Some(cap) = info.layers.clone() {
+                    match self.prepare_background_layer(
+                        display,
+                        &info,
+                        &cap,
+                        *background_color,
+                        background.as_deref(),
+                        rotation,
+                        rx,
+                    ) {
+                        Ok(Some(bg_out)) => {
+                            if let Some(slot) = self.slots.get(display) {
+                                *slot.frame.lock() = None;
+                            }
+                            if let Some(slot) = self.layer_slots.get(display) {
+                                slot.clear();
+                            }
+                            let overlay_cap = cap.overlay_max_fps.clamp(1, info.max_fps);
+                            let overlay_bytes = cap.overlay_max_bytes;
+                            if self.apply_live(
+                                display,
+                                &info,
+                                spec.clone(),
+                                slots.clone(),
+                                decimals.clone(),
+                                true,
+                                overlay_cap,
+                                || {
+                                    CanvasRenderer::new_overlay(
+                                        &info,
+                                        params.clone(),
+                                        rotation,
+                                        overlay_bytes,
+                                    )
+                                    .map(Renderer)
+                                },
+                            ) {
+                                self.publish_background(display, bg_out);
+                            }
+                            return Ok(());
+                        }
+                        Ok(None) => {
+                            spec.hardware_layers = false;
+                        }
+                        Err(RenderError::Cancelled) => return Err(RenderError::Cancelled),
+                        Err(e) => {
+                            self.alert(
+                                display,
+                                format!("hardware background failed ({e}), falling back to full-frame JPEG"),
+                            );
+                            spec.hardware_layers = false;
+                        }
+                    }
+                } else {
+                    spec.hardware_layers = false;
+                }
+            }
+
+            if let Some(slot) = self.layer_slots.get(display) {
+                slot.clear();
+            }
+            self.apply_live(
+                display,
+                &info,
+                spec.clone(),
+                slots,
+                decimals,
+                false,
+                info.max_fps.max(1),
+                || CanvasRenderer::new(&info, params, rotation).map(Renderer),
+            );
             return Ok(());
+        }
+        if let Some(slot) = self.layer_slots.get(display) {
+            slot.clear();
         }
         let cancel = || !rx.is_empty();
         let rendered = match &spec.mode {
@@ -680,8 +875,59 @@ impl Runner {
 }
 
 impl Runner {
+    #[allow(clippy::too_many_arguments)]
+    fn prepare_background_layer(
+        &self,
+        display: &str,
+        info: &DisplayInfo,
+        cap: &zerorgb_core::display::DisplayLayersCapability,
+        background_color: Rgb,
+        background: Option<&str>,
+        rotation: u16,
+        rx: &Receiver<EngineCmd>,
+    ) -> Result<Option<BackgroundOutput>, RenderError> {
+        let trimmed = background.map(str::trim).filter(|s| !s.is_empty());
+        let Some(bg_str) = trimmed else {
+            let img = render_canvas_background_still(info, background_color, None, rotation)?;
+            return Ok(Some(BackgroundOutput::Static(Arc::new(img))));
+        };
+        let bg_path = Path::new(bg_str);
+        match zerorgb_display::inspect_background_source(bg_path)? {
+            BackgroundKind::Still => {
+                let img = render_canvas_background_still(
+                    info,
+                    background_color,
+                    Some(bg_path),
+                    rotation,
+                )?;
+                Ok(Some(BackgroundOutput::Static(Arc::new(img))))
+            }
+            BackgroundKind::Animated => {
+                if !cap.h264 {
+                    return Ok(None);
+                }
+                let turn = (rotation % 360 + info.rotation_offset % 360) % 360;
+                let settings =
+                    H264TranscodeSettings::for_canvas(info.width, info.height, turn, info.max_fps);
+                let cancel = || !rx.is_empty();
+                match transcode_or_load(&self.h264_cache_dir, bg_path, &settings, &cancel) {
+                    Ok(clip) => Ok(Some(BackgroundOutput::H264(clip))),
+                    Err(e) if e == "cancelled" => Err(RenderError::Cancelled),
+                    Err(e) => {
+                        self.alert(
+                            display,
+                            format!("H.264 background transcode failed ({e}), falling back to full-frame JPEG"),
+                        );
+                        Ok(None)
+                    }
+                }
+            }
+        }
+    }
+
     /// Start a live screen (a design) whose renderer is built by `build` unless a screen
     /// with identical settings already owns one.
+    #[allow(clippy::too_many_arguments)]
     fn apply_live(
         &mut self,
         display: &str,
@@ -689,13 +935,16 @@ impl Runner {
         spec: Spec,
         sensors: Vec<String>,
         decimals: Vec<u8>,
+        overlay_only: bool,
+        live_max_fps: u32,
         build: impl FnOnce() -> Result<Renderer, RenderError>,
-    ) {
+    ) -> bool {
         // A widget may have been edited since its bitmaps were drawn.
         self.html_frames.clear();
         // Screens with the same panel geometry and settings share one renderer + cache.
         let renderer = format!(
-            "{}x{} {:?} {:?} off{} {:?} rot{}",
+            "ov={} {}x{} {:?} {:?} off{} {:?} rot{}",
+            overlay_only,
             info.width,
             info.height,
             info.format,
@@ -713,10 +962,15 @@ impl Runner {
                     self.alert(display, e.to_string());
                     self.plays.remove(display);
                     self.drop_unused_gauges();
-                    return;
+                    return false;
                 }
             }
         }
+        let max_widget_fps = if overlay_only {
+            info.max_fps.min(live_max_fps)
+        } else {
+            info.max_fps
+        };
         let canvas_html = match self.gauges.get(&renderer) {
             Some(Renderer(canvas_r)) => canvas_r
                 .html_layers()
@@ -743,7 +997,7 @@ impl Runner {
                         .manifest
                         .fps
                         .unwrap_or(DEFAULT_WIDGET_FPS)
-                        .min(info.max_fps)
+                        .min(max_widget_fps)
                         .clamp(1, MAX_HTML_FPS);
                     let params_json = serde_json::Value::Object(merged.clone()).to_string();
                     let html_r = HtmlRenderer::new(pkg, screen.clone(), fps).ok()?;
@@ -778,7 +1032,8 @@ impl Runner {
                 keepalive,
                 live: Some(Live {
                     tweens: vec![None; sensors.len()],
-                    max_fps: info.max_fps.max(1),
+                    max_fps: live_max_fps.max(1),
+                    overlay_only,
                     sensors,
                     decimals,
                     renderer,
@@ -790,6 +1045,7 @@ impl Runner {
             },
         );
         self.drop_unused_gauges();
+        true
     }
 
     fn drop_unused_gauges(&mut self) {
@@ -873,8 +1129,15 @@ pub fn preview_live_jpeg(
             let overlays = html_overlays(layers, |screen, p| {
                 build_html_context_from_snapshot(&snapshot, None, screen, p, now).0
             });
-            zerorgb_display::preview_canvas_jpeg(info, &params, rotation, &key, max_edge, &overlays)
-                .map(Some)
+            let video_bg = params
+                .background
+                .as_deref()
+                .filter(|p| zerorgb_display::is_video_path(p))
+                .and_then(|p| crate::h264::decode_video_first_frame(p).ok());
+            zerorgb_display::preview_canvas_jpeg_with_bg(
+                info, &params, rotation, &key, max_edge, &overlays, video_bg,
+            )
+            .map(Some)
         }
         _ => Ok(None),
     }
