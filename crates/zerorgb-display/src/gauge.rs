@@ -633,25 +633,55 @@ pub fn render_gauge(
         .render_uncached(GaugeKey::from_reading(reading), 0)
 }
 
-/// Upright pixmap -> JPEG whose longer edge is at most `max_edge` (live previews in the UI).
-pub(crate) fn upright_jpeg(pm: &Pixmap, max_edge: u32) -> Result<Vec<u8>> {
+/// Upright pixmap -> RGB image, optionally downscaled (never upscaled) with `Lanczos3`.
+fn upright_rgb(pm: &Pixmap, max_edge: Option<u32>) -> RgbImage {
     let mut img = RgbImage::new(pm.width(), pm.height());
+    let d = pm.data();
     for (i, dst) in img.pixels_mut().enumerate() {
-        let d = pm.data();
         dst.0 = [d[i * 4], d[i * 4 + 1], d[i * 4 + 2]];
     }
-    let scale = (f64::from(max_edge.max(16)) / f64::from(pm.width().max(pm.height()))).min(1.0);
-    if scale < 1.0 {
-        let (w, h) = (
-            ((f64::from(pm.width()) * scale).round() as u32).max(1),
-            ((f64::from(pm.height()) * scale).round() as u32).max(1),
-        );
-        img = image::imageops::resize(&img, w, h, FilterType::Triangle);
+    if let Some(edge) = max_edge {
+        let cur_max = pm.width().max(pm.height());
+        let cap = edge.max(16);
+        if cur_max > cap {
+            let scale = f64::from(cap) / f64::from(cur_max);
+            let (w, h) = (
+                ((f64::from(pm.width()) * scale).round() as u32).max(1),
+                ((f64::from(pm.height()) * scale).round() as u32).max(1),
+            );
+            img = image::imageops::resize(&img, w, h, FilterType::Lanczos3);
+        }
     }
+    img
+}
+
+/// Upright pixmap -> JPEG whose longer edge is at most `max_edge` (live previews in the UI).
+pub(crate) fn upright_jpeg(pm: &Pixmap, max_edge: u32) -> Result<Vec<u8>> {
+    let img = upright_rgb(pm, Some(max_edge));
     let mut out = Vec::new();
     image::codecs::jpeg::JpegEncoder::new_with_quality(&mut std::io::Cursor::new(&mut out), 85)
         .encode_image(&img)
         .map_err(|e| RenderError::Decode(e.to_string()))?;
+    Ok(out)
+}
+
+/// Upright pixmap -> lossless PNG (at native size, or downscaled with `Lanczos3` if `max_edge` is smaller).
+pub(crate) fn upright_png(pm: &Pixmap, max_edge: Option<u32>) -> Result<Vec<u8>> {
+    use image::ImageEncoder as _;
+    let img = upright_rgb(pm, max_edge);
+    let mut out = Vec::new();
+    image::codecs::png::PngEncoder::new_with_quality(
+        &mut out,
+        image::codecs::png::CompressionType::Fast,
+        image::codecs::png::FilterType::Sub,
+    )
+    .write_image(
+        img.as_raw(),
+        img.width(),
+        img.height(),
+        image::ExtendedColorType::Rgb8,
+    )
+    .map_err(|e| RenderError::Decode(e.to_string()))?;
     Ok(out)
 }
 

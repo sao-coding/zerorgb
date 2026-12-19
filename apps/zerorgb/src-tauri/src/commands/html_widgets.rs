@@ -11,7 +11,7 @@ use tauri::{AppHandle, Emitter, State};
 use zerorgb_api::{ApiError, ErrorCode};
 use zerorgb_core::sensor::SensorUnit;
 use zerorgb_html::{
-    analyze_css_animations, encode_rgba_jpeg, export_widget_package, import_widget_zip,
+    analyze_css_animations, encode_rgba_png, export_widget_package, import_widget_zip,
     load_example_widget, load_widget, save_widget, validate_widget_id, AnimationPlan, Diagnostic,
     DiagnosticKind, HtmlError, NowCtx, ScreenCtx, SensorInput, TemplateContext, WidgetManifest,
     WidgetPackage,
@@ -94,10 +94,10 @@ fn map_html_err(err: HtmlError) -> ApiError {
     }
 }
 
-fn to_data_url(jpeg: &[u8]) -> String {
+fn to_png_data_url(png: &[u8]) -> String {
     format!(
-        "data:image/jpeg;base64,{}",
-        base64::engine::general_purpose::STANDARD.encode(jpeg)
+        "data:image/png;base64,{}",
+        base64::engine::general_purpose::STANDARD.encode(png)
     )
 }
 
@@ -252,8 +252,8 @@ pub async fn list_html_widgets(
                     .check(&pkg, &ctx, 0, 10)
                     .ok()
                     .and_then(|out| out.image)
-                    .and_then(|rgba| encode_rgba_jpeg(&rgba, 75).ok())
-                    .map(|jpeg| to_data_url(&jpeg))
+                    .and_then(|rgba| encode_rgba_png(&rgba).ok())
+                    .map(|png| to_png_data_url(&png))
             } else {
                 None
             };
@@ -469,8 +469,8 @@ pub async fn preview_html(
             Ok(out) => {
                 let jpeg_data_url = out
                     .image
-                    .and_then(|rgba| encode_rgba_jpeg(&rgba, 85).ok())
-                    .map(|buf| to_data_url(&buf));
+                    .and_then(|rgba| encode_rgba_png(&rgba).ok())
+                    .map(|buf| to_png_data_url(&buf));
                 HtmlPreviewResult {
                     jpeg_data_url,
                     errors: out.diagnostics,

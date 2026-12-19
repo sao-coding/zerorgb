@@ -30,6 +30,7 @@ pub mod html_sidecar;
 mod screen;
 pub use display::{
     build_html_context, default_widgets_dir, html_overlays, load_widget_pkg, preview_live_jpeg,
+    preview_live_png,
 };
 pub use html_sidecar::{html_sidecar, HtmlEngineStatus, SidecarError};
 pub mod sensors;

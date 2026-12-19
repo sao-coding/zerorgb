@@ -11,9 +11,9 @@ use zerorgb_core::display::{
 };
 use zerorgb_core::sensor::SensorUnit;
 use zerorgb_core::Rgb;
-use zerorgb_display::{preview_canvas_jpeg, CanvasKey, CanvasParams, GaugeKey};
+use zerorgb_display::{preview_canvas_png, CanvasKey, CanvasParams, GaugeKey};
 
-const THUMB_MAX_EDGE: u32 = 360;
+const THUMB_MAX_EDGE: u32 = 480;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SavedCanvasDesign {
@@ -231,11 +231,35 @@ fn sample_reading(sensor: &str) -> (f32, SensorUnit) {
     }
 }
 
-fn render_thumbnail_jpeg(design: &SavedCanvasDesign) -> Result<Vec<u8>, ApiError> {
-    render_design_jpeg(design, THUMB_MAX_EDGE)
+fn render_thumbnail_png(
+    design: &SavedCanvasDesign,
+    max_edge: Option<u32>,
+) -> Result<Vec<u8>, ApiError> {
+    render_design_png(design, max_edge.unwrap_or(THUMB_MAX_EDGE))
 }
 
+fn render_design_png(design: &SavedCanvasDesign, max_edge: u32) -> Result<Vec<u8>, ApiError> {
+    render_design_with(design, |info, params, key, overlays| {
+        preview_canvas_png(info, params, 0, key, Some(max_edge), overlays)
+    })
+}
+
+#[cfg(test)]
 fn render_design_jpeg(design: &SavedCanvasDesign, max_edge: u32) -> Result<Vec<u8>, ApiError> {
+    render_design_with(design, |info, params, key, overlays| {
+        zerorgb_display::preview_canvas_jpeg(info, params, 0, key, max_edge, overlays)
+    })
+}
+
+fn render_design_with(
+    design: &SavedCanvasDesign,
+    encode: impl FnOnce(
+        &DisplayInfo,
+        &CanvasParams,
+        &CanvasKey,
+        &[(usize, zerorgb_html::RgbaImage)],
+    ) -> zerorgb_display::Result<Vec<u8>>,
+) -> Result<Vec<u8>, ApiError> {
     let info = DisplayInfo {
         id: "preview".into(),
         name: "Preview".into(),
@@ -276,11 +300,18 @@ fn render_design_jpeg(design: &SavedCanvasDesign, max_edge: u32) -> Result<Vec<u
     let overlays = zerorgb_runtime::html_overlays(&design.layers, |screen, p| {
         super::html_widgets::sample_context(None, screen, p)
     });
-    preview_canvas_jpeg(&info, &params, 0, &key, max_edge, &overlays)
+    encode(&info, &params, &key, &overlays)
         .map_err(|e| ApiError::from(zerorgb_core::Error::from(e)))
 }
 
-fn to_data_url(jpeg: &[u8]) -> String {
+fn to_png_data_url(png: &[u8]) -> String {
+    format!(
+        "data:image/png;base64,{}",
+        base64::engine::general_purpose::STANDARD.encode(png)
+    )
+}
+
+fn to_jpeg_data_url(jpeg: &[u8]) -> String {
     format!(
         "data:image/jpeg;base64,{}",
         base64::engine::general_purpose::STANDARD.encode(jpeg)
@@ -293,8 +324,12 @@ fn read_summary(dir: &std::path::Path, id: &str) -> Result<SavedCanvasSummary, A
         .map_err(|e| ApiError::new(ErrorCode::NotFound, e.to_string()))?;
     let design: SavedCanvasDesign = serde_json::from_str(&raw)
         .map_err(|e| ApiError::new(ErrorCode::InvalidArgument, e.to_string()))?;
+    let png_path = dir.join(format!("{id}.png"));
     let jpg_path = dir.join(format!("{id}.jpg"));
-    let thumb = std::fs::read(&jpg_path).ok().map(|b| to_data_url(&b));
+    let thumb = std::fs::read(&png_path)
+        .ok()
+        .map(|b| to_png_data_url(&b))
+        .or_else(|| std::fs::read(&jpg_path).ok().map(|b| to_jpeg_data_url(&b)));
     Ok(SavedCanvasSummary {
         design,
         thumbnail_data_url: thumb,
@@ -337,16 +372,16 @@ pub async fn save_canvas(mut design: SavedCanvasDesign) -> Result<SavedCanvasSum
             .map_err(|e| ApiError::new(ErrorCode::Internal, e.to_string()))?;
         let assets_dir = canvases_assets_dir()?.join(&design.id);
         persist_design_assets(&mut design, &assets_dir);
-        let jpeg = render_thumbnail_jpeg(&design)?;
+        let png = render_thumbnail_png(&design, None)?;
         let json = serde_json::to_string_pretty(&design)
             .map_err(|e| ApiError::new(ErrorCode::Internal, e.to_string()))?;
         std::fs::write(dir.join(format!("{}.json", design.id)), json)
             .map_err(|e| ApiError::new(ErrorCode::Internal, e.to_string()))?;
-        std::fs::write(dir.join(format!("{}.jpg", design.id)), &jpeg)
+        std::fs::write(dir.join(format!("{}.png", design.id)), &png)
             .map_err(|e| ApiError::new(ErrorCode::Internal, e.to_string()))?;
         Ok(SavedCanvasSummary {
             design,
-            thumbnail_data_url: Some(to_data_url(&jpeg)),
+            thumbnail_data_url: Some(to_png_data_url(&png)),
         })
     })
     .await
@@ -416,12 +451,12 @@ pub async fn duplicate_canvas(
             .map_err(|e| ApiError::new(ErrorCode::Internal, e.to_string()))?;
         std::fs::write(dir.join(format!("{new_id}.json")), json)
             .map_err(|e| ApiError::new(ErrorCode::Internal, e.to_string()))?;
-        let jpeg = render_thumbnail_jpeg(&copy)?;
-        std::fs::write(dir.join(format!("{new_id}.jpg")), &jpeg)
+        let png = render_thumbnail_png(&copy, None)?;
+        std::fs::write(dir.join(format!("{new_id}.png")), &png)
             .map_err(|e| ApiError::new(ErrorCode::Internal, e.to_string()))?;
         Ok(SavedCanvasSummary {
             design: copy,
-            thumbnail_data_url: Some(to_data_url(&jpeg)),
+            thumbnail_data_url: Some(to_png_data_url(&png)),
         })
     })
     .await
@@ -434,6 +469,7 @@ pub async fn delete_canvas(id: String) -> Result<(), ApiError> {
     tauri::async_runtime::spawn_blocking(move || {
         let dir = canvases_dir()?;
         let _ = std::fs::remove_file(dir.join(format!("{id}.json")));
+        let _ = std::fs::remove_file(dir.join(format!("{id}.png")));
         let _ = std::fs::remove_file(dir.join(format!("{id}.jpg")));
         if let Ok(assets_dir) = canvases_assets_dir() {
             let _ = std::fs::remove_dir_all(assets_dir.join(&id));
@@ -491,19 +527,51 @@ pub async fn preview_widget_sample(
     height: u32,
 ) -> Result<String, ApiError> {
     tauri::async_runtime::spawn_blocking(move || {
+        let w = width.max(16);
+        let h = height.max(16);
         let design = SavedCanvasDesign {
             id: "sample".into(),
             name: "Sample".into(),
-            width: width.max(40),
-            height: height.max(40),
+            width: w,
+            height: h,
             round: false,
             background_color: Rgb::new(0x0b, 0x0d, 0x12),
             background: None,
             layers: vec![layer],
             updated_at: 0,
         };
-        let jpeg = render_thumbnail_jpeg(&design)?;
-        Ok(to_data_url(&jpeg))
+        let png = render_design_png(&design, w.max(h))?;
+        Ok(to_png_data_url(&png))
+    })
+    .await
+    .map_err(|e| ApiError::new(ErrorCode::Internal, e.to_string()))?
+}
+
+/// Renders a crisp PNG thumbnail of any design/template at `max_edge` (capped at native resolution).
+#[tauri::command]
+pub async fn preview_design_thumbnail(
+    width: u32,
+    height: u32,
+    round: bool,
+    background_color: Rgb,
+    background: Option<String>,
+    layers: Vec<CanvasLayer>,
+    max_edge: Option<u32>,
+) -> Result<String, ApiError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let design = SavedCanvasDesign {
+            id: "thumb".into(),
+            name: "Thumb".into(),
+            width: width.max(16),
+            height: height.max(16),
+            round,
+            background_color,
+            background,
+            layers,
+            updated_at: 0,
+        };
+        let png = render_thumbnail_png(&design, max_edge)?;
+        Ok(to_png_data_url(&png))
     })
     .await
     .map_err(|e| ApiError::new(ErrorCode::Internal, e.to_string()))?
@@ -568,6 +636,111 @@ pub(crate) fn built_in_design_packages() -> Vec<zerorgb_store::BuiltInPackage> {
             Some(zerorgb_store::BuiltInPackage { id, version })
         })
         .collect()
+}
+
+/// Exports a template / design package by id as a `.zip` (with `design.json`, image assets,
+/// and every HTML widget it uses).
+#[tauri::command]
+pub async fn export_design_template_zip(id: String, zip_path: String) -> Result<(), ApiError> {
+    validate_id(&id)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut found = list_design_templates()
+            .into_iter()
+            .find(|v| v.get("id").and_then(|s| s.as_str()) == Some(id.as_str()))
+            .ok_or_else(|| {
+                ApiError::new(ErrorCode::NotFound, format!("design '{id}' not found"))
+            })?;
+
+        let mut widgets = Vec::new();
+        let mut assets: Vec<(String, PathBuf)> = Vec::new();
+        let mut mapped: std::collections::HashMap<PathBuf, String> =
+            std::collections::HashMap::new();
+        let mut used_names: std::collections::HashSet<String> = std::collections::HashSet::new();
+
+        let mut register_asset = |raw: &str| -> Option<String> {
+            let trimmed = raw.trim();
+            if trimmed.is_empty() {
+                return None;
+            }
+            let src = PathBuf::from(trimmed);
+            if !src.is_file() {
+                return None;
+            }
+            let canon = std::fs::canonicalize(&src).unwrap_or_else(|_| src.clone());
+            if let Some(rel) = mapped.get(&canon) {
+                return Some(rel.clone());
+            }
+            let base = src
+                .file_name()
+                .and_then(|n| n.to_str())
+                .filter(|n| !n.is_empty())
+                .unwrap_or("image.png");
+            let mut rel = format!("assets/{base}");
+            if used_names.contains(&rel) {
+                let p = Path::new(base);
+                let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("image");
+                let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("png");
+                let mut i = 1usize;
+                while used_names.contains(&rel) {
+                    rel = format!("assets/{stem}_{i}.{ext}");
+                    i += 1;
+                }
+            }
+            used_names.insert(rel.clone());
+            mapped.insert(canon, rel.clone());
+            assets.push((rel.clone(), src));
+            Some(rel)
+        };
+
+        if let Some(bg) = found
+            .get("background")
+            .and_then(|v| v.as_str())
+            .map(str::to_owned)
+        {
+            if let Some(rel) = register_asset(&bg) {
+                if let Some(obj) = found.as_object_mut() {
+                    obj.insert("background".into(), serde_json::Value::String(rel));
+                }
+            }
+        }
+        if let Some(raw_widgets) = found.get_mut("widgets").and_then(|v| v.as_array_mut()) {
+            for item in raw_widgets {
+                if let Some(kind) = item.get_mut("kind").and_then(|v| v.as_object_mut()) {
+                    let kind_type = kind.get("type").and_then(|v| v.as_str()).unwrap_or("");
+                    if kind_type == "html" {
+                        if let Some(wid) = kind.get("widget").and_then(|v| v.as_str()) {
+                            if !widgets
+                                .iter()
+                                .any(|p: &zerorgb_html::WidgetPackage| p.manifest.id == wid)
+                            {
+                                widgets.push(super::html_widgets::find_widget(wid)?.0);
+                            }
+                        }
+                    } else if kind_type == "image" {
+                        if let Some(p) =
+                            kind.get("path").and_then(|v| v.as_str()).map(str::to_owned)
+                        {
+                            if let Some(rel) = register_asset(&p) {
+                                kind.insert("path".into(), serde_json::Value::String(rel));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        let json = serde_json::to_string_pretty(&found)
+            .map_err(|e| ApiError::new(ErrorCode::Internal, e.to_string()))?;
+        zerorgb_html::export_design_bundle_with_assets(
+            &json,
+            &widgets,
+            &assets,
+            std::path::Path::new(&zip_path),
+        )
+        .map_err(|e| ApiError::new(ErrorCode::Internal, e.to_string()))
+    })
+    .await
+    .map_err(|e| ApiError::new(ErrorCode::Internal, format!("task failed: {e}")))?
 }
 
 fn resolve_design_paths(val: &mut serde_json::Value, dir: &std::path::Path) {
@@ -828,7 +1001,9 @@ fn render_design_package_thumbnail(val: &serde_json::Value) -> Option<String> {
         layers,
         updated_at: 0,
     };
-    render_thumbnail_jpeg(&design).ok().map(|b| to_data_url(&b))
+    render_thumbnail_png(&design, None)
+        .ok()
+        .map(|b| to_png_data_url(&b))
 }
 
 #[tauri::command]
@@ -1000,8 +1175,9 @@ mod tests {
 
         // Removing original file still renders thumbnail from persisted asset.
         std::fs::remove_file(&src_img).unwrap();
-        let thumb = render_thumbnail_jpeg(&design).unwrap();
-        assert!(!thumb.is_empty());
+        let thumb = render_thumbnail_png(&design, None).unwrap();
+        assert!(thumb.starts_with(b"\x89PNG"));
+        let _ = render_design_jpeg(&design, 120).unwrap();
 
         // Exporting collects assets into zip and rewrites paths to assets/<file>.
         let zip_path = dir.join("export.zip");

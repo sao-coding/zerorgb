@@ -941,6 +941,36 @@ pub fn preview_live_jpeg(
     rotation: u16,
     max_edge: u32,
 ) -> Result<Option<Vec<u8>>, RenderError> {
+    preview_live_encoded(sensors, info, mode, rotation, |params, key, overlays| {
+        zerorgb_display::preview_canvas_jpeg(info, params, rotation, key, max_edge, overlays)
+    })
+}
+
+/// Upright PNG preview (native resolution, or downscaled with `Lanczos3` if `max_edge` is smaller)
+/// of a design / gauge / panel. `Ok(None)` for every other mode.
+pub fn preview_live_png(
+    sensors: &SensorHub,
+    info: &DisplayInfo,
+    mode: &DisplayMode,
+    rotation: u16,
+    max_edge: Option<u32>,
+) -> Result<Option<Vec<u8>>, RenderError> {
+    preview_live_encoded(sensors, info, mode, rotation, |params, key, overlays| {
+        zerorgb_display::preview_canvas_png(info, params, rotation, key, max_edge, overlays)
+    })
+}
+
+fn preview_live_encoded(
+    sensors: &SensorHub,
+    info: &DisplayInfo,
+    mode: &DisplayMode,
+    rotation: u16,
+    encode_fn: impl FnOnce(
+        &CanvasParams,
+        &CanvasKey,
+        &[(usize, zerorgb_html::RgbaImage)],
+    ) -> Result<Vec<u8>, RenderError>,
+) -> Result<Option<Vec<u8>>, RenderError> {
     let snapshot = sensors.snapshot();
     let now = Instant::now();
     let read = |s: &str| -> (f32, SensorUnit) {
@@ -980,8 +1010,7 @@ pub fn preview_live_jpeg(
             let overlays = html_overlays(layers, |screen, p| {
                 build_html_context_from_snapshot(&snapshot, None, screen, p, now).0
             });
-            zerorgb_display::preview_canvas_jpeg(info, &params, rotation, &key, max_edge, &overlays)
-                .map(Some)
+            encode_fn(&params, &key, &overlays).map(Some)
         }
         _ => Ok(None),
     }

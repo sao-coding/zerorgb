@@ -147,10 +147,13 @@ export function DisplayStagePreview({
     mode?.mode === "color" ? mode.color : mode?.mode === "canvas" ? (mode.background_color ?? "#000000") : "#000000";
   const size = effectiveSize(info, rotation);
   const wide = size.width / size.height > 1.6;
+  const dpr = typeof window !== "undefined" ? Math.min(3, Math.max(1, window.devicePixelRatio || 1)) : 1;
+  const targetEdge = Math.round((wide ? 680 : 320) * dpr);
   const frame = useLivePreview(
     deviceId && displayId ? { device: deviceId, display: displayId } : undefined,
     mode,
     rotation ?? 0,
+    targetEdge,
   );
 
   return (

@@ -6,10 +6,6 @@ use zerorgb_core::display::{DisplayMode, FitMode};
 use crate::profiles::{affected_devices, emit_device_states};
 use crate::state::AppState;
 
-/// Longest edge of the display preview image in pixels.
-const PREVIEW_EDGE: u32 = 256;
-/// Longest edge of live gauge / panel previews (wide 1920x480 panels need the room).
-const LIVE_PREVIEW_EDGE: u32 = 720;
 /// Maximum file size allowed for client-side media preview (32 MiB).
 const MAX_MEDIA_PREVIEW_BYTES: u64 = 32 * 1024 * 1024;
 
@@ -60,9 +56,11 @@ pub async fn read_zone_colors(
         })
 }
 
-/// Small data-URL preview of what a screen will show for the media file `path` (the runtime's own
+/// Data-URL PNG preview of what a screen will show for the media file `path` (the runtime's own
 /// pipeline: rotation, fit mode and panel aspect ratio applied; first frame of a GIF). When `mode`
-/// is a gauge or a panel, that mode is drawn with the current (or example) sensor readings instead.
+/// is a gauge, panel or canvas, that mode is drawn with the current (or example) sensor readings.
+/// Renders at native screen resolution (or downscaled with `Lanczos3` to `max_edge`, never upscaling).
+#[allow(clippy::too_many_arguments)]
 #[tauri::command]
 pub async fn display_preview(
     state: State<'_, AppState>,
@@ -72,6 +70,7 @@ pub async fn display_preview(
     fit: FitMode,
     rotation: u16,
     mode: Option<DisplayMode>,
+    max_edge: Option<u32>,
 ) -> Result<String, ApiError> {
     let runtime = state.runtime()?;
     let Response::Devices(devices) = runtime.query(Query::Devices)? else {
@@ -96,29 +95,25 @@ pub async fn display_preview(
             .with_param("display", display)
         })?;
     let sensors = std::sync::Arc::clone(runtime.sensors());
-    let jpeg = tauri::async_runtime::spawn_blocking(move || {
+    let png = tauri::async_runtime::spawn_blocking(move || {
         if let Some(mode) = mode.as_ref().filter(|m| {
             matches!(
                 m,
                 DisplayMode::Gauge { .. } | DisplayMode::Panel { .. } | DisplayMode::Canvas { .. }
             )
         }) {
-            if let Some(jpeg) = zerorgb_runtime::preview_live_jpeg(
-                &sensors,
-                &info,
-                mode,
-                rotation,
-                LIVE_PREVIEW_EDGE,
-            )? {
-                return Ok(jpeg);
+            if let Some(png) =
+                zerorgb_runtime::preview_live_png(&sensors, &info, mode, rotation, max_edge)?
+            {
+                return Ok(png);
             }
         }
-        zerorgb_display::render_preview_jpeg(
+        zerorgb_display::render_preview_png(
             &info,
             std::path::Path::new(&path),
             fit,
             rotation,
-            PREVIEW_EDGE,
+            max_edge,
         )
     })
     .await
@@ -139,8 +134,8 @@ pub async fn display_preview(
         .with_param("detail", e.to_string())
     })?;
     Ok(format!(
-        "data:image/jpeg;base64,{}",
-        base64::engine::general_purpose::STANDARD.encode(jpeg)
+        "data:image/png;base64,{}",
+        base64::engine::general_purpose::STANDARD.encode(png)
     ))
 }
 

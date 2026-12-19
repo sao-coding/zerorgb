@@ -16,7 +16,9 @@ mod glyphs;
 mod migrate;
 mod panel;
 
-pub use canvas::{preview_canvas_jpeg, render_canvas, CanvasKey, CanvasParams, CanvasRenderer};
+pub use canvas::{
+    preview_canvas_jpeg, preview_canvas_png, render_canvas, CanvasKey, CanvasParams, CanvasRenderer,
+};
 pub use font::has_system_font;
 pub use gauge::{
     default_gauge_label, preview_gauge_jpeg, render_gauge, FrameCache, GaugeCache, GaugeKey,
@@ -550,19 +552,67 @@ pub fn render_preview_jpeg(
     rotation: u16,
     max_edge: u32,
 ) -> Result<Vec<u8>> {
-    check_args(info, rotation)?;
-    let scale = (f64::from(max_edge.max(16)) / f64::from(info.width.max(info.height))).min(1.0);
-    let w = ((f64::from(info.width) * scale).round() as u32).max(1);
-    let h = ((f64::from(info.height) * scale).round() as u32).max(1);
-    let (src, _) = open_source(path)?
-        .next()
-        .ok_or_else(|| RenderError::Decode("image has no frames".into()))??;
-    let img = fit_image(src, w, h, fit, rotation, FilterType::Triangle);
+    let img = render_preview_rgb(
+        info,
+        path,
+        fit,
+        rotation,
+        Some(max_edge),
+        FilterType::Triangle,
+    )?;
     let mut out = Vec::new();
     JpegEncoder::new_with_quality(&mut Cursor::new(&mut out), 80)
         .encode_image(&img)
         .map_err(decode_err)?;
     Ok(out)
+}
+
+/// Lossless PNG preview of what the panel will show for `path` (first frame of animations):
+/// rendered at native screen resolution (or downscaled with `Lanczos3` when `max_edge` is smaller,
+/// never upscaling a smaller source/screen bitmap).
+pub fn render_preview_png(
+    info: &DisplayInfo,
+    path: &Path,
+    fit: FitMode,
+    rotation: u16,
+    max_edge: Option<u32>,
+) -> Result<Vec<u8>> {
+    use image::ImageEncoder as _;
+    let img = render_preview_rgb(info, path, fit, rotation, max_edge, FilterType::Lanczos3)?;
+    let mut out = Vec::new();
+    image::codecs::png::PngEncoder::new_with_quality(
+        &mut out,
+        image::codecs::png::CompressionType::Fast,
+        image::codecs::png::FilterType::Sub,
+    )
+    .write_image(
+        img.as_raw(),
+        img.width(),
+        img.height(),
+        image::ExtendedColorType::Rgb8,
+    )
+    .map_err(decode_err)?;
+    Ok(out)
+}
+
+fn render_preview_rgb(
+    info: &DisplayInfo,
+    path: &Path,
+    fit: FitMode,
+    rotation: u16,
+    max_edge: Option<u32>,
+    filter: FilterType,
+) -> Result<RgbImage> {
+    check_args(info, rotation)?;
+    let scale = max_edge.map_or(1.0, |edge| {
+        (f64::from(edge.max(16)) / f64::from(info.width.max(info.height))).min(1.0)
+    });
+    let w = ((f64::from(info.width) * scale).round() as u32).max(1);
+    let h = ((f64::from(info.height) * scale).round() as u32).max(1);
+    let (src, _) = open_source(path)?
+        .next()
+        .ok_or_else(|| RenderError::Decode("image has no frames".into()))??;
+    Ok(fit_image(src, w, h, fit, rotation, filter))
 }
 
 #[cfg(test)]
@@ -891,6 +941,27 @@ mod tests {
         assert_eq!(&jpeg[..2], &[0xFF, 0xD8]);
         let decoded = image::load_from_memory(&jpeg).unwrap();
         assert_eq!((decoded.width(), decoded.height()), (50, 200));
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn preview_png_never_upscales_and_downscales_cleanly() {
+        let dir = temp_dir("preview_png");
+        let path = dir.join("a.png");
+        halves(300, 200).save(&path).unwrap();
+
+        let small = info(120, 80, ImageFormat::Jpeg, None);
+        let png_small = render_preview_png(&small, &path, FitMode::Contain, 0, Some(800)).unwrap();
+        assert!(png_small.starts_with(b"\x89PNG"));
+        let decoded_small = image::load_from_memory(&png_small).unwrap();
+        assert_eq!((decoded_small.width(), decoded_small.height()), (120, 80));
+
+        let large = info(480, 1920, ImageFormat::Jpeg, None);
+        let png_large = render_preview_png(&large, &path, FitMode::Contain, 0, Some(960)).unwrap();
+        assert!(png_large.starts_with(b"\x89PNG"));
+        let decoded_large = image::load_from_memory(&png_large).unwrap();
+        assert_eq!((decoded_large.width(), decoded_large.height()), (240, 960));
+
         std::fs::remove_dir_all(dir).ok();
     }
 }

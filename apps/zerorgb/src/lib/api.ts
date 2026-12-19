@@ -91,7 +91,7 @@ export const startupError = () => invoke<string | null>("startup_error");
 export const readZoneColors = (device: string, zone: string) =>
   invoke<string[] | null>("read_zone_colors", { device, zone });
 
-/** Small data-URL preview of what a screen will show for a media file (runtime pipeline, first GIF frame). */
+/** Data-URL PNG preview of what a screen will show (runtime pipeline, first GIF frame). */
 export const displayPreview = (
   device: string,
   display: string,
@@ -99,7 +99,8 @@ export const displayPreview = (
   fit: FitMode,
   rotation: number,
   mode?: DisplayMode,
-) => invoke<string>("display_preview", { device, display, path, fit, rotation, mode: mode ?? null });
+  maxEdge?: number,
+) => invoke<string>("display_preview", { device, display, path, fit, rotation, mode: mode ?? null, maxEdge: maxEdge ?? null });
 
 export async function fetchDevices(): Promise<DeviceSnapshot[]> {
   const r = await query({ query: "devices" });
@@ -273,11 +274,31 @@ export const duplicateCanvas = (id: string, newId: string, newName: string, upda
     updatedAt,
   });
 export const exportCanvasZip = (id: string, zipPath: string) => invoke<void>("export_canvas_zip", { id, zipPath });
+export const exportDesignTemplateZip = (id: string, zipPath: string) =>
+  invoke<void>("export_design_template_zip", { id, zipPath });
 export const deleteCanvas = (id: string) => invoke<void>("delete_canvas", { id });
 export const applyCanvasToScreen = (device: string, display: string, id: string) =>
   invoke<void>("apply_canvas_to_screen", { device, display, id });
 export const previewWidgetSample = (layer: CanvasLayer, width: number, height: number) =>
   invoke<string>("preview_widget_sample", { layer, width, height });
+export const previewDesignThumbnail = (args: {
+  width: number;
+  height: number;
+  round: boolean;
+  backgroundColor: string;
+  background?: string | null;
+  layers: CanvasLayer[];
+  maxEdge?: number;
+}) =>
+  invoke<string>("preview_design_thumbnail", {
+    width: args.width,
+    height: args.height,
+    round: args.round,
+    backgroundColor: args.backgroundColor,
+    background: args.background ?? null,
+    layers: args.layers,
+    maxEdge: args.maxEdge ?? null,
+  });
 export const getAdminAutostartStatus = () => invoke<AdminAutostartStatus>("get_admin_autostart_status");
 export const setRunAsAdmin = (enabled: boolean) => invoke<AdminAutostartStatus>("set_run_as_admin", { enabled });
 export const setAutostart = (enabled: boolean) => invoke<AdminAutostartStatus>("set_autostart", { enabled });

@@ -778,6 +778,25 @@ pub fn encode_rgba_jpeg(rgba: &RgbaImage, quality: u8) -> Result<Vec<u8>> {
     Ok(buf)
 }
 
+/// Encodes an `RgbaImage` to lossless RGBA PNG bytes.
+pub fn encode_rgba_png(rgba: &RgbaImage) -> Result<Vec<u8>> {
+    use image::ImageEncoder as _;
+    let mut buf = Vec::new();
+    let enc = image::codecs::png::PngEncoder::new_with_quality(
+        &mut buf,
+        image::codecs::png::CompressionType::Fast,
+        image::codecs::png::FilterType::Sub,
+    );
+    enc.write_image(
+        rgba.as_raw(),
+        rgba.width(),
+        rgba.height(),
+        image::ExtendedColorType::Rgba8,
+    )
+    .map_err(|e| crate::error::HtmlError::Render(format!("png encode: {e}")))?;
+    Ok(buf)
+}
+
 /// Renders a widget preview to JPEG bytes, returning `(jpeg_bytes, diagnostics)`.
 #[cfg(feature = "engine")]
 pub fn preview_html_jpeg(

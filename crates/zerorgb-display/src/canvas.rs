@@ -4,8 +4,8 @@
 use crate::font;
 use crate::gauge::{
     auto_sublabel, color, default_gauge_label, derive_end, draw_minimal_at, draw_ring_custom,
-    finish_frame, pill, upright_jpeg, upright_size, value_text, Backdrop, FrameCache, GaugeKey,
-    RingCustom, GAUGE_CACHE_CAP, MAX_BACKGROUND_FRAMES,
+    finish_frame, pill, upright_jpeg, upright_png, upright_size, value_text, Backdrop, FrameCache,
+    GaugeKey, RingCustom, GAUGE_CACHE_CAP, MAX_BACKGROUND_FRAMES,
 };
 use crate::panel::{
     date_parts, draw_bar, draw_card_ring, draw_clock, draw_value, plate, Card, Widget, WEEKDAYS,
@@ -860,14 +860,38 @@ pub fn preview_canvas_jpeg(
     max_edge: u32,
     html_overlays: &[(usize, RgbaImage)],
 ) -> Result<Vec<u8>> {
+    let pm = render_preview_pixmap(info, params, rotation, key, html_overlays)?;
+    upright_jpeg(&pm, max_edge)
+}
+
+/// Lossless upright PNG of a canvas as the viewer sees it (at native size, or downscaled with
+/// `Lanczos3` when `max_edge` is smaller than the screen's native resolution).
+pub fn preview_canvas_png(
+    info: &DisplayInfo,
+    params: &CanvasParams,
+    rotation: u16,
+    key: &CanvasKey,
+    max_edge: Option<u32>,
+    html_overlays: &[(usize, RgbaImage)],
+) -> Result<Vec<u8>> {
+    let pm = render_preview_pixmap(info, params, rotation, key, html_overlays)?;
+    upright_png(&pm, max_edge)
+}
+
+fn render_preview_pixmap(
+    info: &DisplayInfo,
+    params: &CanvasParams,
+    rotation: u16,
+    key: &CanvasKey,
+    html_overlays: &[(usize, RgbaImage)],
+) -> Result<Pixmap> {
     check_args(info, rotation)?;
     let size = upright_size(info, rotation);
     let mut renderer = CanvasRenderer::build(info, params.clone(), rotation, size, true)?;
     for (idx, rgba) in html_overlays {
         renderer.set_html_overlay(*idx, rgba);
     }
-    let pm = renderer.render_pixmap(key, 0);
-    upright_jpeg(&pm, max_edge)
+    Ok(renderer.render_pixmap(key, 0))
 }
 
 fn layer_transform(x: f32, y: f32, w: f32, h: f32, rotation: f32) -> Transform {
