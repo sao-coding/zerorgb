@@ -1,0 +1,39 @@
+{
+  "id": "ring",
+  "name": "Ring",
+  "author": "zerorgb",
+  "version": "1.0.0",
+  "license": "MIT",
+  "default_size": { "w": 360, "h": 360 },
+  "min_size": { "w": 120, "h": 120 },
+  "aspect": 1,
+  "fps": 15,
+  "tags": ["gauge", "round"],
+  "min_app_version": "0.1.0",
+  "params": [
+    {
+      "key": "sensor",
+      "type": "sensor",
+      "default": "system:cpu.temp",
+      "label": { "en": "Sensor", "zh-TW": "感測器", "zh-CN": "传感器", "ja": "センサー" }
+    },
+    {
+      "key": "label",
+      "type": "text",
+      "default": "CPU",
+      "label": { "en": "Label", "zh-TW": "標籤", "zh-CN": "标签", "ja": "ラベル" }
+    },
+    {
+      "key": "accent",
+      "type": "color",
+      "default": "#00e5ff",
+      "label": { "en": "Accent color", "zh-TW": "主色", "zh-CN": "主色", "ja": "アクセント色" }
+    },
+    {
+      "key": "orbit",
+      "type": "bool",
+      "default": true,
+      "label": { "en": "Orbit animation", "zh-TW": "外圈旋轉動畫", "zh-CN": "外圈旋转动画", "ja": "外周アニメーション" }
+    }
+  ]
+}

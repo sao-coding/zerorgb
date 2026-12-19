@@ -1,0 +1,18 @@
+<!-- Ring gauge: one sensor on a ring with the label above the value. Fits any square-ish size. -->
+{% set s = sensors[params.sensor] %}
+<div class="dial" style="--accent: {{ params.accent | default('#00e5ff') }};">
+  {% if params.orbit %}<div class="orbit"></div>{% endif %}
+  <svg class="gauge" viewBox="0 0 360 360">
+    <circle cx="180" cy="180" r="154" fill="none" stroke="#1e293b" stroke-width="24" />
+    {% if s %}
+    <path d="{{ ring(s.frac, 154, 24, 180, 180) }}" fill="none" stroke="{{ params.accent | default('#00e5ff') }}" stroke-width="24" stroke-linecap="round" />
+    {% endif %}
+  </svg>
+  <div class="readout">
+    <div class="tag">{{ params.label | default('CPU') }}</div>
+    <div class="value">
+      <span class="num">{{ s.value | fixed(0) | default('--') }}</span>
+      <span class="unit">{{ s.unit | default('') }}</span>
+    </div>
+  </div>
+</div>

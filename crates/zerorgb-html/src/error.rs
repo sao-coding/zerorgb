@@ -12,7 +12,7 @@ pub enum DiagnosticKind {
     Render,
 }
 
-/// A template, CSS, or asset diagnostic surfaced to the theme editor UI.
+/// A template, CSS, or asset diagnostic surfaced to the widget editor UI.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Diagnostic {
     pub kind: DiagnosticKind,
@@ -23,11 +23,11 @@ pub struct Diagnostic {
 
 #[derive(Debug, Error)]
 pub enum HtmlError {
-    #[error("theme not found: {0}")]
+    #[error("widget not found: {0}")]
     NotFound(String),
 
-    #[error("invalid theme: {0}")]
-    InvalidTheme(String),
+    #[error("invalid widget: {0}")]
+    InvalidWidget(String),
 
     #[error("unsafe path rejected: {0}")]
     UnsafePath(String),
@@ -65,7 +65,7 @@ impl HtmlError {
     pub fn to_diagnostic(&self, file: Option<&str>) -> Diagnostic {
         let kind = match self {
             Self::Template { .. } | Self::OutputTooLarge { .. } => DiagnosticKind::Template,
-            Self::UnsafePath(_) | Self::InvalidTheme(_) | Self::InvalidZip(_) => {
+            Self::UnsafePath(_) | Self::InvalidWidget(_) | Self::InvalidZip(_) => {
                 DiagnosticKind::Asset
             }
             _ => DiagnosticKind::Render,

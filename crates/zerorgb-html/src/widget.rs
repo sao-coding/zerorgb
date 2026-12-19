@@ -1,4 +1,4 @@
-//! HTML theme package (`theme.json`, `theme.html`, `style.css`, `assets/`) and `.zip` import/export.
+//! HTML widget package (`widget.json`, `widget.html`, `style.css`, `assets/`) and `.zip` import/export.
 
 use crate::error::{HtmlError, Result};
 use serde::{Deserialize, Serialize};
@@ -9,8 +9,8 @@ use std::path::{Component, Path, PathBuf};
 use zip::write::SimpleFileOptions;
 use zip::{ZipArchive, ZipWriter};
 
-/// Maximum uncompressed size of an imported `.zip` theme package (20 MB).
-pub const MAX_THEME_ZIP_BYTES: u64 = 20 * 1024 * 1024;
+/// Maximum uncompressed size of an imported `.zip` widget package (20 MB).
+pub const MAX_WIDGET_ZIP_BYTES: u64 = 20 * 1024 * 1024;
 /// Maximum number of entries in an imported `.zip`.
 pub const MAX_ZIP_ENTRIES: usize = 256;
 /// Maximum size of a `data:` URL in templates/CSS (1 MB).
@@ -21,28 +21,16 @@ const FORBIDDEN_EXTENSIONS: &[&str] = &[
     "msp", "scr", "com", "pif", "sh", "bash", "zsh", "so", "dylib", "app", "jar", "py", "rb",
 ];
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(untagged)]
-pub enum ThemeTarget {
-    Exact { width: u32, height: u32 },
-    Aspect { aspect: String },
+/// Pixel size of a widget.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WidgetSize {
+    pub w: u32,
+    pub h: u32,
 }
 
-impl ThemeTarget {
-    pub fn matches(&self, width: u32, height: u32, round: bool) -> bool {
-        match self {
-            Self::Exact {
-                width: w,
-                height: h,
-            } => *w == width && *h == height,
-            Self::Aspect { aspect } => match aspect.as_str() {
-                "round" => round,
-                "square" => !round && width == height,
-                "wide" => !round && width > height * 2,
-                "portrait" => !round && height > width,
-                _ => true,
-            },
-        }
+impl Default for WidgetSize {
+    fn default() -> Self {
+        Self { w: 200, h: 200 }
     }
 }
 
@@ -57,7 +45,7 @@ pub enum ParamType {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ThemeParam {
+pub struct WidgetParam {
     pub key: String,
     #[serde(rename = "type")]
     pub kind: ParamType,
@@ -73,7 +61,7 @@ pub struct ThemeParam {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ThemeManifest {
+pub struct WidgetManifest {
     pub id: String,
     pub name: String,
     #[serde(default)]
@@ -84,16 +72,29 @@ pub struct ThemeManifest {
     #[serde(default)]
     pub fps: Option<u32>,
     #[serde(default)]
-    pub targets: Vec<ThemeTarget>,
+    pub license: String,
+    /// Size a widget gets when it is added to a design.
     #[serde(default)]
-    pub params: Vec<ThemeParam>,
+    pub default_size: WidgetSize,
+    /// Smallest size the widget stays readable at.
+    #[serde(default)]
+    pub min_size: Option<WidgetSize>,
+    /// Preferred width / height ratio, when the widget only looks right at one shape.
+    #[serde(default)]
+    pub aspect: Option<f32>,
+    #[serde(default)]
+    pub tags: Vec<String>,
+    #[serde(default)]
+    pub min_app_version: Option<String>,
+    #[serde(default)]
+    pub params: Vec<WidgetParam>,
 }
 
 fn default_version() -> String {
     "1.0.0".to_owned()
 }
 
-impl ThemeManifest {
+impl WidgetManifest {
     pub fn default_params_map(&self) -> serde_json::Map<String, serde_json::Value> {
         let mut map = serde_json::Map::new();
         for p in &self.params {
@@ -114,29 +115,31 @@ impl ThemeManifest {
     }
 }
 
-/// A loaded HTML theme package on disk (or in-memory for live preview).
+/// A loaded HTML widget package on disk (or in-memory for live preview).
 #[derive(Debug, Clone)]
-pub struct ThemePackage {
-    pub manifest: ThemeManifest,
+pub struct WidgetPackage {
+    pub manifest: WidgetManifest,
     pub html: String,
     pub css: String,
     pub dir: Option<PathBuf>,
 }
 
-/// Validates a theme ID (`[a-zA-Z0-9_-]{1,80}`).
-pub fn validate_theme_id(id: &str) -> Result<()> {
+/// Validates a widget ID (`[a-zA-Z0-9_-]{1,80}`).
+pub fn validate_widget_id(id: &str) -> Result<()> {
     if id.is_empty()
         || id.len() > 80
         || !id
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
     {
-        return Err(HtmlError::InvalidTheme(format!("invalid theme id '{id}'")));
+        return Err(HtmlError::InvalidWidget(format!(
+            "invalid widget id '{id}'"
+        )));
     }
     Ok(())
 }
 
-/// Validates a relative path inside a theme directory (rejects absolute paths, `..`, URLs).
+/// Validates a relative path inside a widget directory (rejects absolute paths, `..`, URLs).
 pub fn validate_relative_path(raw: &str) -> Result<PathBuf> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
@@ -201,70 +204,80 @@ pub fn validate_asset_url(raw: &str) -> Result<Option<PathBuf>> {
     validate_relative_path(trimmed).map(Some)
 }
 
-/// Resolves a relative asset path inside `theme_dir`, ensuring it stays inside `theme_dir`.
-pub fn resolve_asset_path(theme_dir: &Path, raw: &str) -> Result<PathBuf> {
+/// Resolves a relative asset path inside `widget_dir`, ensuring it stays inside `widget_dir`.
+pub fn resolve_asset_path(widget_dir: &Path, raw: &str) -> Result<PathBuf> {
     let rel = validate_relative_path(raw)?;
-    let joined = theme_dir.join(&rel);
-    if let (Ok(canon_root), Ok(canon_target)) = (theme_dir.canonicalize(), joined.canonicalize()) {
+    let joined = widget_dir.join(&rel);
+    if let (Ok(canon_root), Ok(canon_target)) = (widget_dir.canonicalize(), joined.canonicalize()) {
         if !canon_target.starts_with(&canon_root) {
             return Err(HtmlError::UnsafePath(format!(
-                "asset escapes theme directory: {raw}"
+                "asset escapes widget directory: {raw}"
             )));
         }
     }
     Ok(joined)
 }
 
-/// Loads a theme package from `<theme_dir>`.
-pub fn load_theme(theme_dir: &Path) -> Result<ThemePackage> {
-    let json_path = theme_dir.join("theme.json");
-    let html_path = theme_dir.join("theme.html");
+/// Loads a widget package from `<widget_dir>`.
+pub fn load_widget(widget_dir: &Path) -> Result<WidgetPackage> {
+    let json_path = widget_dir.join("widget.json");
+    let html_path = widget_dir.join("widget.html");
     if !html_path.is_file() {
         return Err(HtmlError::NotFound(format!(
-            "missing theme.html in {}",
-            theme_dir.display()
+            "missing widget.html in {}",
+            widget_dir.display()
         )));
     }
     let html = fs::read_to_string(&html_path)?;
-    let css = fs::read_to_string(theme_dir.join("style.css")).unwrap_or_default();
-    let manifest: ThemeManifest = if json_path.is_file() {
+    let css = fs::read_to_string(widget_dir.join("style.css")).unwrap_or_default();
+    let manifest: WidgetManifest = if json_path.is_file() {
         let raw = fs::read_to_string(&json_path)?;
         serde_json::from_str(&raw)
-            .map_err(|e| HtmlError::InvalidTheme(format!("invalid theme.json: {e}")))?
+            .map_err(|e| HtmlError::InvalidWidget(format!("invalid widget.json: {e}")))?
     } else {
-        let id = theme_dir
+        let id = widget_dir
             .file_name()
             .and_then(|n| n.to_str())
             .unwrap_or("custom")
             .to_owned();
-        ThemeManifest {
+        WidgetManifest {
             id: id.clone(),
             name: id,
             author: String::new(),
             version: default_version(),
             fps: None,
-            targets: Vec::new(),
+            license: String::new(),
+            default_size: WidgetSize::default(),
+            min_size: None,
+            aspect: None,
+            tags: Vec::new(),
+            min_app_version: None,
             params: Vec::new(),
         }
     };
-    validate_theme_id(&manifest.id)?;
-    Ok(ThemePackage {
+    validate_widget_id(&manifest.id)?;
+    Ok(WidgetPackage {
         manifest,
         html,
         css,
-        dir: Some(theme_dir.to_path_buf()),
+        dir: Some(widget_dir.to_path_buf()),
     })
 }
 
-/// Saves a theme package's core files (`theme.json`, `theme.html`, `style.css`) to `theme_dir`.
-pub fn save_theme(theme_dir: &Path, manifest: &ThemeManifest, html: &str, css: &str) -> Result<()> {
-    validate_theme_id(&manifest.id)?;
-    fs::create_dir_all(theme_dir)?;
+/// Saves a widget package's core files (`widget.json`, `widget.html`, `style.css`) to `widget_dir`.
+pub fn save_widget(
+    widget_dir: &Path,
+    manifest: &WidgetManifest,
+    html: &str,
+    css: &str,
+) -> Result<()> {
+    validate_widget_id(&manifest.id)?;
+    fs::create_dir_all(widget_dir)?;
     let json = serde_json::to_string_pretty(manifest)
-        .map_err(|e| HtmlError::InvalidTheme(format!("serialize theme.json: {e}")))?;
-    fs::write(theme_dir.join("theme.json"), json)?;
-    fs::write(theme_dir.join("theme.html"), html)?;
-    fs::write(theme_dir.join("style.css"), css)?;
+        .map_err(|e| HtmlError::InvalidWidget(format!("serialize widget.json: {e}")))?;
+    fs::write(widget_dir.join("widget.json"), json)?;
+    fs::write(widget_dir.join("widget.html"), html)?;
+    fs::write(widget_dir.join("style.css"), css)?;
     Ok(())
 }
 
@@ -281,8 +294,8 @@ fn check_zip_entry_allowed(rel: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Imports a `.zip` theme package into `themes_root/<id>/`, returning the loaded `ThemeManifest`.
-pub fn import_theme_zip(zip_path: &Path, themes_root: &Path) -> Result<ThemeManifest> {
+/// Imports a `.zip` widget package into `widgets_root/<id>/`, returning the loaded `WidgetManifest`.
+pub fn import_widget_zip(zip_path: &Path, widgets_root: &Path) -> Result<WidgetManifest> {
     let file = fs::File::open(zip_path)?;
     let mut archive =
         ZipArchive::new(file).map_err(|e| HtmlError::InvalidZip(format!("bad zip: {e}")))?;
@@ -293,7 +306,7 @@ pub fn import_theme_zip(zip_path: &Path, themes_root: &Path) -> Result<ThemeMani
         )));
     }
 
-    // Detect optional single top-level wrapper folder (e.g. `my-theme/theme.html`).
+    // Detect optional single top-level wrapper folder (e.g. `my-widget/widget.html`).
     let mut has_root_html = false;
     let mut top_dirs = std::collections::HashSet::new();
     for i in 0..archive.len() {
@@ -304,7 +317,7 @@ pub fn import_theme_zip(zip_path: &Path, themes_root: &Path) -> Result<ThemeMani
             .name()
             .map_err(|e| HtmlError::InvalidZip(e.to_string()))?
             .replace('\\', "/");
-        if name == "theme.html" {
+        if name == "widget.html" {
             has_root_html = true;
         }
         if let Some(first) = name.split('/').next() {
@@ -349,45 +362,45 @@ pub fn import_theme_zip(zip_path: &Path, themes_root: &Path) -> Result<ThemeMani
         check_zip_entry_allowed(&rel)?;
 
         let declared = entry.size();
-        if total_bytes.saturating_add(declared) > MAX_THEME_ZIP_BYTES {
+        if total_bytes.saturating_add(declared) > MAX_WIDGET_ZIP_BYTES {
             return Err(HtmlError::InvalidZip(format!(
-                "theme exceeds {} MB limit",
-                MAX_THEME_ZIP_BYTES / (1024 * 1024)
+                "widget exceeds {} MB limit",
+                MAX_WIDGET_ZIP_BYTES / (1024 * 1024)
             )));
         }
 
         let mut buf = Vec::with_capacity(declared.min(1024 * 1024) as usize);
-        let mut limited = (&mut entry).take(MAX_THEME_ZIP_BYTES - total_bytes + 1);
+        let mut limited = (&mut entry).take(MAX_WIDGET_ZIP_BYTES - total_bytes + 1);
         limited.read_to_end(&mut buf)?;
         total_bytes = total_bytes.saturating_add(buf.len() as u64);
-        if total_bytes > MAX_THEME_ZIP_BYTES {
+        if total_bytes > MAX_WIDGET_ZIP_BYTES {
             return Err(HtmlError::InvalidZip(format!(
-                "theme exceeds {} MB limit",
-                MAX_THEME_ZIP_BYTES / (1024 * 1024)
+                "widget exceeds {} MB limit",
+                MAX_WIDGET_ZIP_BYTES / (1024 * 1024)
             )));
         }
 
-        if rel == Path::new("theme.html") {
+        if rel == Path::new("widget.html") {
             has_html = true;
-        } else if rel == Path::new("theme.json") {
+        } else if rel == Path::new("widget.json") {
             manifest_bytes = Some(buf.clone());
         }
         files.push((rel, buf));
     }
 
     if !has_html {
-        return Err(HtmlError::InvalidZip("missing theme.html in zip".into()));
+        return Err(HtmlError::InvalidZip("missing widget.html in zip".into()));
     }
-    let manifest: ThemeManifest = match manifest_bytes {
+    let manifest: WidgetManifest = match manifest_bytes {
         Some(bytes) => serde_json::from_slice(&bytes)
-            .map_err(|e| HtmlError::InvalidZip(format!("invalid theme.json: {e}")))?,
+            .map_err(|e| HtmlError::InvalidZip(format!("invalid widget.json: {e}")))?,
         None => {
-            return Err(HtmlError::InvalidZip("missing theme.json in zip".into()));
+            return Err(HtmlError::InvalidZip("missing widget.json in zip".into()));
         }
     };
-    validate_theme_id(&manifest.id)?;
+    validate_widget_id(&manifest.id)?;
 
-    let dest_dir = themes_root.join(&manifest.id);
+    let dest_dir = widgets_root.join(&manifest.id);
     fs::create_dir_all(&dest_dir)?;
     for (rel, data) in files {
         let out = dest_dir.join(&rel);
@@ -400,15 +413,15 @@ pub fn import_theme_zip(zip_path: &Path, themes_root: &Path) -> Result<ThemeMani
     Ok(manifest)
 }
 
-/// Exports `theme_dir` to a `.zip` file at `zip_path`.
-pub fn export_theme_zip(theme_dir: &Path, zip_path: &Path) -> Result<()> {
-    let pkg = load_theme(theme_dir)?;
+/// Exports `widget_dir` to a `.zip` file at `zip_path`.
+pub fn export_widget_zip(widget_dir: &Path, zip_path: &Path) -> Result<()> {
+    let pkg = load_widget(widget_dir)?;
     let _ = pkg;
     let file = fs::File::create(zip_path)?;
     let mut writer = ZipWriter::new(file);
     let options = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
 
-    add_dir_to_zip(theme_dir, theme_dir, &mut writer, options)?;
+    add_dir_to_zip(widget_dir, widget_dir, &mut writer, options)?;
     writer
         .finish()
         .map_err(|e| HtmlError::InvalidZip(format!("finalize zip: {e}")))?;
@@ -436,6 +449,75 @@ fn add_dir_to_zip<W: Write + std::io::Seek>(
                 .map_err(|e| HtmlError::InvalidZip(e.to_string()))?;
             let bytes = fs::read(&path)?;
             writer.write_all(&bytes)?;
+        }
+    }
+    Ok(())
+}
+
+/// Writes a shareable design bundle: `design.json` plus every widget the design uses under
+/// `widgets/<id>/` (manifest, template, stylesheet and assets).
+pub fn export_design_bundle(
+    design_json: &str,
+    widgets: &[WidgetPackage],
+    zip_path: &Path,
+) -> Result<()> {
+    let file = fs::File::create(zip_path)?;
+    let mut writer = ZipWriter::new(file);
+    let options = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+    let zip_err = |e: zip::result::ZipError| HtmlError::InvalidZip(e.to_string());
+    writer.start_file("design.json", options).map_err(zip_err)?;
+    writer.write_all(design_json.as_bytes())?;
+    for pkg in widgets {
+        validate_widget_id(&pkg.manifest.id)?;
+        let base = format!("widgets/{}", pkg.manifest.id);
+        let manifest = serde_json::to_string_pretty(&pkg.manifest)
+            .map_err(|e| HtmlError::InvalidWidget(format!("serialize widget.json: {e}")))?;
+        for (name, text) in [
+            ("widget.json", manifest.as_str()),
+            ("widget.html", pkg.html.as_str()),
+            ("style.css", pkg.css.as_str()),
+        ] {
+            writer
+                .start_file(format!("{base}/{name}"), options)
+                .map_err(zip_err)?;
+            writer.write_all(text.as_bytes())?;
+        }
+        let assets = pkg.dir.as_ref().map(|d| d.join("assets"));
+        if let Some(assets) = assets.filter(|a| a.is_dir()) {
+            add_assets(
+                &assets,
+                &assets,
+                &format!("{base}/assets"),
+                &mut writer,
+                options,
+            )?;
+        }
+    }
+    writer.finish().map_err(zip_err)?;
+    Ok(())
+}
+
+fn add_assets<W: Write + std::io::Seek>(
+    root: &Path,
+    dir: &Path,
+    prefix: &str,
+    writer: &mut ZipWriter<W>,
+    options: SimpleFileOptions,
+) -> Result<()> {
+    for entry in fs::read_dir(dir)? {
+        let path = entry?.path();
+        if path.is_dir() {
+            add_assets(root, &path, prefix, writer, options)?;
+        } else if path.is_file() {
+            let rel = path
+                .strip_prefix(root)
+                .map_err(|e| HtmlError::InvalidZip(e.to_string()))?;
+            check_zip_entry_allowed(rel)?;
+            let name = format!("{prefix}/{}", rel.to_string_lossy().replace('\\', "/"));
+            writer
+                .start_file(name, options)
+                .map_err(|e| HtmlError::InvalidZip(e.to_string()))?;
+            writer.write_all(&fs::read(&path)?)?;
         }
     }
     Ok(())

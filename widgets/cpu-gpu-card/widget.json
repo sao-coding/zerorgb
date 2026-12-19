@@ -1,0 +1,38 @@
+{
+  "id": "cpu-gpu-card",
+  "name": "CPU / GPU card",
+  "author": "zerorgb",
+  "version": "1.0.0",
+  "license": "MIT",
+  "default_size": { "w": 320, "h": 400 },
+  "min_size": { "w": 140, "h": 160 },
+  "fps": 10,
+  "tags": ["gauge", "card"],
+  "min_app_version": "0.1.0",
+  "params": [
+    {
+      "key": "label",
+      "type": "text",
+      "default": "CPU",
+      "label": { "en": "Label", "zh-TW": "標籤", "zh-CN": "标签", "ja": "ラベル" }
+    },
+    {
+      "key": "temp_sensor",
+      "type": "sensor",
+      "default": "system:cpu.temp",
+      "label": { "en": "Temperature sensor", "zh-TW": "溫度感測器", "zh-CN": "温度传感器", "ja": "温度センサー" }
+    },
+    {
+      "key": "load_sensor",
+      "type": "sensor",
+      "default": "system:cpu.load",
+      "label": { "en": "Load sensor", "zh-TW": "負載感測器", "zh-CN": "负载传感器", "ja": "負荷センサー" }
+    },
+    {
+      "key": "accent",
+      "type": "color",
+      "default": "#00e5ff",
+      "label": { "en": "Accent color", "zh-TW": "主色", "zh-CN": "主色", "ja": "アクセント色" }
+    }
+  ]
+}

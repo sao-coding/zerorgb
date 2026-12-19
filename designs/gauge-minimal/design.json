@@ -1,0 +1,48 @@
+{
+  "author": "zerorgb",
+  "background_color": "#0b0d12",
+  "id": "gauge-minimal",
+  "license": "MIT",
+  "name": "Minimal gauge",
+  "targets": [
+    {
+      "aspect": "square"
+    },
+    {
+      "aspect": "round"
+    }
+  ],
+  "version": "1.0.0",
+  "widgets": [
+    {
+      "h": 1.0,
+      "kind": {
+        "fill": {
+          "from": "#00e5ff",
+          "to": "#0d31ff",
+          "type": "gradient"
+        },
+        "label": null,
+        "source": {
+          "decimals": 0,
+          "max": 100.0,
+          "min": 0.0,
+          "sensor": "gpu0:temp"
+        },
+        "style": "minimal",
+        "text": {
+          "bold": true,
+          "color": "#ffffff",
+          "font": "sans"
+        },
+        "thickness": 0.25,
+        "track": "#030c3d",
+        "type": "ring",
+        "unit": null
+      },
+      "w": 1.0,
+      "x": 0.0,
+      "y": 0.0
+    }
+  ]
+}

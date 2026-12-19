@@ -3,24 +3,27 @@
 
 use crate::font;
 use crate::gauge::{
-    auto_sublabel, color, default_gauge_label, draw_ring_custom, finish_frame, pill, upright_jpeg,
-    upright_size, value_text, FrameCache, GaugeKey, RingCustom, GAUGE_CACHE_CAP,
-    MAX_BACKGROUND_FRAMES,
+    auto_sublabel, color, default_gauge_label, derive_end, draw_minimal_at, draw_ring_custom,
+    finish_frame, pill, upright_jpeg, upright_size, value_text, Backdrop, FrameCache, GaugeKey,
+    RingCustom, GAUGE_CACHE_CAP, MAX_BACKGROUND_FRAMES,
 };
-use crate::panel::{date_parts, WEEKDAYS};
+use crate::panel::{
+    date_parts, draw_bar, draw_card_ring, draw_clock, draw_value, plate, Card, Widget, WEEKDAYS,
+};
 use crate::{
     check_args, fit_rgba_image, open_rgba_source, RenderError, Result, DEFAULT_GIF_DELAY,
     MIN_GIF_DELAY,
 };
 use image::imageops::FilterType;
 use image::RgbaImage;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 use tiny_skia::{FilterQuality, Pixmap, PixmapPaint, Transform};
 use zerorgb_core::display::{
     BarStyle, CanvasLayer, CanvasLayerKind, ClockFormat, DateFormat, DisplayInfo, EncodedImage,
-    FitMode, Paint as CanvasPaint, RingStyle, TextAlign, TextStyle, ValueSource, CANVAS_MAX_LAYERS,
+    FitMode, Paint as CanvasPaint, PanelWidgetKind, RingStyle, TextAlign, TextStyle, ValueSource,
+    CANVAS_MAX_LAYERS,
 };
 use zerorgb_core::sensor::SensorUnit;
 use zerorgb_core::Rgb;
@@ -29,8 +32,7 @@ const MAX_TIMELINE_FRAMES: usize = 120;
 const MAX_TIMELINE_SECS: f64 = 10.0;
 const MAX_CANVAS_FPS: u32 = 30;
 
-/// Reference design dimensions `(width, height)` for each widget kind.
-pub const REF_RING: (u32, u32) = (200, 200);
+/// Reference design dimensions `(width, height)` for each widget kind that is scaled.
 pub const REF_BAR_STACKED: (u32, u32) = (360, 60);
 pub const REF_BAR_INLINE: (u32, u32) = (480, 40);
 pub const REF_VALUE: (u32, u32) = (200, 120);
@@ -41,6 +43,8 @@ pub const REF_DATE: (u32, u32) = (360, 60);
 #[derive(Debug, Clone, PartialEq)]
 pub struct CanvasParams {
     pub background_color: Rgb,
+    /// Image or animated GIF drawn under the layers (dimmed).
+    pub background: Option<PathBuf>,
     pub layers: Vec<CanvasLayer>,
 }
 
@@ -73,8 +77,19 @@ impl CanvasParams {
         }
         Ok(Self {
             background_color,
+            background: None,
             layers,
         })
+    }
+
+    /// Image or GIF under the layers (blank = none).
+    #[must_use]
+    pub fn with_background(mut self, background: Option<&str>) -> Self {
+        self.background = background
+            .map(str::trim)
+            .filter(|b| !b.is_empty())
+            .map(PathBuf::from);
+        self
     }
 
     /// Sensor keys of all visible sensor-bound layers, in layer order.
@@ -125,9 +140,13 @@ impl CanvasParams {
     }
 
     pub fn needs_date(&self) -> bool {
-        self.layers
-            .iter()
-            .any(|l| l.visible && matches!(l.kind, CanvasLayerKind::Date { .. }))
+        self.layers.iter().any(|l| {
+            l.visible
+                && matches!(
+                    l.kind,
+                    CanvasLayerKind::Date { .. } | CanvasLayerKind::Clock { card: true, .. }
+                )
+        })
     }
 }
 
@@ -212,6 +231,8 @@ enum PreparedKind {
         slot: Option<usize>,
         min: f32,
         max: f32,
+        auto_scale: bool,
+        card: bool,
         style: RingStyle,
         label: String,
         unit: Option<String>,
@@ -224,6 +245,8 @@ enum PreparedKind {
         slot: Option<usize>,
         min: f32,
         max: f32,
+        auto_scale: bool,
+        card: bool,
         style: BarStyle,
         label: String,
         unit: Option<String>,
@@ -237,10 +260,14 @@ enum PreparedKind {
         unit: Option<String>,
         text: TextStyle,
         accent: Option<Rgb>,
+        accent_end: Option<Rgb>,
+        card: bool,
     },
     Clock {
         format: ClockFormat,
         text: TextStyle,
+        card: bool,
+        accent: Option<CanvasPaint>,
     },
     Date {
         format: DateFormat,
@@ -266,7 +293,6 @@ pub struct CanvasRenderer {
     info: DisplayInfo,
     params: CanvasParams,
     rotation: u16,
-    size: (u32, u32),
     sensors: Vec<String>,
     slot_decimals: Vec<u8>,
     needs_minute: bool,
@@ -277,6 +303,7 @@ pub struct CanvasRenderer {
     timeline: Vec<Duration>,
     /// For each timeline step, the frame index to sample from each `PreparedLayer`.
     frame_indices: Vec<Vec<usize>>,
+    backdrop: Backdrop,
     cache: CanvasCache,
     renders: usize,
     html_overlays: std::collections::HashMap<usize, Pixmap>,
@@ -364,10 +391,13 @@ impl CanvasRenderer {
                     track,
                     thickness,
                     text,
+                    card,
                 } => PreparedKind::Ring {
                     slot: push_slot(&source.sensor, source.decimals),
                     min: source.min,
                     max: source.max,
+                    auto_scale: source.auto_scale,
+                    card: *card,
                     style: *style,
                     label: resolve_label(label.as_deref(), &source.sensor),
                     unit: clean_opt(unit.as_deref()),
@@ -384,10 +414,13 @@ impl CanvasRenderer {
                     fill,
                     track,
                     text,
+                    card,
                 } => PreparedKind::Bar {
                     slot: push_slot(&source.sensor, source.decimals),
                     min: source.min,
                     max: source.max,
+                    auto_scale: source.auto_scale,
+                    card: *card,
                     style: *style,
                     label: resolve_label(label.as_deref(), &source.sensor),
                     unit: clean_opt(unit.as_deref()),
@@ -401,16 +434,27 @@ impl CanvasRenderer {
                     unit,
                     text,
                     accent,
+                    accent_end,
+                    card,
                 } => PreparedKind::Value {
                     slot: push_slot(&source.sensor, source.decimals),
                     label: resolve_label(label.as_deref(), &source.sensor),
                     unit: clean_opt(unit.as_deref()),
                     text: text.clone(),
                     accent: *accent,
+                    accent_end: *accent_end,
+                    card: *card,
                 },
-                CanvasLayerKind::Clock { format, text } => PreparedKind::Clock {
+                CanvasLayerKind::Clock {
+                    format,
+                    text,
+                    card,
+                    accent,
+                } => PreparedKind::Clock {
                     format: *format,
                     text: text.clone(),
+                    card: *card,
+                    accent: accent.clone(),
                 },
                 CanvasLayerKind::Date { format, text } => PreparedKind::Date {
                     format: *format,
@@ -429,7 +473,17 @@ impl CanvasRenderer {
             });
         }
 
-        let (timeline, frame_indices) = build_timeline(&layers, interval);
+        let backdrop = if still_only {
+            Backdrop::still(size, params.background.as_deref(), params.background_color)?
+        } else {
+            Backdrop::new(
+                info,
+                size,
+                params.background.as_deref(),
+                params.background_color,
+            )?
+        };
+        let (timeline, frame_indices) = build_timeline(&layers, &backdrop, interval);
         let needs_minute = params.needs_minute();
         let needs_second = params.needs_second();
         let needs_date = params.needs_date();
@@ -438,7 +492,6 @@ impl CanvasRenderer {
             info: info.clone(),
             params,
             rotation,
-            size,
             sensors,
             slot_decimals,
             needs_minute,
@@ -447,13 +500,14 @@ impl CanvasRenderer {
             layers,
             timeline,
             frame_indices,
+            backdrop,
             cache: CanvasCache::new(GAUGE_CACHE_CAP),
             renders: 0,
             html_overlays: std::collections::HashMap::new(),
         })
     }
 
-    /// Returns `(layer_idx, theme, width, height)` for every visible HTML layer.
+    /// Returns `(layer_idx, widget id, width, height)` for every visible HTML layer.
     pub fn html_layers(&self) -> Vec<(usize, String, u32, u32)> {
         self.params
             .layers
@@ -461,9 +515,9 @@ impl CanvasRenderer {
             .enumerate()
             .filter(|(_, l)| l.visible)
             .filter_map(|(idx, l)| match &l.kind {
-                CanvasLayerKind::Html { theme, .. } => Some((
+                CanvasLayerKind::Html { widget, .. } => Some((
                     idx,
-                    theme.clone(),
+                    widget.clone(),
                     (l.w.round().max(1.0)) as u32,
                     (l.h.round().max(1.0)) as u32,
                 )),
@@ -539,22 +593,19 @@ impl CanvasRenderer {
         self.renders
     }
 
-    fn render_pixmap(&self, key: &CanvasKey, idx: usize) -> Result<Pixmap> {
+    fn render_pixmap(&self, key: &CanvasKey, idx: usize) -> Pixmap {
         let idx = idx % self.timeline.len();
-        let mut pm = Pixmap::new(self.size.0, self.size.1)
-            .ok_or_else(|| RenderError::Invalid("display has no size".into()))?;
-        pm.fill(color(self.params.background_color, 255));
-
         let indices = &self.frame_indices[idx];
+        let mut pm = self.backdrop.frame(indices[self.layers.len()]).clone();
         for (layer_idx, layer) in self.layers.iter().enumerate() {
             let frame_idx = indices[layer_idx];
             draw_layer(&mut pm, layer, key, frame_idx, &self.html_overlays);
         }
-        Ok(pm)
+        pm
     }
 
     fn render_uncached(&self, key: &CanvasKey, idx: usize) -> Result<EncodedImage> {
-        let pm = self.render_pixmap(key, idx)?;
+        let pm = self.render_pixmap(key, idx);
         finish_frame(&self.info, self.rotation, &pm)
     }
 }
@@ -595,11 +646,15 @@ pub fn preview_canvas_jpeg(
     rotation: u16,
     key: &CanvasKey,
     max_edge: u32,
+    html_overlays: &[(usize, RgbaImage)],
 ) -> Result<Vec<u8>> {
     check_args(info, rotation)?;
     let size = upright_size(info, rotation);
-    let renderer = CanvasRenderer::build(info, params.clone(), rotation, size, true)?;
-    let pm = renderer.render_pixmap(key, 0)?;
+    let mut renderer = CanvasRenderer::build(info, params.clone(), rotation, size, true)?;
+    for (idx, rgba) in html_overlays {
+        renderer.set_html_overlay(*idx, rgba);
+    }
+    let pm = renderer.render_pixmap(key, 0);
     upright_jpeg(&pm, max_edge)
 }
 
@@ -651,9 +706,60 @@ fn paint_endpoints(paint: &CanvasPaint) -> (Rgb, Rgb) {
     }
 }
 
-fn slot_fraction(key: GaugeKey, min: f32, max: f32) -> Option<f32> {
+fn slot_fraction(key: GaugeKey, min: f32, max: f32, auto_scale: bool) -> Option<f32> {
     let v = key.numeric_value()?;
+    let (min, max) = if auto_scale {
+        (0.0, key.default_max())
+    } else {
+        (min, max)
+    };
     Some(((v - min) / (max - min)).clamp(0.0, 1.0))
+}
+
+/// Draws a widget at the layer's own pixel size (no reference-size scaling): straight onto the
+/// canvas when it is upright and opaque, otherwise on a layer-sized pixmap that is composited.
+fn draw_native(pm: &mut Pixmap, layer: &PreparedLayer, f: impl FnOnce(&mut Pixmap, f32, f32)) {
+    if layer.rotation.abs() <= f32::EPSILON && layer.opacity >= 1.0 {
+        f(pm, layer.x, layer.y);
+        return;
+    }
+    let lw = (layer.w.round() as u32).clamp(1, 4096);
+    let lh = (layer.h.round() as u32).clamp(1, 4096);
+    let Some(mut tmp) = Pixmap::new(lw, lh) else {
+        return;
+    };
+    f(&mut tmp, 0.0, 0.0);
+    let paint = PixmapPaint {
+        opacity: layer.opacity,
+        quality: FilterQuality::Bilinear,
+        ..PixmapPaint::default()
+    };
+    pm.draw_pixmap(
+        0,
+        0,
+        tmp.as_ref(),
+        &paint,
+        layer_transform(layer.x, layer.y, layer.w, layer.h, layer.rotation),
+        None,
+    );
+}
+
+fn card_widget(
+    kind: PanelWidgetKind,
+    label: &str,
+    sublabel: Option<&str>,
+    accent: Rgb,
+    end: Rgb,
+) -> Widget {
+    Widget {
+        kind,
+        slot: None,
+        label: label.to_owned(),
+        sublabel: sublabel.map(str::to_owned),
+        scale: None,
+        accent,
+        end,
+    }
 }
 
 fn draw_layer(
@@ -704,6 +810,8 @@ fn draw_layer(
             slot,
             min,
             max,
+            auto_scale,
+            card,
             style,
             label,
             unit,
@@ -716,34 +824,57 @@ fn draw_layer(
                 .and_then(|s| key.slots.get(s).copied())
                 .unwrap_or(GaugeKey::NONE);
             let (from, to) = paint_endpoints(fill);
-            let frac = slot_fraction(reading, *min, *max);
-            draw_widget_scaled(pm, layer, REF_RING, |ref_pm| {
-                draw_ring_custom(
-                    ref_pm,
-                    REF_RING.0 as f32 / 2.0,
-                    REF_RING.1 as f32 / 2.0,
-                    REF_RING.0 as f32 / 2.0,
-                    frac,
-                    RingCustom {
-                        style: *style,
-                        accent: from,
-                        end: to,
-                        track: *track,
-                        text: text.color,
-                        thickness: *thickness,
-                        font: text.font,
-                        bold: text.bold,
+            let frac = slot_fraction(reading, *min, *max, *auto_scale);
+            let (w, h) = (layer.w, layer.h);
+            draw_native(pm, layer, |pm, ox, oy| {
+                if *card {
+                    plate(pm, ox, oy, w, h, w.min(h) * 0.10);
+                    let wd = card_widget(PanelWidgetKind::Ring, label, unit.as_deref(), from, to);
+                    let c = Card { x: ox, y: oy, w, h };
+                    draw_card_ring(pm, &c, &wd, frac, reading);
+                } else if *style == RingStyle::Minimal {
+                    draw_minimal_at(
+                        pm,
+                        ox + w / 2.0,
+                        oy + h / 2.0,
+                        w.min(h),
+                        reading,
+                        frac,
                         label,
-                        sublabel: unit.as_deref(),
-                    },
-                    reading,
-                );
+                        text.color,
+                        from,
+                        to,
+                    );
+                } else {
+                    draw_ring_custom(
+                        pm,
+                        ox + w / 2.0,
+                        oy + h / 2.0,
+                        w.min(h) / 2.0,
+                        frac,
+                        RingCustom {
+                            style: *style,
+                            accent: from,
+                            end: to,
+                            track: *track,
+                            text: text.color,
+                            thickness: *thickness,
+                            font: text.font,
+                            bold: text.bold,
+                            label,
+                            sublabel: unit.as_deref(),
+                        },
+                        reading,
+                    );
+                }
             });
         }
         PreparedKind::Bar {
             slot,
             min,
             max,
+            auto_scale,
+            card,
             style,
             label,
             unit,
@@ -755,7 +886,16 @@ fn draw_layer(
                 .and_then(|s| key.slots.get(s).copied())
                 .unwrap_or(GaugeKey::NONE);
             let (from, to) = paint_endpoints(fill);
-            let frac = slot_fraction(reading, *min, *max);
+            let frac = slot_fraction(reading, *min, *max, *auto_scale);
+            if *card {
+                let (w, h) = (layer.w, layer.h);
+                draw_native(pm, layer, |pm, ox, oy| {
+                    plate(pm, ox, oy, w, h, w.min(h) * 0.10);
+                    let wd = card_widget(PanelWidgetKind::Bar, label, unit.as_deref(), from, to);
+                    draw_bar(pm, &Card { x: ox, y: oy, w, h }, &wd, frac, reading);
+                });
+                return;
+            }
             let ref_size = match style {
                 BarStyle::Stacked => REF_BAR_STACKED,
                 BarStyle::Inline => REF_BAR_INLINE,
@@ -781,17 +921,52 @@ fn draw_layer(
             unit,
             text,
             accent,
+            accent_end,
+            card,
         } => {
             let reading = slot
                 .and_then(|s| key.slots.get(s).copied())
                 .unwrap_or(GaugeKey::NONE);
+            if *card {
+                let (w, h) = (layer.w, layer.h);
+                let acc = accent.unwrap_or(Rgb::new(0x00, 0xe5, 0xff));
+                let end = accent_end.unwrap_or_else(|| derive_end(acc));
+                draw_native(pm, layer, |pm, ox, oy| {
+                    plate(pm, ox, oy, w, h, w.min(h) * 0.10);
+                    let wd = card_widget(PanelWidgetKind::Value, label, unit.as_deref(), acc, end);
+                    draw_value(pm, &Card { x: ox, y: oy, w, h }, &wd, reading);
+                });
+                return;
+            }
             draw_widget_scaled(pm, layer, REF_VALUE, |ref_pm| {
                 draw_value_widget(ref_pm, label, unit.as_deref(), reading, text, *accent);
             });
         }
-        PreparedKind::Clock { format, text } => {
+        PreparedKind::Clock {
+            format,
+            text,
+            card,
+            accent,
+        } => {
             let minute = key.minute.unwrap_or(0);
             let second = key.second.unwrap_or(0);
+            if *card {
+                let (w, h) = (layer.w, layer.h);
+                let (from, to) = accent.as_ref().map_or_else(
+                    || {
+                        let a = Rgb::new(0x00, 0xe5, 0xff);
+                        (a, derive_end(a))
+                    },
+                    paint_endpoints,
+                );
+                let date = key.date.unwrap_or(0);
+                draw_native(pm, layer, |pm, ox, oy| {
+                    plate(pm, ox, oy, w, h, w.min(h) * 0.10);
+                    let wd = card_widget(PanelWidgetKind::Clock, "", None, from, to);
+                    draw_clock(pm, &Card { x: ox, y: oy, w, h }, &wd, minute, date);
+                });
+                return;
+            }
             draw_widget_scaled(pm, layer, REF_CLOCK, |ref_pm| {
                 draw_clock_widget(ref_pm, minute, second, *format, text);
             });
@@ -1208,34 +1383,62 @@ fn load_image_layer(
     })
 }
 
+/// One animated source on the timeline: an image layer or the background.
+struct Anim {
+    /// Index into a timeline row (`layers.len()` is the background).
+    slot: usize,
+    /// Start of every kept frame.
+    starts: Vec<Duration>,
+    total: Duration,
+}
+
 fn build_timeline(
     layers: &[PreparedLayer],
+    backdrop: &Backdrop,
     interval: Duration,
 ) -> (Vec<Duration>, Vec<Vec<usize>>) {
-    let animated: Vec<(usize, &ImageLayerFrames)> = layers
+    let mut animated: Vec<Anim> = layers
         .iter()
         .enumerate()
         .filter_map(|(i, l)| match &l.kind {
-            PreparedKind::Image(img) if img.frames.len() > 1 => Some((i, img)),
+            PreparedKind::Image(img) if img.frames.len() > 1 => Some(Anim {
+                slot: i,
+                starts: img.frames.iter().map(|f| f.1).collect(),
+                total: img.total_duration,
+            }),
             _ => None,
         })
         .collect();
+    if backdrop.len() > 1 {
+        let mut starts = Vec::with_capacity(backdrop.len());
+        let mut t = Duration::ZERO;
+        for f in 0..backdrop.len() {
+            starts.push(t);
+            t += backdrop.delay(f);
+        }
+        animated.push(Anim {
+            slot: layers.len(),
+            starts,
+            total: t,
+        });
+    }
+    let row_len = layers.len() + 1;
 
     if animated.is_empty() {
-        return (vec![Duration::ZERO], vec![vec![0; layers.len()]]);
+        return (vec![Duration::ZERO], vec![vec![0; row_len]]);
     }
 
     if animated.len() == 1 {
-        let (anim_idx, img) = animated[0];
-        let n = img.frames.len();
+        let a = &animated[0];
+        let n = a.starts.len();
         let mut delays = Vec::with_capacity(n);
         let mut indices = Vec::with_capacity(n);
         for f in 0..n {
-            let start = img.frames[f].1;
-            let end = img.frames.get(f + 1).map_or(img.total_duration, |x| x.1);
+            let start = a.starts[f];
+            let end = a.starts.get(f + 1).copied().unwrap_or(a.total);
             delays.push(end.saturating_sub(start).max(interval));
-            let mut row = vec![0; layers.len()];
-            row[anim_idx] = f;
+            let mut row = vec![0; row_len];
+            row[a.slot] = f;
             indices.push(row);
         }
         return (delays, indices);
@@ -1243,7 +1446,7 @@ fn build_timeline(
 
     let max_dur = animated
         .iter()
-        .map(|(_, img)| img.total_duration.as_secs_f64())
+        .map(|a| a.total.as_secs_f64())
         .fold(0.0f64, f64::max)
         .min(MAX_TIMELINE_SECS);
     let step_secs = interval.as_secs_f64().max(0.02);
@@ -1254,15 +1457,15 @@ fn build_timeline(
     let mut indices = Vec::with_capacity(count);
     for t_idx in 0..count {
         let t_ms = (step * t_idx as u32).as_millis();
-        let mut row = vec![0; layers.len()];
-        for &(layer_idx, img) in &animated {
-            let total_ms = img.total_duration.as_millis().max(1);
+        let mut row = vec![0; row_len];
+        for a in &animated {
+            let total_ms = a.total.as_millis().max(1);
             let local_ms = t_ms % total_ms;
-            let frame_idx = img
-                .frames
-                .partition_point(|(_, start)| start.as_millis() <= local_ms)
+            let frame_idx = a
+                .starts
+                .partition_point(|start| start.as_millis() <= local_ms)
                 .saturating_sub(1);
-            row[layer_idx] = frame_idx;
+            row[a.slot] = frame_idx;
         }
         delays.push(step);
         indices.push(row);
@@ -1505,7 +1708,9 @@ mod tests {
         let info = test_info(400, 300);
         let cases = vec![
             CanvasLayerKind::Ring {
+                card: false,
                 source: ValueSource {
+                    auto_scale: false,
                     sensor: "gpu0:temp".into(),
                     min: 0.0,
                     max: 100.0,
@@ -1523,7 +1728,9 @@ mod tests {
                 text: TextStyle::default(),
             },
             CanvasLayerKind::Bar {
+                card: false,
                 source: ValueSource {
+                    auto_scale: false,
                     sensor: "system:cpu.load".into(),
                     min: 0.0,
                     max: 100.0,
@@ -1539,7 +1746,10 @@ mod tests {
                 text: TextStyle::default(),
             },
             CanvasLayerKind::Value {
+                card: false,
+                accent_end: None,
                 source: ValueSource {
+                    auto_scale: false,
                     sensor: "system:ram.load".into(),
                     min: 0.0,
                     max: 100.0,
@@ -1551,6 +1761,8 @@ mod tests {
                 accent: Some(Rgb::new(0xf5, 0x9e, 0x0b)),
             },
             CanvasLayerKind::Clock {
+                card: false,
+                accent: None,
                 format: ClockFormat::HhMmSs,
                 text: TextStyle::default(),
             },
@@ -1593,7 +1805,9 @@ mod tests {
             vec![CanvasLayer {
                 id: "ring".into(),
                 kind: CanvasLayerKind::Ring {
+                    card: false,
                     source: ValueSource {
+                        auto_scale: false,
                         sensor: "gpu0:temp".into(),
                         min: 0.0,
                         max: 100.0,
@@ -1704,7 +1918,9 @@ mod tests {
                 CanvasLayer {
                     id: "r_full".into(),
                     kind: CanvasLayerKind::Ring {
+                        card: false,
                         source: ValueSource {
+                            auto_scale: false,
                             sensor: "gpu0:temp".into(),
                             min: 0.0,
                             max: 100.0,
@@ -1732,7 +1948,9 @@ mod tests {
                 CanvasLayer {
                     id: "r_arc".into(),
                     kind: CanvasLayerKind::Ring {
+                        card: false,
                         source: ValueSource {
+                            auto_scale: false,
                             sensor: "system:cpu.load".into(),
                             min: 0.0,
                             max: 100.0,
@@ -1763,6 +1981,8 @@ mod tests {
                 CanvasLayer {
                     id: "clock".into(),
                     kind: CanvasLayerKind::Clock {
+                        card: false,
+                        accent: None,
                         format: ClockFormat::HhMmSs,
                         text: TextStyle {
                             font: zerorgb_core::display::FontFamily::Mono,
@@ -1799,7 +2019,10 @@ mod tests {
                 CanvasLayer {
                     id: "val".into(),
                     kind: CanvasLayerKind::Value {
+                        card: false,
+                        accent_end: None,
                         source: ValueSource {
+                            auto_scale: false,
                             sensor: "gpu0:power".into(),
                             min: 0.0,
                             max: 400.0,
@@ -1821,7 +2044,9 @@ mod tests {
                 CanvasLayer {
                     id: "bar_s".into(),
                     kind: CanvasLayerKind::Bar {
+                        card: false,
                         source: ValueSource {
+                            auto_scale: false,
                             sensor: "system:ram.load".into(),
                             min: 0.0,
                             max: 100.0,
@@ -1848,7 +2073,9 @@ mod tests {
                 CanvasLayer {
                     id: "bar_i".into(),
                     kind: CanvasLayerKind::Bar {
+                        card: false,
                         source: ValueSource {
+                            auto_scale: false,
                             sensor: "gpu0:load".into(),
                             min: 0.0,
                             max: 100.0,
@@ -1882,7 +2109,7 @@ mod tests {
             GaugeKey::from_reading(Some((76.0, SensorUnit::Percent))),
         ])
         .with_clock(Some(14 * 60 + 35), Some(42), Some(20261218));
-        let wide_jpg = preview_canvas_jpeg(&wide, &wide_params, 0, &wide_key, 1920).unwrap();
+        let wide_jpg = preview_canvas_jpeg(&wide, &wide_params, 0, &wide_key, 1920, &[]).unwrap();
         image::load_from_memory(&wide_jpg)
             .unwrap()
             .save(out_dir.join("wide_widgets_1920x480.png"))
@@ -1900,7 +2127,9 @@ mod tests {
                 CanvasLayer {
                     id: "r".into(),
                     kind: CanvasLayerKind::Ring {
+                        card: false,
                         source: ValueSource {
+                            auto_scale: false,
                             sensor: "system:cpu.load".into(),
                             min: 0.0,
                             max: 100.0,
@@ -1928,6 +2157,8 @@ mod tests {
                 CanvasLayer {
                     id: "c".into(),
                     kind: CanvasLayerKind::Clock {
+                        card: false,
+                        accent: None,
                         format: ClockFormat::H12Mm,
                         text: TextStyle::default(),
                     },
@@ -1947,7 +2178,8 @@ mod tests {
             SensorUnit::Percent,
         )))])
         .with_clock(Some(14 * 60 + 35), None, None);
-        let round_jpg = preview_canvas_jpeg(&round, &round_params, 0, &round_key, 400).unwrap();
+        let round_jpg =
+            preview_canvas_jpeg(&round, &round_params, 0, &round_key, 400, &[]).unwrap();
         let mut rgba = image::load_from_memory(&round_jpg).unwrap().to_rgba8();
         for (x, y, px) in rgba.enumerate_pixels_mut() {
             let dx = x as f32 - 200.0;

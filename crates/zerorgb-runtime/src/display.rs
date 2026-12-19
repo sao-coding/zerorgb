@@ -29,16 +29,15 @@ use std::time::{Duration, Instant};
 use tokio::sync::broadcast;
 use zerorgb_api::{AlertLevel, Event};
 use zerorgb_core::device::DeviceId;
-use zerorgb_core::display::{DisplayInfo, DisplayMode, DisplayShape, EncodedImage};
+use zerorgb_core::display::{DisplayInfo, DisplayMode, EncodedImage};
 use zerorgb_core::sensor::SensorUnit;
 use zerorgb_core::Rgb;
 use zerorgb_display::{
-    CanvasKey, CanvasParams, CanvasRenderer, GaugeKey, GaugeParams, GaugeRenderer, MediaFrame,
-    PanelKey, PanelParams, PanelRenderer, RenderError,
+    design_from_mode, CanvasKey, CanvasParams, CanvasRenderer, GaugeKey, MediaFrame, RenderError,
 };
 use zerorgb_html::{
-    load_example_theme, load_theme, preview_html_jpeg, AnimationPlan, HtmlRenderer, NowCtx,
-    ScreenCtx, SensorInput, TemplateContext, ThemePackage, MAX_HTML_FPS,
+    load_example_widget, load_widget, AnimationPlan, HtmlRenderer, NowCtx, ScreenCtx, SensorInput,
+    TemplateContext, WidgetPackage, MAX_HTML_FPS,
 };
 
 /// Sensor readings older than this count as missing.
@@ -236,10 +235,8 @@ struct Play {
     /// When to publish the next frame (animation step or keepalive); `None` = idle.
     due: Option<Instant>,
     keepalive: Option<Duration>,
-    /// Set for gauges: they poll a sensor instead of walking `frames`.
+    /// Set for designs: they poll the sensors instead of walking `frames`.
     live: Option<Live>,
-    /// Set for `DisplayMode::Html`.
-    html: Option<HtmlPlay>,
 }
 
 struct CanvasHtmlLayer {
@@ -251,23 +248,9 @@ struct CanvasHtmlLayer {
     animations_enabled: bool,
 }
 
-struct HtmlPlay {
-    renderer: HtmlRenderer,
-    info: DisplayInfo,
-    rotation: u16,
-    screen: ScreenCtx,
-    params: serde_json::Map<String, serde_json::Value>,
-    animations_enabled: bool,
-    fps: u32,
-    tweens: HashMap<String, Option<SlotTween>>,
-    started_at: Instant,
-    last: Option<(u64, Instant)>,
-    failing: bool,
-}
-
-/// Live gauge / panel state of one display.
+/// Live design state of one display.
 struct Live {
-    /// Sensor keys, one per gauge / panel slot.
+    /// Sensor keys, one per design slot.
     sensors: Vec<String>,
     /// Decimal precision (`0..=2`) per sensor slot.
     decimals: Vec<u8>,
@@ -298,67 +281,35 @@ struct LiveKey {
     slots: Vec<GaugeKey>,
 }
 
-/// A gauge, panel, or canvas renderer (all own a frame cache).
-enum Renderer {
-    Gauge(GaugeRenderer),
-    Panel(PanelRenderer),
-    Canvas(CanvasRenderer),
-}
+/// A design renderer (owns a frame cache).
+struct Renderer(CanvasRenderer);
 
 impl Renderer {
     fn needs_minute(&self) -> bool {
-        match self {
-            Renderer::Gauge(_) => false,
-            Renderer::Panel(_) => true,
-            Renderer::Canvas(r) => r.needs_minute() || r.needs_date(),
-        }
+        self.0.needs_minute() || self.0.needs_date()
     }
 
     fn needs_second(&self) -> bool {
-        match self {
-            Renderer::Canvas(r) => r.needs_second(),
-            _ => false,
-        }
+        self.0.needs_second()
     }
 
     fn frame_count(&self) -> usize {
-        match self {
-            Renderer::Gauge(r) => r.frame_count(),
-            Renderer::Panel(r) => r.frame_count(),
-            Renderer::Canvas(r) => r.frame_count(),
-        }
+        self.0.frame_count()
     }
 
     fn frame_delay(&self, idx: usize) -> Duration {
-        match self {
-            Renderer::Gauge(r) => r.frame_delay(idx),
-            Renderer::Panel(r) => r.frame_delay(idx),
-            Renderer::Canvas(r) => r.frame_delay(idx),
-        }
+        self.0.frame_delay(idx)
     }
 
     fn frame_at(&mut self, key: &LiveKey, idx: usize) -> Result<Arc<EncodedImage>, RenderError> {
-        match self {
-            Renderer::Gauge(r) => {
-                r.frame_at(key.slots.first().copied().unwrap_or(GaugeKey::NONE), idx)
-            }
-            Renderer::Panel(r) => {
-                let (minute, date) = key.minute.unwrap_or((0, 0));
-                r.frame_at(
-                    &PanelKey::new(minute, key.slots.clone()).with_date(date),
-                    idx,
-                )
-            }
-            Renderer::Canvas(r) => {
-                let minute = r.needs_minute().then(|| key.minute.map_or(0, |m| m.0));
-                let date = r.needs_date().then(|| key.minute.map_or(0, |m| m.1));
-                let second = r.needs_second().then(|| key.second.unwrap_or(0));
-                r.frame_at(
-                    &CanvasKey::new(key.slots.clone()).with_clock(minute, second, date),
-                    idx,
-                )
-            }
-        }
+        let r = &mut self.0;
+        let minute = r.needs_minute().then(|| key.minute.map_or(0, |m| m.0));
+        let date = r.needs_date().then(|| key.minute.map_or(0, |m| m.1));
+        let second = r.needs_second().then(|| key.second.unwrap_or(0));
+        r.frame_at(
+            &CanvasKey::new(key.slots.clone()).with_clock(minute, second, date),
+            idx,
+        )
     }
 }
 
@@ -449,10 +400,6 @@ impl Runner {
             .map(|(d, _)| d.clone())
             .collect();
         for display in due {
-            if self.plays.get(&display).is_some_and(|p| p.html.is_some()) {
-                self.tick_html(&display, now);
-                continue;
-            }
             if self.plays.get(&display).is_some_and(|p| p.live.is_some()) {
                 self.tick_gauge(&display, now);
                 continue;
@@ -491,7 +438,8 @@ impl Runner {
         let snapshot = self.sensors.snapshot();
         let mut any_animating = false;
         // Update any Canvas HTML layers
-        if let Renderer::Canvas(canvas_r) = renderer {
+        {
+            let canvas_r = &mut renderer.0;
             if !live.canvas_html.is_empty() {
                 let (ctx, tween_anim) = build_html_context_from_snapshot(
                     &snapshot,
@@ -561,8 +509,7 @@ impl Runner {
         } else {
             let idle_step = play.keepalive.map_or(GAUGE_POLL, |k| k.min(GAUGE_POLL));
             let step = if any_animating {
-                let anim_step = Duration::from_secs_f64(1.0 / f64::from(live.max_fps.max(1)));
-                anim_step.min(idle_step)
+                frame_step(idle_step, None, Some(live.max_fps))
             } else {
                 idle_step
             };
@@ -587,61 +534,6 @@ impl Runner {
         }
     }
 
-    fn tick_html(&mut self, display: &str, now: Instant) {
-        let Some(play) = self.plays.get_mut(display) else {
-            return;
-        };
-        let Some(html) = play.html.as_mut() else {
-            return;
-        };
-        let snapshot = self.sensors.snapshot();
-        let (ctx, tween_anim) = build_html_context_from_snapshot(
-            &snapshot,
-            Some(&mut html.tweens),
-            html.screen.clone(),
-            html.params.clone(),
-            now,
-        );
-        let data_key = html.renderer.data_key(&ctx);
-        let css_anim =
-            html.animations_enabled && html.renderer.animation_plan() != AnimationPlan::Static;
-        let idle_step = play.keepalive.map_or(GAUGE_POLL, |k| k.min(GAUGE_POLL));
-        let step = frame_step(
-            idle_step,
-            css_anim.then_some(html.fps),
-            tween_anim.then_some(html.info.max_fps),
-        );
-        play.due = Some(now + step);
-
-        let keepalive_due = match (html.last.as_ref().map(|l| l.1), play.keepalive) {
-            (Some(at), Some(k)) => now.saturating_duration_since(at) >= k,
-            _ => false,
-        };
-        if !css_anim && html.last.as_ref().is_some_and(|(k, _)| *k == data_key) && !keepalive_due {
-            return;
-        }
-
-        let t_ms = if css_anim {
-            now.saturating_duration_since(html.started_at).as_millis() as u64
-        } else {
-            0
-        };
-        match html.renderer.frame(&ctx, &html.info, html.rotation, t_ms) {
-            Ok(frame) => {
-                html.last = Some((data_key, now));
-                html.failing = false;
-                self.publish(display, &frame);
-            }
-            Err(e) => {
-                let first = !html.failing;
-                html.failing = true;
-                if first {
-                    self.alert(display, e.to_string());
-                }
-            }
-        }
-    }
-
     fn apply(
         &mut self,
         display: &str,
@@ -659,156 +551,39 @@ impl Runner {
         let Some(info) = self.infos.iter().find(|d| d.id == display).cloned() else {
             return Ok(());
         };
-        match &spec.mode {
-            DisplayMode::Gauge {
-                style,
-                sensor,
-                label,
-                min,
-                max,
-                accent,
-                background_color,
-                background,
-                accent_end,
-                text_color,
-                sublabel,
-            } => {
-                let sensors = vec![sensor.clone()];
-                let rotation = spec.rotation;
-                self.apply_live(display, &info, spec.clone(), sensors, || {
-                    let params = GaugeParams::new(
-                        style,
-                        sensor,
-                        label.as_deref(),
-                        *min,
-                        *max,
-                        *accent,
-                        *background_color,
-                        background.as_deref(),
-                    )?
-                    .with_look(*accent_end, *text_color, sublabel.as_deref());
-                    GaugeRenderer::new(&info, params, rotation).map(Renderer::Gauge)
-                });
-                return Ok(());
-            }
-            DisplayMode::Panel {
-                layout,
-                sensors,
-                accent,
-                background_color,
-                background,
-                widgets,
-            } => {
-                let rotation = spec.rotation;
-                let params = PanelParams::new(
-                    layout,
-                    sensors,
-                    *accent,
-                    *background_color,
-                    background.as_deref(),
-                )
-                .and_then(|p| p.with_widgets(widgets));
-                let slots = params
-                    .as_ref()
-                    .map(|p| p.sensors.clone())
-                    .unwrap_or_default();
-                self.apply_live(display, &info, spec.clone(), slots, || {
-                    PanelRenderer::new(&info, params?, rotation).map(Renderer::Panel)
-                });
-                return Ok(());
-            }
-            DisplayMode::Canvas {
-                background_color,
-                layers,
-            } => {
-                let rotation = spec.rotation;
-                let params = CanvasParams::new(*background_color, layers.clone());
-                let slots = params
-                    .as_ref()
-                    .map(CanvasParams::sensors)
-                    .unwrap_or_default();
-                let decimals = params
-                    .as_ref()
-                    .map(CanvasParams::slot_decimals)
-                    .unwrap_or_default();
-                self.apply_live_with_decimals(
-                    display,
-                    &info,
-                    spec.clone(),
-                    slots,
-                    decimals,
-                    || CanvasRenderer::new(&info, params?, rotation).map(Renderer::Canvas),
-                );
-                return Ok(());
-            }
-            DisplayMode::Html { theme, params } => {
-                let pkg = match load_html_theme_pkg(theme) {
-                    Ok(p) => p,
-                    Err(e) => {
-                        self.alert(display, e);
-                        self.plays.remove(display);
-                        self.drop_unused_gauges();
-                        return Ok(());
-                    }
-                };
-                let merged_params = pkg.manifest.merged_params(params);
-                let animations_enabled = merged_params
-                    .get("__animations")
-                    .and_then(serde_json::Value::as_bool)
-                    .unwrap_or(true);
-                let default_fps = pkg.manifest.fps.unwrap_or(10);
-                let requested_fps = merged_params
-                    .get("__fps")
-                    .and_then(serde_json::Value::as_u64)
-                    .map_or(default_fps, |v| v as u32);
-                let fps = requested_fps.min(info.max_fps).clamp(1, MAX_HTML_FPS);
-                let (w, h) = upright_dimensions(&info, spec.rotation);
-                let screen = ScreenCtx {
-                    width: w,
-                    height: h,
-                    round: info.shape == DisplayShape::Circle,
-                };
-                let renderer = match HtmlRenderer::new(pkg, screen.clone(), fps) {
-                    Ok(r) => r,
-                    Err(e) => {
-                        self.alert(display, e.to_string());
-                        self.plays.remove(display);
-                        self.drop_unused_gauges();
-                        return Ok(());
-                    }
-                };
-                let keepalive = info
-                    .keepalive_ms
-                    .map(|ms| Duration::from_millis(u64::from(ms)));
-                let rot = spec.rotation;
-                self.plays.insert(
-                    display.to_owned(),
-                    Play {
-                        spec,
-                        frames: Vec::new(),
-                        next_idx: 0,
-                        due: Some(Instant::now()),
-                        keepalive,
-                        live: None,
-                        html: Some(HtmlPlay {
-                            renderer,
-                            info,
-                            rotation: rot,
-                            screen,
-                            params: merged_params,
-                            animations_enabled,
-                            fps,
-                            tweens: HashMap::new(),
-                            started_at: Instant::now(),
-                            last: None,
-                            failing: false,
-                        }),
-                    },
-                );
+        // Gauges and panels are presets of a design now (settings saved by older versions).
+        let mut spec = spec;
+        match design_from_mode(&info, spec.rotation, &spec.mode) {
+            Ok(Some(design)) => spec.mode = design,
+            Ok(None) => {}
+            Err(e) => {
+                self.alert(display, e.to_string());
+                self.plays.remove(display);
                 self.drop_unused_gauges();
                 return Ok(());
             }
-            _ => {}
+        }
+        if let DisplayMode::Canvas {
+            background_color,
+            background,
+            layers,
+        } = &spec.mode
+        {
+            let rotation = spec.rotation;
+            let params = CanvasParams::new(*background_color, layers.clone())
+                .map(|p| p.with_background(background.as_deref()));
+            let slots = params
+                .as_ref()
+                .map(CanvasParams::sensors)
+                .unwrap_or_default();
+            let decimals = params
+                .as_ref()
+                .map(CanvasParams::slot_decimals)
+                .unwrap_or_default();
+            self.apply_live(display, &info, spec.clone(), slots, decimals, || {
+                CanvasRenderer::new(&info, params?, rotation).map(Renderer)
+            });
+            return Ok(());
         }
         let cancel = || !rx.is_empty();
         let rendered = match &spec.mode {
@@ -816,10 +591,7 @@ impl Runner {
             DisplayMode::Color { color } => {
                 zerorgb_display::render_solid(&info, *color).map(single)
             }
-            DisplayMode::Gauge { .. }
-            | DisplayMode::Panel { .. }
-            | DisplayMode::Canvas { .. }
-            | DisplayMode::Html { .. } => {
+            DisplayMode::Gauge { .. } | DisplayMode::Panel { .. } | DisplayMode::Canvas { .. } => {
                 unreachable!("handled above")
             }
             DisplayMode::Media { path, fit } => zerorgb_display::render_media_with(
@@ -851,7 +623,6 @@ impl Runner {
                         due: Some(Instant::now()),
                         keepalive,
                         live: None,
-                        html: None,
                     },
                 );
                 self.drop_unused_gauges();
@@ -867,21 +638,9 @@ impl Runner {
 }
 
 impl Runner {
-    /// Start a live screen (gauge or panel) whose renderer is built by `build` unless a screen
+    /// Start a live screen (a design) whose renderer is built by `build` unless a screen
     /// with identical settings already owns one.
     fn apply_live(
-        &mut self,
-        display: &str,
-        info: &DisplayInfo,
-        spec: Spec,
-        sensors: Vec<String>,
-        build: impl FnOnce() -> Result<Renderer, RenderError>,
-    ) {
-        let decimals = vec![0; sensors.len()];
-        self.apply_live_with_decimals(display, info, spec, sensors, decimals, build);
-    }
-
-    fn apply_live_with_decimals(
         &mut self,
         display: &str,
         info: &DisplayInfo,
@@ -915,7 +674,7 @@ impl Runner {
             }
         }
         let canvas_html = match self.gauges.get(&renderer) {
-            Some(Renderer::Canvas(canvas_r)) => canvas_r
+            Some(Renderer(canvas_r)) => canvas_r
                 .html_layers()
                 .into_iter()
                 .filter_map(|(layer_idx, theme, w, h)| {
@@ -925,7 +684,7 @@ impl Runner {
                         }
                         _ => serde_json::Map::new(),
                     };
-                    let pkg = load_html_theme_pkg(&theme).ok()?;
+                    let pkg = load_widget_pkg(&theme).ok()?;
                     let merged = pkg.manifest.merged_params(&layer_params);
                     let animations_enabled = merged
                         .get("__animations")
@@ -953,7 +712,7 @@ impl Runner {
                     })
                 })
                 .collect(),
-            _ => Vec::new(),
+            None => Vec::new(),
         };
         let keepalive = info
             .keepalive_ms
@@ -978,7 +737,6 @@ impl Runner {
                     canvas_html_tweens: HashMap::new(),
                     canvas_html_started: Instant::now(),
                 }),
-                html: None,
             },
         );
         self.drop_unused_gauges();
@@ -1016,9 +774,9 @@ fn sample_reading(sensor: &str) -> (f32, SensorUnit) {
     }
 }
 
-/// Upright JPEG preview (longer edge at most `max_edge`) of a gauge or panel mode with the
-/// current sensor readings, falling back to example values for sensors without a fresh reading.
-/// `Ok(None)` for every other mode.
+/// Upright JPEG preview (longer edge at most `max_edge`) of a design (or a gauge / panel, which
+/// are designs) with the current sensor readings, falling back to example values for sensors
+/// without a fresh reading. `Ok(None)` for every other mode.
 pub fn preview_live_jpeg(
     sensors: &SensorHub,
     info: &DisplayInfo,
@@ -1034,70 +792,16 @@ pub fn preview_live_jpeg(
             .and_then(|v| snapshot.readings.get(s).map(|r| (v, r.unit)))
             .unwrap_or_else(|| sample_reading(s))
     };
-    match mode {
-        DisplayMode::Gauge {
-            style,
-            sensor,
-            label,
-            min,
-            max,
-            accent,
-            background_color,
-            background,
-            accent_end,
-            text_color,
-            sublabel,
-        } => {
-            let params = GaugeParams::new(
-                style,
-                sensor,
-                label.as_deref(),
-                *min,
-                *max,
-                *accent,
-                *background_color,
-                background.as_deref(),
-            )?
-            .with_look(*accent_end, *text_color, sublabel.as_deref());
-            zerorgb_display::preview_gauge_jpeg(
-                info,
-                &params,
-                rotation,
-                Some(read(sensor)),
-                max_edge,
-            )
-            .map(Some)
-        }
-        DisplayMode::Panel {
-            layout,
-            sensors: keys,
-            accent,
-            background_color,
-            background,
-            widgets,
-        } => {
-            let params = PanelParams::new(
-                layout,
-                keys,
-                *accent,
-                *background_color,
-                background.as_deref(),
-            )?
-            .with_widgets(widgets)?;
-            let slots = params
-                .sensors
-                .iter()
-                .map(|s| GaugeKey::from_reading(Some(read(s))))
-                .collect();
-            let (minute, date, _) = local_clock();
-            let key = PanelKey::new(minute, slots).with_date(date);
-            zerorgb_display::preview_panel_jpeg(info, &params, rotation, &key, max_edge).map(Some)
-        }
+    // Gauges and panels preview as the design they migrate to.
+    let migrated = design_from_mode(info, rotation, mode)?;
+    match migrated.as_ref().unwrap_or(mode) {
         DisplayMode::Canvas {
             background_color,
+            background,
             layers,
         } => {
-            let params = CanvasParams::new(*background_color, layers.clone())?;
+            let params = CanvasParams::new(*background_color, layers.clone())?
+                .with_background(background.as_deref());
             let decimals = params.slot_decimals();
             let slots = params
                 .sensors()
@@ -1116,24 +820,44 @@ pub fn preview_live_jpeg(
                 params.needs_second().then_some(sec),
                 params.needs_date().then_some(date),
             );
-            zerorgb_display::preview_canvas_jpeg(info, &params, rotation, &key, max_edge).map(Some)
-        }
-        DisplayMode::Html { theme, params } => {
-            let pkg = load_html_theme_pkg(theme).map_err(RenderError::Invalid)?;
-            let merged = pkg.manifest.merged_params(params);
-            let (w, h) = upright_dimensions(info, rotation);
-            let screen = ScreenCtx {
-                width: w,
-                height: h,
-                round: info.shape == DisplayShape::Circle,
-            };
-            let (ctx, _) = build_html_context_from_snapshot(&snapshot, None, screen, merged, now);
-            let (jpeg, _) = preview_html_jpeg(pkg, &ctx, 0, 85)
-                .map_err(|e| RenderError::Invalid(e.to_string()))?;
-            Ok(Some(jpeg))
+            let overlays = html_overlays(layers, |screen, p| {
+                build_html_context_from_snapshot(&snapshot, None, screen, p, now).0
+            });
+            zerorgb_display::preview_canvas_jpeg(info, &params, rotation, &key, max_edge, &overlays)
+                .map(Some)
         }
         _ => Ok(None),
     }
+}
+
+/// Renders every visible HTML widget layer of a design once, at its own size, for previews.
+/// `ctx` builds the template data (live or sample readings) for a widget screen and its params.
+/// Widgets that fail to load or render are left out (the preview just shows nothing there).
+pub fn html_overlays(
+    layers: &[zerorgb_core::display::CanvasLayer],
+    ctx: impl Fn(ScreenCtx, serde_json::Map<String, serde_json::Value>) -> TemplateContext,
+) -> Vec<(usize, zerorgb_html::RgbaImage)> {
+    layers
+        .iter()
+        .enumerate()
+        .filter(|(_, l)| l.visible)
+        .filter_map(|(idx, l)| {
+            let zerorgb_core::display::CanvasLayerKind::Html { widget, params, .. } = &l.kind
+            else {
+                return None;
+            };
+            let pkg = load_widget_pkg(widget).ok()?;
+            let merged = pkg.manifest.merged_params(params);
+            let screen = ScreenCtx {
+                width: (l.w.round() as u32).clamp(1, 4096),
+                height: (l.h.round() as u32).clamp(1, 4096),
+                round: false,
+            };
+            let data = ctx(screen.clone(), merged);
+            let mut r = HtmlRenderer::new(pkg, screen, 10).ok()?;
+            r.render_rgba(&data, 0).ok().map(|img| (idx, img))
+        })
+        .collect()
 }
 
 /// Debug aid: when `ZERORGB_DUMP_FRAMES` names a directory (or `<config>/zerorgb/dump-frames` exists), the latest frame handed to each
@@ -1179,27 +903,20 @@ fn dump_frame(device: &str, display: &str, frame: &EncodedImage) {
     let _ = std::fs::write(dir.join(format!("{name}.{ext}")), &frame.data);
 }
 
-fn upright_dimensions(info: &DisplayInfo, rotation: u16) -> (u32, u32) {
-    let total = (rotation + info.rotation_offset) % 360;
-    if total == 90 || total == 270 {
-        (info.height.max(1), info.width.max(1))
-    } else {
-        (info.width.max(1), info.height.max(1))
-    }
+/// Where installed and user-made HTML widgets live (`%APPDATA%\zerorgb\widgets`).
+pub fn default_widgets_dir() -> Option<PathBuf> {
+    directories::BaseDirs::new().map(|d| d.config_dir().join("zerorgb").join("widgets"))
 }
 
-pub fn default_html_themes_dir() -> Option<PathBuf> {
-    directories::BaseDirs::new().map(|d| d.config_dir().join("zerorgb").join("html-themes"))
-}
-
-pub fn load_html_theme_pkg(id: &str) -> Result<ThemePackage, String> {
-    if let Some(dir) = default_html_themes_dir() {
-        let theme_dir = dir.join(id);
-        if theme_dir.join("theme.html").is_file() {
-            return load_theme(&theme_dir).map_err(|e| e.to_string());
+/// An installed widget package, or a built-in example with that id.
+pub fn load_widget_pkg(id: &str) -> Result<WidgetPackage, String> {
+    if let Some(dir) = default_widgets_dir() {
+        let widget_dir = dir.join(id);
+        if widget_dir.join("widget.html").is_file() {
+            return load_widget(&widget_dir).map_err(|e| e.to_string());
         }
     }
-    load_example_theme(id).ok_or_else(|| format!("html theme not found: {id}"))
+    load_example_widget(id).ok_or_else(|| format!("html widget not found: {id}"))
 }
 
 pub fn build_html_context(

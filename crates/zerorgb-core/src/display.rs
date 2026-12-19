@@ -139,18 +139,19 @@ pub enum DisplayMode {
         #[serde(default)]
         widgets: Vec<PanelWidget>,
     },
-    /// User-composed layered canvas (images/GIFs, text, and live sensor values).
+    /// A screen design: a background plus an ordered list of widgets (built-in and HTML).
+    ///
+    /// `Gauge` and `Panel` are older forms of the same thing; they still load, and the
+    /// runtime turns them into a design when they are read (see `zerorgb_display::migrate`).
+    #[serde(alias = "design")]
     Canvas {
         #[serde(default)]
         background_color: Rgb,
+        /// Optional image or animated GIF drawn under the widgets (dimmed for legibility).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        background: Option<String>,
         #[serde(default)]
         layers: Vec<CanvasLayer>,
-    },
-    /// HTML/CSS template theme rendered by `zerorgb-html`.
-    Html {
-        theme: String,
-        #[serde(default)]
-        params: serde_json::Map<String, serde_json::Value>,
     },
 }
 
@@ -199,6 +200,17 @@ pub struct ValueSource {
     pub max: f32,
     #[serde(default)]
     pub decimals: u8,
+    /// Use the natural full scale of the sensor's unit (from 0) instead of `min`/`max`.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub auto_scale: bool,
+}
+
+#[allow(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde skip_serializing_if signature"
+)]
+fn is_false(v: &bool) -> bool {
+    !*v
 }
 
 /// Solid or two-stop gradient fill for widget arcs and bars.
@@ -215,6 +227,8 @@ pub enum RingStyle {
     #[default]
     Full,
     Arc,
+    /// Big number with a thin bar below (the old "minimal" gauge).
+    Minimal,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -304,6 +318,9 @@ pub enum CanvasLayerKind {
         thickness: f32,
         #[serde(default)]
         text: TextStyle,
+        /// Draw on a glass card (the dashboard look) instead of bare.
+        #[serde(default, skip_serializing_if = "is_false")]
+        card: bool,
     },
     Bar {
         source: ValueSource,
@@ -317,6 +334,8 @@ pub enum CanvasLayerKind {
         track: Rgb,
         #[serde(default)]
         text: TextStyle,
+        #[serde(default, skip_serializing_if = "is_false")]
+        card: bool,
     },
     Value {
         source: ValueSource,
@@ -328,12 +347,23 @@ pub enum CanvasLayerKind {
         text: TextStyle,
         #[serde(default)]
         accent: Option<Rgb>,
+        /// End color of the accent pill (card only; derived from `accent` when unset).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        accent_end: Option<Rgb>,
+        #[serde(default, skip_serializing_if = "is_false")]
+        card: bool,
     },
     Clock {
         #[serde(default)]
         format: ClockFormat,
         #[serde(default)]
         text: TextStyle,
+        /// Glass card with the date line and an accent pill (the dashboard clock).
+        #[serde(default, skip_serializing_if = "is_false")]
+        card: bool,
+        /// Accent of the card's pill (card only).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        accent: Option<Paint>,
     },
     Date {
         #[serde(default)]
@@ -341,14 +371,19 @@ pub enum CanvasLayerKind {
         #[serde(default)]
         text: TextStyle,
     },
+    /// An installed HTML widget (`%APPDATA%\zerorgb\widgets\<id>`), rendered at the layer's size.
     Html {
-        theme: String,
+        #[serde(alias = "theme")]
+        widget: String,
+        /// Version of the widget package the design was made with (informational).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        version: Option<String>,
         #[serde(default)]
         params: serde_json::Map<String, serde_json::Value>,
     },
 }
 
-/// One layer in a [`DisplayMode::Canvas`], positioned in upright screen pixels.
+/// One widget of a design, positioned in upright screen pixels.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CanvasLayer {
     #[serde(default)]
@@ -585,6 +620,7 @@ mod tests {
         let DisplayMode::Canvas {
             background_color,
             layers,
+            ..
         } = &minimal
         else {
             panic!("canvas")
@@ -666,19 +702,9 @@ mod tests {
     }
 
     #[test]
-    fn html_mode_and_layer_serde_round_trip() {
-        let mode: DisplayMode =
-            serde_json::from_str(r#"{"mode":"html","theme":"wide-dashboard"}"#).unwrap();
-        assert!(matches!(
-            &mode,
-            DisplayMode::Html { theme, params } if theme == "wide-dashboard" && params.is_empty()
-        ));
-        let back: DisplayMode =
-            serde_json::from_str(&serde_json::to_string(&mode).unwrap()).unwrap();
-        assert_eq!(back, mode);
-
+    fn html_widget_layer_serde_round_trip_and_old_theme_key() {
         let canvas: DisplayMode = serde_json::from_str(
-            r##"{"mode":"canvas","layers":[{"kind":{"type":"html","theme":"round-ring","params":{"accent":"#00e5ff"}}}]}"##,
+            r##"{"mode":"canvas","layers":[{"kind":{"type":"html","widget":"ring","params":{"accent":"#00e5ff"}}},{"kind":{"type":"html","theme":"old-id"}}]}"##,
         )
         .unwrap();
         let DisplayMode::Canvas { layers, .. } = &canvas else {
@@ -686,7 +712,33 @@ mod tests {
         };
         assert!(matches!(
             &layers[0].kind,
-            CanvasLayerKind::Html { theme, params } if theme == "round-ring" && params.get("accent").and_then(|v| v.as_str()) == Some("#00e5ff")
+            CanvasLayerKind::Html { widget, params, .. } if widget == "ring" && params.get("accent").and_then(|v| v.as_str()) == Some("#00e5ff")
+        ));
+        assert!(matches!(
+            &layers[1].kind,
+            CanvasLayerKind::Html { widget, .. } if widget == "old-id"
+        ));
+        let back: DisplayMode =
+            serde_json::from_str(&serde_json::to_string(&canvas).unwrap()).unwrap();
+        assert_eq!(back, canvas);
+    }
+
+    #[test]
+    fn design_alias_and_background_round_trip() {
+        let d: DisplayMode = serde_json::from_str(
+            r#"{"mode":"design","background":"C:/a.gif","layers":[{"kind":{"type":"clock","card":true}}]}"#,
+        )
+        .unwrap();
+        let DisplayMode::Canvas {
+            background, layers, ..
+        } = &d
+        else {
+            panic!("canvas")
+        };
+        assert_eq!(background.as_deref(), Some("C:/a.gif"));
+        assert!(matches!(
+            &layers[0].kind,
+            CanvasLayerKind::Clock { card: true, .. }
         ));
     }
 }

@@ -2,8 +2,8 @@
 
 use crate::context::{register_helpers, ScreenCtx, TemplateContext};
 use crate::error::{Diagnostic, DiagnosticKind, HtmlError, Result};
-use crate::fonts::{load_theme_fonts, system_fonts};
-use crate::theme::{resolve_asset_path, validate_asset_url, ThemePackage};
+use crate::fonts::{load_widget_fonts, system_fonts};
+use crate::widget::{resolve_asset_path, validate_asset_url, WidgetPackage};
 use image::codecs::gif::GifDecoder;
 use image::{AnimationDecoder, RgbaImage};
 use minijinja::{Environment, UndefinedBehavior};
@@ -25,7 +25,7 @@ pub const MAX_HTML_OUTPUT_BYTES: usize = 512 * 1024;
 pub const RENDER_TIMEOUT: Duration = Duration::from_millis(200);
 /// Maximum periodic `@keyframes` cycle length eligible for full-cycle caching (10 s).
 pub const MAX_PERIODIC_CYCLE_MS: u64 = 10_000;
-/// Hard cap on HTML theme animation FPS.
+/// Hard cap on HTML widget animation FPS.
 pub const MAX_HTML_FPS: u32 = 30;
 /// Maximum number of cached periodic cycles (keyed by data cache key).
 const CYCLE_CACHE_CAP: usize = 4;
@@ -281,9 +281,9 @@ struct CycleEntry {
     frames: Vec<Option<Arc<EncodedImage>>>,
 }
 
-/// Compiled HTML theme renderer for a target screen/layer size.
+/// Compiled HTML widget renderer for a target screen/layer size.
 pub struct HtmlRenderer {
-    theme: ThemePackage,
+    widget: WidgetPackage,
     screen: ScreenCtx,
     env: Environment<'static>,
     used_vars: UsedVars,
@@ -301,13 +301,13 @@ pub struct HtmlRenderer {
 }
 
 impl HtmlRenderer {
-    pub fn new(theme: ThemePackage, screen: ScreenCtx, device_max_fps: u32) -> Result<Self> {
+    pub fn new(widget: WidgetPackage, screen: ScreenCtx, device_max_fps: u32) -> Result<Self> {
         let mut env = Environment::new();
         env.set_fuel(Some(TEMPLATE_FUEL_LIMIT));
         env.set_undefined_behavior(UndefinedBehavior::Chainable);
         register_helpers(&mut env);
 
-        if let Some(dir) = theme.dir.clone() {
+        if let Some(dir) = widget.dir.clone() {
             env.set_loader(move |name| {
                 let path = resolve_asset_path(&dir, name).map_err(|e| {
                     minijinja::Error::new(minijinja::ErrorKind::InvalidOperation, e.to_string())
@@ -323,30 +323,30 @@ impl HtmlRenderer {
             });
         }
 
-        env.add_template_owned("theme.html".to_owned(), theme.html.clone())
+        env.add_template_owned("widget.html".to_owned(), widget.html.clone())
             .map_err(|e| HtmlError::Template {
                 message: e.to_string(),
                 line: e.line(),
             })?;
 
         let tmpl = env
-            .get_template("theme.html")
+            .get_template("widget.html")
             .map_err(|e| HtmlError::Template {
                 message: e.to_string(),
                 line: e.line(),
             })?;
         let vars = tmpl.undeclared_variables(true);
-        let used_vars = UsedVars::from_template(&vars, &theme.html);
+        let used_vars = UsedVars::from_template(&vars, &widget.html);
 
-        let animation_plan = analyze_css_animations(&[&theme.css, &theme.html]);
-        let effective_fps = theme
+        let animation_plan = analyze_css_animations(&[&widget.css, &widget.html]);
+        let effective_fps = widget
             .manifest
             .fps
             .unwrap_or(device_max_fps)
             .clamp(1, MAX_HTML_FPS);
 
         Ok(Self {
-            theme,
+            widget,
             screen,
             env,
             used_vars,
@@ -364,8 +364,8 @@ impl HtmlRenderer {
         })
     }
 
-    pub fn theme_id(&self) -> &str {
-        &self.theme.manifest.id
+    pub fn widget_id(&self) -> &str {
+        &self.widget.manifest.id
     }
 
     pub fn animation_plan(&self) -> AnimationPlan {
@@ -403,7 +403,7 @@ impl HtmlRenderer {
 
         let tmpl = self
             .env
-            .get_template("theme.html")
+            .get_template("widget.html")
             .map_err(|e| HtmlError::Template {
                 message: e.to_string(),
                 line: e.line(),
@@ -426,8 +426,8 @@ impl HtmlRenderer {
             .map_err(|e| HtmlError::Render(format!("html parse: {e}")))?;
 
         let mut css_sheets = Vec::new();
-        if !self.theme.css.trim().is_empty() {
-            css_sheets.push(self.theme.css.as_str());
+        if !self.widget.css.trim().is_empty() {
+            css_sheets.push(self.widget.css.as_str());
         }
         for s in &parsed.css {
             css_sheets.push(s.as_str());
@@ -465,9 +465,9 @@ impl HtmlRenderer {
         let render_needs = needs(probe_opts);
 
         if !render_needs.font_files.is_empty() {
-            let font_errs = load_theme_fonts(
+            let font_errs = load_widget_fonts(
                 &mut self.fonts,
-                self.theme.dir.as_deref(),
+                self.widget.dir.as_deref(),
                 render_needs.font_files,
                 &mut self.loaded_font_urls,
             );
@@ -520,20 +520,20 @@ impl HtmlRenderer {
         if !self.logged_cost {
             self.logged_cost = true;
             tracing::info!(
-                theme = %self.theme.manifest.id,
+                widget = %self.widget.manifest.id,
                 width = self.screen.width,
                 height = self.screen.height,
                 render_ms = format_args!("{elapsed_ms:.2}"),
                 plan = ?self.animation_plan,
-                "html theme initial render cost"
+                "html widget initial render cost"
             );
         }
 
         if elapsed > RENDER_TIMEOUT {
             tracing::warn!(
-                theme = %self.theme.manifest.id,
+                widget = %self.widget.manifest.id,
                 elapsed_ms = elapsed.as_millis(),
-                "html theme render exceeded 200ms budget"
+                "html widget render exceeded 200ms budget"
             );
         }
 
@@ -633,11 +633,12 @@ impl HtmlRenderer {
 
     fn handle_frame_error(&mut self, err: HtmlError) -> Result<Arc<EncodedImage>> {
         tracing::warn!(
-            theme = %self.theme.manifest.id,
+            widget = %self.widget.manifest.id,
             line = ?err.line(),
             "html render error: {err}"
         );
-        self.diagnostics.push(err.to_diagnostic(Some("theme.html")));
+        self.diagnostics
+            .push(err.to_diagnostic(Some("widget.html")));
         if let Some(last) = &self.last_good_frame {
             Ok(Arc::clone(last))
         } else {
@@ -670,14 +671,14 @@ impl HtmlRenderer {
         let Some(rel) = validate_asset_url(url)? else {
             return Ok(None);
         };
-        let Some(dir) = &self.theme.dir else {
+        let Some(dir) = &self.widget.dir else {
             return Err(HtmlError::NotFound(format!(
-                "cannot load relative asset '{url}' without theme directory"
+                "cannot load relative asset '{url}' without widget directory"
             )));
         };
         let path = resolve_asset_path(dir, &rel.to_string_lossy())?;
         let bytes = std::fs::read(&path).map_err(|e| {
-            HtmlError::InvalidTheme(format!("missing asset '{}': {e}", rel.display()))
+            HtmlError::InvalidWidget(format!("missing asset '{}': {e}", rel.display()))
         })?;
 
         if path
@@ -742,14 +743,14 @@ pub fn encode_rgba_jpeg(rgba: &RgbaImage, quality: u8) -> Result<Vec<u8>> {
     Ok(buf)
 }
 
-/// Renders a theme preview to JPEG bytes, returning `(jpeg_bytes, diagnostics)`.
+/// Renders a widget preview to JPEG bytes, returning `(jpeg_bytes, diagnostics)`.
 pub fn preview_html_jpeg(
-    theme: ThemePackage,
+    widget: WidgetPackage,
     ctx: &TemplateContext,
     time_ms: u64,
     quality: u8,
 ) -> Result<(Vec<u8>, Vec<Diagnostic>)> {
-    let mut renderer = HtmlRenderer::new(theme, ctx.screen.clone(), 10)?;
+    let mut renderer = HtmlRenderer::new(widget, ctx.screen.clone(), 10)?;
     let rgba = renderer.render_rgba(ctx, time_ms)?;
     let buf = encode_rgba_jpeg(&rgba, quality)?;
     Ok((buf, renderer.diagnostics().to_vec()))

@@ -13,6 +13,7 @@ mod canvas;
 mod font;
 mod gauge;
 mod glyphs;
+mod migrate;
 mod panel;
 
 pub use canvas::{preview_canvas_jpeg, render_canvas, CanvasKey, CanvasParams, CanvasRenderer};
@@ -21,6 +22,7 @@ pub use gauge::{
     default_gauge_label, preview_gauge_jpeg, render_gauge, FrameCache, GaugeCache, GaugeKey,
     GaugeParams, GaugeRenderer, GAUGE_CACHE_CAP, MAX_BACKGROUND_FRAMES,
 };
+pub use migrate::design_from_mode;
 pub use panel::{preview_panel_jpeg, render_panel, PanelKey, PanelParams, PanelRenderer};
 
 use image::codecs::gif::GifDecoder;

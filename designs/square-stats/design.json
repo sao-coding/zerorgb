@@ -1,0 +1,23 @@
+{
+  "id": "square-stats",
+  "name": "Square stats",
+  "version": "1.0.0",
+  "author": "zerorgb",
+  "license": "MIT",
+  "targets": [{ "width": 320, "height": 320 }, { "aspect": "square" }],
+  "background_color": "#050a18",
+  "widgets": [
+    {
+      "x": 0.06, "y": 0.06, "w": 0.88, "h": 0.5,
+      "kind": { "type": "html", "widget": "stat-card", "version": "1.0.0", "params": { "label": "CPU TEMP", "sensor": "system:cpu.temp", "accent": "#22d3ee", "show_bar": false } }
+    },
+    {
+      "x": 0.06, "y": 0.6, "w": 0.88, "h": 0.16,
+      "kind": { "type": "bar", "source": { "sensor": "system:cpu.load", "min": 0, "max": 100, "decimals": 0 }, "style": "stacked", "label": "CPU LOAD", "fill": { "type": "solid", "color": "#22d3ee" }, "track": "#1e293b", "text": { "font": "sans", "bold": true, "color": "#cbd5e1" } }
+    },
+    {
+      "x": 0.06, "y": 0.8, "w": 0.88, "h": 0.16,
+      "kind": { "type": "bar", "source": { "sensor": "system:ram.load", "min": 0, "max": 100, "decimals": 0 }, "style": "stacked", "label": "RAM", "fill": { "type": "solid", "color": "#38bdf8" }, "track": "#1e293b", "text": { "font": "sans", "bold": true, "color": "#cbd5e1" } }
+    }
+  ]
+}

@@ -1,4 +1,4 @@
-//! System font registration and per-theme `@font-face` loading for Takumi.
+//! System font registration and per-widget `@font-face` loading for Takumi.
 //!
 //! Takumi loads no system fonts on its own; we register the same Windows / Linux / macOS
 //! families as `zerorgb-display` once in a `OnceLock` so Parley's per-glyph fallback handles
@@ -58,22 +58,22 @@ pub fn system_fonts() -> Fonts {
     base_system_fonts().clone()
 }
 
-/// Loads relative `@font-face` URLs reported by `takumi::needs` from `theme_dir`.
-pub fn load_theme_fonts<S: std::hash::BuildHasher>(
+/// Loads relative `@font-face` URLs reported by `takumi::needs` from `widget_dir`.
+pub fn load_widget_fonts<S: std::hash::BuildHasher>(
     fonts: &mut Fonts,
-    theme_dir: Option<&Path>,
+    widget_dir: Option<&Path>,
     urls: impl IntoIterator<Item = String>,
     loaded: &mut HashSet<String, S>,
 ) -> Vec<String> {
     let mut errors = Vec::new();
-    let Some(dir) = theme_dir else {
+    let Some(dir) = widget_dir else {
         return errors;
     };
     for url in urls {
         if loaded.contains(&url) {
             continue;
         }
-        match crate::theme::resolve_asset_path(dir, &url) {
+        match crate::widget::resolve_asset_path(dir, &url) {
             Ok(path) => match std::fs::read(&path) {
                 Ok(bytes) => {
                     if let Err(e) = fonts.load_font_file(url.clone(), FontSource::from(bytes)) {

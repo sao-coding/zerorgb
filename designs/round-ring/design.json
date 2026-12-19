@@ -1,0 +1,15 @@
+{
+  "id": "round-ring",
+  "name": "Round ring",
+  "version": "1.0.0",
+  "author": "zerorgb",
+  "license": "MIT",
+  "targets": [{ "width": 400, "height": 400 }, { "aspect": "round" }],
+  "background_color": "#050a18",
+  "widgets": [
+    {
+      "x": 0, "y": 0, "w": 1, "h": 1,
+      "kind": { "type": "html", "widget": "ring", "version": "1.0.0", "params": { "label": "CPU", "sensor": "system:cpu.temp", "accent": "#00e5ff", "orbit": true } }
+    }
+  ]
+}

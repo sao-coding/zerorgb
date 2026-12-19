@@ -921,6 +921,8 @@ pub(crate) fn draw_ring_custom(
     let (start_angle, max_sweep) = match c.style {
         RingStyle::Full => (-FRAC_PI_2, TAU),
         RingStyle::Arc => (3.0 * FRAC_PI_4, 3.0 * FRAC_PI_2),
+        // Drawn by `draw_minimal_at`; a full ring is the safe fallback for direct callers.
+        RingStyle::Minimal => (-FRAC_PI_2, TAU),
     };
     sweep_arc(
         pm,
@@ -1024,8 +1026,35 @@ pub(crate) fn ring_widget(
 
 fn draw_minimal(pm: &mut Pixmap, p: &GaugeParams, key: GaugeKey) {
     let (w, h) = (pm.width() as f32, pm.height() as f32);
-    let (cx, cy) = (w / 2.0, h / 2.0);
-    let s = w.min(h);
+    draw_minimal_at(
+        pm,
+        w / 2.0,
+        h / 2.0,
+        w.min(h),
+        key,
+        fraction(p, key),
+        &p.label,
+        p.text_color,
+        p.accent,
+        p.accent_end,
+    );
+}
+
+/// The "minimal" gauge (big value, thin bar, label) centered on (`cx`, `cy`) inside a square of
+/// side `s`.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn draw_minimal_at(
+    pm: &mut Pixmap,
+    cx: f32,
+    cy: f32,
+    s: f32,
+    key: GaugeKey,
+    frac: Option<f32>,
+    label: &str,
+    text_color: Rgb,
+    accent: Rgb,
+    accent_end: Rgb,
+) {
     value_big(
         pm,
         key,
@@ -1033,7 +1062,7 @@ fn draw_minimal(pm: &mut Pixmap, p: &GaugeParams, key: GaugeKey) {
         cy - s * 0.10,
         s * 0.40,
         s * 0.80,
-        color(p.text_color, 255),
+        color(text_color, 255),
     );
     let bar_w = s * 0.56;
     let bar_h = s * 0.045;
@@ -1044,11 +1073,11 @@ fn draw_minimal(pm: &mut Pixmap, p: &GaugeParams, key: GaugeKey) {
         cx + bar_w / 2.0,
         y,
         bar_h,
-        track_color(p.accent_end),
-        track_color(p.accent_end),
+        track_color(accent_end),
+        track_color(accent_end),
         1.0,
     );
-    if let Some(frac) = fraction(p, key).filter(|f| *f > 0.0) {
+    if let Some(frac) = frac.filter(|f| *f > 0.0) {
         let end = cx - bar_w / 2.0 + bar_w * frac;
         pill(
             pm,
@@ -1056,18 +1085,18 @@ fn draw_minimal(pm: &mut Pixmap, p: &GaugeParams, key: GaugeKey) {
             end.max(cx - bar_w / 2.0 + bar_h),
             y,
             bar_h,
-            p.accent,
-            p.accent_end,
+            accent,
+            accent_end,
             1.0,
         );
     }
     centered(
         pm,
-        &p.label,
+        label,
         cx,
         cy + s * 0.31,
         s * 0.075,
-        text_color_alpha(p.text_color, 0.65),
+        text_color_alpha(text_color, 0.65),
     );
 }
 

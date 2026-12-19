@@ -1,0 +1,106 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+.card {
+  width: 100%;
+  height: 100%;
+  padding: 7vmin 8vmin;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 4vmin;
+  background: rgba(15, 23, 42, 0.78);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  border-radius: 10vmin;
+  color: #f8fafc;
+  font-family: "Segoe UI", "Microsoft JhengHei", sans-serif;
+}
+
+.label {
+  font-size: 7vmin;
+  font-weight: 700;
+  letter-spacing: 1.4vmin;
+  color: #94a3b8;
+}
+
+.ring-wrap {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.ring {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+}
+
+.center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Unit beside the number, level with its top: one value, not two lines. */
+.value {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+}
+
+.num {
+  font-size: 17vmin;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.unit {
+  font-size: 7vmin;
+  font-weight: 600;
+  line-height: 1;
+  color: #94a3b8;
+  margin-left: 0.6vmin;
+  margin-top: 2vmin;
+}
+
+.sub {
+  font-size: 4.4vmin;
+  letter-spacing: 0.8vmin;
+  color: #64748b;
+  margin-top: 1.6vmin;
+}
+
+.bar-block {
+  display: flex;
+  flex-direction: column;
+  gap: 2vmin;
+}
+
+.bar-header {
+  display: flex;
+  flex-direction: row;
+  justify-content: space-between;
+  font-size: 5.2vmin;
+  font-weight: 600;
+  color: #cbd5e1;
+}
+
+.track {
+  width: 100%;
+  height: 3.4vmin;
+  background: #1e293b;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.fill {
+  height: 100%;
+  background: var(--accent);
+  border-radius: 999px;
+}

@@ -1,0 +1,38 @@
+{
+  "id": "stat-card",
+  "name": "Stat card",
+  "author": "zerorgb",
+  "version": "1.0.0",
+  "license": "MIT",
+  "default_size": { "w": 280, "h": 150 },
+  "min_size": { "w": 100, "h": 60 },
+  "fps": 10,
+  "tags": ["value", "card"],
+  "min_app_version": "0.1.0",
+  "params": [
+    {
+      "key": "sensor",
+      "type": "sensor",
+      "default": "system:ram.load",
+      "label": { "en": "Sensor", "zh-TW": "感測器", "zh-CN": "传感器", "ja": "センサー" }
+    },
+    {
+      "key": "label",
+      "type": "text",
+      "default": "MEMORY",
+      "label": { "en": "Label", "zh-TW": "標籤", "zh-CN": "标签", "ja": "ラベル" }
+    },
+    {
+      "key": "accent",
+      "type": "color",
+      "default": "#00e5ff",
+      "label": { "en": "Accent color", "zh-TW": "主色", "zh-CN": "主色", "ja": "アクセント色" }
+    },
+    {
+      "key": "show_bar",
+      "type": "bool",
+      "default": true,
+      "label": { "en": "Show bar", "zh-TW": "顯示進度條", "zh-CN": "显示进度条", "ja": "バーを表示" }
+    }
+  ]
+}

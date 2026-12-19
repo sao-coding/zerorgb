@@ -2988,6 +2988,28 @@ fn gauge_validation_rejects_bad_settings() {
     h.rt.shutdown();
 }
 
+#[test]
+fn a_saved_gauge_is_read_back_as_a_design() {
+    let h = start(temp_state_path("gauge-migrates"), &["a"]);
+    wait_until("device", Duration::from_secs(5), || {
+        devices(&h.rt).len() == 1
+    });
+    set_display(&h, gauge_state("gpu0:temp"), None).unwrap();
+    let dev = &devices(&h.rt)[0];
+    let DisplayMode::Canvas { layers, .. } = &dev.displays["lcd"].state.mode else {
+        panic!(
+            "a gauge reads back as a design: {:?}",
+            dev.displays["lcd"].state.mode
+        )
+    };
+    assert_eq!(layers.len(), 1);
+    assert!(matches!(
+        &layers[0].kind,
+        zerorgb_core::display::CanvasLayerKind::Ring { source, .. } if source.sensor == "gpu0:temp"
+    ));
+    h.rt.shutdown();
+}
+
 // ---------------------------------------------------------------------------------------------
 // Widget panel screens
 // ---------------------------------------------------------------------------------------------

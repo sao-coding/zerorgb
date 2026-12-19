@@ -27,7 +27,9 @@
 pub mod audio;
 mod display;
 mod screen;
-pub use display::{build_html_context, preview_live_jpeg};
+pub use display::{
+    build_html_context, default_widgets_dir, html_overlays, load_widget_pkg, preview_live_jpeg,
+};
 pub mod sensors;
 mod state;
 mod worker;

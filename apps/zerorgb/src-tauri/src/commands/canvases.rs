@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use tauri::State;
 use zerorgb_api::{ApiError, Command, ControlPlane, ErrorCode, Origin, Query, Response};
 use zerorgb_core::display::{
-    CanvasLayer, DisplayInfo, DisplayMode, DisplayShape, DisplayState, ImageFormat,
+    CanvasLayer, CanvasLayerKind, DisplayInfo, DisplayMode, DisplayShape, DisplayState, ImageFormat,
 };
 use zerorgb_core::sensor::SensorUnit;
 use zerorgb_core::Rgb;
@@ -23,6 +23,8 @@ pub struct SavedCanvasDesign {
     pub height: u32,
     pub round: bool,
     pub background_color: Rgb,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub background: Option<String>,
     pub layers: Vec<CanvasLayer>,
     pub updated_at: u64,
 }
@@ -91,6 +93,7 @@ fn render_thumbnail_jpeg(design: &SavedCanvasDesign) -> Result<Vec<u8>, ApiError
         rotation_offset: 0,
     };
     let params = CanvasParams::new(design.background_color, design.layers.clone())
+        .map(|p| p.with_background(design.background.as_deref()))
         .map_err(|e| ApiError::from(zerorgb_core::Error::from(e)))?;
     let decimals = params.slot_decimals();
     let slots = params
@@ -109,7 +112,10 @@ fn render_thumbnail_jpeg(design: &SavedCanvasDesign) -> Result<Vec<u8>, ApiError
         params.needs_second().then_some(42),
         params.needs_date().then_some(20261218),
     );
-    preview_canvas_jpeg(&info, &params, 0, &key, THUMB_MAX_EDGE)
+    let overlays = zerorgb_runtime::html_overlays(&design.layers, |screen, p| {
+        super::html_widgets::sample_context(None, screen, p)
+    });
+    preview_canvas_jpeg(&info, &params, 0, &key, THUMB_MAX_EDGE, &overlays)
         .map_err(|e| ApiError::from(zerorgb_core::Error::from(e)))
 }
 
@@ -280,6 +286,7 @@ pub async fn apply_canvas_to_screen(
             state: DisplayState {
                 mode: DisplayMode::Canvas {
                     background_color: sum.design.background_color,
+                    background: sum.design.background,
                     layers: sum.design.layers,
                 },
                 brightness: cur_state.brightness,
@@ -306,11 +313,40 @@ pub async fn preview_widget_sample(
             height: height.max(40),
             round: false,
             background_color: Rgb::new(0x0b, 0x0d, 0x12),
+            background: None,
             layers: vec![layer],
             updated_at: 0,
         };
         let jpeg = render_thumbnail_jpeg(&design)?;
         Ok(to_data_url(&jpeg))
+    })
+    .await
+    .map_err(|e| ApiError::new(ErrorCode::Internal, e.to_string()))?
+}
+
+/// Exports a saved design as a `.zip` with `design.json` and every HTML widget it uses.
+#[tauri::command]
+pub async fn export_canvas_zip(id: String, zip_path: String) -> Result<(), ApiError> {
+    validate_id(&id)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let dir = canvases_dir()?;
+        let sum = read_summary(&dir, &id)?;
+        let mut widgets = Vec::new();
+        for layer in &sum.design.layers {
+            if let CanvasLayerKind::Html { widget, .. } = &layer.kind {
+                if widgets
+                    .iter()
+                    .any(|p: &zerorgb_html::WidgetPackage| &p.manifest.id == widget)
+                {
+                    continue;
+                }
+                widgets.push(super::html_widgets::find_widget(widget)?.0);
+            }
+        }
+        let json = serde_json::to_string_pretty(&sum.design)
+            .map_err(|e| ApiError::new(ErrorCode::Internal, e.to_string()))?;
+        zerorgb_html::export_design_bundle(&json, &widgets, std::path::Path::new(&zip_path))
+            .map_err(|e| ApiError::new(ErrorCode::Internal, e.to_string()))
     })
     .await
     .map_err(|e| ApiError::new(ErrorCode::Internal, e.to_string()))?

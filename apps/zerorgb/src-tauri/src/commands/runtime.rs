@@ -100,10 +100,7 @@ pub async fn display_preview(
         if let Some(mode) = mode.as_ref().filter(|m| {
             matches!(
                 m,
-                DisplayMode::Gauge { .. }
-                    | DisplayMode::Panel { .. }
-                    | DisplayMode::Canvas { .. }
-                    | DisplayMode::Html { .. }
+                DisplayMode::Gauge { .. } | DisplayMode::Panel { .. } | DisplayMode::Canvas { .. }
             )
         }) {
             if let Some(jpeg) = zerorgb_runtime::preview_live_jpeg(
