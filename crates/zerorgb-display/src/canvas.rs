@@ -280,6 +280,9 @@ struct ImageLayerFrames {
 
 enum PreparedKind {
     Image(ImageLayerFrames),
+    ImagePlaceholder {
+        missing: bool,
+    },
     Text {
         text: String,
         font_size: f32,
@@ -429,11 +432,26 @@ impl CanvasRenderer {
                 CanvasLayerKind::Image { path, fit } => {
                     let trimmed = path.trim();
                     if trimmed.is_empty() {
-                        continue;
+                        if still_only {
+                            PreparedKind::ImagePlaceholder { missing: false }
+                        } else {
+                            continue;
+                        }
+                    } else {
+                        match load_image_layer(
+                            Path::new(trimmed),
+                            (lw, lh),
+                            *fit,
+                            interval,
+                            still_only,
+                        ) {
+                            Ok(frames) => PreparedKind::Image(frames),
+                            Err(_) if still_only => {
+                                PreparedKind::ImagePlaceholder { missing: true }
+                            }
+                            Err(e) => return Err(e),
+                        }
                     }
-                    let frames =
-                        load_image_layer(Path::new(trimmed), (lw, lh), *fit, interval, still_only)?;
-                    PreparedKind::Image(frames)
                 }
                 CanvasLayerKind::Text {
                     text,
@@ -708,6 +726,7 @@ impl CanvasRenderer {
         let mut h = DefaultHasher::new();
         match &*self.layers[i].kind {
             PreparedKind::Image(img) => (frame_idx % img.frames.len()).hash(&mut h),
+            PreparedKind::ImagePlaceholder { missing } => missing.hash(&mut h),
             PreparedKind::Text { .. } => {}
             PreparedKind::Sensor { slot, .. }
             | PreparedKind::Ring { slot, .. }
@@ -973,6 +992,13 @@ fn draw_layer(
             let (src, _) = &img.frames[frame_idx % img.frames.len()];
             pm.draw_pixmap(0, 0, src.as_ref(), &paint, transform, None);
         }
+        PreparedKind::ImagePlaceholder { missing } => {
+            let (w, h) = (layer.w, layer.h);
+            let missing = *missing;
+            draw_native(pm, layer, |pm, ox, oy| {
+                draw_image_placeholder(pm, ox, oy, w, h, missing);
+            });
+        }
         PreparedKind::Text {
             text,
             font_size,
@@ -1190,7 +1216,7 @@ fn draw_layer(
     }
 }
 
-fn draw_html_placeholder(pm: &mut Pixmap, ox: f32, oy: f32, w: f32, h: f32) {
+fn draw_placeholder_frame(pm: &mut Pixmap, ox: f32, oy: f32, w: f32, h: f32, border_rgba: [u8; 4]) {
     let min_dim = w.min(h);
     let r = (min_dim * 0.08).clamp(2.0, 14.0);
     if let Some(rect) =
@@ -1222,7 +1248,12 @@ fn draw_html_placeholder(pm: &mut Pixmap, ox: f32, oy: f32, w: f32, h: f32) {
             );
 
             let mut stroke = tiny_skia::Paint::default();
-            stroke.set_color_rgba8(0x47, 0x55, 0x69, 255);
+            stroke.set_color_rgba8(
+                border_rgba[0],
+                border_rgba[1],
+                border_rgba[2],
+                border_rgba[3],
+            );
             stroke.anti_alias = true;
             let sk = tiny_skia::Stroke {
                 width: (min_dim * 0.015).clamp(1.5, 3.0),
@@ -1231,6 +1262,29 @@ fn draw_html_placeholder(pm: &mut Pixmap, ox: f32, oy: f32, w: f32, h: f32) {
             pm.stroke_path(&path, &stroke, &sk, Transform::identity(), None);
         }
     }
+}
+
+fn draw_image_placeholder(pm: &mut Pixmap, ox: f32, oy: f32, w: f32, h: f32, missing: bool) {
+    let border = if missing {
+        [0xef, 0x44, 0x44, 255]
+    } else {
+        [0x47, 0x55, 0x69, 255]
+    };
+    draw_placeholder_frame(pm, ox, oy, w, h, border);
+    let title = if missing { "MISSING" } else { "IMAGE" };
+    let cx = ox + w * 0.5;
+    let cy = oy + h * 0.5;
+    let title_px = font::fit_px(title, (h * 0.22).clamp(9.0, 22.0), w * 0.8, true);
+    let col = if missing {
+        Rgb::new(0xf8, 0x71, 0x71)
+    } else {
+        Rgb::new(0x94, 0xa3, 0xb8)
+    };
+    font::draw_text_centered(pm, title, cx, cy, title_px, color(col, 255), true);
+}
+
+fn draw_html_placeholder(pm: &mut Pixmap, ox: f32, oy: f32, w: f32, h: f32) {
+    draw_placeholder_frame(pm, ox, oy, w, h, [0x47, 0x55, 0x69, 255]);
     let cx = ox + w * 0.5;
     let cy = oy + h * 0.5;
     if w >= 120.0 && h >= 64.0 {
@@ -1849,6 +1903,7 @@ mod tests {
                     rotation: 0.0,
                     opacity: 1.0,
                     visible: true,
+                    locked: false,
                 },
                 CanvasLayer {
                     id: "2".into(),
@@ -1863,6 +1918,7 @@ mod tests {
                     rotation: 0.0,
                     opacity: 1.0,
                     visible: true,
+                    locked: false,
                 },
             ],
         )
@@ -1899,6 +1955,7 @@ mod tests {
                     rotation: 0.0,
                     opacity: 1.0,
                     visible: true,
+                    locked: false,
                 },
                 CanvasLayer {
                     id: "txt".into(),
@@ -1915,6 +1972,7 @@ mod tests {
                     rotation: 0.0,
                     opacity: 1.0,
                     visible: true,
+                    locked: false,
                 },
             ],
         )
@@ -1964,6 +2022,7 @@ mod tests {
                 rotation: 0.0,
                 opacity: 1.0,
                 visible: true,
+                locked: false,
             }],
         )
         .unwrap();
@@ -2066,6 +2125,7 @@ mod tests {
                     rotation: 0.0,
                     opacity: 1.0,
                     visible: true,
+                    locked: false,
                 }],
             )
             .unwrap();
@@ -2111,6 +2171,7 @@ mod tests {
                 rotation: 0.0,
                 opacity: 1.0,
                 visible: true,
+                locked: false,
             }],
         )
         .unwrap();
@@ -2225,6 +2286,7 @@ mod tests {
                     rotation: 0.0,
                     opacity: 1.0,
                     visible: true,
+                    locked: false,
                 },
                 CanvasLayer {
                     id: "r_arc".into(),
@@ -2258,6 +2320,7 @@ mod tests {
                     rotation: 0.0,
                     opacity: 1.0,
                     visible: true,
+                    locked: false,
                 },
                 CanvasLayer {
                     id: "clock".into(),
@@ -2278,6 +2341,7 @@ mod tests {
                     rotation: 0.0,
                     opacity: 1.0,
                     visible: true,
+                    locked: false,
                 },
                 CanvasLayer {
                     id: "date".into(),
@@ -2296,6 +2360,7 @@ mod tests {
                     rotation: 0.0,
                     opacity: 1.0,
                     visible: true,
+                    locked: false,
                 },
                 CanvasLayer {
                     id: "val".into(),
@@ -2321,6 +2386,7 @@ mod tests {
                     rotation: 0.0,
                     opacity: 1.0,
                     visible: true,
+                    locked: false,
                 },
                 CanvasLayer {
                     id: "bar_s".into(),
@@ -2350,6 +2416,7 @@ mod tests {
                     rotation: 0.0,
                     opacity: 1.0,
                     visible: true,
+                    locked: false,
                 },
                 CanvasLayer {
                     id: "bar_i".into(),
@@ -2378,6 +2445,7 @@ mod tests {
                     rotation: 0.0,
                     opacity: 1.0,
                     visible: true,
+                    locked: false,
                 },
             ],
         )
@@ -2434,6 +2502,7 @@ mod tests {
                     rotation: 0.0,
                     opacity: 1.0,
                     visible: true,
+                    locked: false,
                 },
                 CanvasLayer {
                     id: "c".into(),
@@ -2450,6 +2519,7 @@ mod tests {
                     rotation: 0.0,
                     opacity: 1.0,
                     visible: true,
+                    locked: false,
                 },
             ],
         )
@@ -2618,5 +2688,97 @@ mod tests {
             .filter(|p| p.red() > 20 || p.green() > 20 || p.blue() > 20)
             .count();
         assert!(lit > 100, "expected visible placeholder, got {lit} lit px");
+    }
+
+    #[test]
+    fn image_layer_empty_and_missing_draw_placeholders_in_preview_and_valid_renders_pixels() {
+        let dir = TestDir::new("image_widget");
+        let img_path = dir.path().join("photo.png");
+        RgbaImage::from_pixel(32, 16, Rgba([20, 180, 240, 255]))
+            .save(&img_path)
+            .unwrap();
+
+        // Empty path draws placeholder in preview (`preview_canvas_jpeg`) without failing.
+        let empty_layer = CanvasLayer {
+            id: "empty".into(),
+            kind: CanvasLayerKind::Image {
+                path: "".into(),
+                fit: FitMode::Cover,
+            },
+            x: 10.0,
+            y: 10.0,
+            w: 100.0,
+            h: 80.0,
+            rotation: 0.0,
+            opacity: 1.0,
+            visible: true,
+            locked: false,
+        };
+        let params_empty = CanvasParams::new(Rgb::BLACK, vec![empty_layer]).unwrap();
+        let r_empty =
+            CanvasRenderer::build(&test_info(140, 120), params_empty, 0, (140, 120), true).unwrap();
+        let pm_empty = r_empty.render_pixmap(&CanvasKey::new(vec![]), 0);
+        let lit_empty = pm_empty
+            .pixels()
+            .iter()
+            .filter(|p| p.red() > 15 || p.green() > 15 || p.blue() > 15)
+            .count();
+        assert!(
+            lit_empty > 50,
+            "empty image preview should draw placeholder"
+        );
+
+        // Missing file draws placeholder in preview (`still_only = true`) instead of failing.
+        let missing_layer = CanvasLayer {
+            id: "missing".into(),
+            kind: CanvasLayerKind::Image {
+                path: dir.path().join("nope.png").to_string_lossy().into_owned(),
+                fit: FitMode::Contain,
+            },
+            x: 10.0,
+            y: 10.0,
+            w: 100.0,
+            h: 80.0,
+            rotation: 0.0,
+            opacity: 1.0,
+            visible: true,
+            locked: false,
+        };
+        let params_missing = CanvasParams::new(Rgb::BLACK, vec![missing_layer]).unwrap();
+        let r_missing =
+            CanvasRenderer::build(&test_info(140, 120), params_missing, 0, (140, 120), true)
+                .unwrap();
+        let pm_missing = r_missing.render_pixmap(&CanvasKey::new(vec![]), 0);
+        let lit_missing = pm_missing
+            .pixels()
+            .iter()
+            .filter(|p| p.red() > 15 || p.green() > 15 || p.blue() > 15)
+            .count();
+        assert!(
+            lit_missing > 50,
+            "missing image preview should draw placeholder"
+        );
+
+        // Valid image renders exact color pixels onto device frame and Contain preserves letterbox.
+        let valid_layer = CanvasLayer {
+            id: "valid".into(),
+            kind: CanvasLayerKind::Image {
+                path: img_path.to_string_lossy().into_owned(),
+                fit: FitMode::Contain,
+            },
+            x: 20.0,
+            y: 20.0,
+            w: 80.0,
+            h: 80.0,
+            rotation: 0.0,
+            opacity: 1.0,
+            visible: true,
+            locked: false,
+        };
+        let params_valid = CanvasParams::new(Rgb::BLACK, vec![valid_layer]).unwrap();
+        let img = render_canvas(&test_info(120, 120), &params_valid, 0, &[]).unwrap();
+        // Top strip of 80x80 Contain box for 2:1 image is letterboxed black; center (60, 60) is cyan.
+        assert_eq!(pixel_at(&img, 60, 22), [0, 0, 0]);
+        assert_eq!(pixel_at(&img, 60, 60), [20, 180, 240]);
     }
 }

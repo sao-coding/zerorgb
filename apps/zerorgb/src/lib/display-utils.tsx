@@ -293,6 +293,16 @@ export function FitGlyph({ fit }: { fit: FitMode }) {
   );
 }
 
+export async function pickMediaFile(title?: string): Promise<string | null> {
+  const chosen = await open({
+    multiple: false,
+    directory: false,
+    title: title ?? tr("displays.pickTitle"),
+    filters: [{ name: tr("displays.pickFilter"), extensions: DISPLAY_EXTENSIONS }],
+  });
+  return typeof chosen === "string" ? chosen : null;
+}
+
 /** Drop target + file dialog. Uses Tauri's webview drag-drop (gives real file paths). */
 export function MediaPicker({
   path,
@@ -352,13 +362,8 @@ export function MediaPicker({
   const pick = async () => {
     if (disabled) return;
     try {
-      const chosen = await open({
-        multiple: false,
-        directory: false,
-        title: t("displays.pickTitle"),
-        filters: [{ name: t("displays.pickFilter"), extensions: DISPLAY_EXTENSIONS }],
-      });
-      if (typeof chosen === "string") onPick(chosen);
+      const chosen = await pickMediaFile(t("displays.pickTitle"));
+      if (chosen) onPick(chosen);
     } catch (e) {
       notify.error(errorMessage(e));
     }
@@ -374,9 +379,11 @@ export function MediaPicker({
         disabled && "opacity-50",
       )}
     >
-      <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
+      <span className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-md bg-muted text-muted-foreground">
         {missing ? (
           <TriangleAlert className="size-4 text-destructive" />
+        ) : preview.url ? (
+          <img src={preview.url} alt="" className="size-full object-cover" />
         ) : path ? (
           <FileImage className="size-4" />
         ) : (

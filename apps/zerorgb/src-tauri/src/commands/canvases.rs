@@ -3,7 +3,7 @@
 use crate::{system, AppState};
 use base64::Engine;
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use tauri::State;
 use zerorgb_api::{ApiError, Command, ControlPlane, ErrorCode, Origin, Query, Response};
 use zerorgb_core::display::{
@@ -46,6 +46,157 @@ pub(crate) fn designs_dir() -> Result<PathBuf, ApiError> {
     let base = system::config_dir()
         .ok_or_else(|| ApiError::new(ErrorCode::Internal, "config directory unavailable"))?;
     Ok(base.join("designs"))
+}
+
+fn canvases_assets_dir() -> Result<PathBuf, ApiError> {
+    Ok(canvases_dir()?.join("assets"))
+}
+
+fn copy_asset_into(
+    src_raw: &str,
+    assets_dir: &Path,
+    copied: &mut std::collections::HashMap<PathBuf, String>,
+) -> Option<String> {
+    let trimmed = src_raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let src = PathBuf::from(trimmed);
+    if !src.is_file() {
+        return None;
+    }
+    if src.starts_with(assets_dir) {
+        return Some(src.to_string_lossy().into_owned());
+    }
+    let canon = std::fs::canonicalize(&src).unwrap_or_else(|_| src.clone());
+    if let Some(existing) = copied.get(&canon) {
+        return Some(existing.clone());
+    }
+    if std::fs::create_dir_all(assets_dir).is_err() {
+        return None;
+    }
+    let file_name = src
+        .file_name()
+        .and_then(|n| n.to_str())
+        .filter(|n| !n.is_empty())
+        .unwrap_or("image.png");
+    let mut dest = assets_dir.join(file_name);
+    if dest.exists() {
+        let stem = src
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .filter(|s| !s.is_empty())
+            .unwrap_or("image");
+        let ext = src.extension().and_then(|e| e.to_str()).unwrap_or("png");
+        let mut idx = 1usize;
+        while dest.exists() {
+            dest = assets_dir.join(format!("{stem}_{idx}.{ext}"));
+            idx += 1;
+        }
+    }
+    std::fs::copy(&src, &dest).ok()?;
+    let out = dest.to_string_lossy().into_owned();
+    copied.insert(canon, out.clone());
+    Some(out)
+}
+
+fn persist_design_assets(design: &mut SavedCanvasDesign, assets_dir: &Path) {
+    let mut copied = std::collections::HashMap::new();
+    if let Some(bg) = design.background.as_deref() {
+        if let Some(persisted) = copy_asset_into(bg, assets_dir, &mut copied) {
+            design.background = Some(persisted);
+        }
+    }
+    for layer in &mut design.layers {
+        if let CanvasLayerKind::Image { path, .. } = &mut layer.kind {
+            if let Some(persisted) = copy_asset_into(path, assets_dir, &mut copied) {
+                *path = persisted;
+            }
+        }
+    }
+}
+
+fn collect_zip_assets(design: &mut SavedCanvasDesign) -> Vec<(String, PathBuf)> {
+    let mut assets: Vec<(String, PathBuf)> = Vec::new();
+    let mut mapped: std::collections::HashMap<PathBuf, String> = std::collections::HashMap::new();
+    let mut used_names: std::collections::HashSet<String> = std::collections::HashSet::new();
+
+    let mut register = |raw: &str| -> Option<String> {
+        let trimmed = raw.trim();
+        if trimmed.is_empty() {
+            return None;
+        }
+        let src = PathBuf::from(trimmed);
+        if !src.is_file() {
+            return None;
+        }
+        let canon = std::fs::canonicalize(&src).unwrap_or_else(|_| src.clone());
+        if let Some(rel) = mapped.get(&canon) {
+            return Some(rel.clone());
+        }
+        let base = src
+            .file_name()
+            .and_then(|n| n.to_str())
+            .filter(|n| !n.is_empty())
+            .unwrap_or("image.png");
+        let sanitized: String = base
+            .chars()
+            .map(|c| {
+                if c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_') {
+                    c
+                } else {
+                    '_'
+                }
+            })
+            .collect();
+        let mut rel = format!("assets/{sanitized}");
+        if used_names.contains(&rel) {
+            let p = Path::new(&sanitized);
+            let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("image");
+            let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("png");
+            let mut i = 1usize;
+            while used_names.contains(&rel) {
+                rel = format!("assets/{stem}_{i}.{ext}");
+                i += 1;
+            }
+        }
+        used_names.insert(rel.clone());
+        mapped.insert(canon, rel.clone());
+        assets.push((rel.clone(), src));
+        Some(rel)
+    };
+
+    if let Some(bg) = design.background.as_deref() {
+        if let Some(rel) = register(bg) {
+            design.background = Some(rel);
+        }
+    }
+    for layer in &mut design.layers {
+        if let CanvasLayerKind::Image { path, .. } = &mut layer.kind {
+            if let Some(rel) = register(path) {
+                *path = rel;
+            }
+        }
+    }
+    assets
+}
+
+fn copy_dir_recursive(src: &Path, dst: &Path) -> std::io::Result<()> {
+    if !src.is_dir() {
+        return Ok(());
+    }
+    std::fs::create_dir_all(dst)?;
+    for entry in std::fs::read_dir(src)? {
+        let entry = entry?;
+        let p = entry.path();
+        let target = dst.join(entry.file_name());
+        if p.is_dir() {
+            copy_dir_recursive(&p, &target)?;
+        } else if p.is_file() {
+            std::fs::copy(&p, &target)?;
+        }
+    }
+    Ok(())
 }
 
 fn validate_id(id: &str) -> Result<(), ApiError> {
@@ -178,12 +329,14 @@ pub async fn list_canvases() -> Result<Vec<SavedCanvasSummary>, ApiError> {
 }
 
 #[tauri::command]
-pub async fn save_canvas(design: SavedCanvasDesign) -> Result<SavedCanvasSummary, ApiError> {
+pub async fn save_canvas(mut design: SavedCanvasDesign) -> Result<SavedCanvasSummary, ApiError> {
     validate_id(&design.id)?;
     tauri::async_runtime::spawn_blocking(move || {
         let dir = canvases_dir()?;
         std::fs::create_dir_all(&dir)
             .map_err(|e| ApiError::new(ErrorCode::Internal, e.to_string()))?;
+        let assets_dir = canvases_assets_dir()?.join(&design.id);
+        persist_design_assets(&mut design, &assets_dir);
         let jpeg = render_thumbnail_jpeg(&design)?;
         let json = serde_json::to_string_pretty(&design)
             .map_err(|e| ApiError::new(ErrorCode::Internal, e.to_string()))?;
@@ -240,6 +393,25 @@ pub async fn duplicate_canvas(
         copy.id = new_id.clone();
         copy.name = new_name;
         copy.updated_at = updated_at;
+        let old_assets = canvases_assets_dir()?.join(&id);
+        let new_assets = canvases_assets_dir()?.join(&new_id);
+        if old_assets.is_dir() {
+            let _ = copy_dir_recursive(&old_assets, &new_assets);
+            let rewrite = |p: &mut String| {
+                let pb = Path::new(p.as_str());
+                if let Ok(rel) = pb.strip_prefix(&old_assets) {
+                    *p = new_assets.join(rel).to_string_lossy().into_owned();
+                }
+            };
+            if let Some(ref mut bg) = copy.background {
+                rewrite(bg);
+            }
+            for layer in &mut copy.layers {
+                if let CanvasLayerKind::Image { path, .. } = &mut layer.kind {
+                    rewrite(path);
+                }
+            }
+        }
         let json = serde_json::to_string_pretty(&copy)
             .map_err(|e| ApiError::new(ErrorCode::Internal, e.to_string()))?;
         std::fs::write(dir.join(format!("{new_id}.json")), json)
@@ -263,6 +435,9 @@ pub async fn delete_canvas(id: String) -> Result<(), ApiError> {
         let dir = canvases_dir()?;
         let _ = std::fs::remove_file(dir.join(format!("{id}.json")));
         let _ = std::fs::remove_file(dir.join(format!("{id}.jpg")));
+        if let Ok(assets_dir) = canvases_assets_dir() {
+            let _ = std::fs::remove_dir_all(assets_dir.join(&id));
+        }
         Ok(())
     })
     .await
@@ -334,15 +509,16 @@ pub async fn preview_widget_sample(
     .map_err(|e| ApiError::new(ErrorCode::Internal, e.to_string()))?
 }
 
-/// Exports a saved design as a `.zip` with `design.json` and every HTML widget it uses.
+/// Exports a saved design as a `.zip` with `design.json`, image assets, and every HTML widget it uses.
 #[tauri::command]
 pub async fn export_canvas_zip(id: String, zip_path: String) -> Result<(), ApiError> {
     validate_id(&id)?;
     tauri::async_runtime::spawn_blocking(move || {
         let dir = canvases_dir()?;
         let sum = read_summary(&dir, &id)?;
+        let mut design = sum.design;
         let mut widgets = Vec::new();
-        for layer in &sum.design.layers {
+        for layer in &design.layers {
             if let CanvasLayerKind::Html { widget, .. } = &layer.kind {
                 if widgets
                     .iter()
@@ -353,10 +529,16 @@ pub async fn export_canvas_zip(id: String, zip_path: String) -> Result<(), ApiEr
                 widgets.push(super::html_widgets::find_widget(widget)?.0);
             }
         }
-        let json = serde_json::to_string_pretty(&sum.design)
+        let assets = collect_zip_assets(&mut design);
+        let json = serde_json::to_string_pretty(&design)
             .map_err(|e| ApiError::new(ErrorCode::Internal, e.to_string()))?;
-        zerorgb_html::export_design_bundle(&json, &widgets, std::path::Path::new(&zip_path))
-            .map_err(|e| ApiError::new(ErrorCode::Internal, e.to_string()))
+        zerorgb_html::export_design_bundle_with_assets(
+            &json,
+            &widgets,
+            &assets,
+            std::path::Path::new(&zip_path),
+        )
+        .map_err(|e| ApiError::new(ErrorCode::Internal, e.to_string()))
     })
     .await
     .map_err(|e| ApiError::new(ErrorCode::Internal, e.to_string()))?
@@ -388,15 +570,32 @@ pub(crate) fn built_in_design_packages() -> Vec<zerorgb_store::BuiltInPackage> {
         .collect()
 }
 
-fn resolve_design_background(val: &mut serde_json::Value, dir: &std::path::Path) {
+fn resolve_design_paths(val: &mut serde_json::Value, dir: &std::path::Path) {
+    let resolve_rel = |raw: &str| -> Option<String> {
+        let rel = zerorgb_html::validate_relative_path(raw).ok()?;
+        let joined = dir.join(rel);
+        joined
+            .is_file()
+            .then(|| joined.to_string_lossy().into_owned())
+    };
     if let Some(bg) = val.get("background").and_then(|v| v.as_str()) {
-        let p = dir.join(bg);
-        if p.is_file() {
+        if let Some(resolved) = resolve_rel(bg) {
             if let Some(obj) = val.as_object_mut() {
-                obj.insert(
-                    "background".into(),
-                    serde_json::Value::String(p.to_string_lossy().into_owned()),
-                );
+                obj.insert("background".into(), serde_json::Value::String(resolved));
+            }
+        }
+    }
+    if let Some(widgets) = val.get_mut("widgets").and_then(|v| v.as_array_mut()) {
+        for w in widgets {
+            if let Some(kind) = w.get_mut("kind").and_then(|v| v.as_object_mut()) {
+                let is_image = kind.get("type").and_then(|v| v.as_str()) == Some("image");
+                if is_image {
+                    if let Some(p) = kind.get("path").and_then(|v| v.as_str()) {
+                        if let Some(resolved) = resolve_rel(p) {
+                            kind.insert("path".into(), serde_json::Value::String(resolved));
+                        }
+                    }
+                }
             }
         }
     }
@@ -416,7 +615,7 @@ pub fn list_design_templates() -> Vec<serde_json::Value> {
                 }
                 if let Ok(raw) = std::fs::read_to_string(&json_path) {
                     if let Ok(mut val) = serde_json::from_str::<serde_json::Value>(&raw) {
-                        resolve_design_background(&mut val, &dir);
+                        resolve_design_paths(&mut val, &dir);
                         list.push(val);
                     }
                 }
@@ -612,6 +811,10 @@ fn render_design_package_thumbnail(val: &serde_json::Value) -> Option<String> {
                 .get("visible")
                 .and_then(serde_json::Value::as_bool)
                 .unwrap_or(true),
+            locked: item
+                .get("locked")
+                .and_then(serde_json::Value::as_bool)
+                .unwrap_or(false),
         });
     }
     let design = SavedCanvasDesign {
@@ -688,7 +891,7 @@ pub async fn list_local_designs(
             if let Ok(d) = designs_dir() {
                 let dir = d.join(&id);
                 if dir.is_dir() {
-                    resolve_design_background(&mut val, &dir);
+                    resolve_design_paths(&mut val, &dir);
                 }
             }
             let thumbnail_data_url = disk_preview.or_else(|| render_design_package_thumbnail(&val));
@@ -731,5 +934,96 @@ mod tests {
             let jpeg = render_design_jpeg(d, edge).unwrap();
             std::fs::write(out.join(format!("{i}.jpg")), jpeg).unwrap();
         }
+    }
+
+    #[test]
+    fn image_widget_persists_exports_and_resolves_paths() {
+        use zerorgb_core::display::FitMode;
+        use zerorgb_html::{encode_rgba_jpeg, RgbaImage};
+
+        let dir = std::env::temp_dir().join(format!("zerorgb-img-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let src_dir = dir.join("src");
+        let assets_dir = dir.join("canvases_assets");
+        let designs_dir = dir.join("designs");
+        let widgets_dir = dir.join("widgets");
+        std::fs::create_dir_all(&src_dir).unwrap();
+
+        let src_img = src_dir.join("avatar.jpg");
+        let img = RgbaImage::from_fn(24, 24, |_, _| {
+            *zerorgb_html::RgbaImage::new(1, 1).get_pixel(0, 0)
+        });
+        drop(img);
+        let mut raw = RgbaImage::new(24, 24);
+        for p in raw.pixels_mut() {
+            *p = [255, 64, 32, 255].into();
+        }
+        let jpg_bytes = encode_rgba_jpeg(&raw, 90).unwrap();
+        std::fs::write(&src_img, jpg_bytes).unwrap();
+
+        let mut design = SavedCanvasDesign {
+            id: "d_img_test".into(),
+            name: "Img Test".into(),
+            width: 120,
+            height: 120,
+            round: false,
+            background_color: Rgb::BLACK,
+            background: None,
+            layers: vec![CanvasLayer {
+                id: "l1".into(),
+                kind: CanvasLayerKind::Image {
+                    path: src_img.to_string_lossy().into_owned(),
+                    fit: FitMode::Stretch,
+                },
+                x: 20.0,
+                y: 20.0,
+                w: 80.0,
+                h: 80.0,
+                rotation: 0.0,
+                opacity: 1.0,
+                visible: true,
+                locked: false,
+            }],
+            updated_at: 1,
+        };
+
+        // Saving persists asset into canvases assets folder.
+        persist_design_assets(&mut design, &assets_dir);
+        let CanvasLayerKind::Image {
+            path: saved_path, ..
+        } = &design.layers[0].kind
+        else {
+            panic!("expected image layer");
+        };
+        assert!(saved_path.starts_with(&*assets_dir.to_string_lossy()));
+        assert!(std::path::Path::new(saved_path).is_file());
+
+        // Removing original file still renders thumbnail from persisted asset.
+        std::fs::remove_file(&src_img).unwrap();
+        let thumb = render_thumbnail_jpeg(&design).unwrap();
+        assert!(!thumb.is_empty());
+
+        // Exporting collects assets into zip and rewrites paths to assets/<file>.
+        let zip_path = dir.join("export.zip");
+        let mut export_design = design.clone();
+        let assets = collect_zip_assets(&mut export_design);
+        assert_eq!(assets.len(), 1);
+        assert_eq!(assets[0].0, "assets/avatar.jpg");
+        let json = serde_json::to_string_pretty(&export_design).unwrap();
+        zerorgb_html::export_design_bundle_with_assets(&json, &[], &assets, &zip_path).unwrap();
+
+        // Importing extracts assets and resolve_design_paths yields full path.
+        let imported =
+            zerorgb_html::import_design_zip(&zip_path, &designs_dir, &widgets_dir, |_| false)
+                .unwrap();
+        let dest_dir = designs_dir.join(&imported.id);
+        let mut val: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(dest_dir.join("design.json")).unwrap())
+                .unwrap();
+        resolve_design_paths(&mut val, &dest_dir);
+        let resolved = val["widgets"][0]["kind"]["path"].as_str().unwrap();
+        assert!(std::path::Path::new(resolved).is_file());
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

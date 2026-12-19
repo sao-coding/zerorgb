@@ -24,6 +24,7 @@ fn layer(id: &str, kind: CanvasLayerKind, x: f32, y: f32, w: f32, h: f32) -> Can
         rotation: 0.0,
         opacity: 1.0,
         visible: true,
+        locked: false,
     }
 }
 

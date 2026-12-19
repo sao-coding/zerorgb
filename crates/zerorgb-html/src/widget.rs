@@ -478,11 +478,13 @@ fn add_dir_to_zip<W: Write + std::io::Seek>(
     Ok(())
 }
 
-/// Writes a shareable design bundle: `design.json` plus every widget the design uses under
+/// Writes a shareable design bundle: `design.json`, optional design-level `assets`
+/// (`(zip_relative_path, source_file_path)` pairs), plus every widget the design uses under
 /// `widgets/<id>/` (manifest, template, stylesheet and assets).
-pub fn export_design_bundle(
+pub fn export_design_bundle_with_assets(
     design_json: &str,
     widgets: &[WidgetPackage],
+    assets: &[(String, PathBuf)],
     zip_path: &Path,
 ) -> Result<()> {
     let file = fs::File::create(zip_path)?;
@@ -491,6 +493,13 @@ pub fn export_design_bundle(
     let zip_err = |e: zip::result::ZipError| HtmlError::InvalidZip(e.to_string());
     writer.start_file("design.json", options).map_err(zip_err)?;
     writer.write_all(design_json.as_bytes())?;
+    for (rel_path, src_path) in assets {
+        let clean_rel = validate_relative_path(rel_path)?;
+        check_zip_entry_allowed(&clean_rel)?;
+        let name = clean_rel.to_string_lossy().replace('\\', "/");
+        writer.start_file(name, options).map_err(zip_err)?;
+        writer.write_all(&fs::read(src_path)?)?;
+    }
     for pkg in widgets {
         validate_widget_id(&pkg.manifest.id)?;
         let base = format!("widgets/{}", pkg.manifest.id);
@@ -506,11 +515,11 @@ pub fn export_design_bundle(
                 .map_err(zip_err)?;
             writer.write_all(text.as_bytes())?;
         }
-        let assets = pkg.dir.as_ref().map(|d| d.join("assets"));
-        if let Some(assets) = assets.filter(|a| a.is_dir()) {
+        let widget_assets = pkg.dir.as_ref().map(|d| d.join("assets"));
+        if let Some(assets_dir) = widget_assets.filter(|a| a.is_dir()) {
             add_assets(
-                &assets,
-                &assets,
+                &assets_dir,
+                &assets_dir,
                 &format!("{base}/assets"),
                 &mut writer,
                 options,
@@ -519,6 +528,16 @@ pub fn export_design_bundle(
     }
     writer.finish().map_err(zip_err)?;
     Ok(())
+}
+
+/// Writes a shareable design bundle: `design.json` plus every widget the design uses under
+/// `widgets/<id>/` (manifest, template, stylesheet and assets).
+pub fn export_design_bundle(
+    design_json: &str,
+    widgets: &[WidgetPackage],
+    zip_path: &Path,
+) -> Result<()> {
+    export_design_bundle_with_assets(design_json, widgets, &[], zip_path)
 }
 
 /// Summary returned after importing a design `.zip` bundle.

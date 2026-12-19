@@ -348,6 +348,45 @@ fn zip_import_validation() {
     assert!(dir.join("designs/my-design/design.json").is_file());
     assert!(!dir.join("widgets/ring").exists());
 
+    // 6. export_design_bundle_with_assets + import_design_zip bundles and extracts image assets
+    let img_src = dir.join("pic.png");
+    std::fs::write(&img_src, [0x89u8, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a]).unwrap();
+    let img_zip = dir.join("with_image.zip");
+    let design_with_img = serde_json::json!({
+        "id": "img-design",
+        "name": "Image Design",
+        "width": 320,
+        "height": 320,
+        "round": false,
+        "background_color": "#000000",
+        "layers": [
+            { "id": "i1", "x": 10.0, "y": 10.0, "w": 100.0, "h": 100.0, "kind": { "type": "image", "path": "assets/pic.png", "fit": "cover" } }
+        ],
+        "updated_at": 2
+    });
+    crate::export_design_bundle_with_assets(
+        &design_with_img.to_string(),
+        &[],
+        &[("assets/pic.png".to_owned(), img_src)],
+        &img_zip,
+    )
+    .unwrap();
+    let img_res =
+        crate::import_design_zip(&img_zip, &dir.join("designs"), &dir.join("widgets"), |_| {
+            false
+        })
+        .unwrap();
+    assert_eq!(img_res.id, "img-design");
+    assert!(dir.join("designs/img-design/assets/pic.png").is_file());
+    let imported_json: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(dir.join("designs/img-design/design.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        imported_json["widgets"][0]["kind"]["path"].as_str(),
+        Some("assets/pic.png")
+    );
+
     let _ = std::fs::remove_dir_all(&dir);
 }
 

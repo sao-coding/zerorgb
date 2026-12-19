@@ -405,6 +405,9 @@ pub struct CanvasLayer {
     pub opacity: f32,
     #[serde(default = "default_true")]
     pub visible: bool,
+    /// Prevents moving, resizing, or editing in the UI.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub locked: bool,
 }
 
 fn default_layer_size() -> f32 {

@@ -87,6 +87,7 @@ fn presets_are_centered() {
                     rotation: 0.0,
                     opacity: 1.0,
                     visible: true,
+                    locked: false,
                 })
                 .collect();
             let params = CanvasParams::new(p.background_color, layers).unwrap();

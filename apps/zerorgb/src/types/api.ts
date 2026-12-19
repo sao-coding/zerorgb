@@ -261,6 +261,7 @@ export interface CanvasLayer {
   rotation?: number;
   opacity?: number;
   visible?: boolean;
+  locked?: boolean;
 }
 export type DisplayMode =
   | { mode: "off" }
