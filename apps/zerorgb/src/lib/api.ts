@@ -273,6 +273,7 @@ export function pickRegion(display: DisplayOption): Promise<[number, number, num
 }
 
 export const listCanvases = () => invoke<SavedCanvasSummary[]>("list_canvases");
+export const importCanvasAsset = (source: string) => invoke<string>("import_canvas_asset", { source });
 export const saveCanvas = (design: SavedCanvasDesign) => invoke<SavedCanvasSummary>("save_canvas", { design });
 export const renameCanvas = (id: string, name: string) => invoke<SavedCanvasSummary>("rename_canvas", { id, name });
 export const duplicateCanvas = (id: string, newId: string, newName: string, updatedAt: number) =>

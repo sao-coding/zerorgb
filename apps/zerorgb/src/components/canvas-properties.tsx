@@ -444,6 +444,7 @@ export function CanvasProperties({
               <MediaPicker
                 path={kind.path}
                 disabled={inputDisabled}
+                importAsset
                 onPick={(p) => onUpdateKind(layer.id, (k) => (k.type === "image" ? { ...k, path: p } : k))}
               />
               <Segmented<FitMode>

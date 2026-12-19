@@ -3,7 +3,8 @@
 use crate::{system, AppState};
 use base64::Engine;
 use serde::{Deserialize, Serialize};
-use std::path::{Path, PathBuf};
+use sha2::{Digest, Sha256};
+use std::path::{Component, Path, PathBuf};
 use tauri::State;
 use zerorgb_api::{ApiError, Command, ControlPlane, ErrorCode, Origin, Query, Response};
 use zerorgb_core::display::{
@@ -52,6 +53,164 @@ fn canvases_assets_dir() -> Result<PathBuf, ApiError> {
     Ok(canvases_dir()?.join("assets"))
 }
 
+fn sanitize_asset_filename(src: &Path) -> String {
+    let raw = src
+        .file_name()
+        .and_then(|n| n.to_str())
+        .filter(|n| !n.is_empty())
+        .unwrap_or("image.png");
+    let sanitized: String = raw
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_') {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    if sanitized.is_empty() {
+        "image.png".into()
+    } else {
+        sanitized
+    }
+}
+
+pub(crate) fn resolve_canvas_asset_path_in(raw: &str, base_dir: &Path) -> Option<PathBuf> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let normalized = trimmed.replace('\\', "/");
+    let rel = Path::new(&normalized);
+    if rel.is_absolute() {
+        return None;
+    }
+    let mut comps = rel.components();
+    if !matches!(comps.next(), Some(Component::Normal(c)) if c == "assets") {
+        return None;
+    }
+    if comps.any(|c| !matches!(c, Component::Normal(_))) {
+        return None;
+    }
+    Some(base_dir.join(rel))
+}
+
+pub(crate) fn resolve_canvas_asset_path(raw: &str) -> Option<PathBuf> {
+    let dir = canvases_dir().ok()?;
+    resolve_canvas_asset_path_in(raw, &dir)
+}
+
+fn resolve_asset_str(raw: &str) -> PathBuf {
+    resolve_canvas_asset_path(raw).unwrap_or_else(|| PathBuf::from(raw.trim()))
+}
+
+pub(crate) fn resolve_mode_asset_paths(mode: &mut DisplayMode) {
+    if let DisplayMode::Canvas {
+        background, layers, ..
+    } = mode
+    {
+        if let Some(bg) = background.as_mut() {
+            if let Some(p) = resolve_canvas_asset_path(bg) {
+                *bg = p.to_string_lossy().into_owned();
+            }
+        }
+        for layer in layers {
+            if let CanvasLayerKind::Image { path, .. } = &mut layer.kind {
+                if let Some(p) = resolve_canvas_asset_path(path) {
+                    *path = p.to_string_lossy().into_owned();
+                }
+            }
+        }
+    }
+}
+
+fn resolve_saved_design_assets(design: &SavedCanvasDesign) -> SavedCanvasDesign {
+    let mut resolved = design.clone();
+    if let Some(bg) = resolved.background.as_mut() {
+        if let Some(p) = resolve_canvas_asset_path(bg) {
+            *bg = p.to_string_lossy().into_owned();
+        }
+    }
+    for layer in &mut resolved.layers {
+        if let CanvasLayerKind::Image { path, .. } = &mut layer.kind {
+            if let Some(p) = resolve_canvas_asset_path(path) {
+                *path = p.to_string_lossy().into_owned();
+            }
+        }
+    }
+    resolved
+}
+
+fn import_canvas_asset_into(src_raw: &str, base_dir: &Path) -> Result<String, ApiError> {
+    let trimmed = src_raw.trim();
+    if trimmed.is_empty() {
+        return Err(ApiError::new(
+            ErrorCode::InvalidArgument,
+            "missing image path",
+        ));
+    }
+    if resolve_canvas_asset_path_in(trimmed, base_dir).is_some_and(|p| p.is_file()) {
+        return Ok(trimmed.replace('\\', "/"));
+    }
+    let src = Path::new(trimmed);
+    let ext = src
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_ascii_lowercase)
+        .unwrap_or_default();
+    if !matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "gif") {
+        return Err(ApiError::new(
+            ErrorCode::InvalidArgument,
+            "unsupported image format",
+        ));
+    }
+    let meta = std::fs::metadata(src)
+        .map_err(|e| ApiError::new(ErrorCode::NotFound, format!("asset missing: {e}")))?;
+    if !meta.is_file() {
+        return Err(ApiError::new(
+            ErrorCode::InvalidArgument,
+            "asset path is not a file",
+        ));
+    }
+    if meta.len() > 32 * 1024 * 1024 {
+        return Err(ApiError::new(
+            ErrorCode::InvalidArgument,
+            "image asset exceeds 32 MiB",
+        ));
+    }
+    let bytes =
+        std::fs::read(src).map_err(|e| ApiError::new(ErrorCode::Internal, e.to_string()))?;
+    let digest = Sha256::digest(&bytes);
+    let mut hash12 = String::with_capacity(12);
+    for b in &digest[..6] {
+        use std::fmt::Write as _;
+        let _ = write!(hash12, "{b:02x}");
+    }
+    let file_name = sanitize_asset_filename(src);
+    let rel = format!("assets/picked/{hash12}/{file_name}");
+    let dest = base_dir.join(&rel);
+    if !dest.is_file() {
+        if let Some(parent) = dest.parent() {
+            std::fs::create_dir_all(parent)
+                .map_err(|e| ApiError::new(ErrorCode::Internal, e.to_string()))?;
+        }
+        std::fs::write(&dest, &bytes)
+            .map_err(|e| ApiError::new(ErrorCode::Internal, e.to_string()))?;
+    }
+    Ok(rel)
+}
+
+#[tauri::command]
+pub async fn import_canvas_asset(source: String) -> Result<String, ApiError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let dir = canvases_dir()?;
+        import_canvas_asset_into(&source, &dir)
+    })
+    .await
+    .map_err(|e| ApiError::new(ErrorCode::Internal, e.to_string()))?
+}
+
 fn copy_asset_into(
     src_raw: &str,
     assets_dir: &Path,
@@ -61,7 +220,7 @@ fn copy_asset_into(
     if trimmed.is_empty() {
         return None;
     }
-    let src = PathBuf::from(trimmed);
+    let src = resolve_asset_str(trimmed);
     if !src.is_file() {
         return None;
     }
@@ -126,7 +285,7 @@ fn collect_zip_assets(design: &mut SavedCanvasDesign) -> Vec<(String, PathBuf)> 
         if trimmed.is_empty() {
             return None;
         }
-        let src = PathBuf::from(trimmed);
+        let src = resolve_asset_str(trimmed);
         if !src.is_file() {
             return None;
         }
@@ -260,6 +419,7 @@ fn render_design_with(
         &[(usize, zerorgb_html::RgbaImage)],
     ) -> zerorgb_display::Result<Vec<u8>>,
 ) -> Result<Vec<u8>, ApiError> {
+    let design = &resolve_saved_design_assets(design);
     let info = DisplayInfo {
         id: "preview".into(),
         name: "Preview".into(),
@@ -490,6 +650,7 @@ pub async fn apply_canvas_to_screen(
     validate_id(&id)?;
     let dir = canvases_dir()?;
     let sum = read_summary(&dir, &id)?;
+    let design = resolve_saved_design_assets(&sum.design);
     let runtime = state.runtime()?;
     let Response::Devices(devices) = runtime.query(Query::Devices)? else {
         return Err(ApiError::new(ErrorCode::Internal, "unexpected response"));
@@ -506,9 +667,9 @@ pub async fn apply_canvas_to_screen(
             display,
             state: DisplayState {
                 mode: DisplayMode::Canvas {
-                    background_color: sum.design.background_color,
-                    background: sum.design.background,
-                    layers: sum.design.layers,
+                    background_color: design.background_color,
+                    background: design.background,
+                    layers: design.layers,
                 },
                 brightness: cur_state.brightness,
                 rotation: cur_state.rotation,
@@ -1219,6 +1380,35 @@ mod tests {
         resolve_design_paths(&mut val, &dest_dir);
         let resolved = val["widgets"][0]["kind"]["path"].as_str().unwrap();
         assert!(std::path::Path::new(resolved).is_file());
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn picked_asset_copies_into_canvases_assets_without_source_path() {
+        use zerorgb_html::{encode_rgba_jpeg, RgbaImage};
+
+        let dir = std::env::temp_dir().join(format!("zerorgb-picked-asset-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let src_dir = dir.join("scratch");
+        let canvases_root = dir.join("canvases");
+        std::fs::create_dir_all(&src_dir).unwrap();
+
+        let src_img = src_dir.join("emblem.png");
+        let raw = RgbaImage::new(16, 16);
+        let bytes = zerorgb_html::encode_rgba_png(&raw).unwrap();
+        std::fs::write(&src_img, bytes).unwrap();
+        let _ = encode_rgba_jpeg;
+
+        let rel = import_canvas_asset_into(&src_img.to_string_lossy(), &canvases_root).unwrap();
+        assert!(rel.starts_with("assets/picked/"));
+        assert!(rel.ends_with("/emblem.png"));
+        assert!(!rel.contains("scratch"));
+
+        let resolved = resolve_canvas_asset_path_in(&rel, &canvases_root).unwrap();
+        assert!(resolved.is_file());
+        // Path traversal rejected
+        assert!(resolve_canvas_asset_path_in("assets/../secret.png", &canvases_root).is_none());
 
         let _ = std::fs::remove_dir_all(&dir);
     }

@@ -125,6 +125,13 @@ pub fn run() {
         .manage(commands::region::PickerState::default())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(
+            tauri_plugin_window_state::Builder::new()
+                .with_state_flags(system::WINDOW_STATE_FLAGS)
+                .with_filter(|label| label == system::MAIN_WINDOW)
+                .skip_initial_state(system::MAIN_WINDOW)
+                .build(),
+        )
         .invoke_handler(tauri::generate_handler![
             commands::runtime::query,
             commands::runtime::execute,
@@ -133,6 +140,7 @@ pub fn run() {
             commands::runtime::read_zone_colors,
             commands::runtime::read_media_preview,
             commands::canvases::list_canvases,
+            commands::canvases::import_canvas_asset,
             commands::canvases::save_canvas,
             commands::canvases::rename_canvas,
             commands::canvases::duplicate_canvas,

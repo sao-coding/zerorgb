@@ -15,7 +15,14 @@ pub fn query(state: State<'_, AppState>, q: Query) -> Result<Response, ApiError>
 }
 
 #[tauri::command]
-pub fn execute(app: AppHandle, state: State<'_, AppState>, cmd: Command) -> Result<(), ApiError> {
+pub fn execute(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    mut cmd: Command,
+) -> Result<(), ApiError> {
+    if let Command::SetDisplay { state, .. } = &mut cmd {
+        super::canvases::resolve_mode_asset_paths(&mut state.mode);
+    }
     let rt = state.runtime()?;
     let devices = affected_devices(&cmd);
     let res = rt.execute(cmd, Origin::Ui);
@@ -95,6 +102,10 @@ pub async fn display_preview(
             .with_param("display", display)
         })?;
     let sensors = std::sync::Arc::clone(runtime.sensors());
+    let mut mode = mode;
+    if let Some(m) = mode.as_mut() {
+        super::canvases::resolve_mode_asset_paths(m);
+    }
     let png = tauri::async_runtime::spawn_blocking(move || {
         if let Some(mode) = mode.as_ref().filter(|m| {
             matches!(
@@ -141,7 +152,8 @@ pub async fn display_preview(
 
 #[tauri::command]
 pub async fn read_media_preview(path: String) -> Result<tauri::ipc::Response, String> {
-    let p = std::path::PathBuf::from(&path);
+    let p = super::canvases::resolve_canvas_asset_path(&path)
+        .unwrap_or_else(|| std::path::PathBuf::from(&path));
     let ext = p
         .extension()
         .and_then(|e| e.to_str())

@@ -5,7 +5,7 @@ import { FileImage, ImageIcon, Layers, Power, TriangleAlert } from "lucide-react
 import { useTranslation } from "react-i18next";
 import { notify } from "@/lib/notify";
 import { t as tr } from "@/lib/i18n";
-import { errorMessage } from "@/lib/api";
+import { errorMessage, importCanvasAsset } from "@/lib/api";
 import { useMediaPreview } from "@/hooks/use-media-preview";
 import { useLivePreview } from "@/hooks/use-live-preview";
 import { Button } from "@/components/ui/button";
@@ -118,17 +118,19 @@ function mediaErrorText(t: (key: string) => string, preview: ReturnType<typeof u
   }
 }
 
-export const STAGE_OUTER_CLASS = "flex w-full items-center justify-center rounded-lg bg-[#0F0F11] p-2.5";
+export const STAGE_OUTER_CLASS = "flex w-full items-center justify-center rounded-lg bg-[#0F0F11] p-1.5";
 
 export function stageBoxStyle(
   size: { width: number; height: number },
   bg: string,
   round: boolean,
 ): React.CSSProperties {
-  const wide = size.width / Math.max(1, size.height) > 1.6;
   const aspect = size.width / Math.max(1, size.height);
+  const wide = aspect > 1.6;
   return {
-    width: wide ? "min(680px, 100%)" : `min(290px, calc(24vh * ${aspect.toFixed(4)}), 100%)`,
+    width: wide
+      ? `min(680px, calc(28vh * ${aspect.toFixed(4)}), 100%)`
+      : `min(300px, calc(28vh * ${aspect.toFixed(4)}), 100%)`,
     aspectRatio: `${size.width} / ${size.height}`,
     borderRadius: round ? "50%" : undefined,
     backgroundColor: bg,
@@ -165,7 +167,7 @@ export function DisplayStagePreview({
   const size = effectiveSize(info, rotation);
   const wide = size.width / size.height > 1.6;
   const dpr = typeof window !== "undefined" ? Math.min(3, Math.max(1, window.devicePixelRatio || 1)) : 1;
-  const targetEdge = Math.round((wide ? 680 : 300) * dpr);
+  const targetEdge = Math.round((wide ? 680 : 320) * dpr);
   const frame = useLivePreview(
     deviceId && displayId ? { device: deviceId, display: displayId } : undefined,
     mode,
@@ -318,25 +320,50 @@ export async function pickMediaFile(title?: string): Promise<string | null> {
   return typeof chosen === "string" ? chosen : null;
 }
 
+export async function pickCanvasAsset(title?: string): Promise<string | null> {
+  const chosen = await pickMediaFile(title);
+  if (!chosen) return null;
+  return importCanvasAsset(chosen);
+}
+
 /** Drop target + file dialog. Uses Tauri's webview drag-drop (gives real file paths). */
 export function MediaPicker({
   path,
   disabled,
+  importAsset = false,
   onPick,
 }: {
   path: string;
   disabled?: boolean;
+  /** Copy picked file immediately into `canvases/assets` and store only the managed relative asset path. */
+  importAsset?: boolean;
   onPick: (p: string) => void;
 }) {
   const { t } = useTranslation();
   const box = useRef<HTMLDivElement>(null);
   const [hover, setHover] = useState(false);
+  const [dimensions, setDimensions] = useState<{ path: string; w: number; h: number } | null>(null);
   const pickRef = useRef(onPick);
   useEffect(() => {
     pickRef.current = onPick;
   });
+  const importRef = useRef(importAsset);
+  useEffect(() => {
+    importRef.current = importAsset;
+  });
   const preview = useMediaPreview(path || undefined);
   const missing = Boolean(path) && preview.errorCode === "missing";
+
+  const commitRef = useRef(async (raw: string) => {
+    const resolved = importRef.current ? await importCanvasAsset(raw) : raw;
+    pickRef.current(resolved);
+  });
+  useEffect(() => {
+    commitRef.current = async (raw: string) => {
+      const resolved = importRef.current ? await importCanvasAsset(raw) : raw;
+      pickRef.current(resolved);
+    };
+  });
 
   useEffect(() => {
     if (disabled) return;
@@ -359,8 +386,11 @@ export function MediaPicker({
             setHover(false);
             if (!inside(p.position)) return;
             const f = p.paths.find(isSupportedMedia);
-            if (f) pickRef.current(f);
-            else notify.error(tr("displays.unsupportedFile"));
+            if (f) {
+              void commitRef.current(f).catch((err) => notify.error(errorMessage(err)));
+            } else {
+              notify.error(tr("displays.unsupportedFile"));
+            }
           }
         })
         .then((u) => (dead ? u() : (off = u)))
@@ -378,11 +408,13 @@ export function MediaPicker({
     if (disabled) return;
     try {
       const chosen = await pickMediaFile(t("displays.pickTitle"));
-      if (chosen) onPick(chosen);
+      if (chosen) await commitRef.current(chosen);
     } catch (e) {
       notify.error(errorMessage(e));
     }
   };
+
+  const pixelSize = dimensions && dimensions.path === path ? `${dimensions.w} × ${dimensions.h}` : null;
 
   return (
     <div
@@ -398,7 +430,17 @@ export function MediaPicker({
         {missing ? (
           <TriangleAlert className="size-4 text-destructive" />
         ) : preview.url ? (
-          <img src={preview.url} alt="" className="size-full object-cover" />
+          <img
+            src={preview.url}
+            alt=""
+            className="size-full object-cover"
+            onLoad={(e) => {
+              const { naturalWidth, naturalHeight } = e.currentTarget;
+              if (naturalWidth > 0 && naturalHeight > 0) {
+                setDimensions({ path, w: naturalWidth, h: naturalHeight });
+              }
+            }}
+          />
         ) : path ? (
           <FileImage className="size-4" />
         ) : (
@@ -408,10 +450,10 @@ export function MediaPicker({
       <div className="min-w-0 flex-1">
         {path ? (
           <div className="flex flex-col gap-0.5">
-            <p className="break-words text-xs font-medium" title={path}>
+            <p className="truncate text-xs font-medium" title={mediaFileName(path)}>
               {mediaFileName(path)}
             </p>
-            <p className="break-all font-mono text-[11px] text-muted-foreground">{path}</p>
+            {pixelSize && <p className="font-mono text-[11px] text-muted-foreground">{pixelSize}</p>}
             {missing && <p className="break-words text-[11px] text-destructive">{t("displays.fileMissing")}</p>}
           </div>
         ) : (
