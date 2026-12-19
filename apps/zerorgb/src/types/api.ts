@@ -219,6 +219,11 @@ export type CanvasLayerKind =
       type: "date";
       format?: DateFormat;
       text?: TextStyle;
+    }
+  | {
+      type: "html";
+      theme: string;
+      params?: Record<string, ParamValue>;
     };
 
 export interface SavedCanvasDesign {
@@ -284,6 +289,11 @@ export type DisplayMode =
       mode: "canvas";
       background_color?: Rgb;
       layers: CanvasLayer[];
+    }
+  | {
+      mode: "html";
+      theme: string;
+      params?: Record<string, ParamValue>;
     };
 export interface DisplayState {
   mode: DisplayMode;

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
   Clock,
+  Code2,
   Copy,
   Eye,
   EyeOff,
@@ -33,8 +34,9 @@ import {
 } from "@/lib/api";
 import { CANVAS_PRESETS, instantiatePreset, presetCategoryFor } from "@/lib/canvas-presets";
 import { effectiveSize, mediaFileName } from "@/lib/display-utils";
+import { listHtmlThemes, type HtmlThemeSummary } from "@/lib/html-themes";
 import { notify } from "@/lib/notify";
-import type { CanvasLayer, DisplayInfo, Rgb, SavedCanvasSummary } from "@/types/api";
+import type { CanvasLayer, DisplayInfo, ParamValue, Rgb, SavedCanvasSummary } from "@/types/api";
 import { cn } from "cn";
 
 export const CANVAS_MAX_LAYERS = 24;
@@ -238,6 +240,13 @@ const PALETTE_ITEMS: PaletteItem[] = [
     sampleSize: [160, 160],
     make: () => ({ type: "image", path: "", fit: "cover" }),
   },
+  {
+    key: "html",
+    labelKey: "displays.canvas.palette.html",
+    refSize: [320, 320],
+    sampleSize: [160, 160],
+    make: () => ({ type: "html", theme: "square-stats", params: {} }),
+  },
 ];
 
 const sampleThumbCache = new Map<string, string>();
@@ -253,6 +262,7 @@ function layerSummary(layer: CanvasLayer, t: (k: string) => string): string {
   if (k.type === "sensor") return k.sensor || t("displays.canvas.emptySensor");
   if (k.type === "ring" || k.type === "bar" || k.type === "value") return k.label || k.source.sensor;
   if (k.type === "clock") return k.format === "hh_mm_ss" ? "HH:MM:SS" : "HH:MM";
+  if (k.type === "html") return k.theme || "HTML";
   return t("displays.canvas.palette.date");
 }
 
@@ -261,6 +271,7 @@ function LayerKindIcon({ type }: { type: CanvasLayer["kind"]["type"] }) {
   if (type === "text") return <Type className="size-3.5 shrink-0" />;
   if (type === "ring") return <Gauge className="size-3.5 shrink-0" />;
   if (type === "clock" || type === "date") return <Clock className="size-3.5 shrink-0" />;
+  if (type === "html") return <Code2 className="size-3.5 shrink-0" />;
   return <Activity className="size-3.5 shrink-0" />;
 }
 
@@ -269,7 +280,7 @@ function WidgetPaletteCard({ item, disabled, onAdd }: { item: PaletteItem; disab
   const [thumb, setThumb] = useState<string | undefined>(() => sampleThumbCache.get(item.key));
 
   useEffect(() => {
-    if (thumb || item.key === "image") return;
+    if (thumb || item.key === "image" || item.key === "html") return;
     let dead = false;
     const [w, h] = item.sampleSize;
     previewWidgetSample(
@@ -407,8 +418,38 @@ export function CanvasEditor({
     [commitHistory, localBg, localLayers],
   );
 
+  const [htmlPickerOpen, setHtmlPickerOpen] = useState(false);
+  const [htmlThemes, setHtmlThemes] = useState<HtmlThemeSummary[]>([]);
+
+  const insertHtmlLayer = (themeId: string, params: Record<string, ParamValue>) => {
+    if (disabled || localLayers.length >= CANVAS_MAX_LAYERS) return;
+    const w = Math.max(MIN_LAYER_SIZE, Math.round(size.width * 0.4));
+    const h = Math.max(MIN_LAYER_SIZE, Math.round(size.height * 0.4));
+    const next: CanvasLayer = {
+      id: newLayerId(),
+      kind: { type: "html", theme: themeId, params },
+      x: Math.round((size.width - w) / 2),
+      y: Math.round((size.height - h) / 2),
+      w,
+      h,
+      rotation: 0,
+      opacity: 1,
+      visible: true,
+    };
+    setScene(localBg, [...localLayers, next]);
+    setSelectedId(next.id);
+    setHtmlPickerOpen(false);
+  };
+
   const addWidget = (item: PaletteItem) => {
     if (disabled || localLayers.length >= CANVAS_MAX_LAYERS) return;
+    if (item.key === "html") {
+      listHtmlThemes()
+        .then(setHtmlThemes)
+        .catch(() => {});
+      setHtmlPickerOpen(true);
+      return;
+    }
     const [rw, rh] = item.refSize;
     const maxW = size.width * 0.4;
     const maxH = size.height * 0.4;
@@ -1011,6 +1052,46 @@ export function CanvasEditor({
           void deleteCanvas(id).then(refreshSaved);
         }}
       />
+
+      {htmlPickerOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-xs">
+          <div className="flex w-full max-w-md flex-col gap-3 rounded-xl border border-border bg-card p-4 shadow-xl">
+            <div className="flex items-center justify-between">
+              <span className="text-sm font-semibold text-foreground">{t("displays.html.pickTheme")}</span>
+              <Button size="sm" variant="ghost" onClick={() => setHtmlPickerOpen(false)}>
+                {t("common.cancel")}
+              </Button>
+            </div>
+            <div className="grid max-h-[320px] grid-cols-2 gap-2 overflow-y-auto">
+              {htmlThemes.map((item) => (
+                <button
+                  key={item.manifest.id}
+                  type="button"
+                  onClick={() => {
+                    const defaults: Record<string, ParamValue> = {};
+                    for (const p of item.manifest.params ?? []) defaults[p.key] = p.default;
+                    insertHtmlLayer(item.manifest.id, defaults);
+                  }}
+                  className="flex flex-col overflow-hidden rounded-lg border border-border bg-card/60 text-left hover:border-ring"
+                >
+                  <div className="flex aspect-video w-full items-center justify-center bg-black/80 p-1">
+                    {item.thumbnail_data_url ? (
+                      <img
+                        src={item.thumbnail_data_url}
+                        alt={item.manifest.name}
+                        className="max-h-full max-w-full object-contain"
+                      />
+                    ) : (
+                      <Code2 className="size-5 text-muted-foreground" />
+                    )}
+                  </div>
+                  <span className="truncate px-2 py-1.5 text-xs font-medium text-foreground">{item.manifest.name}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -814,7 +814,8 @@
         "date": "日期",
         "text": "文字",
         "sensor": "传感器数字",
-        "image": "图片 / GIF"
+        "image": "图片 / GIF",
+        "html": "HTML"
       },
       "presets": {
         "wideRings": "五环仪表＋时钟",
@@ -884,7 +885,32 @@
     "moveUp": "上移",
     "moveDown": "下移",
     "widgetLimit": "最多 {{max}} 个小组件。",
-    "brightness": "亮度"
+    "brightness": "亮度",
+    "htmlMode": "HTML",
+    "html": {
+      "title": "HTML 主题",
+      "theme": "主题",
+      "new": "新建",
+      "edit": "编辑",
+      "duplicate": "复制",
+      "importZip": "导入 .zip",
+      "exportZip": "导出 .zip",
+      "showAll": "显示全部",
+      "animations": "动画",
+      "fps": "帧率",
+      "selectSensor": "选择传感器",
+      "pickTheme": "选择 HTML 主题",
+      "unsaved": "未保存",
+      "docs": "文档",
+      "preview": "预览",
+      "problems": "问题",
+      "variables": "变量",
+      "noProblems": "未发现问题。",
+      "saved": "主题已保存。",
+      "imported": "已导入 {{name}}。",
+      "exported": "主题已导出。",
+      "deleted": "主题已删除。"
+    }
   },
   "deviceSettings": {
     "title": "设备设置",
@@ -960,6 +986,15 @@
     },
     "openrgb": {
       "invalidConfig": "OpenRGB 服务器配置无效（{{detail}}）。"
+    },
+    "html": {
+      "configUnavailable": "无法访问配置目录。",
+      "themeNotFound": "未找到 HTML 主题。",
+      "themeExists": "已存在相同 ID 的 HTML 主题。",
+      "unsafePath": "已拒绝不安全的资源路径。",
+      "invalidZip": "无效的主题 zip 包。",
+      "invalidTheme": "无效的 HTML 主题。",
+      "renderFailed": "HTML 主题渲染失败。"
     }
   }
 }

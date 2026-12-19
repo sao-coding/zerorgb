@@ -832,7 +832,8 @@
         "date": "Date",
         "text": "Text",
         "sensor": "Sensor Text",
-        "image": "Image / GIF"
+        "image": "Image / GIF",
+        "html": "HTML"
       },
       "presets": {
         "wideRings": "5 Rings + Clock",
@@ -902,7 +903,32 @@
     "moveUp": "Move up",
     "moveDown": "Move down",
     "widgetLimit": "At most {{max}} widgets.",
-    "brightness": "Brightness"
+    "brightness": "Brightness",
+    "htmlMode": "HTML",
+    "html": {
+      "title": "HTML Theme",
+      "theme": "Theme",
+      "new": "New",
+      "edit": "Edit",
+      "duplicate": "Duplicate",
+      "importZip": "Import .zip",
+      "exportZip": "Export .zip",
+      "showAll": "Show all",
+      "animations": "Animations",
+      "fps": "FPS",
+      "selectSensor": "Select sensor",
+      "pickTheme": "Choose HTML Theme",
+      "unsaved": "Unsaved",
+      "docs": "Docs",
+      "preview": "Preview",
+      "problems": "Problems",
+      "variables": "Variables",
+      "noProblems": "No problems found.",
+      "saved": "Theme saved.",
+      "imported": "Imported {{name}}.",
+      "exported": "Theme exported.",
+      "deleted": "Theme deleted."
+    }
   },
   "deviceSettings": {
     "title": "Device settings",
@@ -978,6 +1004,15 @@
     },
     "openrgb": {
       "invalidConfig": "Invalid OpenRGB server configuration ({{detail}})."
+    },
+    "html": {
+      "configUnavailable": "Config directory unavailable.",
+      "themeNotFound": "HTML theme not found.",
+      "themeExists": "An HTML theme with that ID already exists.",
+      "unsafePath": "Unsafe asset path rejected.",
+      "invalidZip": "Invalid theme zip package.",
+      "invalidTheme": "Invalid HTML theme.",
+      "renderFailed": "HTML theme render failed."
     }
   }
 }

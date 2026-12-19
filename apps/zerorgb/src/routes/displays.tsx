@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import {
   CircleDot,
+  Code2,
   Gauge,
   ImageIcon,
   Layers,
@@ -19,6 +20,7 @@ import { ColorField } from "@/components/color-field";
 import { ValueSlider } from "@/components/value-slider";
 import { GaugeControls, PanelControls } from "@/components/display-live-controls";
 import { CanvasEditor } from "@/components/canvas-editor";
+import { HtmlThemeGallery } from "@/components/html-theme-gallery";
 import { MasterDetail, type MasterDetailItem } from "@/components/workspace/master-detail";
 import { DeviceSettingsSection, HardwareInfoSection, InfoSection } from "@/components/device-info";
 import { useDebouncedCallback } from "@/hooks/use-debounced-callback";
@@ -240,6 +242,7 @@ function DisplayControls({ targetItems }: { targetItems: DisplayItem[] }) {
               { value: "gauge", label: t("displays.gauge"), icon: <Gauge /> },
               { value: "panel", label: t("displays.panel"), icon: <LayoutDashboard /> },
               { value: "canvas", label: t("displays.canvasMode"), icon: <Layers /> },
+              { value: "html", label: t("displays.htmlMode"), icon: <Code2 /> },
             ]}
           />
         </div>
@@ -274,6 +277,19 @@ function DisplayControls({ targetItems }: { targetItems: DisplayItem[] }) {
           disabled={count === 0}
           onSyncAll={syncAll}
           syncCount={siblingIds.length}
+        />
+      )}
+      {draft.kind === "html" && (
+        <HtmlThemeGallery
+          selectedThemeId={draft.htmlTheme}
+          params={draft.htmlParams}
+          screenWidth={effectiveSize(previewInfo, previewRotation).width}
+          screenHeight={effectiveSize(previewInfo, previewRotation).height}
+          screenRound={previewInfo.shape === "circle"}
+          deviceMaxFps={first?.info.max_fps ?? 30}
+          disabled={count === 0}
+          onSelectTheme={(themeId, nextParams) => update({ htmlTheme: themeId, htmlParams: nextParams })}
+          onChangeParams={(nextParams) => update({ htmlParams: nextParams }, true)}
         />
       )}
       {draft.kind === "canvas" && (

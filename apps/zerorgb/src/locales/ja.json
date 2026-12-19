@@ -705,7 +705,8 @@
         "date": "日付",
         "text": "テキスト",
         "sensor": "センサー数値",
-        "image": "画像 / GIF"
+        "image": "画像 / GIF",
+        "html": "HTML"
       },
       "presets": {
         "wideRings": "5リング＋時計",
@@ -775,7 +776,32 @@
     "moveUp": "上へ",
     "moveDown": "下へ",
     "widgetLimit": "ウィジェットは最大 {{max}} 個です。",
-    "brightness": "明るさ"
+    "brightness": "明るさ",
+    "htmlMode": "HTML",
+    "html": {
+      "title": "HTML テーマ",
+      "theme": "テーマ",
+      "new": "新規",
+      "edit": "編集",
+      "duplicate": "複製",
+      "importZip": ".zip をインポート",
+      "exportZip": ".zip をエクスポート",
+      "showAll": "すべて表示",
+      "animations": "アニメーション",
+      "fps": "FPS",
+      "selectSensor": "センサーを選択",
+      "pickTheme": "HTML テーマを選択",
+      "unsaved": "未保存",
+      "docs": "ドキュメント",
+      "preview": "プレビュー",
+      "problems": "問題",
+      "variables": "変数",
+      "noProblems": "問題は見つかりませんでした。",
+      "saved": "テーマを保存しました。",
+      "imported": "{{name}} をインポートしました。",
+      "exported": "テーマをエクスポートしました。",
+      "deleted": "テーマを削除しました。"
+    }
   },
   "deviceSettings": {
     "title": "デバイス設定",
@@ -786,5 +812,16 @@
     "resetAll": "すべて初期値に戻す",
     "save": "保存して再初期化",
     "saving": "保存中…"
+  },
+  "errors": {
+    "html": {
+      "configUnavailable": "設定ディレクトリが利用できません。",
+      "themeNotFound": "HTML テーマが見つかりません。",
+      "themeExists": "同じ ID の HTML テーマが既に存在します。",
+      "unsafePath": "安全でないアセットパスが拒否されました。",
+      "invalidZip": "無効なテーマ zip パッケージです。",
+      "invalidTheme": "無効な HTML テーマです。",
+      "renderFailed": "HTML テーマのレンダリングに失敗しました。"
+    }
   }
 }

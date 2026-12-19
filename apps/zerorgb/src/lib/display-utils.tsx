@@ -10,7 +10,7 @@ import { useMediaPreview } from "@/hooks/use-media-preview";
 import { useLivePreview } from "@/hooks/use-live-preview";
 import { send, useAppStore } from "@/store/app-store";
 import { Button } from "@/components/ui/button";
-import type { CanvasLayer, DisplayInfo, DisplayMode, DisplayState, FitMode, Rgb } from "@/types/api";
+import type { CanvasLayer, DisplayInfo, DisplayMode, DisplayState, FitMode, ParamValue, Rgb } from "@/types/api";
 import {
   DEFAULT_ACCENT,
   DEFAULT_SCREEN_BG,
@@ -21,7 +21,7 @@ import {
 } from "@/lib/display-live";
 import { cn } from "cn";
 
-export type DisplayKind = "off" | "color" | "media" | "gauge" | "panel" | "canvas";
+export type DisplayKind = "off" | "color" | "media" | "gauge" | "panel" | "canvas" | "html";
 
 export interface DisplayDraft extends LiveDraft {
   kind: DisplayKind;
@@ -32,6 +32,8 @@ export interface DisplayDraft extends LiveDraft {
   brightness: number;
   canvasBackgroundColor: Rgb;
   canvasLayers: CanvasLayer[];
+  htmlTheme: string;
+  htmlParams: Record<string, ParamValue>;
 }
 
 export const DISPLAY_FITS: { value: FitMode; key: string }[] = [
@@ -89,6 +91,8 @@ export function toDisplayDraft(state?: DisplayState): DisplayDraft {
     brightness: state?.brightness ?? 80,
     canvasBackgroundColor: "#000000",
     canvasLayers: [],
+    htmlTheme: "",
+    htmlParams: {},
   };
   if (state?.mode.mode === "color") return { ...d, kind: "color", color: state.mode.color };
   if (state?.mode.mode === "media") {
@@ -102,6 +106,14 @@ export function toDisplayDraft(state?: DisplayState): DisplayDraft {
       kind: "canvas",
       canvasBackgroundColor: state.mode.background_color ?? "#000000",
       canvasLayers: state.mode.layers ?? [],
+    };
+  }
+  if (state?.mode.mode === "html") {
+    return {
+      ...d,
+      kind: "html",
+      htmlTheme: state.mode.theme,
+      htmlParams: state.mode.params ?? {},
     };
   }
   return d;
@@ -122,6 +134,17 @@ export function toDisplayState(d: DisplayDraft): DisplayState | null {
         mode: "canvas",
         background_color: d.canvasBackgroundColor,
         layers: d.canvasLayers,
+      },
+      ...base,
+    };
+  }
+  if (d.kind === "html") {
+    if (!d.htmlTheme) return null;
+    return {
+      mode: {
+        mode: "html",
+        theme: d.htmlTheme,
+        params: d.htmlParams,
       },
       ...base,
     };

@@ -1,12 +1,15 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AlignCenter, AlignLeft, AlignRight, ChevronDown, ChevronRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { ColorField } from "@/components/color-field";
 import { UNIT_TEXT } from "@/components/display-live-controls";
+import { HtmlParamsForm } from "@/components/html-params-form";
 import { ValueSlider } from "@/components/value-slider";
 import { Input } from "@/components/ui/input";
 import { Segmented } from "@/components/ui/segmented";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { DISPLAY_FITS, MediaPicker } from "@/lib/display-utils";
+import { listHtmlThemes, type HtmlThemeSummary } from "@/lib/html-themes";
 import type {
   BarStyle,
   CanvasLayer,
@@ -15,6 +18,7 @@ import type {
   FitMode,
   FontFamily,
   Paint,
+  ParamValue,
   RingStyle,
   SystemSensorInfo,
   TextAlign,
@@ -232,6 +236,15 @@ function PaintControls({
 export function CanvasProperties({ layer, sensors, disabled, onUpdateLayer, onUpdateKind }: CanvasPropertiesProps) {
   const { t } = useTranslation();
   const [sizeBase, setSizeBase] = useState<{ id: string; w: number; h: number } | null>(null);
+  const [htmlThemes, setHtmlThemes] = useState<HtmlThemeSummary[]>([]);
+
+  useEffect(() => {
+    if (layer?.kind.type === "html" && htmlThemes.length === 0) {
+      listHtmlThemes()
+        .then(setHtmlThemes)
+        .catch(() => {});
+    }
+  }, [layer?.kind.type, htmlThemes.length]);
 
   if (!layer) {
     return <p className="py-6 text-center text-xs text-muted-foreground">{t("displays.canvas.selectLayerHint")}</p>;
@@ -657,6 +670,51 @@ export function CanvasProperties({ layer, sensors, disabled, onUpdateLayer, onUp
           />
         </div>
       </Section>
+
+      {kind.type === "html" && (
+        <Section title={t("displays.html.title")}>
+          <div className="flex flex-col gap-1.5">
+            <span className="text-[11px] text-text-secondary">{t("displays.html.theme")}</span>
+            <Select
+              value={kind.theme}
+              disabled={disabled}
+              onValueChange={(nextId) => {
+                if (!nextId) return;
+                const found = htmlThemes.find((x) => x.manifest.id === nextId);
+                const defaults: Record<string, ParamValue> = {};
+                for (const p of found?.manifest.params ?? []) defaults[p.key] = p.default;
+                onUpdateKind(layer.id, () => ({ type: "html", theme: nextId, params: defaults }));
+              }}
+            >
+              <SelectTrigger className="h-8 text-xs">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {htmlThemes.map((item) => (
+                  <SelectItem key={item.manifest.id} value={item.manifest.id} className="text-xs">
+                    {item.manifest.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          {(() => {
+            const active = htmlThemes.find((x) => x.manifest.id === kind.theme);
+            if (!active) return null;
+            return (
+              <HtmlParamsForm
+                manifest={active.manifest}
+                values={kind.params ?? {}}
+                hasAnimations={active.has_animations}
+                disabled={disabled}
+                onChange={(nextParams) =>
+                  onUpdateKind(layer.id, (cur) => (cur.type === "html" ? { ...cur, params: nextParams } : cur))
+                }
+              />
+            );
+          })()}
+        </Section>
+      )}
     </div>
   );
 }

@@ -814,7 +814,8 @@
         "date": "日期",
         "text": "文字",
         "sensor": "感測器數字",
-        "image": "圖片 / GIF"
+        "image": "圖片 / GIF",
+        "html": "HTML"
       },
       "presets": {
         "wideRings": "五環儀表＋時鐘",
@@ -884,7 +885,32 @@
     "moveUp": "上移",
     "moveDown": "下移",
     "widgetLimit": "最多 {{max}} 個小工具。",
-    "brightness": "亮度"
+    "brightness": "亮度",
+    "htmlMode": "HTML",
+    "html": {
+      "title": "HTML 主題",
+      "theme": "主題",
+      "new": "新增",
+      "edit": "編輯",
+      "duplicate": "複製",
+      "importZip": "匯入 .zip",
+      "exportZip": "匯出 .zip",
+      "showAll": "顯示全部",
+      "animations": "動畫",
+      "fps": "幀率",
+      "selectSensor": "選擇感測器",
+      "pickTheme": "選擇 HTML 主題",
+      "unsaved": "未儲存",
+      "docs": "說明文件",
+      "preview": "預覽",
+      "problems": "問題",
+      "variables": "變數",
+      "noProblems": "沒有發現問題。",
+      "saved": "主題已儲存。",
+      "imported": "已匯入 {{name}}。",
+      "exported": "主題已匯出。",
+      "deleted": "主題已刪除。"
+    }
   },
   "deviceSettings": {
     "title": "裝置設定",
@@ -960,6 +986,15 @@
     },
     "openrgb": {
       "invalidConfig": "OpenRGB 伺服器設定無效（{{detail}}）。"
+    },
+    "html": {
+      "configUnavailable": "無法取得設定目錄。",
+      "themeNotFound": "找不到 HTML 主題。",
+      "themeExists": "已存在相同 ID 的 HTML 主題。",
+      "unsafePath": "已拒絕不安全的資源路徑。",
+      "invalidZip": "無效的主題 zip 封裝。",
+      "invalidTheme": "無效的 HTML 主題。",
+      "renderFailed": "HTML 主題算繪失敗。"
     }
   }
 }
