@@ -97,10 +97,12 @@ pub async fn display_preview(
         })?;
     let sensors = std::sync::Arc::clone(runtime.sensors());
     let jpeg = tauri::async_runtime::spawn_blocking(move || {
-        if let Some(mode) = mode
-            .as_ref()
-            .filter(|m| matches!(m, DisplayMode::Gauge { .. } | DisplayMode::Panel { .. }))
-        {
+        if let Some(mode) = mode.as_ref().filter(|m| {
+            matches!(
+                m,
+                DisplayMode::Gauge { .. } | DisplayMode::Panel { .. } | DisplayMode::Canvas { .. }
+            )
+        }) {
             if let Some(jpeg) = zerorgb_runtime::preview_live_jpeg(
                 &sensors,
                 &info,

@@ -1,6 +1,7 @@
 pub mod admin;
 pub mod app_settings;
 pub mod app_update;
+pub mod canvases;
 pub mod http_api;
 pub mod i18n;
 pub mod logs;

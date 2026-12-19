@@ -126,24 +126,33 @@ pub fn default_gauge_label(sensor: &str) -> String {
         .to_ascii_uppercase()
 }
 
-/// What a gauge frame depends on: the rounded value and the unit (`None` = no reading).
+/// What a gauge frame depends on: the rounded value, decimal precision, and the unit (`None` = no reading).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct GaugeKey {
     pub bucket: Option<i32>,
     unit: u8,
+    decimals: u8,
 }
 
 impl GaugeKey {
     pub const NONE: GaugeKey = GaugeKey {
         bucket: None,
         unit: 0,
+        decimals: 0,
     };
 
-    /// Quantize a sensor reading; non-finite values count as "no reading".
+    /// Quantize a sensor reading to integer precision; non-finite values count as "no reading".
     pub fn from_reading(reading: Option<(f32, SensorUnit)>) -> Self {
+        Self::from_reading_decimals(reading, 0)
+    }
+
+    /// Quantize a sensor reading with `decimals` (clamped to `0..=2`).
+    pub fn from_reading_decimals(reading: Option<(f32, SensorUnit)>, decimals: u8) -> Self {
+        let d = decimals.min(2);
+        let scale = 10f32.powi(i32::from(d));
         match reading {
             Some((v, unit)) if v.is_finite() => GaugeKey {
-                bucket: Some(v.round().clamp(-99_999.0, 99_999.0) as i32),
+                bucket: Some((v * scale).round().clamp(-9_999_900.0, 9_999_900.0) as i32),
                 unit: match unit {
                     SensorUnit::Celsius => 1,
                     SensorUnit::Rpm => 2,
@@ -153,9 +162,37 @@ impl GaugeKey {
                     SensorUnit::Megabytes => 6,
                     SensorUnit::Other => 0,
                 },
+                decimals: d,
             },
             _ => Self::NONE,
         }
+    }
+
+    /// Numeric value as a formatted string (`"--"` when missing).
+    pub fn formatted_number(self) -> String {
+        let Some(b) = self.bucket else {
+            return "--".to_owned();
+        };
+        match self.decimals {
+            0 => b.to_string(),
+            1 => {
+                let sign = if b < 0 { "-" } else { "" };
+                let abs = b.abs();
+                format!("{sign}{}.{}", abs / 10, abs % 10)
+            }
+            _ => {
+                let sign = if b < 0 { "-" } else { "" };
+                let abs = b.abs();
+                format!("{sign}{}.{:02}", abs / 100, abs % 100)
+            }
+        }
+    }
+
+    /// Numeric value as `f32` (for range fraction calculations).
+    pub fn numeric_value(self) -> Option<f32> {
+        let b = self.bucket?;
+        let scale = 10f32.powi(i32::from(self.decimals));
+        Some(b as f32 / scale)
     }
 
     /// Natural full scale of the unit, for panels that have no per-sensor scale setting.
@@ -171,7 +208,7 @@ impl GaugeKey {
 
     pub(crate) fn unit_text(self) -> &'static str {
         match self.unit {
-            1 => "°C",
+            1 => "℃",
             2 => "RPM",
             3 => "%",
             4 => "W",
@@ -602,14 +639,14 @@ pub(crate) fn round_stroke(width: f32) -> Stroke {
     }
 }
 
-/// Text of the big number: the rounded value, with `°C`, `%` or `W` attached (RPM and the other
+/// Text of the big number: the rounded value, with `℃`, `%` or `W` attached (RPM and the other
 /// units go to the sub label), `--` without a reading.
 pub(crate) fn value_text(key: GaugeKey) -> String {
     match key.bucket {
         None => "--".to_owned(),
-        Some(b) => match key.unit {
-            1 | 3 | 4 => format!("{b}{}", key.unit_text()),
-            _ => b.to_string(),
+        Some(_) => match key.unit {
+            1 | 3 | 4 => format!("{}{}", key.formatted_number(), key.unit_text()),
+            _ => key.formatted_number(),
         },
     }
 }
@@ -707,34 +744,33 @@ fn fill_sdf(
     }
 }
 
-/// Ring band around (`cx`, `cy`) with centerline radius `r` and width `thick`, starting at 12
-/// o'clock and running clockwise over `frac` (0..=1) of the circle. `frac >= 1` is a closed ring;
-/// shorter arcs get round end caps. The color sweeps from `from` to `to` along the arc.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn sweep_ring(
+pub(crate) fn sweep_arc(
     pm: &mut Pixmap,
     cx: f32,
     cy: f32,
     r: f32,
     thick: f32,
+    start_angle: f32,
+    max_sweep: f32,
     frac: f32,
     from: Rgb,
     to: Rgb,
 ) {
-    use std::f32::consts::{FRAC_PI_2, TAU};
-    let sweep = frac.clamp(0.0, 1.0) * TAU;
+    use std::f32::consts::TAU;
+    let sweep = frac.clamp(0.0, 1.0) * max_sweep.clamp(0.0, TAU);
     if sweep <= 0.0 {
         return;
     }
     let closed = sweep >= TAU - 1e-3;
     let half = thick / 2.0;
     let cap = |a: f32| (cx + r * a.cos(), cy + r * a.sin());
-    let (c0, c1) = (cap(-FRAC_PI_2), cap(-FRAC_PI_2 + sweep));
+    let (c0, c1) = (cap(start_angle), cap(start_angle + sweep));
     let ext = r + half + 1.0;
     fill_sdf(pm, (cx - ext, cy - ext, cx + ext, cy + ext), 1.0, |x, y| {
         let (dx, dy) = (x - cx, y - cy);
         let band = ((dx * dx + dy * dy).sqrt() - r).abs() - half;
-        let rel = (dy.atan2(dx) + FRAC_PI_2).rem_euclid(TAU);
+        let rel = (dy.atan2(dx) - start_angle).rem_euclid(TAU);
         if closed {
             return (band, lerp(from, to, rel / TAU));
         }
@@ -748,6 +784,22 @@ pub(crate) fn sweep_ring(
             (d1 - half, to)
         }
     });
+}
+
+#[cfg(test)]
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn sweep_ring(
+    pm: &mut Pixmap,
+    cx: f32,
+    cy: f32,
+    r: f32,
+    thick: f32,
+    frac: f32,
+    from: Rgb,
+    to: Rgb,
+) {
+    use std::f32::consts::{FRAC_PI_2, TAU};
+    sweep_arc(pm, cx, cy, r, thick, -FRAC_PI_2, TAU, frac, from, to);
 }
 
 /// Horizontal pill from `x0` to `x1` (outer edges) centered on `cy`, with a gradient from `from` to `to`.
@@ -835,6 +887,107 @@ fn draw_ring(pm: &mut Pixmap, p: &GaugeParams, key: GaugeKey) {
     );
 }
 
+/// Parameters for [`draw_ring_custom`] (used by both [`ring_widget`] and canvas ring layers).
+#[derive(Clone, Copy)]
+pub(crate) struct RingCustom<'a> {
+    pub style: zerorgb_core::display::RingStyle,
+    pub accent: Rgb,
+    pub end: Rgb,
+    pub track: Rgb,
+    pub text: Rgb,
+    pub thickness: f32,
+    pub font: zerorgb_core::display::FontFamily,
+    pub bold: bool,
+    pub label: &'a str,
+    pub sublabel: Option<&'a str>,
+}
+
+/// Draw a ring or 270-degree arc widget centered on (`cx`, `cy`) inside half-size `r`.
+pub(crate) fn draw_ring_custom(
+    pm: &mut Pixmap,
+    cx: f32,
+    cy: f32,
+    r: f32,
+    frac: Option<f32>,
+    c: RingCustom<'_>,
+    key: GaugeKey,
+) {
+    use std::f32::consts::{FRAC_PI_2, FRAC_PI_4, TAU};
+    use zerorgb_core::display::RingStyle;
+
+    let outer = r * 0.88;
+    let thick = r * c.thickness;
+    let mid = outer - thick / 2.0;
+    let (start_angle, max_sweep) = match c.style {
+        RingStyle::Full => (-FRAC_PI_2, TAU),
+        RingStyle::Arc => (3.0 * FRAC_PI_4, 3.0 * FRAC_PI_2),
+    };
+    sweep_arc(
+        pm,
+        cx,
+        cy,
+        mid,
+        thick,
+        start_angle,
+        max_sweep,
+        1.0,
+        c.track,
+        c.track,
+    );
+    if let Some(frac) = frac.filter(|f| *f > 0.0) {
+        sweep_arc(
+            pm,
+            cx,
+            cy,
+            mid,
+            thick,
+            start_angle,
+            max_sweep,
+            frac,
+            c.accent,
+            c.end,
+        );
+    }
+    let inner_w = (outer - thick) * 1.55;
+    font::draw_text_centered_family(
+        pm,
+        c.label,
+        cx,
+        cy - 0.34 * r,
+        font::fit_px_family(c.label, r * 0.19, inner_w, c.font, true),
+        text_color_alpha(c.text, 0.75),
+        c.font,
+        true,
+    );
+    let txt = value_text(key);
+    let v_px = font::fit_px_family(&txt, r * 0.34, inner_w, c.font, c.bold);
+    font::draw_text_tabular_centered(
+        pm,
+        &txt,
+        cx,
+        cy + 0.02 * r,
+        v_px,
+        color(c.text, 255),
+        c.font,
+        c.bold,
+    );
+    let sub = c
+        .sublabel
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| auto_sublabel(key));
+    font::draw_text_centered_family(
+        pm,
+        sub,
+        cx,
+        cy + 0.38 * r,
+        font::fit_px_family(sub, r * 0.16, inner_w, c.font, false),
+        text_color_alpha(c.text, 0.6),
+        c.font,
+        false,
+    );
+}
+
 /// L-Connect style dial inside a square of half size `r` centered on (`cx`, `cy`): a thick
 /// 360 degree ring (dark track plus gradient arc from 12 o'clock, clockwise) with the label above,
 /// the huge value in the middle and the sub label below.
@@ -847,54 +1000,25 @@ pub(crate) fn ring_widget(
     look: RingLook<'_>,
     key: GaugeKey,
 ) {
-    let outer = r * 0.88;
-    let thick = r * 0.25;
-    let mid = outer - thick / 2.0;
-    sweep_ring(
+    draw_ring_custom(
         pm,
         cx,
         cy,
-        mid,
-        thick,
-        1.0,
-        track_color(look.end),
-        track_color(look.end),
-    );
-    if let Some(frac) = frac.filter(|f| *f > 0.0) {
-        sweep_ring(pm, cx, cy, mid, thick, frac, look.accent, look.end);
-    }
-    let inner_w = (outer - thick) * 1.55;
-    font::draw_text_centered(
-        pm,
-        look.label,
-        cx,
-        cy - 0.34 * r,
-        font::fit_px(look.label, r * 0.19, inner_w, true),
-        text_color_alpha(look.text, 0.75),
-        true,
-    );
-    value_big(
-        pm,
+        r,
+        frac,
+        RingCustom {
+            style: zerorgb_core::display::RingStyle::Full,
+            accent: look.accent,
+            end: look.end,
+            track: track_color(look.end),
+            text: look.text,
+            thickness: 0.25,
+            font: zerorgb_core::display::FontFamily::Sans,
+            bold: true,
+            label: look.label,
+            sublabel: look.sublabel,
+        },
         key,
-        cx,
-        cy + 0.02 * r,
-        r * 0.34,
-        inner_w,
-        color(look.text, 255),
-    );
-    let sub = look
-        .sublabel
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| auto_sublabel(key));
-    font::draw_text_centered(
-        pm,
-        sub,
-        cx,
-        cy + 0.38 * r,
-        font::fit_px(sub, r * 0.16, inner_w, false),
-        text_color_alpha(look.text, 0.6),
-        false,
     );
 }
 
@@ -1070,7 +1194,9 @@ mod tests {
             auto_sublabel(GaugeKey::from_reading(Some((1.0, SensorUnit::Rpm)))),
             "RPM"
         );
-        assert_eq!(value_text(GaugeKey::from_reading(rd(67.2))), "67°C");
+        assert_eq!(value_text(GaugeKey::from_reading(rd(67.2))), "67℃");
+        assert!(!value_text(GaugeKey::from_reading(rd(67.2))).contains("°C"));
+        assert!(!GaugeKey::from_reading(rd(67.2)).unit_text().contains("°C"));
         assert_eq!(
             value_text(GaugeKey::from_reading(Some((980.0, SensorUnit::Rpm)))),
             "980"

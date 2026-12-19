@@ -5,7 +5,10 @@ import i18n from "@/lib/i18n";
 import type {
   AdminAutostartStatus,
   ApiError,
+  CanvasLayer,
   Command,
+  SavedCanvasDesign,
+  SavedCanvasSummary,
   DeviceSnapshot,
   BrokerStatus,
   DiscoveredMqttLight,
@@ -247,6 +250,21 @@ export function pickRegion(display: DisplayOption): Promise<[number, number, num
   return invoke("pick_region", { x: display.x, y: display.y, width: display.width, height: display.height });
 }
 
+export const listCanvases = () => invoke<SavedCanvasSummary[]>("list_canvases");
+export const saveCanvas = (design: SavedCanvasDesign) => invoke<SavedCanvasSummary>("save_canvas", { design });
+export const renameCanvas = (id: string, name: string) => invoke<SavedCanvasSummary>("rename_canvas", { id, name });
+export const duplicateCanvas = (id: string, newId: string, newName: string, updatedAt: number) =>
+  invoke<SavedCanvasSummary>("duplicate_canvas", {
+    id,
+    newId,
+    newName,
+    updatedAt,
+  });
+export const deleteCanvas = (id: string) => invoke<void>("delete_canvas", { id });
+export const applyCanvasToScreen = (device: string, display: string, id: string) =>
+  invoke<void>("apply_canvas_to_screen", { device, display, id });
+export const previewWidgetSample = (layer: CanvasLayer, width: number, height: number) =>
+  invoke<string>("preview_widget_sample", { layer, width, height });
 export const getAdminAutostartStatus = () => invoke<AdminAutostartStatus>("get_admin_autostart_status");
 export const setRunAsAdmin = (enabled: boolean) => invoke<AdminAutostartStatus>("set_run_as_admin", { enabled });
 export const setAutostart = (enabled: boolean) => invoke<AdminAutostartStatus>("set_autostart", { enabled });

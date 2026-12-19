@@ -2926,19 +2926,21 @@ fn gauge_display_sends_frames_only_when_the_integer_changes() {
     std::thread::sleep(Duration::from_millis(3500));
     assert_eq!(frames(), 1, "same rounded value must not be re-sent");
 
-    // 72 degrees: a new frame follows within a couple of seconds.
+    // 72 degrees: smooth transition sends intermediate frames, then settles.
     *temp.lock() = Some(72.0);
     wait_until("updated gauge frame", Duration::from_secs(8), || {
         frames() >= 2
     });
     assert_ne!(log.lock().display_frames[1].data, first.data);
-    std::thread::sleep(Duration::from_millis(2500));
-    assert_eq!(frames(), 2, "stable value is not re-sent");
+    std::thread::sleep(Duration::from_millis(800));
+    let settled = frames();
+    std::thread::sleep(Duration::from_millis(1500));
+    assert_eq!(frames(), settled, "stable value is not re-sent");
 
     // Sensor gone: the gauge switches to its "--" frame.
     *temp.lock() = None;
     wait_until("no-reading frame", Duration::from_secs(12), || {
-        frames() >= 3
+        frames() > settled
     });
     rt.shutdown();
 }
@@ -3108,6 +3110,7 @@ fn panel_display_reads_several_sensors_and_resends_only_on_change() {
     wait_until("updated panel frame", Duration::from_secs(8), || {
         frames() > settled
     });
+    std::thread::sleep(Duration::from_millis(600));
     assert_ne!(log.lock().display_frames.last().unwrap().data, first.data);
     rt.shutdown();
 }
