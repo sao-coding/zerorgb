@@ -16,6 +16,7 @@
 //!   when that integer changed (or the keepalive is due). Frames come from a [`GaugeRenderer`]
 //!   LRU shared by every screen of the device with identical gauge settings.
 
+use crate::html_sidecar::{html_sidecar, LoadedWidget, SidecarError, SidecarLease};
 use crate::sensors::SensorHub;
 use crate::worker::WorkerCmd;
 use chrono::{Datelike, Timelike};
@@ -38,8 +39,8 @@ use zerorgb_display::{
     design_from_mode, CanvasKey, CanvasParams, CanvasRenderer, GaugeKey, MediaFrame, RenderError,
 };
 use zerorgb_html::{
-    load_example_widget, load_widget, AnimationPlan, HtmlRenderer, NowCtx, ScreenCtx, SensorInput,
-    TemplateContext, WidgetPackage, MAX_HTML_FPS,
+    analyze_css_animations, compute_data_key, load_example_widget, load_widget, AnimationPlan,
+    NowCtx, ScreenCtx, SensorInput, TemplateContext, WidgetPackage, MAX_HTML_FPS,
 };
 
 /// Sensor readings older than this count as missing.
@@ -247,16 +248,92 @@ struct Play {
 
 struct CanvasHtmlLayer {
     layer_idx: usize,
-    renderer: HtmlRenderer,
+    pkg: WidgetPackage,
+    loaded: Option<LoadedWidget>,
+    next_load_retry: Instant,
     params: serde_json::Map<String, serde_json::Value>,
     screen: ScreenCtx,
     animations_enabled: bool,
+    animation_plan: AnimationPlan,
     /// Frame rate of its CSS animations: the widget's own, capped at the device's.
     fps: u32,
     /// Same widget, size and settings = same picture: screens with an equal layer share renders.
     fingerprint: u64,
     /// Data key and frame period of the last frame drawn for this layer.
     drawn: Option<(u64, u64)>,
+    /// Last successfully rendered frame, kept across sidecar restarts/backoff.
+    last_good: Option<(u64, Arc<zerorgb_html::RgbaImage>)>,
+    _lease: SidecarLease,
+}
+
+impl Drop for CanvasHtmlLayer {
+    fn drop(&mut self) {
+        if let Some(lw) = self.loaded.take() {
+            html_sidecar().unload_widget(lw.handle, lw.generation);
+        }
+    }
+}
+
+impl CanvasHtmlLayer {
+    fn ensure_loaded(&mut self, now: Instant) -> Option<&LoadedWidget> {
+        if self.loaded.is_none() && now >= self.next_load_retry {
+            match html_sidecar().load_widget(
+                &self.pkg,
+                self.screen.width,
+                self.screen.height,
+                self.screen.round,
+                self.fps,
+            ) {
+                Ok(lw) => {
+                    self.animation_plan = lw.animation_plan;
+                    self.loaded = Some(lw);
+                }
+                Err(SidecarError::Backoff) => {
+                    self.next_load_retry = now + Duration::from_millis(250);
+                }
+                Err(_) => {
+                    self.next_load_retry = now + Duration::from_secs(2);
+                }
+            }
+        }
+        self.loaded.as_ref()
+    }
+
+    fn render_frame(
+        &mut self,
+        ctx: &TemplateContext,
+        step: u64,
+        now: Instant,
+    ) -> Result<zerorgb_html::RgbaImage, SidecarError> {
+        let (handle, generation) = {
+            let lw = self.ensure_loaded(now).ok_or(SidecarError::Missing)?;
+            (lw.handle, lw.generation)
+        };
+        match html_sidecar().render(
+            handle,
+            generation,
+            ctx,
+            step,
+            self.screen.width,
+            self.screen.height,
+        ) {
+            Ok(img) => Ok(img),
+            Err(SidecarError::StaleGeneration) => {
+                self.loaded = None;
+                self.next_load_retry = now;
+                let lw = self.ensure_loaded(now).ok_or(SidecarError::Backoff)?;
+                html_sidecar().render(
+                    lw.handle,
+                    lw.generation,
+                    ctx,
+                    step,
+                    self.screen.width,
+                    self.screen.height,
+                )
+            }
+            Err(e) => Err(e),
+        }
+    }
 }
 
 /// Live design state of one display.
@@ -480,9 +557,18 @@ impl Runner {
                     let mut layer_ctx = ctx.clone();
                     layer_ctx.screen = layer.screen.clone();
                     layer_ctx.params = layer.params.clone();
-                    let dk = layer.renderer.data_key(&layer_ctx);
-                    let animated = layer.animations_enabled
-                        && layer.renderer.animation_plan() != AnimationPlan::Static;
+                    let dk = if let Some(loaded) = layer.ensure_loaded(now) {
+                        compute_data_key(&layer_ctx, &loaded.used_vars)
+                    } else {
+                        // Engine missing or restarting: keep last_good if any, otherwise placeholder.
+                        if let Some((id, img)) = &layer.last_good {
+                            html_changed |=
+                                canvas_r.set_html_overlay_keyed(layer.layer_idx, *id, img);
+                        }
+                        continue;
+                    };
+                    let animated =
+                        layer.animations_enabled && layer.animation_plan != AnimationPlan::Static;
                     if animated {
                         css_fps = Some(css_fps.map_or(layer.fps, |f| f.max(layer.fps)));
                     }
@@ -505,18 +591,24 @@ impl Runner {
                     let slot = (layer.fingerprint, id);
                     let image = match self.html_frames.get(&slot) {
                         Some(img) => Some(Arc::clone(img)),
-                        None => layer
-                            .renderer
-                            .render_rgba(&layer_ctx, step)
-                            .ok()
-                            .map(|rgba| {
+                        None => match layer.render_frame(&layer_ctx, step, now) {
+                            Ok(rgba) => {
                                 let img = Arc::new(rgba);
                                 self.html_frames.insert(slot, Arc::clone(&img));
-                                img
-                            }),
+                                layer.last_good = Some((id, Arc::clone(&img)));
+                                Some(img)
+                            }
+                            Err(_) => layer.last_good.as_ref().map(|(_, img)| Arc::clone(img)),
+                        },
                     };
                     if let Some(img) = image {
-                        html_changed |= canvas_r.set_html_overlay_keyed(layer.layer_idx, id, &img);
+                        let effective_id = layer
+                            .last_good
+                            .as_ref()
+                            .filter(|(_, g)| Arc::ptr_eq(g, &img))
+                            .map_or(id, |(gid, _)| *gid);
+                        html_changed |=
+                            canvas_r.set_html_overlay_keyed(layer.layer_idx, effective_id, &img);
                     }
                 }
             }
@@ -717,6 +809,7 @@ impl Runner {
                 }
             }
         }
+        let now = Instant::now();
         let canvas_html = match self.gauges.get(&renderer) {
             Some(Renderer(canvas_r)) => canvas_r
                 .html_layers()
@@ -746,15 +839,29 @@ impl Runner {
                         .min(info.max_fps)
                         .clamp(1, MAX_HTML_FPS);
                     let params_json = serde_json::Value::Object(merged.clone()).to_string();
-                    let html_r = HtmlRenderer::new(pkg, screen.clone(), fps).ok()?;
+                    let animation_plan = analyze_css_animations(&[&pkg.css, &pkg.html]);
+                    let lease = html_sidecar().acquire_lease();
+                    let loaded = html_sidecar()
+                        .load_widget(&pkg, screen.width, screen.height, screen.round, fps)
+                        .ok();
+                    let next_load_retry = if loaded.is_some() {
+                        now
+                    } else {
+                        now + Duration::from_secs(2)
+                    };
                     Some(CanvasHtmlLayer {
                         layer_idx,
-                        renderer: html_r,
+                        pkg,
+                        loaded,
+                        next_load_retry,
                         params: merged,
                         screen,
                         animations_enabled,
+                        animation_plan,
                         fps,
                         drawn: None,
+                        last_good: None,
+                        _lease: lease,
                         fingerprint: {
                             let mut hasher = DefaultHasher::new();
                             (&theme, w, h, params_json).hash(&mut hasher);
@@ -882,11 +989,16 @@ pub fn preview_live_jpeg(
 
 /// Renders every visible HTML widget layer of a design once, at its own size, for previews.
 /// `ctx` builds the template data (live or sample readings) for a widget screen and its params.
-/// Widgets that fail to load or render are left out (the preview just shows nothing there).
+/// Widgets that fail to load or render (including when the HTML engine is not installed) are left
+/// out so the canvas renderer draws the placeholder.
 pub fn html_overlays(
     layers: &[zerorgb_core::display::CanvasLayer],
     ctx: impl Fn(ScreenCtx, serde_json::Map<String, serde_json::Value>) -> TemplateContext,
 ) -> Vec<(usize, zerorgb_html::RgbaImage)> {
+    let sidecar = html_sidecar();
+    if !sidecar.is_available() {
+        return Vec::new();
+    }
     layers
         .iter()
         .enumerate()
@@ -903,9 +1015,11 @@ pub fn html_overlays(
                 height: (l.h.round() as u32).clamp(1, 4096),
                 round: false,
             };
-            let data = ctx(screen.clone(), merged);
-            let mut r = HtmlRenderer::new(pkg, screen, 10).ok()?;
-            r.render_rgba(&data, 0).ok().map(|img| (idx, img))
+            let data = ctx(screen, merged);
+            sidecar
+                .check(&pkg, &data, 0, 10)
+                .ok()
+                .and_then(|out| out.image.map(|img| (idx, img)))
         })
         .collect()
 }

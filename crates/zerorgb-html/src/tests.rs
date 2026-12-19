@@ -1,18 +1,27 @@
 //! Unit tests for `zerorgb-html`.
 
+#[cfg(feature = "engine")]
 use crate::context::{NowCtx, ScreenCtx, SensorInput, TemplateContext};
 use crate::examples::load_example_widget;
-use crate::renderer::{analyze_css_animations, AnimationPlan, HtmlRenderer};
-use crate::widget::{
-    import_widget_zip, validate_asset_url, validate_relative_path, WidgetManifest, WidgetPackage,
+use crate::protocol::{
+    read_frame, write_frame, RendererRequest, RendererResponse, PROTOCOL_VERSION,
 };
+#[cfg(feature = "engine")]
+use crate::renderer::{analyze_css_animations, AnimationPlan, HtmlRenderer};
+use crate::widget::{import_widget_zip, validate_asset_url, validate_relative_path};
+#[cfg(feature = "engine")]
+use crate::widget::{WidgetManifest, WidgetPackage};
+#[cfg(feature = "engine")]
 use chrono::NaiveDateTime;
 use std::io::Write;
+#[cfg(feature = "engine")]
 use zerorgb_core::display::{DisplayInfo, DisplayShape, ImageFormat};
+#[cfg(feature = "engine")]
 use zerorgb_core::sensor::SensorUnit;
 use zip::write::SimpleFileOptions;
 use zip::ZipWriter;
 
+#[cfg(feature = "engine")]
 fn sample_now(sec: u32) -> NowCtx {
     let dt =
         NaiveDateTime::parse_from_str(&format!("2026-12-19 14:35:{sec:02}"), "%Y-%m-%d %H:%M:%S")
@@ -20,6 +29,7 @@ fn sample_now(sec: u32) -> NowCtx {
     NowCtx::from_naive(dt)
 }
 
+#[cfg(feature = "engine")]
 fn sample_readings() -> Vec<SensorInput> {
     vec![
         SensorInput {
@@ -79,6 +89,7 @@ fn sample_readings() -> Vec<SensorInput> {
     ]
 }
 
+#[cfg(feature = "engine")]
 fn inline_widget(html: &str, css: &str) -> WidgetPackage {
     WidgetPackage {
         manifest: WidgetManifest {
@@ -101,6 +112,7 @@ fn inline_widget(html: &str, css: &str) -> WidgetPackage {
     }
 }
 
+#[cfg(feature = "engine")]
 fn test_display_info(w: u32, h: u32, round: bool) -> DisplayInfo {
     DisplayInfo {
         id: "lcd".into(),
@@ -121,6 +133,7 @@ fn test_display_info(w: u32, h: u32, round: bool) -> DisplayInfo {
     }
 }
 
+#[cfg(feature = "engine")]
 #[test]
 fn context_missing_sensors_never_show_undefined() {
     let ctx = TemplateContext::build(
@@ -135,7 +148,7 @@ fn context_missing_sensors_never_show_undefined() {
     );
     assert!(ctx.cpu.temp.is_none());
     assert!(ctx.gpu.temp.is_none());
-    assert!(ctx.fans.is_empty());
+    assert_eq!(ctx.fans.len(), 0);
 
     let mut env = minijinja::Environment::new();
     env.set_undefined_behavior(minijinja::UndefinedBehavior::Chainable);
@@ -154,6 +167,7 @@ fn context_missing_sensors_never_show_undefined() {
     assert!(!out.contains("undefined"));
 }
 
+#[cfg(feature = "engine")]
 #[test]
 fn filters_and_ring_work() {
     let ctx = TemplateContext::build(
@@ -190,6 +204,7 @@ fn filters_and_ring_work() {
     assert!(parts[6].starts_with("M 44.00 4.00 A 40.00 40.00"));
 }
 
+#[cfg(feature = "engine")]
 #[test]
 fn cache_key_ignores_seconds_when_template_does_not_use_seconds() {
     let widget = inline_widget(
@@ -336,6 +351,7 @@ fn zip_import_validation() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+#[cfg(feature = "engine")]
 #[test]
 fn fuel_limit_stops_runaway_loop() {
     let widget = inline_widget("{% for i in range(100000) %}x{% endfor %}", "");
@@ -350,6 +366,7 @@ fn fuel_limit_stops_runaway_loop() {
     assert!(res.is_err());
 }
 
+#[cfg(feature = "engine")]
 #[test]
 fn sample_render_and_cjk_celsius_produce_non_empty_pixels() {
     let widget = inline_widget(
@@ -382,14 +399,15 @@ fn sample_render_and_cjk_celsius_produce_non_empty_pixels() {
     );
 }
 
+#[cfg(feature = "engine")]
 #[test]
 fn css_keyframes_animations_and_cycle_detection() {
-    let css = r#"
+    let css = r"
         @keyframes pulse { 0% { opacity: 0.2; } 50% { opacity: 1.0; } 100% { opacity: 0.2; } }
         @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
         .a { animation: pulse 2s linear infinite; }
         .b { animation: spin 3s linear infinite; }
-    "#;
+    ";
     assert_eq!(
         analyze_css_animations(&[css]),
         AnimationPlan::Periodic { cycle_ms: 6000 }
@@ -398,13 +416,13 @@ fn css_keyframes_animations_and_cycle_detection() {
     // Test actual pixel difference at t=0 vs t=500ms for transform, opacity, background-color
     let widget = inline_widget(
         r#"<div style="width:100px;height:100px;background:#000;display:flex;align-items:center;justify-content:center;"><div class="box"></div></div>"#,
-        r#"
+        r"
         @keyframes move {
             from { opacity: 0.1; transform: translateX(-20px); background-color: rgb(255, 0, 0); }
             to   { opacity: 1.0; transform: translateX(20px);  background-color: rgb(0, 255, 0); }
         }
         .box { width: 30px; height: 30px; animation: move 1000ms linear infinite; }
-        "#,
+        ",
     );
     let screen = ScreenCtx {
         width: 100,
@@ -424,11 +442,11 @@ fn css_keyframes_animations_and_cycle_detection() {
     // Test background-position and conic-gradient via @property
     let bg_widget = inline_widget(
         r#"<div style="width:100px;height:100px;" class="grad"></div>"#,
-        r#"
+        r"
         @property --angle { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
         @keyframes sweep { from { --angle: 0deg; background-position: 0px 0px; } to { --angle: 180deg; background-position: 50px 0px; } }
         .grad { background: conic-gradient(from var(--angle), #ff0000, #0000ff); animation: sweep 1000ms linear infinite; }
-        "#,
+        ",
     );
     let mut bg_renderer = HtmlRenderer::new(
         bg_widget,
@@ -451,6 +469,7 @@ fn css_keyframes_animations_and_cycle_detection() {
 
 /// Renders the example widgets at several sizes to PNG files in `DUMP_DIR`.
 /// Run with: `DUMP_DIR=... cargo test -p zerorgb-html dump_example_widgets -- --ignored --nocapture`
+#[cfg(feature = "engine")]
 #[test]
 #[ignore = "writes PNGs; set DUMP_DIR"]
 fn dump_example_widgets() {
@@ -489,6 +508,7 @@ fn dump_example_widgets() {
 
 /// Every example widget renders at its default and minimum size and a few odd shapes, draws
 /// something, and never fails.
+#[cfg(feature = "engine")]
 #[test]
 fn example_widgets_render_at_any_size() {
     for def in crate::examples::example_widgets() {
@@ -527,6 +547,7 @@ fn example_widgets_render_at_any_size() {
 }
 
 /// A stat card without a reading draws nothing instead of showing `--`.
+#[cfg(feature = "engine")]
 #[test]
 fn stat_card_without_a_reading_is_empty() {
     let widget = load_example_widget("stat-card").unwrap();
@@ -551,6 +572,7 @@ fn stat_card_without_a_reading_is_empty() {
 }
 
 /// Bounding box center of "ink" (bright pixels) of an RGBA frame.
+#[cfg(feature = "engine")]
 fn ink_center(img: &image::RgbaImage, threshold: u8) -> Option<(f32, f32)> {
     let (mut x0, mut y0, mut x1, mut y1) = (u32::MAX, u32::MAX, 0u32, 0u32);
     for (x, y, p) in img.enumerate_pixels() {
@@ -564,6 +586,7 @@ fn ink_center(img: &image::RgbaImage, threshold: u8) -> Option<(f32, f32)> {
     (x0 != u32::MAX).then(|| ((x0 + x1 + 1) as f32 / 2.0, (y0 + y1 + 1) as f32 / 2.0))
 }
 
+#[cfg(feature = "engine")]
 #[test]
 fn ring_widget_is_centered_at_all_animation_times() {
     let widget = load_example_widget("ring").unwrap();
@@ -595,11 +618,16 @@ fn ring_widget_is_centered_at_all_animation_times() {
 /// Readings that fill every ring completely (temperatures at their range maximum), so the
 /// accent arc covers its track. Any track colour left visible then means that the arc is not
 /// concentric with the track.
+#[cfg(feature = "engine")]
 fn full_ring_readings() -> Vec<SensorInput> {
     sample_readings()
         .into_iter()
         .map(|mut r| {
-            if r.key.ends_with(".temp") || r.key.ends_with(":temp") || r.key.ends_with(".load") {
+            if r.key
+                .split(['.', ':'])
+                .next_back()
+                .is_some_and(|s| s == "temp" || s == "load")
+            {
                 r.value = 100.0;
             }
             r
@@ -608,11 +636,13 @@ fn full_ring_readings() -> Vec<SensorInput> {
 }
 
 #[allow(clippy::trivially_copy_pass_by_ref)]
+#[cfg(feature = "engine")]
 fn near(p: &image::Rgb<u8>, c: [u8; 3], tol: i32) -> bool {
     (0..3).all(|i| (i32::from(p[i]) - i32::from(c[i])).abs() <= tol)
 }
 
 /// Decodes the JPEG a plugin would send and undoes the host rotation, giving the upright image.
+#[cfg(feature = "engine")]
 fn decode_upright(
     enc: &zerorgb_core::display::EncodedImage,
     total_rotation: u16,
@@ -635,6 +665,7 @@ fn decode_upright(
 }
 
 /// Bounding box `(x0, y0, x1, y1)` (inclusive) of pixels matching `c` inside a box.
+#[cfg(feature = "engine")]
 fn color_bbox(
     img: &image::RgbImage,
     (bx0, by0, bx1, by1): (u32, u32, u32, u32),
@@ -658,6 +689,7 @@ fn color_bbox(
     (x0, y0, x1, y1)
 }
 
+#[cfg(feature = "engine")]
 fn encode_final(
     id: &str,
     upright: (u32, u32),
@@ -681,6 +713,7 @@ fn encode_final(
 
 /// TL V2 LCD (lianli-wireless lcd.luau: 400x400, JPEG, no rotation): the ring widget filling
 /// the screen must be centered and its arc must sit on its track.
+#[cfg(feature = "engine")]
 #[test]
 fn tl_v2_final_jpeg_is_centered_and_circular() {
     let info = test_display_info(400, 400, true);
@@ -708,6 +741,7 @@ fn tl_v2_final_jpeg_is_centered_and_circular() {
 }
 
 /// Track-coloured pixels inside the annulus `r_in..r_out` around `(cx, cy)`.
+#[cfg(feature = "engine")]
 fn track_pixels_in_annulus(
     img: &image::RgbImage,
     cx: f32,
@@ -723,4 +757,34 @@ fn track_pixels_in_annulus(
         }
     }
     n
+}
+
+#[test]
+fn protocol_frame_roundtrip() {
+    let mut buf = Vec::new();
+    let req = RendererRequest::Hello {
+        protocol_version: PROTOCOL_VERSION,
+    };
+    write_frame(&mut buf, &req, b"pixels").unwrap();
+    let mut cursor = std::io::Cursor::new(&buf);
+    let (decoded, bin): (RendererRequest, Vec<u8>) = read_frame(&mut cursor).unwrap().unwrap();
+    assert!(matches!(
+        decoded,
+        RendererRequest::Hello {
+            protocol_version: PROTOCOL_VERSION
+        }
+    ));
+    assert_eq!(bin, b"pixels");
+
+    let resp = RendererResponse::HelloAck {
+        protocol_version: PROTOCOL_VERSION,
+        renderer_version: "0.2.0".into(),
+    };
+    let mut buf2 = Vec::new();
+    write_frame(&mut buf2, &resp, &[]).unwrap();
+    let mut cursor2 = std::io::Cursor::new(&buf2);
+    let (decoded_resp, bin2): (RendererResponse, Vec<u8>) =
+        read_frame(&mut cursor2).unwrap().unwrap();
+    assert!(matches!(decoded_resp, RendererResponse::HelloAck { .. }));
+    assert_eq!(bin2.len(), 0);
 }

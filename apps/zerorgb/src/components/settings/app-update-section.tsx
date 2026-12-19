@@ -1,10 +1,12 @@
 import { Download, ExternalLink, Loader2, RefreshCw, RotateCw, SkipForward } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { HtmlEngineBanner } from "@/components/html-engine-banner";
 import { SectionCard } from "@/components/section-card";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { useHtmlEngine } from "@/hooks/use-html-engine";
 import {
   appUpdateCheck,
   appUpdateDownload,
@@ -33,6 +35,7 @@ export function AppUpdateSection() {
   const [checked, setChecked] = useState(false);
   const [progress, setProgress] = useState<{ downloaded: number; total: number | null } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const engine = useHtmlEngine();
 
   useEffect(() => {
     let alive = true;
@@ -262,6 +265,15 @@ export function AppUpdateSection() {
         <p role="alert" className="text-xs break-words text-destructive">
           {error}
         </p>
+      )}
+
+      {engine.status?.installed && engine.status.update_available && (
+        <HtmlEngineBanner
+          status={engine.status}
+          downloading={engine.downloading}
+          progress={engine.progress}
+          onDownload={() => void engine.download()}
+        />
       )}
     </SectionCard>
   );

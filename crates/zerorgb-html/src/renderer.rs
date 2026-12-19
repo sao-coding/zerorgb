@@ -1,20 +1,41 @@
 //! HTML/CSS rendering via MiniJinja + Takumi, with `undeclared_variables` caching and `@keyframes` cycle caching.
 
-use crate::context::{register_helpers, ScreenCtx, TemplateContext};
-use crate::error::{Diagnostic, DiagnosticKind, HtmlError, Result};
+use crate::context::TemplateContext;
+#[cfg(feature = "engine")]
+use crate::context::{register_helpers, ScreenCtx};
+use crate::error::Result;
+#[cfg(feature = "engine")]
+use crate::error::{Diagnostic, DiagnosticKind, HtmlError};
+#[cfg(feature = "engine")]
 use crate::fonts::{load_widget_fonts, system_fonts};
+#[cfg(feature = "engine")]
 use crate::widget::{resolve_asset_path, validate_asset_url, WidgetPackage};
+#[cfg(feature = "engine")]
 use image::codecs::gif::GifDecoder;
-use image::{AnimationDecoder, RgbaImage};
+#[cfg(feature = "engine")]
+use image::AnimationDecoder;
+use image::RgbaImage;
+#[cfg(feature = "engine")]
 use minijinja::{Environment, UndefinedBehavior};
-use std::collections::{HashMap, HashSet};
+use serde::{Deserialize, Serialize};
+#[cfg(feature = "engine")]
+use std::collections::HashMap;
+use std::collections::HashSet;
 use std::hash::{Hash, Hasher};
+#[cfg(feature = "engine")]
 use std::io::Cursor;
+#[cfg(feature = "engine")]
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+#[cfg(feature = "engine")]
+use std::time::Instant;
+#[cfg(feature = "engine")]
 use takumi::parse_html;
+#[cfg(feature = "engine")]
 use takumi::prelude::{Fonts, FromHtmlOptions, ImageSource, RenderOptions, StyleSheet, Viewport};
+#[cfg(feature = "engine")]
 use takumi::{needs, render};
+#[cfg(feature = "engine")]
 use zerorgb_core::display::{DisplayInfo, EncodedImage};
 
 /// MiniJinja instruction budget per frame.
@@ -28,9 +49,11 @@ pub const MAX_PERIODIC_CYCLE_MS: u64 = 10_000;
 /// Hard cap on HTML widget animation FPS.
 pub const MAX_HTML_FPS: u32 = 30;
 /// Maximum number of cached periodic cycles (keyed by data cache key).
+#[cfg(feature = "engine")]
 const CYCLE_CACHE_CAP: usize = 4;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum AnimationPlan {
     /// No `@keyframes` and no animated images: re-render only when data cache key changes.
     Static,
@@ -40,21 +63,21 @@ pub enum AnimationPlan {
     Continuous,
 }
 
-#[derive(Debug, Clone)]
-struct UsedVars {
-    uses_minute: bool,
-    uses_second: bool,
-    uses_all_sensors: bool,
-    sensor_keys: Vec<String>,
-    uses_cpu: bool,
-    uses_gpu: bool,
-    uses_ram: bool,
-    uses_fans: bool,
-    uses_net: bool,
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UsedVars {
+    pub uses_minute: bool,
+    pub uses_second: bool,
+    pub uses_all_sensors: bool,
+    pub sensor_keys: Vec<String>,
+    pub uses_cpu: bool,
+    pub uses_gpu: bool,
+    pub uses_ram: bool,
+    pub uses_fans: bool,
+    pub uses_net: bool,
 }
 
 impl UsedVars {
-    fn from_template(vars: &HashSet<String>, html_source: &str) -> Self {
+    pub fn from_template(vars: &HashSet<String>, html_source: &str) -> Self {
         let mut uses_minute = false;
         let mut uses_second = false;
         let mut uses_all_sensors = false;
@@ -114,7 +137,7 @@ impl UsedVars {
 }
 
 /// Computes the data cache key for `ctx` restricted to fields in `used`.
-fn compute_data_key(ctx: &TemplateContext, used: &UsedVars) -> u64 {
+pub fn compute_data_key(ctx: &TemplateContext, used: &UsedVars) -> u64 {
     let mut h = std::collections::hash_map::DefaultHasher::new();
     ctx.screen.width.hash(&mut h);
     ctx.screen.height.hash(&mut h);
@@ -276,12 +299,14 @@ pub fn analyze_css_animations(css_sources: &[&str]) -> AnimationPlan {
     }
 }
 
+#[cfg(feature = "engine")]
 struct CycleEntry {
     data_key: u64,
     frames: Vec<Option<Arc<EncodedImage>>>,
 }
 
 /// Compiled HTML widget renderer for a target screen/layer size.
+#[cfg(feature = "engine")]
 pub struct HtmlRenderer {
     widget: WidgetPackage,
     screen: ScreenCtx,
@@ -300,6 +325,7 @@ pub struct HtmlRenderer {
     diagnostics: Vec<Diagnostic>,
 }
 
+#[cfg(feature = "engine")]
 impl HtmlRenderer {
     pub fn new(widget: WidgetPackage, screen: ScreenCtx, device_max_fps: u32) -> Result<Self> {
         let mut env = Environment::new();
@@ -366,6 +392,15 @@ impl HtmlRenderer {
 
     pub fn widget_id(&self) -> &str {
         &self.widget.manifest.id
+    }
+
+    pub fn used_vars(&self) -> &UsedVars {
+        &self.used_vars
+    }
+
+    pub fn set_viewport(&mut self, width: u32, height: u32) {
+        self.screen.width = width.max(1);
+        self.screen.height = height.max(1);
     }
 
     pub fn animation_plan(&self) -> AnimationPlan {
@@ -739,11 +774,12 @@ pub fn encode_rgba_jpeg(rgba: &RgbaImage, quality: u8) -> Result<Vec<u8>> {
     let mut buf = Vec::new();
     let mut enc = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut buf, quality);
     enc.encode_image(&rgb)
-        .map_err(|e| HtmlError::Render(format!("jpeg encode: {e}")))?;
+        .map_err(|e| crate::error::HtmlError::Render(format!("jpeg encode: {e}")))?;
     Ok(buf)
 }
 
 /// Renders a widget preview to JPEG bytes, returning `(jpeg_bytes, diagnostics)`.
+#[cfg(feature = "engine")]
 pub fn preview_html_jpeg(
     widget: WidgetPackage,
     ctx: &TemplateContext,

@@ -902,7 +902,7 @@ fn mixed_kind_index_parsing_and_legacy_compatibility() {
     // 1. Released parser ignores `items` (widgets/designs) and keeps only plugins.
     let legacy: LegacyIndex = serde_json::from_slice(&bytes).unwrap();
     assert_eq!(legacy.schema, 1);
-    assert!(!legacy.generated_at.is_empty());
+    assert_ne!(legacy.generated_at, "");
     assert_eq!(legacy.plugins.len(), 1);
     assert_eq!(legacy.plugins[0].id, "community.test-kbd");
 
@@ -984,13 +984,13 @@ fn widget_and_design_install_dependency_update_uninstall_and_local_protection() 
     let outcome = store.install_design("my-dash").unwrap();
     assert_eq!(outcome.design.id, "my-dash");
     assert_eq!(outcome.installed_widgets, ["dep-card"]);
-    assert!(outcome.skipped_local_widgets.is_empty());
+    assert_eq!(outcome.skipped_local_widgets.len(), 0);
     assert!(dir.path().join("designs/my-dash/design.json").is_file());
     assert!(dir.path().join("widgets/dep-card/widget.html").is_file());
 
     // Installing `local-dash` (which depends on `local-card`) installs the design and skips overwriting `local-card`.
     let outcome2 = store.install_design("local-dash").unwrap();
-    assert!(outcome2.installed_widgets.is_empty());
+    assert_eq!(outcome2.installed_widgets.len(), 0);
     assert_eq!(outcome2.skipped_local_widgets, ["local-card"]);
     assert_eq!(
         std::fs::read_to_string(local_widget_dir.join("widget.html")).unwrap(),
@@ -1053,7 +1053,7 @@ fn widget_and_design_version_bump_rule() {
     )
     .unwrap()
     .index;
-    assert!(check_version_bumps(&prev, &prev).is_empty());
+    assert_eq!(check_version_bumps(&prev, &prev).len(), 0);
 
     // Modify widget html without bumping version -> error.
     std::fs::write(
@@ -1085,5 +1085,5 @@ fn widget_and_design_version_bump_rule() {
     )
     .unwrap()
     .index;
-    assert!(check_version_bumps(&prev, &bumped).is_empty());
+    assert_eq!(check_version_bumps(&prev, &bumped).len(), 0);
 }

@@ -23,10 +23,22 @@ import { useTranslation } from "react-i18next";
 import { ColorField } from "@/components/color-field";
 import { CanvasGallery } from "@/components/canvas-gallery";
 import { CanvasProperties } from "@/components/canvas-properties";
+import { HtmlEngineBanner } from "@/components/html-engine-banner";
 import { HtmlWidgetEditor } from "@/components/html-widget-editor";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Segmented } from "@/components/ui/segmented";
+import { useHtmlEngine } from "@/hooks/use-html-engine";
 import { useSensors } from "@/hooks/use-sensors";
 import {
   deleteCanvas,
@@ -431,6 +443,8 @@ export function CanvasEditor({
   const [localImage, setLocalImage] = useState<string | null>(background);
   const [htmlWidgets, setHtmlWidgets] = useState<HtmlWidgetSummary[]>([]);
   const [editingWidgetId, setEditingWidgetId] = useState<string | null>(null);
+  const [promptedEngine, setPromptedEngine] = useState(false);
+  const [showEngineDialog, setShowEngineDialog] = useState(false);
   const [savedDesigns, setSavedDesigns] = useState<SavedCanvasSummary[]>([]);
   const [dragReorderId, setDragReorderId] = useState<string | null>(null);
   const [snapGuides, setSnapGuides] = useState<{ x: number | null; y: number | null }>({ x: null, y: null });
@@ -480,27 +494,28 @@ export function CanvasEditor({
     [localBg, localImage, localLayers, backgroundColor, background, layers],
   );
 
+  const refreshStagePreview = useCallback(() => {
+    if (!deviceId || !displayId) return;
+    displayPreview(deviceId, displayId, "", "cover", rotation, {
+      mode: "canvas",
+      background_color: localBg,
+      ...(localImage ? { background: localImage } : {}),
+      layers: localLayers,
+    })
+      .then((url) => setBackendFrame(url))
+      .catch(() => {});
+  }, [deviceId, displayId, rotation, localBg, localImage, localLayers]);
+
   // Backend WYSIWYG preview (150ms debounce)
   useEffect(() => {
     if (!deviceId || !displayId) return;
-    let dead = false;
     const timer = setTimeout(() => {
-      displayPreview(deviceId, displayId, "", "cover", rotation, {
-        mode: "canvas",
-        background_color: localBg,
-        ...(localImage ? { background: localImage } : {}),
-        layers: localLayers,
-      })
-        .then((url) => {
-          if (!dead) setBackendFrame(url);
-        })
-        .catch(() => {});
+      refreshStagePreview();
     }, 150);
     return () => {
-      dead = true;
       clearTimeout(timer);
     };
-  }, [deviceId, displayId, rotation, localBg, localImage, localLayers]);
+  }, [deviceId, displayId, refreshStagePreview]);
 
   const selectedLayer = useMemo(() => localLayers.find((l) => l.id === selectedId) ?? null, [localLayers, selectedId]);
 
@@ -521,6 +536,18 @@ export function CanvasEditor({
       .catch(() => {});
   }, []);
 
+  const engine = useHtmlEngine(() => {
+    reloadWidgets();
+    refreshStagePreview();
+  });
+
+  const maybePromptEngine = useCallback(() => {
+    if (engine.status && !engine.status.installed && !promptedEngine) {
+      setPromptedEngine(true);
+      setShowEngineDialog(true);
+    }
+  }, [engine.status, promptedEngine]);
+
   useEffect(() => {
     reloadWidgets();
   }, [reloadWidgets]);
@@ -533,6 +560,7 @@ export function CanvasEditor({
   /** Add an HTML widget at its default size (shrunk to fit the screen), centered. */
   const insertHtmlWidget = (item: HtmlWidgetSummary) => {
     if (disabled || localLayers.length >= CANVAS_MAX_LAYERS) return;
+    maybePromptEngine();
     const defaults: Record<string, ParamValue> = {};
     for (const p of item.manifest.params ?? []) defaults[p.key] = p.default;
     const dw = item.manifest.default_size?.w ?? 360;
@@ -556,6 +584,7 @@ export function CanvasEditor({
   };
 
   const handleNewWidget = async () => {
+    maybePromptEngine();
     const id = `widget-${Date.now().toString(36)}`;
     try {
       await createHtmlWidget(id, t("displays.html.newWidgetName"));
@@ -1078,6 +1107,12 @@ export function CanvasEditor({
                       </Button>
                     </div>
                   </div>
+                  <HtmlEngineBanner
+                    status={engine.status}
+                    downloading={engine.downloading}
+                    progress={engine.progress}
+                    onDownload={() => void engine.download()}
+                  />
                   <div className="grid grid-cols-2 gap-1.5">
                     {htmlWidgets.map((item) => (
                       <button
@@ -1328,6 +1363,10 @@ export function CanvasEditor({
               htmlWidgets={htmlWidgets}
               onEditCode={(widgetId) => void editWidgetCode(selectedLayer?.id ?? "", widgetId)}
               onExportWidget={(widgetId) => void handleExportWidget(widgetId)}
+              engineStatus={engine.status}
+              engineDownloading={engine.downloading}
+              engineProgress={engine.progress}
+              onDownloadEngine={() => void engine.download()}
             />
           </div>
         </div>
@@ -1378,8 +1417,40 @@ export function CanvasEditor({
       />
 
       {editingWidgetId && (
-        <HtmlWidgetEditor widgetId={editingWidgetId} onClose={() => setEditingWidgetId(null)} onSaved={reloadWidgets} />
+        <HtmlWidgetEditor
+          widgetId={editingWidgetId}
+          onClose={() => {
+            setEditingWidgetId(null);
+            void engine.refresh();
+          }}
+          onSaved={() => {
+            reloadWidgets();
+            refreshStagePreview();
+          }}
+        />
       )}
+
+      <AlertDialog open={showEngineDialog} onOpenChange={setShowEngineDialog}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t("displays.html.enginePromptTitle")}</AlertDialogTitle>
+            <AlertDialogDescription>{t("displays.html.enginePromptBody")}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={engine.downloading}>{t("common.cancel")}</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={engine.downloading}
+              onClick={() => {
+                void engine.download().then((next) => {
+                  if (next?.installed) setShowEngineDialog(false);
+                });
+              }}
+            >
+              {engine.downloading ? t("displays.html.downloadingEngine") : t("displays.html.downloadEngine")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

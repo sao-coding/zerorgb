@@ -933,7 +933,15 @@
       "editCode": "Edit code",
       "newWidget": "New widget",
       "newWidgetName": "My widget",
-      "copy": "copy"
+      "copy": "copy",
+      "engineMissing": "HTML render engine is not installed (~9 MB).",
+      "engineUpdateAvailable": "HTML render engine update available (v{{version}}).",
+      "downloadEngine": "Download engine",
+      "updateEngine": "Update engine",
+      "downloadingEngine": "Downloading…",
+      "engineInstalled": "HTML render engine installed.",
+      "enginePromptTitle": "Download HTML render engine?",
+      "enginePromptBody": "HTML widgets require the optional HTML render engine (~9 MB download). Built-in widgets work without it."
     },
     "imageGif": "Image / GIF",
     "design": "Design",
@@ -1024,7 +1032,10 @@
       "renderFailed": "HTML widget render failed.",
       "widgetNotFound": "HTML widget not found.",
       "widgetExists": "An HTML widget with that ID already exists.",
-      "invalidWidget": "Invalid HTML widget."
+      "invalidWidget": "Invalid HTML widget.",
+      "engineDownloadFailed": "Failed to download HTML render engine.",
+      "engineVerifyFailed": "HTML render engine signature verification failed.",
+      "engineInstallFailed": "Failed to install HTML render engine."
     }
   }
 }

@@ -8224,6 +8224,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "zerorgb-html-renderer"
+version = "0.2.0"
+dependencies = [
+ "zerorgb-html",
+]
+
+[[package]]
 name = "zerorgb-http"
 version = "0.2.0"
 dependencies = [

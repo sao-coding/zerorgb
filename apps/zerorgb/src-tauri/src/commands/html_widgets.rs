@@ -4,15 +4,21 @@
 use crate::{system, AppState};
 use base64::Engine;
 use serde::{Deserialize, Serialize};
+use std::io::Read as _;
 use std::path::PathBuf;
-use tauri::State;
+use std::time::Duration;
+use tauri::{AppHandle, Emitter, State};
 use zerorgb_api::{ApiError, ErrorCode};
 use zerorgb_core::sensor::SensorUnit;
 use zerorgb_html::{
-    export_widget_package, import_widget_zip, load_example_widget, load_widget, preview_html_jpeg,
-    save_widget, validate_widget_id, AnimationPlan, Diagnostic, HtmlError, HtmlRenderer, NowCtx,
-    ScreenCtx, SensorInput, TemplateContext, WidgetManifest, WidgetPackage,
+    analyze_css_animations, encode_rgba_jpeg, export_widget_package, import_widget_zip,
+    load_example_widget, load_widget, save_widget, validate_widget_id, AnimationPlan, Diagnostic,
+    DiagnosticKind, HtmlError, NowCtx, ScreenCtx, SensorInput, TemplateContext, WidgetManifest,
+    WidgetPackage,
 };
+use zerorgb_runtime::{html_sidecar, HtmlEngineStatus, SidecarError};
+
+pub const HTML_ENGINE_EVENT: &str = "zerorgb://html-engine";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HtmlWidgetSummary {
@@ -42,6 +48,7 @@ pub struct HtmlPreviewResult {
     pub errors: Vec<Diagnostic>,
     pub render_ms: Option<f64>,
     pub animation_plan: String,
+    pub engine_missing: bool,
 }
 
 pub(crate) fn widgets_dir() -> Result<PathBuf, ApiError> {
@@ -228,8 +235,8 @@ pub async fn list_html_widgets(
                 }
                 None => sample_context(None, screen, params),
             };
-            let has_animations = zerorgb_html::analyze_css_animations(&[&pkg.css, &pkg.html])
-                != AnimationPlan::Static;
+            let has_animations =
+                analyze_css_animations(&[&pkg.css, &pkg.html]) != AnimationPlan::Static;
             let manifest = pkg.manifest.clone();
             let source = if installed {
                 if store_installed.widgets.iter().any(|r| r.id == manifest.id) {
@@ -240,9 +247,16 @@ pub async fn list_html_widgets(
             } else {
                 zerorgb_store::Source::Bundled
             };
-            let thumbnail_data_url = preview_html_jpeg(pkg, &ctx, 0, 75)
-                .ok()
-                .map(|(jpeg, _)| to_data_url(&jpeg));
+            let thumbnail_data_url = if html_sidecar().is_available() {
+                html_sidecar()
+                    .check(&pkg, &ctx, 0, 10)
+                    .ok()
+                    .and_then(|out| out.image)
+                    .and_then(|rgba| encode_rgba_jpeg(&rgba, 75).ok())
+                    .map(|jpeg| to_data_url(&jpeg))
+            } else {
+                None
+            };
             out.push(HtmlWidgetSummary {
                 manifest,
                 built_in,
@@ -293,19 +307,30 @@ pub async fn save_html_widget(
         height: 320,
         round: false,
     };
-    let ctx = sample_context(None, screen.clone(), pkg.manifest.default_params_map());
-    match HtmlRenderer::new(pkg, screen, 10) {
-        Ok(mut renderer) => {
-            if let Err(e) = renderer.render_rgba(&ctx, 0) {
-                let mut diags = renderer.diagnostics().to_vec();
-                diags.push(e.to_diagnostic(Some("widget.html")));
-                Ok(diags)
-            } else {
-                Ok(renderer.diagnostics().to_vec())
-            }
+    let ctx = sample_context(None, screen, pkg.manifest.default_params_map());
+    tauri::async_runtime::spawn_blocking(move || {
+        if !html_sidecar().is_available() {
+            return Ok(Vec::new());
         }
-        Err(e) => Ok(vec![e.to_diagnostic(Some("widget.html"))]),
-    }
+        match html_sidecar().check(&pkg, &ctx, 0, 10) {
+            Ok(out) => Ok(out.diagnostics),
+            Err(SidecarError::Missing) => Ok(Vec::new()),
+            Err(SidecarError::Render { message, line }) => Ok(vec![Diagnostic {
+                kind: DiagnosticKind::Render,
+                message,
+                line,
+                file: Some("widget.html".into()),
+            }]),
+            Err(e) => Ok(vec![Diagnostic {
+                kind: DiagnosticKind::Render,
+                message: e.to_string(),
+                line: None,
+                file: Some("widget.html".into()),
+            }]),
+        }
+    })
+    .await
+    .map_err(|e| ApiError::new(ErrorCode::Internal, format!("task failed: {e}")))?
 }
 
 #[tauri::command]
@@ -430,40 +455,61 @@ pub async fn preview_html(
     let t_ms = time_ms.unwrap_or(0);
 
     tauri::async_runtime::spawn_blocking(move || {
-        let mut renderer = match HtmlRenderer::new(pkg, screen, 10) {
-            Ok(r) => r,
-            Err(e) => {
-                return HtmlPreviewResult {
-                    jpeg_data_url: None,
-                    errors: vec![e.to_diagnostic(Some("widget.html"))],
-                    render_ms: None,
-                    animation_plan: "static".into(),
-                };
-            }
-        };
-        let plan = format!("{:?}", renderer.animation_plan());
-        match renderer.render_rgba(&ctx, t_ms) {
-            Ok(rgba) => {
-                let jpeg_data_url = zerorgb_html::encode_rgba_jpeg(&rgba, 85)
-                    .ok()
+        let plan = analyze_css_animations(&[&pkg.css, &pkg.html]);
+        if !html_sidecar().is_available() {
+            return HtmlPreviewResult {
+                jpeg_data_url: None,
+                errors: Vec::new(),
+                render_ms: None,
+                animation_plan: format!("{plan:?}"),
+                engine_missing: true,
+            };
+        }
+        match html_sidecar().check(&pkg, &ctx, t_ms, 10) {
+            Ok(out) => {
+                let jpeg_data_url = out
+                    .image
+                    .and_then(|rgba| encode_rgba_jpeg(&rgba, 85).ok())
                     .map(|buf| to_data_url(&buf));
                 HtmlPreviewResult {
                     jpeg_data_url,
-                    errors: renderer.diagnostics().to_vec(),
-                    render_ms: renderer.measured_render_ms(),
-                    animation_plan: plan,
+                    errors: out.diagnostics,
+                    render_ms: out.render_ms,
+                    animation_plan: format!("{:?}", out.animation_plan),
+                    engine_missing: false,
                 }
             }
-            Err(e) => {
-                let mut errors = renderer.diagnostics().to_vec();
-                errors.push(e.to_diagnostic(Some("widget.html")));
-                HtmlPreviewResult {
-                    jpeg_data_url: None,
-                    errors,
-                    render_ms: renderer.measured_render_ms(),
-                    animation_plan: plan,
-                }
-            }
+            Err(SidecarError::Missing) => HtmlPreviewResult {
+                jpeg_data_url: None,
+                errors: Vec::new(),
+                render_ms: None,
+                animation_plan: format!("{plan:?}"),
+                engine_missing: true,
+            },
+            Err(SidecarError::Render { message, line }) => HtmlPreviewResult {
+                jpeg_data_url: None,
+                errors: vec![Diagnostic {
+                    kind: DiagnosticKind::Render,
+                    message,
+                    line,
+                    file: Some("widget.html".into()),
+                }],
+                render_ms: None,
+                animation_plan: format!("{plan:?}"),
+                engine_missing: false,
+            },
+            Err(e) => HtmlPreviewResult {
+                jpeg_data_url: None,
+                errors: vec![Diagnostic {
+                    kind: DiagnosticKind::Render,
+                    message: e.to_string(),
+                    line: None,
+                    file: Some("widget.html".into()),
+                }],
+                render_ms: None,
+                animation_plan: format!("{plan:?}"),
+                engine_missing: false,
+            },
         }
     })
     .await
@@ -478,4 +524,165 @@ pub async fn html_context_sample(state: State<'_, AppState>) -> Result<TemplateC
         round: false,
     };
     Ok(sample_context(Some(&state), screen, serde_json::Map::new()))
+}
+
+#[tauri::command]
+pub async fn html_engine_status() -> Result<HtmlEngineStatus, ApiError> {
+    tauri::async_runtime::spawn_blocking(|| html_sidecar().status())
+        .await
+        .map_err(|e| ApiError::new(ErrorCode::Internal, format!("task failed: {e}")))
+}
+
+#[derive(Clone, Serialize)]
+struct EngineProgress {
+    downloaded: u64,
+    total: Option<u64>,
+}
+
+fn dir_is_writable(dir: &std::path::Path) -> bool {
+    let probe = dir.join(format!(".zerorgb-write-test-{}", std::process::id()));
+    if std::fs::write(&probe, b"ok").is_ok() {
+        let _ = std::fs::remove_file(&probe);
+        true
+    } else {
+        false
+    }
+}
+
+fn pick_engine_install_path() -> Result<PathBuf, ApiError> {
+    #[cfg(windows)]
+    let exe_name = "zerorgb-html-renderer.exe";
+    #[cfg(not(windows))]
+    let exe_name = "zerorgb-html-renderer";
+
+    if let Some(sibling) = zerorgb_runtime::html_sidecar::sibling_engine_path() {
+        if let Some(parent) = sibling.parent() {
+            if (super::app_update::is_portable() || sibling.is_file()) && dir_is_writable(parent) {
+                return Ok(sibling);
+            }
+        }
+    }
+    let dir = zerorgb_runtime::html_sidecar::local_engine_dir().ok_or_else(|| {
+        ApiError::with_key(
+            ErrorCode::Internal,
+            "errors.html.configUnavailable",
+            "local data directory unavailable",
+        )
+    })?;
+    Ok(dir.join(exe_name))
+}
+
+#[tauri::command]
+pub async fn html_engine_download(app: AppHandle) -> Result<HtmlEngineStatus, ApiError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let version = env!("CARGO_PKG_VERSION");
+        let asset_name = format!("zerorgb-html-renderer-{version}-x64.exe");
+        let url = std::env::var("ZERORGB_HTML_RENDERER_URL").unwrap_or_else(|_| {
+            format!(
+                "https://github.com/sao-coding/zerorgb/releases/download/v{version}/{asset_name}"
+            )
+        });
+        let sig_url = format!("{url}.minisig");
+
+        let agent: ureq::Agent = ureq::Agent::config_builder()
+            .timeout_global(Some(Duration::from_secs(120)))
+            .user_agent(concat!("zerorgb/", env!("CARGO_PKG_VERSION")))
+            .build()
+            .into();
+
+        let mut sig_resp = agent.get(&sig_url).call().map_err(|e| {
+            ApiError::with_key(
+                ErrorCode::Internal,
+                "errors.html.engineDownloadFailed",
+                format!("failed to download renderer signature ({sig_url}): {e}"),
+            )
+        })?;
+        let sig_bytes = sig_resp
+            .body_mut()
+            .with_config()
+            .limit(16 * 1024)
+            .read_to_vec()
+            .map_err(|e| {
+                ApiError::with_key(
+                    ErrorCode::Internal,
+                    "errors.html.engineDownloadFailed",
+                    format!("failed to read renderer signature: {e}"),
+                )
+            })?;
+        let sig_text = String::from_utf8(sig_bytes).map_err(|e| {
+            ApiError::with_key(
+                ErrorCode::Internal,
+                "errors.html.engineVerifyFailed",
+                format!("invalid renderer signature text: {e}"),
+            )
+        })?;
+
+        let mut exe_resp = agent.get(&url).call().map_err(|e| {
+            ApiError::with_key(
+                ErrorCode::Internal,
+                "errors.html.engineDownloadFailed",
+                format!("failed to download renderer ({url}): {e}"),
+            )
+        })?;
+        let total = exe_resp
+            .headers()
+            .get("content-length")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|s| s.parse::<u64>().ok());
+
+        const MAX_ENGINE_BYTES: usize = 64 * 1024 * 1024;
+        let mut exe_bytes = Vec::with_capacity(total.unwrap_or(10 * 1024 * 1024) as usize);
+        let mut reader = exe_resp.body_mut().as_reader();
+        let mut chunk = vec![0u8; 64 * 1024];
+        loop {
+            let n = reader.read(&mut chunk).map_err(|e| {
+                ApiError::with_key(
+                    ErrorCode::Internal,
+                    "errors.html.engineDownloadFailed",
+                    format!("failed reading renderer download: {e}"),
+                )
+            })?;
+            if n == 0 {
+                break;
+            }
+            if exe_bytes.len() + n > MAX_ENGINE_BYTES {
+                return Err(ApiError::with_key(
+                    ErrorCode::Internal,
+                    "errors.html.engineDownloadFailed",
+                    "renderer binary exceeds maximum allowed size",
+                ));
+            }
+            exe_bytes.extend_from_slice(&chunk[..n]);
+            let _ = app.emit(
+                HTML_ENGINE_EVENT,
+                EngineProgress {
+                    downloaded: exe_bytes.len() as u64,
+                    total,
+                },
+            );
+        }
+
+        zerorgb_store::verify_signature(zerorgb_store::INDEX_PUBKEY, &exe_bytes, &sig_text)
+            .map_err(|e| {
+                ApiError::with_key(
+                    ErrorCode::InvalidArgument,
+                    "errors.html.engineVerifyFailed",
+                    format!("renderer signature verification failed: {e}"),
+                )
+            })?;
+
+        let target = pick_engine_install_path()?;
+        html_sidecar().shutdown();
+        zerorgb_store::write_atomic(&target, &exe_bytes).map_err(|e| {
+            ApiError::with_key(
+                ErrorCode::Internal,
+                "errors.html.engineInstallFailed",
+                format!("failed to write renderer to {}: {e}", target.display()),
+            )
+        })?;
+        html_sidecar().notify_installed();
+        Ok(html_sidecar().status())
+    })
+    .await
+    .map_err(|e| ApiError::new(ErrorCode::Internal, format!("task failed: {e}")))?
 }
