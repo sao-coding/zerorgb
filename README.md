@@ -34,7 +34,7 @@ Download from [Releases](https://github.com/sao-coding/zerorgb/releases):
 | `zerorgb-*-windows-x64-portable.zip` | `zerorgb-app.exe` (GUI) + `zerorgb.exe` (CLI) + `plugins/` |
 | `zerorgb-*-windows-x64-cli.zip` | CLI only |
 
-No admin rights or drivers are needed, except for RAM RGB, which needs PawnIO and admin. See [docs/pawnio-and-ram.md](docs/pawnio-and-ram.md).
+No admin rights or drivers are needed, except for RAM RGB, which needs PawnIO and admin. See [docs/pawnio-and-ram.md](docs/pawnio-and-ram.md). For custom LCD screens in HTML/CSS, see [docs/html-themes.md](docs/html-themes.md) ([繁體中文](docs/html-themes.zh-TW.md)).
 
 ## Supported hardware
 
