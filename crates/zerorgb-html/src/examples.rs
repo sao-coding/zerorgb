@@ -551,7 +551,7 @@ const ROUND_MANIFEST: &str = r##"{
   "name": "Round Ring",
   "author": "zerorgb",
   "version": "1.0.0",
-  "fps": 3,
+  "fps": 15,
   "targets": [
     { "width": 400, "height": 400 },
     { "aspect": "round" }

@@ -291,7 +291,6 @@ pub struct HtmlRenderer {
     loaded_font_urls: HashSet<String>,
     image_cache: HashMap<Arc<str>, ImageSource>,
     animation_plan: AnimationPlan,
-    target_fps: u32,
     effective_fps: u32,
     measured_render_ms: Option<f64>,
     logged_cost: bool,
@@ -340,7 +339,7 @@ impl HtmlRenderer {
         let used_vars = UsedVars::from_template(&vars, &theme.html);
 
         let animation_plan = analyze_css_animations(&[&theme.css, &theme.html]);
-        let target_fps = theme
+        let effective_fps = theme
             .manifest
             .fps
             .unwrap_or(device_max_fps)
@@ -355,8 +354,7 @@ impl HtmlRenderer {
             loaded_font_urls: HashSet::new(),
             image_cache: HashMap::new(),
             animation_plan,
-            target_fps,
-            effective_fps: target_fps,
+            effective_fps,
             measured_render_ms: None,
             logged_cost: false,
             last_static: None,
@@ -529,19 +527,6 @@ impl HtmlRenderer {
                 plan = ?self.animation_plan,
                 "html theme initial render cost"
             );
-        }
-
-        if elapsed_ms > 25.0 {
-            let adaptive = ((50.0 / elapsed_ms).floor() as u32).clamp(1, self.target_fps);
-            if adaptive < self.effective_fps {
-                self.effective_fps = adaptive;
-                tracing::info!(
-                    theme = %self.theme.manifest.id,
-                    render_ms = format_args!("{elapsed_ms:.2}"),
-                    effective_fps = self.effective_fps,
-                    "lowering html theme frame rate to keep CPU < 5%"
-                );
-            }
         }
 
         if elapsed > RENDER_TIMEOUT {

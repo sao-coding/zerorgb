@@ -8184,6 +8184,8 @@ dependencies = [
  "ab_glyph",
  "image",
  "jpeg-encoder 0.6.1",
+ "serde",
+ "serde_json",
  "thiserror 2.0.21",
  "tiny-skia",
  "zerorgb-core",

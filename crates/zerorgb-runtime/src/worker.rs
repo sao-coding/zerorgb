@@ -146,6 +146,8 @@ struct DisplayRun {
     spec: Option<Spec>,
     /// Last brightness handed to the driver.
     brightness: Option<u8>,
+    /// Send statistics for the current reporting window.
+    stats: SendStats,
     /// The last `display_frame` failed (log once per streak).
     failing: bool,
 }
@@ -473,7 +475,13 @@ fn pump_displays(
     for (screen, slot) in engine.slots() {
         let Some(frame) = slot.take() else { continue };
         let run = runs.entry(screen.clone()).or_default();
-        match guarded(|| ctx.driver.display_frame(screen, &frame)) {
+        let sent_at = Instant::now();
+        let result = guarded(|| ctx.driver.display_frame(screen, &frame));
+        if result.is_ok() {
+            run.stats
+                .record(screen, &ctx.info.id, frame.data.len(), sent_at.elapsed());
+        }
+        match result {
             Ok(()) => run.failing = false,
             Err(Error::Disconnected) => return Err(Error::Disconnected),
             Err(e) => {
@@ -883,4 +891,44 @@ fn fan_tick(ctx: &mut WorkerCtx, fans: &mut HashMap<String, FanChan>, now: Insta
         channels: channels_out,
     });
     Ok(())
+}
+
+/// Per-screen frame delivery statistics, logged every [`SEND_STATS_WINDOW`] while frames flow.
+#[derive(Default)]
+struct SendStats {
+    since: Option<Instant>,
+    frames: u32,
+    bytes: u64,
+    total: Duration,
+    max: Duration,
+}
+
+const SEND_STATS_WINDOW: Duration = Duration::from_secs(10);
+
+impl SendStats {
+    fn record(&mut self, screen: &str, device: &DeviceId, bytes: usize, took: Duration) {
+        let now = Instant::now();
+        let since = *self.since.get_or_insert(now);
+        self.frames += 1;
+        self.bytes += bytes as u64;
+        self.total += took;
+        self.max = self.max.max(took);
+        let window = now.saturating_duration_since(since);
+        if window >= SEND_STATS_WINDOW {
+            if !crate::display::diagnostics_enabled() {
+                *self = Self::default();
+                return;
+            }
+            tracing::info!(
+                "{device}: display {screen}: {} frames in {:.1}s = {:.1} fps, send avg {:.1} ms max {:.1} ms, avg {} KiB",
+                self.frames,
+                window.as_secs_f64(),
+                f64::from(self.frames) / window.as_secs_f64(),
+                self.total.as_secs_f64() * 1000.0 / f64::from(self.frames),
+                self.max.as_secs_f64() * 1000.0,
+                self.bytes / u64::from(self.frames) / 1024,
+            );
+            *self = Self::default();
+        }
+    }
 }

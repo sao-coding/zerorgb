@@ -47,6 +47,22 @@ const SENSOR_MAX_AGE: Duration = Duration::from_secs(5);
 const GAUGE_POLL: Duration = Duration::from_secs(1);
 /// Duration of smooth ease-out transitions when a live sensor value changes.
 pub const VALUE_TRANSITION_DURATION: Duration = Duration::from_millis(500);
+/// Upper bound for the frame rate of value transitions (devices cap it further with `max_fps`).
+const TWEEN_MAX_FPS: u32 = 30;
+
+/// Delay until the next frame: value transitions run at the device's frame rate (at most
+/// [`TWEEN_MAX_FPS`]) so they look smooth, CSS animations at the widget's own frame rate.
+fn frame_step(idle: Duration, css_fps: Option<u32>, tween_device_fps: Option<u32>) -> Duration {
+    let per = |fps: u32| Duration::from_secs_f64(1.0 / f64::from(fps.max(1)));
+    let mut step = idle;
+    if let Some(fps) = css_fps {
+        step = step.min(per(fps));
+    }
+    if let Some(fps) = tween_device_fps {
+        step = step.min(per(fps.clamp(1, TWEEN_MAX_FPS)));
+    }
+    step
+}
 
 fn ease_out_cubic(t: f32) -> f32 {
     let u = 1.0 - t.clamp(0.0, 1.0);
@@ -417,6 +433,7 @@ impl Runner {
     }
 
     fn publish(&self, display: &str, frame: &Arc<EncodedImage>) {
+        dump_frame(&self.device.to_string(), display, frame);
         if let Some(slot) = self.slots.get(display) {
             *slot.frame.lock() = Some(Arc::clone(frame));
             let _ = self.notify.send(WorkerCmd::DisplayReady);
@@ -589,14 +606,11 @@ impl Runner {
         let css_anim =
             html.animations_enabled && html.renderer.animation_plan() != AnimationPlan::Static;
         let idle_step = play.keepalive.map_or(GAUGE_POLL, |k| k.min(GAUGE_POLL));
-        let fps = html.fps.min(html.renderer.effective_fps()).max(1);
-        let anim_step = Duration::from_secs_f64(1.0 / f64::from(fps));
-
-        let step = if css_anim || tween_anim {
-            anim_step.min(idle_step)
-        } else {
-            idle_step
-        };
+        let step = frame_step(
+            idle_step,
+            css_anim.then_some(html.fps),
+            tween_anim.then_some(html.info.max_fps),
+        );
         play.due = Some(now + step);
 
         let keepalive_due = match (html.last.as_ref().map(|l| l.1), play.keepalive) {
@@ -1122,6 +1136,49 @@ pub fn preview_live_jpeg(
     }
 }
 
+/// Debug aid: when `ZERORGB_DUMP_FRAMES` names a directory (or `<config>/zerorgb/dump-frames` exists), the latest frame handed to each
+/// display is written there as `<display>.jpg` (JPEG) or `<display>.raw` (anything else).
+/// True when frame dumping / delivery statistics were requested (see [`dump_frame`]).
+pub(crate) fn diagnostics_enabled() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| dump_dir().is_some())
+}
+
+fn dump_dir() -> Option<PathBuf> {
+    if let Some(dir) = std::env::var_os("ZERORGB_DUMP_FRAMES") {
+        return Some(PathBuf::from(dir));
+    }
+    let marker = directories::BaseDirs::new()?
+        .config_dir()
+        .join("zerorgb")
+        .join("dump-frames");
+    marker.is_dir().then_some(marker)
+}
+
+fn dump_frame(device: &str, display: &str, frame: &EncodedImage) {
+    static DIR: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
+    let Some(dir) = DIR.get_or_init(dump_dir) else {
+        return;
+    };
+    let name: String = format!("{}__{display}", device.split('/').next().unwrap_or(device))
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    let ext = if frame.format == zerorgb_core::display::ImageFormat::Jpeg {
+        "jpg"
+    } else {
+        "raw"
+    };
+    let _ = std::fs::create_dir_all(dir);
+    let _ = std::fs::write(dir.join(format!("{name}.{ext}")), &frame.data);
+}
+
 fn upright_dimensions(info: &DisplayInfo, rotation: u16) -> (u32, u32) {
     let total = (rotation + info.rotation_offset) % 360;
     if total == 90 || total == 270 {
@@ -1193,6 +1250,20 @@ fn build_html_context_from_snapshot(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn transitions_are_paced_by_the_device_not_the_widget_fps() {
+        let idle = Duration::from_secs(1);
+        // A 3 fps widget still tweens at the device rate (15 fps device => ~67 ms steps).
+        let s = frame_step(idle, Some(3), Some(15));
+        assert_eq!(s, Duration::from_secs_f64(1.0 / 15.0));
+        // Fast devices are capped at 30 fps; a 0.5 s transition then gives 15 frames.
+        let s = frame_step(idle, None, Some(60));
+        assert_eq!(s, Duration::from_secs_f64(1.0 / 30.0));
+        assert!(VALUE_TRANSITION_DURATION.as_secs_f64() / s.as_secs_f64() >= 15.0 - 1e-9);
+        // Nothing animating: idle poll.
+        assert_eq!(frame_step(idle, None, None), idle);
+    }
 
     #[test]
     fn ease_out_cubic_is_monotonic_and_bounded() {

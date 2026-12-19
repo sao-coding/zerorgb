@@ -483,3 +483,45 @@ fn render_checkpoint_a_examples() {
     }
     println!("  saved animated GIF {}", gif_path.display());
 }
+
+/// Bounding box center of "ink" (bright pixels) of an RGBA frame.
+fn ink_center(img: &image::RgbaImage, threshold: u8) -> Option<(f32, f32)> {
+    let (mut x0, mut y0, mut x1, mut y1) = (u32::MAX, u32::MAX, 0u32, 0u32);
+    for (x, y, p) in img.enumerate_pixels() {
+        if p[0].max(p[1]).max(p[2]) > threshold {
+            x0 = x0.min(x);
+            y0 = y0.min(y);
+            x1 = x1.max(x);
+            y1 = y1.max(y);
+        }
+    }
+    (x0 != u32::MAX).then(|| ((x0 + x1 + 1) as f32 / 2.0, (y0 + y1 + 1) as f32 / 2.0))
+}
+
+#[test]
+fn round_example_is_centered_at_all_animation_times() {
+    let theme = load_example_theme("round-ring").unwrap();
+    let screen = ScreenCtx {
+        width: 400,
+        height: 400,
+        round: true,
+    };
+    let ctx = TemplateContext::build(screen.clone(), sample_now(5), &sample_readings(), {
+        let mut m = serde_json::Map::new();
+        m.insert("sensor1".into(), "system:cpu.load".into());
+        m
+    });
+    let mut r = HtmlRenderer::new(theme, screen, 20).unwrap();
+    let out = std::env::var("DUMP_DIR").unwrap_or_else(|_| ".".into());
+    for t in [0u64, 1000, 2000, 3000, 4000] {
+        let img = r.render_rgba(&ctx, t).unwrap();
+        if std::env::var_os("DUMP_DIR").is_some() {
+            img.save(format!("{out}/round-ring-{t}.png")).unwrap();
+        }
+        let (cx, cy) = ink_center(&img, 50).unwrap();
+        assert!(
+            (cx - 200.0).abs() <= 2.0 && (cy - 200.0).abs() <= 2.0,
+            "t={t}: ({cx}, {cy})"
+        );
+    }
+}
