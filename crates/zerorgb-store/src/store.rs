@@ -1,7 +1,10 @@
 //! The store itself: fetch + cache the index, install / uninstall, updates, views for the UI.
 
 use crate::error::StoreError;
-use crate::index::{self, is_newer, Index, IndexEntry};
+use crate::index::{
+    self, is_newer, DesignIndexEntry, Index, IndexEntry, PackageKind, WidgetIndexEntry,
+    MAX_PACKAGE_ZIP_BYTES,
+};
 use crate::install::{self, InstalledFile, InstalledRecord};
 use crate::recommend::{matching_devices, DeviceHint};
 use serde::{Deserialize, Serialize};
@@ -57,6 +60,12 @@ impl Fetch for HttpFetch {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BuiltInPackage {
+    pub id: String,
+    pub version: String,
+}
+
 #[derive(Debug, Clone)]
 pub struct StoreConfig {
     /// `%APPDATA%\zerorgb`.
@@ -67,6 +76,10 @@ pub struct StoreConfig {
     pub app_version: String,
     /// Plugin API version the host speaks (`zerorgb_plugin_host::HOST_API_VERSION`).
     pub supported_api: String,
+    /// Built-in HTML widgets shipped inside the binary.
+    pub built_in_widgets: Vec<BuiltInPackage>,
+    /// Built-in screen designs shipped inside the binary.
+    pub built_in_designs: Vec<BuiltInPackage>,
 }
 
 impl StoreConfig {
@@ -85,13 +98,31 @@ impl StoreConfig {
             pubkey: crate::INDEX_PUBKEY.to_owned(),
             app_version: app_version.to_owned(),
             supported_api: supported_api.to_owned(),
+            built_in_widgets: Vec::new(),
+            built_in_designs: Vec::new(),
         }
+    }
+    #[must_use]
+    pub fn with_built_ins(
+        mut self,
+        widgets: Vec<BuiltInPackage>,
+        designs: Vec<BuiltInPackage>,
+    ) -> Self {
+        self.built_in_widgets = widgets;
+        self.built_in_designs = designs;
+        self
     }
     pub fn store_dir(&self) -> PathBuf {
         self.data_dir.join("store")
     }
     pub fn plugins_dir(&self) -> PathBuf {
         self.data_dir.join("plugins")
+    }
+    pub fn widgets_dir(&self) -> PathBuf {
+        self.data_dir.join("widgets")
+    }
+    pub fn designs_dir(&self) -> PathBuf {
+        self.data_dir.join("designs")
     }
     fn tmp_dir(&self) -> PathBuf {
         self.store_dir().join("tmp")
@@ -206,12 +237,41 @@ pub struct EntryView {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WidgetEntryView {
+    #[serde(flatten)]
+    pub entry: WidgetIndexEntry,
+    pub source: Option<Source>,
+    pub installed_version: Option<String>,
+    pub update_available: bool,
+    pub compat: Compat,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DesignEntryView {
+    #[serde(flatten)]
+    pub entry: DesignIndexEntry,
+    pub source: Option<Source>,
+    pub installed_version: Option<String>,
+    pub update_available: bool,
+    pub compat: Compat,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InstallDesignOutcome {
+    pub design: InstalledRecord,
+    pub installed_widgets: Vec<String>,
+    pub skipped_local_widgets: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Recommendation {
     pub entry: EntryView,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UpdateInfo {
+    #[serde(default)]
+    pub kind: PackageKind,
     pub id: String,
     pub name: String,
     pub installed_version: String,
@@ -226,6 +286,10 @@ pub struct IndexView {
     /// Why the network refresh failed, when `fetched_from_cache`.
     pub refresh_error: Option<String>,
     pub entries: Vec<EntryView>,
+    #[serde(default)]
+    pub widgets: Vec<WidgetEntryView>,
+    #[serde(default)]
+    pub designs: Vec<DesignEntryView>,
     pub recommendations: Vec<Recommendation>,
     pub updates: Vec<UpdateInfo>,
 }
@@ -413,14 +477,171 @@ impl Store {
             &self.cfg.app_version,
             &self.cfg.supported_api,
         );
+        let widgets = self.widget_views(&loaded_index.index);
+        let designs = self.design_views(&loaded_index.index);
+        let mut all_updates = updates(&entries);
+        for w in &widgets {
+            if w.update_available && w.compat == Compat::Ok {
+                all_updates.push(UpdateInfo {
+                    kind: PackageKind::Widget,
+                    id: w.entry.id.clone(),
+                    name: w.entry.name.clone(),
+                    installed_version: w.installed_version.clone().unwrap_or_default(),
+                    available_version: w.entry.version.clone(),
+                    compat: w.compat.clone(),
+                });
+            }
+        }
+        for d in &designs {
+            if d.update_available && d.compat == Compat::Ok {
+                all_updates.push(UpdateInfo {
+                    kind: PackageKind::Design,
+                    id: d.entry.id.clone(),
+                    name: d.entry.name.clone(),
+                    installed_version: d.installed_version.clone().unwrap_or_default(),
+                    available_version: d.entry.version.clone(),
+                    compat: d.compat.clone(),
+                });
+            }
+        }
         IndexView {
             generated_at: loaded_index.index.generated_at.clone(),
             fetched_from_cache: loaded_index.from_cache,
             refresh_error: loaded_index.error.clone(),
             recommendations: recommendations(&entries),
-            updates: updates(&entries),
+            updates: all_updates,
             entries,
+            widgets,
+            designs,
         }
+    }
+
+    pub fn widget_status(
+        &self,
+        id: &str,
+        installed_file: &InstalledFile,
+    ) -> Option<(Source, String)> {
+        let dir = self.cfg.widgets_dir().join(id);
+        if dir.join("widget.html").is_file() {
+            if let Some(rec) = installed_file.widgets.iter().find(|r| r.id == id) {
+                return Some((Source::Store, rec.version.clone()));
+            }
+            let ver = std::fs::read(dir.join("widget.json"))
+                .ok()
+                .and_then(|b| index::WidgetManifestLite::parse(&b).ok())
+                .map_or_else(|| "1.0.0".to_owned(), |m| m.version);
+            return Some((Source::Local, ver));
+        }
+        self.cfg
+            .built_in_widgets
+            .iter()
+            .find(|b| b.id == id)
+            .map(|b| (Source::Bundled, b.version.clone()))
+    }
+
+    pub fn design_status(
+        &self,
+        id: &str,
+        installed_file: &InstalledFile,
+    ) -> Option<(Source, String)> {
+        let dir = self.cfg.designs_dir().join(id);
+        if dir.join("design.json").is_file() {
+            if let Some(rec) = installed_file.designs.iter().find(|r| r.id == id) {
+                return Some((Source::Store, rec.version.clone()));
+            }
+            let ver = std::fs::read(dir.join("design.json"))
+                .ok()
+                .and_then(|b| index::DesignManifestLite::parse(&b).ok())
+                .map_or_else(|| "1.0.0".to_owned(), |m| m.version);
+            return Some((Source::Local, ver));
+        }
+        self.cfg
+            .built_in_designs
+            .iter()
+            .find(|b| b.id == id)
+            .map(|b| (Source::Bundled, b.version.clone()))
+    }
+
+    pub fn widget_views(&self, index: &Index) -> Vec<WidgetEntryView> {
+        let installed = InstalledFile::load(&self.cfg.installed_path());
+        index
+            .widgets()
+            .map(|e| {
+                let status = self.widget_status(&e.id, &installed);
+                let source = status.as_ref().map(|(s, _)| *s);
+                let installed_version = status.map(|(_, v)| v);
+                let update_available = source != Some(Source::Local)
+                    && installed_version
+                        .as_ref()
+                        .is_some_and(|v| is_newer(&e.version, v));
+                let compat = if is_newer(&e.min_app_version, &self.cfg.app_version) {
+                    Compat::AppTooOld {
+                        min_app_version: e.min_app_version.clone(),
+                    }
+                } else {
+                    Compat::Ok
+                };
+                WidgetEntryView {
+                    entry: e.clone(),
+                    source,
+                    installed_version,
+                    update_available,
+                    compat,
+                }
+            })
+            .collect()
+    }
+
+    pub fn design_views(&self, index: &Index) -> Vec<DesignEntryView> {
+        let installed = InstalledFile::load(&self.cfg.installed_path());
+        index
+            .designs()
+            .map(|e| {
+                let status = self.design_status(&e.id, &installed);
+                let source = status.as_ref().map(|(s, _)| *s);
+                let installed_version = status.map(|(_, v)| v);
+                let update_available = source != Some(Source::Local)
+                    && installed_version
+                        .as_ref()
+                        .is_some_and(|v| is_newer(&e.version, v));
+                let compat = if is_newer(&e.min_app_version, &self.cfg.app_version) {
+                    Compat::AppTooOld {
+                        min_app_version: e.min_app_version.clone(),
+                    }
+                } else {
+                    Compat::Ok
+                };
+                DesignEntryView {
+                    entry: e.clone(),
+                    source,
+                    installed_version,
+                    update_available,
+                    compat,
+                }
+            })
+            .collect()
+    }
+
+    pub fn mark_widget_local(&self, id: &str) -> Result<(), StoreError> {
+        let path = self.cfg.installed_path();
+        let mut file = InstalledFile::load(&path);
+        let before = file.widgets.len();
+        file.widgets.retain(|r| r.id != id);
+        if file.widgets.len() != before {
+            file.save(&path)?;
+        }
+        Ok(())
+    }
+
+    pub fn mark_design_local(&self, id: &str) -> Result<(), StoreError> {
+        let path = self.cfg.installed_path();
+        let mut file = InstalledFile::load(&path);
+        let before = file.designs.len();
+        file.designs.retain(|r| r.id != id);
+        if file.designs.len() != before {
+            file.save(&path)?;
+        }
+        Ok(())
     }
 
     // ---- install / uninstall -----------------------------------------------------------
@@ -489,6 +710,185 @@ impl Store {
         file.plugins.retain(|r| r.id != id);
         file.save(&path)
     }
+
+    /// Download and install a widget from the cached index. Refuses to overwrite local widgets.
+    pub fn install_widget(&self, id: &str) -> Result<InstalledRecord, StoreError> {
+        let index = self.index_or_cache()?;
+        let entry = index
+            .widgets()
+            .find(|w| w.id == id)
+            .ok_or_else(|| StoreError::NotFound(id.to_owned()))?;
+        self.install_widget_entry(entry)
+    }
+
+    fn install_widget_entry(
+        &self,
+        entry: &WidgetIndexEntry,
+    ) -> Result<InstalledRecord, StoreError> {
+        let path = self.cfg.installed_path();
+        let installed = InstalledFile::load(&path);
+        if let Some((Source::Local, _)) = self.widget_status(&entry.id, &installed) {
+            return Err(StoreError::Package(format!(
+                "widget '{}' is local and cannot be overwritten by the store",
+                entry.id
+            )));
+        }
+        if is_newer(&entry.min_app_version, &self.cfg.app_version) {
+            return Err(StoreError::Incompatible(format!(
+                "needs zerorgb {} or newer",
+                entry.min_app_version
+            )));
+        }
+        if entry.size > MAX_PACKAGE_ZIP_BYTES as u64 {
+            return Err(StoreError::Package(
+                "widget package exceeds 20 MB limit".into(),
+            ));
+        }
+        let bytes = self.fetch.get(&entry.url, entry.size.saturating_add(1))?;
+        install::install_widget_package(
+            entry,
+            &bytes,
+            &self.cfg.widgets_dir(),
+            &self.cfg.tmp_dir(),
+        )?;
+        let record = InstalledRecord {
+            id: entry.id.clone(),
+            version: entry.version.clone(),
+            source: "store".into(),
+            installed_at: chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+        };
+        let mut file = InstalledFile::load(&path);
+        file.widgets.retain(|r| r.id != entry.id);
+        file.widgets.push(record.clone());
+        file.widgets.sort_by(|a, b| a.id.cmp(&b.id));
+        file.save(&path)?;
+        Ok(record)
+    }
+
+    /// Remove a store-installed widget. Local and built-in widgets are never touched.
+    pub fn uninstall_widget(&self, id: &str) -> Result<(), StoreError> {
+        let path = self.cfg.installed_path();
+        let mut file = InstalledFile::load(&path);
+        if !file.widgets.iter().any(|r| r.id == id) {
+            return Err(StoreError::NotFound(format!(
+                "widget '{id}' is not installed from the store"
+            )));
+        }
+        install::uninstall_package_dir(&self.cfg.widgets_dir(), id)?;
+        file.widgets.retain(|r| r.id != id);
+        file.save(&path)
+    }
+
+    /// Download and install a design and any widget packages it requires.
+    /// Local widgets/designs are never overwritten.
+    pub fn install_design(&self, id: &str) -> Result<InstallDesignOutcome, StoreError> {
+        let index = self.index_or_cache()?;
+        let entry = index
+            .designs()
+            .find(|d| d.id == id)
+            .ok_or_else(|| StoreError::NotFound(id.to_owned()))?
+            .clone();
+
+        let path = self.cfg.installed_path();
+        let installed = InstalledFile::load(&path);
+        if let Some((Source::Local, _)) = self.design_status(&entry.id, &installed) {
+            return Err(StoreError::Package(format!(
+                "design '{}' is local and cannot be overwritten by the store",
+                entry.id
+            )));
+        }
+        if is_newer(&entry.min_app_version, &self.cfg.app_version) {
+            return Err(StoreError::Incompatible(format!(
+                "needs zerorgb {} or newer",
+                entry.min_app_version
+            )));
+        }
+        if entry.size > MAX_PACKAGE_ZIP_BYTES as u64 {
+            return Err(StoreError::Package(
+                "design package exceeds 20 MB limit".into(),
+            ));
+        }
+        let bytes = self.fetch.get(&entry.url, entry.size.saturating_add(1))?;
+        install::install_design_package(
+            &entry,
+            &bytes,
+            &self.cfg.designs_dir(),
+            &self.cfg.tmp_dir(),
+        )?;
+
+        // Collect widget dependencies from both the index entry and the extracted design.json.
+        let mut deps: Vec<String> = entry.widgets.iter().map(|w| w.id.clone()).collect();
+        if let Ok(raw) = std::fs::read(self.cfg.designs_dir().join(&entry.id).join("design.json")) {
+            if let Ok(m) = index::DesignManifestLite::parse(&raw) {
+                for dep in m.widget_deps() {
+                    if !deps.contains(&dep.id) {
+                        deps.push(dep.id);
+                    }
+                }
+            }
+        }
+
+        let mut installed_widgets = Vec::new();
+        let mut skipped_local_widgets = Vec::new();
+        for wid in deps {
+            let cur_installed = InstalledFile::load(&path);
+            match self.widget_status(&wid, &cur_installed) {
+                Some((Source::Local, _)) => {
+                    skipped_local_widgets.push(wid);
+                }
+                Some((Source::Store, cur_ver)) => {
+                    if let Some(w_entry) = index.widgets().find(|w| w.id == wid) {
+                        if is_newer(&w_entry.version, &cur_ver) {
+                            self.install_widget_entry(w_entry)?;
+                            installed_widgets.push(wid);
+                        }
+                    }
+                }
+                Some((Source::Bundled, _)) | None => {
+                    if let Some(w_entry) = index.widgets().find(|w| w.id == wid) {
+                        self.install_widget_entry(w_entry)?;
+                        installed_widgets.push(wid);
+                    } else if !self.cfg.built_in_widgets.iter().any(|b| b.id == wid) {
+                        return Err(StoreError::NotFound(format!(
+                            "required widget '{wid}' not found in store"
+                        )));
+                    }
+                }
+            }
+        }
+
+        let record = InstalledRecord {
+            id: entry.id.clone(),
+            version: entry.version.clone(),
+            source: "store".into(),
+            installed_at: chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+        };
+        let mut file = InstalledFile::load(&path);
+        file.designs.retain(|r| r.id != entry.id);
+        file.designs.push(record.clone());
+        file.designs.sort_by(|a, b| a.id.cmp(&b.id));
+        file.save(&path)?;
+
+        Ok(InstallDesignOutcome {
+            design: record,
+            installed_widgets,
+            skipped_local_widgets,
+        })
+    }
+
+    /// Remove a store-installed design. Local and built-in designs are never touched.
+    pub fn uninstall_design(&self, id: &str) -> Result<(), StoreError> {
+        let path = self.cfg.installed_path();
+        let mut file = InstalledFile::load(&path);
+        if !file.designs.iter().any(|r| r.id == id) {
+            return Err(StoreError::NotFound(format!(
+                "design '{id}' is not installed from the store"
+            )));
+        }
+        install::uninstall_package_dir(&self.cfg.designs_dir(), id)?;
+        file.designs.retain(|r| r.id != id);
+        file.save(&path)
+    }
 }
 
 /// Entry views: installed version, update flag, compatibility, matched present devices.
@@ -535,6 +935,7 @@ pub fn updates(views: &[EntryView]) -> Vec<UpdateInfo> {
         .iter()
         .filter(|v| v.update_available && v.compat == Compat::Ok)
         .map(|v| UpdateInfo {
+            kind: PackageKind::Plugin,
             id: v.entry.id.clone(),
             name: v.entry.name.clone(),
             installed_version: v.installed_version.clone().unwrap_or_default(),

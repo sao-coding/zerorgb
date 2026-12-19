@@ -2,7 +2,9 @@
 
 use crate::error::StoreError;
 use crate::index::{
-    parse_version, sha256_hex, valid_plugin_id, IndexEntry, ManifestLite, MAX_FILES,
+    has_forbidden_extension, parse_version, sha256_hex, valid_package_id, valid_plugin_id,
+    DesignIndexEntry, DesignManifestLite, IndexEntry, ManifestLite, WidgetIndexEntry,
+    WidgetManifestLite, MAX_FILES, MAX_PACKAGE_ZIP_BYTES, MAX_PREVIEW_PNG_BYTES,
     MAX_UNPACKED_BYTES,
 };
 use serde::{Deserialize, Serialize};
@@ -23,6 +25,10 @@ pub struct InstalledRecord {
 pub struct InstalledFile {
     #[serde(default)]
     pub plugins: Vec<InstalledRecord>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub widgets: Vec<InstalledRecord>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub designs: Vec<InstalledRecord>,
 }
 
 impl InstalledFile {
@@ -78,6 +84,15 @@ fn safe_relative(name: &str) -> Option<PathBuf> {
 /// Extract `zip_bytes` into the (new, empty) folder `dest`. Rejects traversal, absolute paths,
 /// symlinks, too many / too large files.
 pub fn extract_zip(zip_bytes: &[u8], dest: &Path) -> Result<(), StoreError> {
+    extract_zip_with_limit(zip_bytes, dest, MAX_UNPACKED_BYTES, false)
+}
+
+fn extract_zip_with_limit(
+    zip_bytes: &[u8],
+    dest: &Path,
+    max_unpacked: u64,
+    strict_package: bool,
+) -> Result<(), StoreError> {
     let mut ar = zip::ZipArchive::new(std::io::Cursor::new(zip_bytes))
         .map_err(|e| StoreError::Package(format!("not a zip: {e}")))?;
     if ar.len() > MAX_FILES {
@@ -103,8 +118,13 @@ pub fn extract_zip(zip_bytes: &[u8], dest: &Path) -> Result<(), StoreError> {
             std::fs::create_dir_all(&target)?;
             continue;
         }
+        if strict_package && has_forbidden_extension(&name) {
+            return Err(StoreError::Package(format!(
+                "executable or script file not allowed: {name}"
+            )));
+        }
         total = total.saturating_add(f.size());
-        if total > MAX_UNPACKED_BYTES {
+        if total > max_unpacked {
             return Err(StoreError::Package(
                 "package too large when unpacked".into(),
             ));
@@ -114,13 +134,14 @@ pub fn extract_zip(zip_bytes: &[u8], dest: &Path) -> Result<(), StoreError> {
         }
         let mut data = Vec::new();
         // Never trust the declared size alone.
-        (&mut f)
-            .take(MAX_UNPACKED_BYTES + 1)
-            .read_to_end(&mut data)?;
-        if data.len() as u64 > MAX_UNPACKED_BYTES {
+        (&mut f).take(max_unpacked + 1).read_to_end(&mut data)?;
+        if data.len() as u64 > max_unpacked {
             return Err(StoreError::Package(
                 "package too large when unpacked".into(),
             ));
+        }
+        if strict_package && name == "preview.png" && data.len() > MAX_PREVIEW_PNG_BYTES {
+            return Err(StoreError::Package("preview.png exceeds 1 MB limit".into()));
         }
         std::fs::write(&target, data)?;
     }
@@ -157,45 +178,45 @@ pub fn validate_extracted(
     Ok(())
 }
 
-/// Verify and install `zip_bytes` for `entry` into `<plugins_dir>/<id>`, replacing any previous
-/// copy. `tmp_root` must be on the same volume as `plugins_dir`.
-pub fn install_package(
-    entry: &IndexEntry,
+fn verify_zip_digest(
     zip_bytes: &[u8],
-    plugins_dir: &Path,
-    tmp_root: &Path,
-    supported_api: &str,
+    expected_size: u64,
+    expected_sha: &str,
 ) -> Result<(), StoreError> {
-    if !valid_plugin_id(&entry.id) {
-        return Err(StoreError::Index(format!(
-            "invalid plugin id {:?}",
-            entry.id
-        )));
-    }
-    parse_version(&entry.version)?;
-    if zip_bytes.len() as u64 != entry.size {
+    if zip_bytes.len() as u64 != expected_size {
         return Err(StoreError::Checksum(format!(
             "size {} does not match the index ({})",
             zip_bytes.len(),
-            entry.size
+            expected_size
         )));
     }
     let actual = sha256_hex(zip_bytes);
-    if !actual.eq_ignore_ascii_case(&entry.sha256) {
+    if !actual.eq_ignore_ascii_case(expected_sha) {
         return Err(StoreError::Checksum(format!(
-            "sha256 {actual} does not match the index ({})",
-            entry.sha256
+            "sha256 {actual} does not match the index ({expected_sha})"
         )));
     }
+    Ok(())
+}
+
+fn install_staged(
+    id: &str,
+    zip_bytes: &[u8],
+    dest_root: &Path,
+    tmp_root: &Path,
+    max_unpacked: u64,
+    strict_package: bool,
+    validate: impl FnOnce(&Path) -> Result<(), StoreError>,
+) -> Result<(), StoreError> {
     std::fs::create_dir_all(tmp_root)?;
-    std::fs::create_dir_all(plugins_dir)?;
-    let work = tmp_root.join(format!("{}-{}", entry.id, unique_suffix()));
+    std::fs::create_dir_all(dest_root)?;
+    let work = tmp_root.join(format!("{id}-{}", unique_suffix()));
     let staged = work.join("new");
     let result = (|| {
         std::fs::create_dir_all(&staged)?;
-        extract_zip(zip_bytes, &staged)?;
-        validate_extracted(&staged, entry, supported_api)?;
-        let target = plugins_dir.join(&entry.id);
+        extract_zip_with_limit(zip_bytes, &staged, max_unpacked, strict_package)?;
+        validate(&staged)?;
+        let target = dest_root.join(id);
         let backup = work.join("old");
         let had_old = target.exists();
         if had_old {
@@ -213,12 +234,132 @@ pub fn install_package(
     result
 }
 
+/// Verify and install `zip_bytes` for `entry` into `<plugins_dir>/<id>`, replacing any previous
+/// copy. `tmp_root` must be on the same volume as `plugins_dir`.
+pub fn install_package(
+    entry: &IndexEntry,
+    zip_bytes: &[u8],
+    plugins_dir: &Path,
+    tmp_root: &Path,
+    supported_api: &str,
+) -> Result<(), StoreError> {
+    if !valid_plugin_id(&entry.id) {
+        return Err(StoreError::Index(format!(
+            "invalid plugin id {:?}",
+            entry.id
+        )));
+    }
+    parse_version(&entry.version)?;
+    verify_zip_digest(zip_bytes, entry.size, &entry.sha256)?;
+    install_staged(
+        &entry.id,
+        zip_bytes,
+        plugins_dir,
+        tmp_root,
+        MAX_UNPACKED_BYTES,
+        false,
+        |staged| validate_extracted(staged, entry, supported_api),
+    )
+}
+
+/// Verify and install a widget `.zip` into `<widgets_dir>/<id>`.
+pub fn install_widget_package(
+    entry: &WidgetIndexEntry,
+    zip_bytes: &[u8],
+    widgets_dir: &Path,
+    tmp_root: &Path,
+) -> Result<(), StoreError> {
+    if !valid_package_id(&entry.id) {
+        return Err(StoreError::Index(format!(
+            "invalid widget id {:?}",
+            entry.id
+        )));
+    }
+    parse_version(&entry.version)?;
+    verify_zip_digest(zip_bytes, entry.size, &entry.sha256)?;
+    install_staged(
+        &entry.id,
+        zip_bytes,
+        widgets_dir,
+        tmp_root,
+        MAX_PACKAGE_ZIP_BYTES as u64,
+        true,
+        |staged| {
+            if !staged.join("widget.html").is_file() {
+                return Err(StoreError::Package(
+                    "widget package has no widget.html".into(),
+                ));
+            }
+            let raw = std::fs::read(staged.join("widget.json"))
+                .map_err(|_| StoreError::Package("widget package has no widget.json".into()))?;
+            let m = WidgetManifestLite::parse(&raw)?;
+            if m.id != entry.id || m.version != entry.version {
+                return Err(StoreError::Package(format!(
+                    "widget.json ({}@{}) does not match index ({}@{})",
+                    m.id, m.version, entry.id, entry.version
+                )));
+            }
+            Ok(())
+        },
+    )
+}
+
+/// Verify and install a design `.zip` into `<designs_dir>/<id>`.
+pub fn install_design_package(
+    entry: &DesignIndexEntry,
+    zip_bytes: &[u8],
+    designs_dir: &Path,
+    tmp_root: &Path,
+) -> Result<(), StoreError> {
+    if !valid_package_id(&entry.id) {
+        return Err(StoreError::Index(format!(
+            "invalid design id {:?}",
+            entry.id
+        )));
+    }
+    parse_version(&entry.version)?;
+    verify_zip_digest(zip_bytes, entry.size, &entry.sha256)?;
+    install_staged(
+        &entry.id,
+        zip_bytes,
+        designs_dir,
+        tmp_root,
+        MAX_PACKAGE_ZIP_BYTES as u64,
+        true,
+        |staged| {
+            let raw = std::fs::read(staged.join("design.json"))
+                .map_err(|_| StoreError::Package("design package has no design.json".into()))?;
+            let m = DesignManifestLite::parse(&raw)?;
+            if m.id != entry.id || m.version != entry.version {
+                return Err(StoreError::Package(format!(
+                    "design.json ({}@{}) does not match index ({}@{})",
+                    m.id, m.version, entry.id, entry.version
+                )));
+            }
+            Ok(())
+        },
+    )
+}
+
 /// Remove `<plugins_dir>/<id>`; nothing else is ever touched.
 pub fn uninstall_package(plugins_dir: &Path, id: &str) -> Result<(), StoreError> {
     if !valid_plugin_id(id) {
         return Err(StoreError::NotFound(id.to_owned()));
     }
     let target = plugins_dir.join(id);
+    if !target.is_dir() {
+        return Err(StoreError::NotFound(id.to_owned()));
+    }
+    std::fs::remove_dir_all(&target)?;
+    Ok(())
+}
+
+/// Remove `<dir>/<id>` for widget or design packages.
+pub fn uninstall_package_dir(dir: &Path, id: &str) -> Result<(), StoreError> {
+    if !valid_package_id(id) {
+        return Err(StoreError::NotFound(id.to_owned()));
+    }
+    let target = dir.join(id);
     if !target.is_dir() {
         return Err(StoreError::NotFound(id.to_owned()));
     }
