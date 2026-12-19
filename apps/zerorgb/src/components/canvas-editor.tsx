@@ -723,7 +723,7 @@ export function CanvasEditor({
     const w = Math.max(MIN_LAYER_SIZE, Math.round(dw * fit));
     const h = Math.max(MIN_LAYER_SIZE, Math.round(dh * fit));
     const visibleExisting = localLayers.filter((l) => l.visible !== false);
-    const placed = findNonOverlappingPosition(w, h, visibleExisting, size.width, size.height);
+    const placed = findNonOverlappingPosition(w, h, visibleExisting, size.width, size.height, { round });
     const next: CanvasLayer = {
       id: newLayerId(),
       kind: { type: "html", widget: item.manifest.id, version: item.manifest.version ?? null, params: defaults },
@@ -746,7 +746,7 @@ export function CanvasEditor({
     const w = Math.max(MIN_LAYER_SIZE, Math.round(rw * s));
     const h = Math.max(MIN_LAYER_SIZE, Math.round(rh * s));
     const visibleExisting = localLayers.filter((l) => l.visible !== false);
-    const placed = findNonOverlappingPosition(w, h, visibleExisting, size.width, size.height);
+    const placed = findNonOverlappingPosition(w, h, visibleExisting, size.width, size.height, { round });
     const next: CanvasLayer = {
       id: newLayerId(),
       kind: item.make(),
@@ -904,6 +904,8 @@ export function CanvasEditor({
         { x: src.x + offsetX, y: src.y + offsetY, w: src.w, h: src.h, rotation: src.rotation ?? 0 },
         size.width,
         size.height,
+        MIN_LAYER_SIZE,
+        round,
       );
       const copy: CanvasLayer = {
         ...structuredClone(src),
@@ -914,7 +916,7 @@ export function CanvasEditor({
       setScene(localBg, [...localLayers, copy]);
       setSelectedId(copy.id);
     },
-    [localBg, localLayers, setScene, size.width, size.height],
+    [localBg, localLayers, setScene, size.width, size.height, round],
   );
 
   const deleteLayer = useCallback(
@@ -950,10 +952,11 @@ export function CanvasEditor({
         align,
         size.width,
         size.height,
+        round,
       );
       updateLayer(id, nextRect);
     },
-    [localLayers, size.width, size.height, updateLayer],
+    [localLayers, size.width, size.height, round, updateLayer],
   );
 
   const pickImageForLayer = async (layerId: string) => {
@@ -1016,13 +1019,15 @@ export function CanvasEditor({
           },
           size.width,
           size.height,
+          MIN_LAYER_SIZE,
+          round,
         );
         updateLayer(selectedLayer.id, { x: clamped.x, y: clamped.y });
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [selectedLayer, undo, redo, duplicateLayer, deleteLayer, updateLayer, size.width, size.height]);
+  }, [selectedLayer, undo, redo, duplicateLayer, deleteLayer, updateLayer, size.width, size.height, round]);
 
   // Pointer move / resize / rotate with snapping and bounds clamping
   useEffect(() => {
@@ -1043,6 +1048,7 @@ export function CanvasEditor({
           size.height,
           snapThreshold,
           e.altKey,
+          round,
         );
         setSnapGuides({ xGuides: snapped.xGuides, yGuides: snapped.yGuides, spacingGuides: snapped.spacingGuides });
         setLocalLayers((prev) => prev.map((l) => (l.id === d.id ? { ...l, x: snapped.x, y: snapped.y } : l)));
@@ -1059,7 +1065,7 @@ export function CanvasEditor({
           size.width,
           size.height,
           snapThreshold,
-          { keepAspect: e.shiftKey, disableSnap: e.altKey },
+          { keepAspect: e.shiftKey, disableSnap: e.altKey, round },
         );
         setSnapGuides({ xGuides: resized.xGuides, yGuides: resized.yGuides, spacingGuides: [] });
         setLocalLayers((prev) =>
@@ -1074,6 +1080,8 @@ export function CanvasEditor({
           { x: d.x, y: d.y, w: d.w, h: d.h, rotation: nextRot },
           size.width,
           size.height,
+          MIN_LAYER_SIZE,
+          round,
         );
         setLocalLayers((prev) => prev.map((l) => (l.id === d.id ? { ...l, ...clamped, rotation: nextRot } : l)));
       }
@@ -1095,7 +1103,7 @@ export function CanvasEditor({
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pointerup", onPointerUp);
     };
-  }, [scale, size.width, size.height, localLayers, commitSnapshot]);
+  }, [scale, size.width, size.height, round, localLayers, commitSnapshot]);
 
   const handleSaveDesign = async () => {
     try {
@@ -1661,7 +1669,7 @@ export function CanvasEditor({
         </div>
 
         {/* Two independently-scrollable columns below sticky stage: Widgets/Layers | Properties */}
-        <div className="grid min-h-0 flex-1 grid-cols-1 gap-2.5 min-[740px]:grid-cols-[260px_minmax(0,1fr)] min-[1180px]:grid-cols-[280px_minmax(0,1fr)]">
+        <div className="grid min-h-0 flex-1 grid-cols-1 gap-2.5 min-[740px]:grid-cols-[260px_minmax(0,1fr)] min-[1180px]:grid-cols-[310px_minmax(0,1fr)] min-[1440px]:grid-cols-[440px_minmax(0,1fr)] min-[1700px]:grid-cols-[560px_minmax(0,1fr)]">
           {/* Left: Widgets / Layers tabs */}
           <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-1.5">
             <Segmented<"widgets" | "layers">
@@ -1776,7 +1784,9 @@ export function CanvasEditor({
                           {t("displays.html.noMyWidgets")}
                         </p>
                       ) : (
-                        <div className="grid grid-cols-2 gap-1.5">{myHtmlWidgets.map(renderHtmlCard)}</div>
+                        <div className="grid grid-cols-2 gap-1.5 min-[1440px]:grid-cols-3 min-[1700px]:grid-cols-4">
+                          {myHtmlWidgets.map(renderHtmlCard)}
+                        </div>
                       )}
                     </div>
                   )}
@@ -1785,7 +1795,9 @@ export function CanvasEditor({
                   {(widgetFilter === "all" || widgetFilter === "builtin") && otherHtmlWidgets.length > 0 && (
                     <div className="flex flex-col gap-1.5 border-b border-border pb-2.5">
                       <span className="text-[11px] font-medium text-text-secondary">{t("displays.html.title")}</span>
-                      <div className="grid grid-cols-2 gap-1.5">{otherHtmlWidgets.map(renderHtmlCard)}</div>
+                      <div className="grid grid-cols-2 gap-1.5 min-[1440px]:grid-cols-3 min-[1700px]:grid-cols-4">
+                        {otherHtmlWidgets.map(renderHtmlCard)}
+                      </div>
                     </div>
                   )}
 
@@ -1795,7 +1807,7 @@ export function CanvasEditor({
                       <span className="text-[11px] font-medium text-text-secondary">
                         {t("displays.canvas.builtinWidgets")}
                       </span>
-                      <div className="grid grid-cols-2 gap-1.5">
+                      <div className="grid grid-cols-2 gap-1.5 min-[1440px]:grid-cols-3 min-[1700px]:grid-cols-4">
                         {filteredBuiltins.map((item) => (
                           <WidgetPaletteCard
                             key={item.key}
@@ -1937,6 +1949,7 @@ export function CanvasEditor({
               layer={selectedLayer}
               screenWidth={size.width}
               screenHeight={size.height}
+              screenRound={round}
               sensors={sensors}
               disabled={disabled}
               onUpdateLayer={(id, patch) => updateLayer(id, patch)}

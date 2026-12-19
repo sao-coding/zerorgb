@@ -80,7 +80,9 @@ export function MasterDetail({
   tabs,
   tab,
   onTabChange,
+  tabsExtra,
   fillHeight = false,
+  fullWidth = false,
 }: {
   title: string;
   loaded: boolean;
@@ -106,8 +108,12 @@ export function MasterDetail({
   tabs?: { value: string; label: ReactNode }[];
   tab?: string;
   onTabChange?: (value: string) => void;
+  /** Optional control placed on the right end of the `tabs` bar. */
+  tabsExtra?: ReactNode;
   /** Keep the detail pane locked to viewport height (no outer scrollbar) so inner panels scroll independently. */
   fillHeight?: boolean;
+  /** Remove the default PAGE_MAX_W cap so the workspace fills wide/maximised windows. */
+  fullWidth?: boolean;
 }) {
   const { t } = useTranslation();
   const optionRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -409,7 +415,7 @@ export function MasterDetail({
             "mx-auto flex w-full flex-col p-3 min-[900px]:p-3.5 min-[1200px]:p-5",
             tabs ? "gap-2 min-[1200px]:gap-3" : "gap-3 min-[1200px]:gap-5",
             fillHeight && "min-h-0 flex-1",
-            PAGE_MAX_W,
+            fullWidth ? "max-w-none" : PAGE_MAX_W,
           )}
         >
           {!loaded ? (
@@ -445,19 +451,18 @@ export function MasterDetail({
 
               {tabs && tabs.length > 1 && !isAll ? (
                 <>
-                  <Tabs
-                    value={tab ?? tabs[0].value}
-                    onValueChange={(v) => onTabChange?.(String(v))}
-                    className="shrink-0"
-                  >
-                    <TabsList variant="line" className="w-full justify-start border-b border-border">
-                      {tabs.map((x) => (
-                        <TabsTrigger key={x.value} value={x.value} className="flex-none px-3">
-                          {x.label}
-                        </TabsTrigger>
-                      ))}
-                    </TabsList>
-                  </Tabs>
+                  <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border pb-1.5">
+                    <Tabs value={tab ?? tabs[0].value} onValueChange={(v) => onTabChange?.(String(v))}>
+                      <TabsList variant="line" className="justify-start">
+                        {tabs.map((x) => (
+                          <TabsTrigger key={x.value} value={x.value} className="flex-none px-3">
+                            {x.label}
+                          </TabsTrigger>
+                        ))}
+                      </TabsList>
+                    </Tabs>
+                    {tabsExtra && <div className="max-w-full overflow-x-auto">{tabsExtra}</div>}
+                  </div>
                   {(tab ?? tabs[0].value) === tabs[0].value ? (
                     <section
                       className={cn(

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { CircleDot, ImageIcon, Layers, LayoutGrid, Monitor, Palette, Power, RotateCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -94,8 +94,6 @@ function DisplaysWorkspacePage() {
   });
 
   const [displayTab, setDisplayTab] = useState<"content" | "device">("content");
-  const [contentKind, setContentKind] = useState<DisplayKind>("off");
-  const isCanvasActive = contentKind === "canvas" && (selected === "all" || displayTab === "content");
 
   const detailTitle = selectedItem
     ? tp(selectedItem.device.info.plugin_id, `display.${selectedItem.info.id}`, selectedItem.info.name)
@@ -106,57 +104,60 @@ function DisplaysWorkspacePage() {
   const detailIcon = selectedItem ? (selectedItem.info.shape === "circle" ? CircleDot : Monitor) : LayoutGrid;
 
   return (
-    <MasterDetail
-      title={t("nav.displays")}
+    <DisplaysDetail
+      key={`${selected}::${targetItems.map((x) => x.key).join(",")}`}
       loaded={loaded}
       rescanning={rescanning}
       onRescan={() => void rescan()}
-      allLabel={t("workspace.allDevices")}
-      allCountText={t("displays.displayCount", { count: items.length })}
-      items={listItems}
-      selectedKey={selected}
+      listItems={listItems}
+      itemsCount={items.length}
+      selected={selected}
       onSelect={set}
+      selectedItem={selectedItem}
+      targetItems={targetItems}
       detailTitle={detailTitle}
       detailSubtitle={detailSubtitle}
       detailIcon={detailIcon}
-      detailError={selectedItem?.device.status.state === "error" ? selectedItem.device.status.message : undefined}
-      emptyState={<p className="py-12 text-center text-sm text-muted-foreground">{t("displays.empty")}</p>}
-      tabs={[
-        { value: "content", label: t("displays.content") },
-        { value: "device", label: t("lighting.tabDevice") },
-      ]}
-      tab={displayTab}
-      onTabChange={(v) => setDisplayTab(v === "device" ? "device" : "content")}
-      fillHeight={isCanvasActive}
-      controls={
-        <DisplayControls
-          key={`${selected}::${targetItems.map((x) => x.key).join(",")}`}
-          targetItems={targetItems}
-          onKindChange={setContentKind}
-        />
-      }
-      infoSections={
-        selectedItem ? (
-          <>
-            <OrientationSection item={selectedItem} />
-            <DeviceSettingsSection device={selectedItem.device} />
-            <HardwareInfoSection device={selectedItem.device} />
-          </>
-        ) : undefined
-      }
+      displayTab={displayTab}
+      onDisplayTabChange={setDisplayTab}
     />
   );
 }
 
-function DisplayControls({
+function DisplaysDetail({
+  loaded,
+  rescanning,
+  onRescan,
+  listItems,
+  itemsCount,
+  selected,
+  onSelect,
+  selectedItem,
   targetItems,
-  onKindChange,
+  detailTitle,
+  detailSubtitle,
+  detailIcon,
+  displayTab,
+  onDisplayTabChange,
 }: {
+  loaded: boolean;
+  rescanning: boolean;
+  onRescan: () => void;
+  listItems: MasterDetailItem[];
+  itemsCount: number;
+  selected: string;
+  onSelect: (key: string) => void;
+  selectedItem: DisplayItem | undefined;
   targetItems: DisplayItem[];
-  onKindChange: (kind: DisplayKind) => void;
+  detailTitle: string;
+  detailSubtitle: string;
+  detailIcon: typeof Monitor;
+  displayTab: "content" | "device";
+  onDisplayTabChange: (t: "content" | "device") => void;
 }) {
   const { t } = useTranslation();
   const count = targetItems.length;
+  const isAll = selected === "all";
 
   const allHaveBrightness = count > 0 && targetItems.every((x) => Boolean(x.info.has_brightness));
   const drafts = targetItems.map((x) => toDisplayDraft(x.status?.state));
@@ -168,10 +169,6 @@ function DisplayControls({
   const [draft, setDraft] = useSyncedDraft(seedDraft, {
     enabled: sharedDraft !== undefined,
   });
-
-  useEffect(() => {
-    onKindChange(draft.kind);
-  }, [draft.kind, onKindChange]);
 
   const commitDisplay = (d: DisplayDraft) => {
     const baseState = toDisplayState(d);
@@ -189,7 +186,7 @@ function DisplayControls({
           display: item.info.id,
           state: {
             ...baseState,
-            brightness: allHaveBrightness ? baseState.brightness : currentBrightness,
+            brightness: allHaveBrightness && isAll ? baseState.brightness : currentBrightness,
             rotation: currentRotation,
           },
         },
@@ -218,24 +215,20 @@ function DisplayControls({
       ? { mode: "media", path: draft.path, fit: draft.fit }
       : (toDisplayState(draft)?.mode ?? { mode: "off" });
 
-  const contentRow = (
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <span className="text-sm font-medium text-foreground">{t("displays.content")}</span>
-      <div className="max-w-full overflow-x-auto">
-        <Segmented<DisplayKind>
-          ariaLabel={t("displays.source")}
-          value={draft.kind}
-          disabled={count === 0}
-          onChange={(kind) => update({ kind })}
-          options={[
-            { value: "off", label: t("displays.off"), icon: <Power /> },
-            { value: "color", label: t("displays.color"), icon: <Palette /> },
-            { value: "media", label: t("displays.imageGif"), icon: <ImageIcon /> },
-            { value: "canvas", label: t("displays.design"), icon: <Layers /> },
-          ]}
-        />
-      </div>
-    </div>
+  const modeSegmented = (
+    <Segmented<DisplayKind>
+      ariaLabel={t("displays.source")}
+      size="sm"
+      value={draft.kind}
+      disabled={count === 0}
+      onChange={(kind) => update({ kind })}
+      options={[
+        { value: "off", label: t("displays.off"), icon: <Power /> },
+        { value: "color", label: t("displays.color"), icon: <Palette /> },
+        { value: "media", label: t("displays.imageGif"), icon: <ImageIcon /> },
+        { value: "canvas", label: t("displays.design"), icon: <Layers /> },
+      ]}
+    />
   );
 
   const renderStageHeader = (stage: React.ReactNode) => (
@@ -244,11 +237,18 @@ function DisplayControls({
       {count > 1 && sharedDraft === undefined && (
         <p className="text-xs text-muted-foreground">{t("displays.mixedNotice")}</p>
       )}
-      {contentRow}
+      {isAll && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-sm font-medium text-foreground">{t("displays.content")}</span>
+          <div className="max-w-full overflow-x-auto">{modeSegmented}</div>
+        </div>
+      )}
     </div>
   );
 
-  return (
+  const isCanvasActive = draft.kind === "canvas" && (isAll || displayTab === "content");
+
+  const controlsNode = (
     <div className={cn("flex flex-col gap-2.5", draft.kind === "canvas" && "min-h-0 flex-1")}>
       {draft.kind !== "canvas" &&
         renderStageHeader(
@@ -370,7 +370,7 @@ function DisplayControls({
         </div>
       )}
 
-      {allHaveBrightness && (
+      {isAll && allHaveBrightness && (
         <div className="shrink-0 border-t border-border pt-2">
           <ValueSlider
             inline
@@ -382,6 +382,84 @@ function DisplayControls({
         </div>
       )}
     </div>
+  );
+
+  return (
+    <MasterDetail
+      title={t("nav.displays")}
+      loaded={loaded}
+      rescanning={rescanning}
+      onRescan={onRescan}
+      allLabel={t("workspace.allDevices")}
+      allCountText={t("displays.displayCount", { count: itemsCount })}
+      items={listItems}
+      selectedKey={selected}
+      onSelect={onSelect}
+      detailTitle={detailTitle}
+      detailSubtitle={detailSubtitle}
+      detailIcon={detailIcon}
+      detailError={selectedItem?.device.status.state === "error" ? selectedItem.device.status.message : undefined}
+      emptyState={<p className="py-12 text-center text-sm text-muted-foreground">{t("displays.empty")}</p>}
+      tabs={[
+        { value: "content", label: t("displays.content") },
+        { value: "device", label: t("lighting.tabDevice") },
+      ]}
+      tab={displayTab}
+      onTabChange={(v) => onDisplayTabChange(v === "device" ? "device" : "content")}
+      tabsExtra={!isAll && displayTab === "content" ? modeSegmented : undefined}
+      fillHeight={isCanvasActive}
+      fullWidth={isCanvasActive}
+      controls={controlsNode}
+      infoSections={
+        selectedItem ? (
+          <>
+            {selectedItem.info.has_brightness && <BrightnessSection item={selectedItem} />}
+            <OrientationSection item={selectedItem} />
+            <DeviceSettingsSection device={selectedItem.device} />
+            <HardwareInfoSection device={selectedItem.device} />
+          </>
+        ) : undefined
+      }
+    />
+  );
+}
+
+function BrightnessSection({ item }: { item: DisplayItem }) {
+  const { t } = useTranslation();
+  const initialBrightness = item.status?.state.brightness ?? 80;
+  const [val, setVal] = useSyncedDraft(initialBrightness);
+
+  const commitBrightness = useDebouncedCallback((nextBrightness: number) => {
+    const latestState = useAppStore.getState().devices.find((d) => d.info.id === item.device.info.id)?.displays?.[
+      item.info.id
+    ]?.state;
+    const base = latestState ?? item.status?.state ?? { mode: { mode: "off" as const }, brightness: 80, rotation: 0 };
+    void send(
+      {
+        cmd: "set_display",
+        device: item.device.info.id,
+        display: item.info.id,
+        state: {
+          mode: base.mode,
+          brightness: nextBrightness,
+          rotation: base.rotation,
+        },
+      },
+      item.device.info.id,
+    );
+  }, 150);
+
+  return (
+    <InfoSection title={t("displays.brightness")}>
+      <ValueSlider
+        label={t("displays.brightness")}
+        value={val}
+        onChange={(v) => {
+          setVal(v, { settle: true });
+          commitBrightness(v);
+        }}
+      />
+    </InfoSection>
   );
 }
 
