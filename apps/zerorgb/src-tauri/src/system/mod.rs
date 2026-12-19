@@ -1,5 +1,6 @@
 //! Window, tray, quit and logging helpers.
 pub mod admin;
+pub mod auto_profile;
 pub mod power;
 pub mod tray_i18n;
 
@@ -44,6 +45,7 @@ pub fn shutdown_services(app: &AppHandle) {
         if let Some(o) = &state.openrgb {
             o.shutdown();
         }
+        state.auto_profile.shutdown();
         if let Some(rt) = &state.runtime {
             rt.shutdown();
         }
