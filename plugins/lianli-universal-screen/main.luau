@@ -47,7 +47,9 @@ local DEVICE_FPS = 120 -- ref: slv3.rs SLV3_FRAME_RATE
 local WRITE_TIMEOUT_MS = 1500
 local REPLY_TIMEOUT_MS = 300
 local REPLY_READ_LEN = 512
-local FLUSH_TIMEOUT_MS = 5 -- ref: usb.rs read_flush
+-- ref: usb.rs read_flush uses 5 ms. The reply is read at its full 512 bytes first, so the drain only
+-- has to catch a zero-length packet or a late extra packet: 1 ms is enough and saves 4 ms a frame.
+local FLUSH_TIMEOUT_MS = 1
 local FLUSH_MAX_READS = 8
 local WAKE_STEP_MS = 150 -- ref: core.rs WAKE_STEP, pause after StopPlay
 

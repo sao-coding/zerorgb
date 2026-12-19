@@ -374,6 +374,8 @@ pub struct CanvasRenderer {
     backdrop: Backdrop,
     cache: CanvasCache,
     renders: usize,
+    /// JPEG quality the last frame fitted the size limit with.
+    quality: crate::QualityMemo,
     html_overlays: std::collections::HashMap<usize, Pixmap>,
     /// Bumped each time an HTML layer's bitmap is replaced.
     html_revs: std::collections::HashMap<usize, u64>,
@@ -580,6 +582,7 @@ impl CanvasRenderer {
             backdrop,
             cache: CanvasCache::new(GAUGE_CACHE_CAP),
             renders: 0,
+            quality: crate::QualityMemo::default(),
             html_overlays: std::collections::HashMap::new(),
             html_revs: std::collections::HashMap::new(),
             rev_counter: 0,
@@ -757,7 +760,7 @@ impl CanvasRenderer {
             }
             _ => self.render_pixmap(key, idx),
         };
-        let frame = Arc::new(finish_frame(&self.info, self.rotation, &pm)?);
+        let frame = Arc::new(finish_frame(&self.info, self.rotation, &pm, &self.quality)?);
         self.last = Some(Composite {
             backdrop_idx,
             layer_keys,
@@ -796,7 +799,7 @@ impl CanvasRenderer {
 
     fn render_uncached(&self, key: &CanvasKey, idx: usize) -> Result<EncodedImage> {
         let pm = self.render_pixmap(key, idx);
-        finish_frame(&self.info, self.rotation, &pm)
+        finish_frame(&self.info, self.rotation, &pm, &self.quality)
     }
 }
 

@@ -359,7 +359,39 @@ fn encode_jpeg(img: &RgbImage, max_bytes: Option<u32>) -> Result<Vec<u8>> {
         img.height(),
         jpeg_encoder::ColorType::Rgb,
         max_bytes,
+        &QualityMemo::default(),
     )
+}
+
+/// How often a screen that had to lower its JPEG quality tries one step higher again.
+const QUALITY_RETRY_EVERY: u32 = 32;
+
+/// The JPEG quality a screen last managed to fit its size limit with, so the next frame starts
+/// there instead of at the top of [`JPEG_QUALITIES`] and one encode per frame is the norm.
+#[derive(Debug, Default)]
+pub(crate) struct QualityMemo {
+    idx: std::sync::atomic::AtomicUsize,
+    frames: std::sync::atomic::AtomicU32,
+}
+
+impl QualityMemo {
+    /// Index into [`JPEG_QUALITIES`] to start from; every few frames one step better than the
+    /// last good one, so a busy moment does not lock the quality down for good.
+    fn start(&self) -> usize {
+        use std::sync::atomic::Ordering::Relaxed;
+        let idx = self.idx.load(Relaxed);
+        if idx > 0
+            && self.frames.fetch_add(1, Relaxed) % QUALITY_RETRY_EVERY == QUALITY_RETRY_EVERY - 1
+        {
+            idx - 1
+        } else {
+            idx
+        }
+    }
+
+    fn remember(&self, idx: usize) {
+        self.idx.store(idx, std::sync::atomic::Ordering::Relaxed);
+    }
 }
 
 /// JPEG from raw pixels (`Rgba` ignores alpha, so an opaque pixmap needs no conversion).
@@ -369,6 +401,7 @@ pub(crate) fn encode_jpeg_raw(
     height: u32,
     color: jpeg_encoder::ColorType,
     max_bytes: Option<u32>,
+    memo: &QualityMemo,
 ) -> Result<Vec<u8>> {
     let mut last = 0usize;
     let (w, h) = (
@@ -377,14 +410,17 @@ pub(crate) fn encode_jpeg_raw(
     );
     // The first quality usually fits, so size the buffer for it once.
     let mut out = Vec::with_capacity(((width * height / 8) as usize).max(32 * 1024));
-    for q in JPEG_QUALITIES {
+    for (idx, &quality) in JPEG_QUALITIES.iter().enumerate().skip(memo.start()) {
         out.clear();
-        jpeg_encoder::Encoder::new(&mut out, q)
+        jpeg_encoder::Encoder::new(&mut out, quality)
             .encode(data, w, h, color)
             .map_err(decode_err)?;
         match max_bytes {
             Some(max) if out.len() > max as usize => last = out.len(),
-            _ => return Ok(out),
+            _ => {
+                memo.remember(idx);
+                return Ok(out);
+            }
         }
     }
     Err(RenderError::TooLarge {
@@ -898,5 +934,46 @@ mod rotation_offset_tests {
         assert!(px(1, 6) > 200, "bottom-left should be red");
         assert!(px(1, 1) < 50, "top-left should be black");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod quality_memo_tests {
+    use super::*;
+
+    #[test]
+    fn a_screen_that_had_to_lower_quality_starts_there_next_frame() {
+        let img = RgbImage::from_fn(200, 200, |x, y| {
+            image::Rgb([(x * 7 + y * 3) as u8, (x ^ y) as u8, (x * y) as u8])
+        });
+        let at = |q: u8| {
+            let mut out = Vec::new();
+            jpeg_encoder::Encoder::new(&mut out, q)
+                .encode(img.as_raw(), 200, 200, jpeg_encoder::ColorType::Rgb)
+                .unwrap();
+            out.len() as u32
+        };
+        // Fits at quality 70 but not at 80.
+        let limit = (at(70) + at(80)) / 2;
+        let memo = QualityMemo::default();
+        let encode = || {
+            encode_jpeg_raw(
+                img.as_raw(),
+                200,
+                200,
+                jpeg_encoder::ColorType::Rgb,
+                Some(limit),
+                &memo,
+            )
+            .unwrap()
+        };
+        assert!(encode().len() as u32 <= limit);
+        assert_eq!(JPEG_QUALITIES[memo.start()], 70);
+        assert!(encode().len() as u32 <= limit);
+        // After enough frames it tries one step up, then falls back to 70 again.
+        for _ in 0..QUALITY_RETRY_EVERY {
+            assert!(encode().len() as u32 <= limit);
+        }
+        assert_eq!(JPEG_QUALITIES[memo.start()], 70);
     }
 }

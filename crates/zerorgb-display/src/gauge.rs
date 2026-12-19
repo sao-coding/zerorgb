@@ -501,7 +501,12 @@ fn rotate_rgba(
 }
 
 /// Pixmap -> upright RGB image -> rotated into the panel's native orientation -> encoded.
-pub(crate) fn finish_frame(info: &DisplayInfo, rotation: u16, pm: &Pixmap) -> Result<EncodedImage> {
+pub(crate) fn finish_frame(
+    info: &DisplayInfo,
+    rotation: u16,
+    pm: &Pixmap,
+    memo: &crate::QualityMemo,
+) -> Result<EncodedImage> {
     // An opaque pixmap goes to the JPEG encoder as it is (alpha is ignored), turned into the
     // panel's orientation first. Two quarter turns in a row are one turn by their sum.
     let turn = (rotation % 360 + info.rotation_offset % 360) % 360;
@@ -514,6 +519,7 @@ pub(crate) fn finish_frame(info: &DisplayInfo, rotation: u16, pm: &Pixmap) -> Re
             h as u32,
             jpeg_encoder::ColorType::Rgba,
             info.max_bytes,
+            memo,
         )?;
         return Ok(EncodedImage {
             format: info.format,
@@ -607,7 +613,12 @@ impl GaugeRenderer {
             "minimal" => draw_minimal(&mut pm, &self.params, key),
             _ => draw_ring(&mut pm, &self.params, key),
         }
-        finish_frame(&self.info, self.rotation, &pm)
+        finish_frame(
+            &self.info,
+            self.rotation,
+            &pm,
+            &crate::QualityMemo::default(),
+        )
     }
 }
 

@@ -269,7 +269,12 @@ impl PanelRenderer {
     fn render_uncached(&self, key: &PanelKey, idx: usize) -> Result<EncodedImage> {
         let mut pm = self.backdrop.frame(idx).clone();
         draw_panel(&mut pm, &self.params.widgets, key);
-        finish_frame(&self.info, self.rotation, &pm)
+        finish_frame(
+            &self.info,
+            self.rotation,
+            &pm,
+            &crate::QualityMemo::default(),
+        )
     }
 }
 
