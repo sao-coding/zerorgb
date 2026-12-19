@@ -86,7 +86,7 @@ Missing sensors never print `"undefined"`. Use `{% if cpu.temp %}` or `| default
 - `clamp(a, b)` — clamp number to `[a, b]`
 - `unit` — append sensor unit (`{{ cpu.temp | unit }}` → `54.2℃`, or `{{ val | unit("℃") }}`)
 - `strftime(fmt)` — format `now` (`{{ now | strftime('%H:%M') }}`)
-- `ring(frac, r, stroke)` — SVG `<path d="...">` arc starting at 12 o'clock, centered at `(r + stroke/2, r + stroke/2)`
+- `ring(frac, r, stroke[, cx, cy])` — SVG `<path d="...">` arc starting at 12 o'clock, centered at `(r + stroke/2, r + stroke/2)` unless `cx`/`cy` are given. Pass the track circle's center when the viewBox is larger than `2r + stroke`, otherwise the arc is offset from the track
 
 ---
 
@@ -112,7 +112,7 @@ Missing sensors never print `"undefined"`. Use `{% if cpu.temp %}` or `| default
 <svg width="200" height="200" viewBox="0 0 200 200">
   <circle cx="100" cy="100" r="84" fill="none" stroke="#1e293b" stroke-width="16" />
   {% if cpu.temp %}
-  <path d="{{ ring(cpu.temp.frac, 84, 16) }}" fill="none" stroke="#00e5ff" stroke-width="16" stroke-linecap="round" />
+  <path d="{{ ring(cpu.temp.frac, 84, 16, 100, 100) }}" fill="none" stroke="#00e5ff" stroke-width="16" stroke-linecap="round" />
   {% endif %}
 </svg>
 ```

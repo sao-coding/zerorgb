@@ -62,7 +62,7 @@ my-theme/
 - `clamp(a, b)` — 夾限數值於 `[a, b]`
 - `unit` — 附加感測器單位（`{{ cpu.temp | unit }}` → `54.2℃`）
 - `strftime(fmt)` — 格式化 `now`（`{{ now | strftime('%H:%M') }}`）
-- `ring(frac, r, stroke)` — 產生從 12 點鐘方向開始的 SVG `<path d="...">` 圓弧路徑，圓心為 `(r + stroke/2, r + stroke/2)`
+- `ring(frac, r, stroke[, cx, cy])` — 產生從 12 點鐘方向開始的 SVG `<path d="...">` 圓弧路徑，圓心預設為 `(r + stroke/2, r + stroke/2)`；viewBox 大於 `2r + stroke` 時請傳入底圈圓心 `cx`、`cy`，否則弧線會與底圈錯位
 
 ---
 

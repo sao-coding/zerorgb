@@ -373,15 +373,17 @@ fn filter_strftime(val: Value, fmt: String) -> Result<Value, MjError> {
     Ok(Value::from(dt.format(&fmt).to_string()))
 }
 
-/// Generates SVG `<path d="...">` data for a circular arc starting at 12 o'clock,
-/// centered at `(r + stroke/2, r + stroke/2)` so the SVG viewBox is `(2*r + stroke) × (2*r + stroke)`.
-fn fn_ring(frac: f64, r: f64, stroke: f64) -> String {
+/// Generates SVG `<path d="...">` data for a circular arc starting at 12 o'clock.
+/// The center defaults to `(r + stroke/2, r + stroke/2)` (a viewBox of exactly
+/// `(2*r + stroke)` square). When the track circle sits elsewhere (a larger viewBox), pass its
+/// center as `cx` and `cy` so the arc and the track are concentric.
+fn fn_ring(frac: f64, r: f64, stroke: f64, cx: Option<f64>, cy: Option<f64>) -> String {
     let frac = frac.clamp(0.0, 1.0);
     if frac <= 0.0001 || r <= 0.0 {
         return String::new();
     }
-    let cx = r + stroke * 0.5;
-    let cy = r + stroke * 0.5;
+    let cx = cx.unwrap_or(r + stroke * 0.5);
+    let cy = cy.unwrap_or(r + stroke * 0.5);
     if frac >= 0.9999 {
         let top_y = cy - r;
         let bot_y = cy + r;

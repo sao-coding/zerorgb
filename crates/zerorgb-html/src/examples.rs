@@ -121,7 +121,7 @@ const WIDE_HTML: &str = r##"<!-- Wide Dashboard (1920x480): CPU & GPU rings + ba
       <svg width="200" height="200" viewBox="0 0 200 200">
         <circle cx="100" cy="100" r="84" fill="none" stroke="#1e293b" stroke-width="16" />
         {% if cpu.temp %}
-        <path d="{{ ring(cpu.temp.frac, 84, 16) }}" fill="none" stroke="{{ params.accent | default('#00e5ff') }}" stroke-width="16" stroke-linecap="round" />
+        <path d="{{ ring(cpu.temp.frac, 84, 16, 100, 100) }}" fill="none" stroke="{{ params.accent | default('#00e5ff') }}" stroke-width="16" stroke-linecap="round" />
         {% endif %}
       </svg>
       <div class="ring-center">
@@ -147,7 +147,7 @@ const WIDE_HTML: &str = r##"<!-- Wide Dashboard (1920x480): CPU & GPU rings + ba
       <svg width="200" height="200" viewBox="0 0 200 200">
         <circle cx="100" cy="100" r="84" fill="none" stroke="#1e293b" stroke-width="16" />
         {% if gpu.temp %}
-        <path d="{{ ring(gpu.temp.frac, 84, 16) }}" fill="none" stroke="#a855f7" stroke-width="16" stroke-linecap="round" />
+        <path d="{{ ring(gpu.temp.frac, 84, 16, 100, 100) }}" fill="none" stroke="#a855f7" stroke-width="16" stroke-linecap="round" />
         {% endif %}
       </svg>
       <div class="ring-center">
@@ -588,7 +588,7 @@ const ROUND_HTML: &str = r##"<!-- Round Ring (400x400 round): Single ring gauge 
   <svg class="gauge-svg" width="360" height="360" viewBox="0 0 360 360">
     <circle cx="180" cy="180" r="154" fill="none" stroke="#1e293b" stroke-width="24" />
     {% if s %}
-    <path d="{{ ring(s.frac, 154, 24) }}" fill="none" stroke="{{ params.accent | default('#00e5ff') }}" stroke-width="24" stroke-linecap="round" />
+    <path d="{{ ring(s.frac, 154, 24, 180, 180) }}" fill="none" stroke="{{ params.accent | default('#00e5ff') }}" stroke-width="24" stroke-linecap="round" />
     {% endif %}
   </svg>
 

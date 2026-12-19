@@ -525,3 +525,196 @@ fn round_example_is_centered_at_all_animation_times() {
         );
     }
 }
+
+// ---------------------------------------------------------------------------------------------
+// Geometry of the final bytes: what an LCD plugin receives, decoded again.
+// ---------------------------------------------------------------------------------------------
+
+/// Readings that fill every ring completely (temperatures at their range maximum), so the
+/// accent arc covers its track. Any track colour left visible then means that the arc is not
+/// concentric with the track.
+fn full_ring_readings() -> Vec<SensorInput> {
+    sample_readings()
+        .into_iter()
+        .map(|mut r| {
+            if r.key.ends_with(".temp") || r.key.ends_with(":temp") || r.key.ends_with(".load") {
+                r.value = 100.0;
+            }
+            r
+        })
+        .collect()
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)]
+fn near(p: &image::Rgb<u8>, c: [u8; 3], tol: i32) -> bool {
+    (0..3).all(|i| (i32::from(p[i]) - i32::from(c[i])).abs() <= tol)
+}
+
+/// Decodes the JPEG a plugin would send and undoes the host rotation, giving the upright image.
+fn decode_upright(
+    enc: &zerorgb_core::display::EncodedImage,
+    total_rotation: u16,
+) -> image::RgbImage {
+    assert_eq!(enc.format, ImageFormat::Jpeg);
+    let img = image::load_from_memory_with_format(&enc.data, image::ImageFormat::Jpeg)
+        .unwrap()
+        .to_rgb8();
+    assert_eq!(
+        img.dimensions(),
+        (enc.width, enc.height),
+        "payload size = panel size"
+    );
+    match total_rotation {
+        90 => image::imageops::rotate270(&img),
+        180 => image::imageops::rotate180(&img),
+        270 => image::imageops::rotate90(&img),
+        _ => img,
+    }
+}
+
+/// Counts pixels of the unfilled track colour (#1e293b) inside a box.
+fn track_pixels(img: &image::RgbImage, x0: u32, y0: u32, x1: u32, y1: u32) -> usize {
+    let mut n = 0;
+    for y in y0..y1 {
+        for x in x0..x1 {
+            if near(img.get_pixel(x, y), [0x1e, 0x29, 0x3b], 8) {
+                n += 1;
+            }
+        }
+    }
+    n
+}
+
+/// Bounding box `(x0, y0, x1, y1)` (inclusive) of pixels matching `c` inside a box.
+fn color_bbox(
+    img: &image::RgbImage,
+    (bx0, by0, bx1, by1): (u32, u32, u32, u32),
+    c: [u8; 3],
+) -> (u32, u32, u32, u32) {
+    let (mut x0, mut y0, mut x1, mut y1) = (u32::MAX, u32::MAX, 0, 0);
+    for y in by0..by1 {
+        for x in bx0..bx1 {
+            if near(img.get_pixel(x, y), c, 40) {
+                x0 = x0.min(x);
+                y0 = y0.min(y);
+                x1 = x1.max(x);
+                y1 = y1.max(y);
+            }
+        }
+    }
+    assert!(
+        x0 != u32::MAX,
+        "no pixel of colour {c:?} in {bx0},{by0}..{bx1},{by1}"
+    );
+    (x0, y0, x1, y1)
+}
+
+fn encode_final(
+    id: &str,
+    upright: (u32, u32),
+    info: &DisplayInfo,
+    round: bool,
+) -> zerorgb_core::display::EncodedImage {
+    let theme = load_example_theme(id).unwrap();
+    let mut params = theme.manifest.default_params_map();
+    params.insert("sensor1".into(), "system:cpu.load".into());
+    let screen = ScreenCtx {
+        width: upright.0,
+        height: upright.1,
+        round,
+    };
+    let ctx = TemplateContext::build(screen.clone(), sample_now(5), &full_ring_readings(), params);
+    let mut r = HtmlRenderer::new(theme, screen, 30).unwrap();
+    let enc = r.frame(&ctx, info, 0, 0).unwrap();
+    (*enc).clone()
+}
+
+/// TL V2 LCD (lianli-wireless lcd.luau: 400x400, JPEG, no rotation): the round-ring design
+/// must be centered and its arc must sit on its track.
+#[test]
+fn tl_v2_final_jpeg_is_centered_and_circular() {
+    let info = test_display_info(400, 400, true);
+    let enc = encode_final("round-ring", (400, 400), &info, true);
+    let img = decode_upright(&enc, 0);
+
+    // Full ring: no unfilled track may show (the arc is concentric with the track).
+    let n = track_pixels_in_annulus(&img, 200.0, 200.0, 140.0, 168.0);
+    assert!(
+        n < 60,
+        "arc is offset from its track: {n} track pixels visible"
+    );
+
+    // Outer edge of the arc stroke along the two axes, found by growing from a seed inside the
+    // stroke (r = 154 +- 12 around the center) so the dashed orbit ring does not interfere.
+    let cyan = |x: u32, y: u32| near(img.get_pixel(x, y), [0x00, 0xe5, 0xff], 40);
+    let grow = |sx: i32, sy: i32, dx: i32, dy: i32| {
+        assert!(cyan(sx as u32, sy as u32), "no arc at seed ({sx}, {sy})");
+        let (mut x, mut y) = (sx, sy);
+        while cyan((x + dx) as u32, (y + dy) as u32) {
+            x += dx;
+            y += dy;
+        }
+        (x, y)
+    };
+    let (_, top) = grow(200, 46, 0, -1);
+    let (_, bottom) = grow(200, 354, 0, 1);
+    let (left, _) = grow(46, 200, -1, 0);
+    let (right, _) = grow(354, 200, 1, 0);
+    let (w, h) = (right - left + 1, bottom - top + 1);
+    assert!((w - h).abs() <= 2, "not a circle: {w}x{h}");
+    let (cx, cy) = (
+        f64::from(left + right + 1) / 2.0,
+        f64::from(top + bottom + 1) / 2.0,
+    );
+    assert!(
+        (cx - 200.0).abs() <= 2.0 && (cy - 200.0).abs() <= 2.0,
+        "center ({cx}, {cy})"
+    );
+}
+
+/// Universal Screen 8.8" (lianli-universal-screen main.luau: native 480x1920 JPEG, the host
+/// rotates the upright 1920x480 design by 90 degrees): both gauges of wide-dashboard must be
+/// circles whose arc sits on the track, in the final bytes.
+#[test]
+fn universal_screen_final_jpeg_rings_are_circles() {
+    let mut info = test_display_info(480, 1920, false);
+    info.rotation_offset = 90;
+    let enc = encode_final("wide-dashboard", (1920, 480), &info, false);
+    assert_eq!((enc.width, enc.height), (480, 1920));
+    let img = decode_upright(&enc, 90);
+    assert_eq!(img.dimensions(), (1920, 480));
+
+    // (search box around each ring, arc colour); the boxes lie inside the metric panels.
+    for (name, (bx0, bx1), arc) in [
+        ("cpu", (700u32, 960u32), [0x00u8, 0xe5, 0xff]),
+        ("gpu", (1140, 1400), [0xa8, 0x55, 0xf7]),
+    ] {
+        let area = (bx0, 100, bx1, 345);
+        let n = track_pixels(&img, area.0, area.1, area.2, area.3);
+        assert!(
+            n < 120,
+            "{name}: arc is offset from its track: {n} track pixels visible"
+        );
+        let (x0, y0, x1, y1) = color_bbox(&img, area, arc);
+        let (w, h) = (x1 - x0 + 1, y1 - y0 + 1);
+        assert!(w.abs_diff(h) <= 2, "{name}: not a circle: {w}x{h}");
+    }
+}
+
+/// Track-coloured pixels inside the annulus `r_in..r_out` around `(cx, cy)`.
+fn track_pixels_in_annulus(
+    img: &image::RgbImage,
+    cx: f32,
+    cy: f32,
+    r_in: f32,
+    r_out: f32,
+) -> usize {
+    let mut n = 0;
+    for (x, y, p) in img.enumerate_pixels() {
+        let d = ((x as f32 + 0.5 - cx).powi(2) + (y as f32 + 0.5 - cy).powi(2)).sqrt();
+        if d >= r_in && d <= r_out && near(p, [0x1e, 0x29, 0x3b], 8) {
+            n += 1;
+        }
+    }
+    n
+}
