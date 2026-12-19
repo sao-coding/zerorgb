@@ -21,7 +21,7 @@ use zerorgb_core::Rgb;
 /// Frames kept per renderer.
 pub const GAUGE_CACHE_CAP: usize = 128;
 /// Background images are darkened to this brightness for legibility.
-const BACKGROUND_DIM: f32 = 0.55;
+pub const BACKGROUND_DIM: f32 = 0.55;
 
 /// Everything that decides how a gauge looks except the value.
 #[derive(Debug, Clone, PartialEq)]
@@ -220,16 +220,16 @@ impl GaugeKey {
 }
 
 /// Small LRU of encoded frames.
-pub struct FrameCache<K> {
+pub struct FrameCache<K, V = EncodedImage> {
     cap: usize,
     tick: u64,
-    map: HashMap<K, (Arc<EncodedImage>, u64)>,
+    map: HashMap<K, (Arc<V>, u64)>,
 }
 
 /// Gauge frames by value and background frame index.
 pub type GaugeCache = FrameCache<(GaugeKey, usize)>;
 
-impl<K: std::hash::Hash + Eq + Clone> FrameCache<K> {
+impl<K: std::hash::Hash + Eq + Clone, V> FrameCache<K, V> {
     pub fn new(cap: usize) -> Self {
         Self {
             cap: cap.max(1),
@@ -238,7 +238,7 @@ impl<K: std::hash::Hash + Eq + Clone> FrameCache<K> {
         }
     }
 
-    pub fn get(&mut self, key: &K) -> Option<Arc<EncodedImage>> {
+    pub fn get(&mut self, key: &K) -> Option<Arc<V>> {
         self.tick += 1;
         let tick = self.tick;
         self.map.get_mut(key).map(|e| {
@@ -247,7 +247,7 @@ impl<K: std::hash::Hash + Eq + Clone> FrameCache<K> {
         })
     }
 
-    pub fn put(&mut self, key: K, frame: Arc<EncodedImage>) {
+    pub fn put(&mut self, key: K, frame: Arc<V>) {
         self.tick += 1;
         if !self.map.contains_key(&key) && self.map.len() >= self.cap {
             if let Some(oldest) = self
@@ -397,31 +397,52 @@ impl Backdrop {
 
     /// Single-frame backdrop for previews: the first frame of `path` (dimmed) or the flat color.
     pub(crate) fn still(size: (u32, u32), path: Option<&Path>, flat: Rgb) -> Result<Self> {
-        let mut pm = Pixmap::new(size.0, size.1)
-            .ok_or_else(|| RenderError::Invalid("display has no size".into()))?;
         match path {
-            None => pm.fill(color(flat, 255)),
+            None => {
+                let mut pm = Pixmap::new(size.0, size.1)
+                    .ok_or_else(|| RenderError::Invalid("display has no size".into()))?;
+                pm.fill(color(flat, 255));
+                Ok(Self {
+                    frames: vec![(pm, Duration::ZERO)],
+                })
+            }
             Some(p) => {
                 let (src, _) = open_source(p)?
                     .next()
                     .ok_or_else(|| RenderError::Decode("image has no frames".into()))??;
-                let fitted = fit_image(
-                    src,
-                    size.0,
-                    size.1,
-                    zerorgb_core::display::FitMode::Cover,
-                    0,
-                    FilterType::Triangle,
-                );
-                let data = pm.data_mut();
-                for (i, rgb) in fitted.pixels().enumerate() {
-                    for (c, v) in rgb.0.iter().enumerate() {
-                        data[i * 4 + c] = (f32::from(*v) * BACKGROUND_DIM).round() as u8;
-                    }
-                    data[i * 4 + 3] = 255;
-                }
+                Self::still_rgb(size, src)
             }
         }
+    }
+
+    /// Single-frame dimmed backdrop from a pre-decoded RGB image.
+    pub(crate) fn still_rgb(size: (u32, u32), src: RgbImage) -> Result<Self> {
+        let mut pm = Pixmap::new(size.0, size.1)
+            .ok_or_else(|| RenderError::Invalid("display has no size".into()))?;
+        let fitted = fit_image(
+            src,
+            size.0,
+            size.1,
+            zerorgb_core::display::FitMode::Cover,
+            0,
+            FilterType::Triangle,
+        );
+        let data = pm.data_mut();
+        for (i, rgb) in fitted.pixels().enumerate() {
+            for (c, v) in rgb.0.iter().enumerate() {
+                data[i * 4 + c] = (f32::from(*v) * BACKGROUND_DIM).round() as u8;
+            }
+            data[i * 4 + 3] = 255;
+        }
+        Ok(Self {
+            frames: vec![(pm, Duration::ZERO)],
+        })
+    }
+
+    /// Transparent single-frame backdrop for hardware overlay rendering.
+    pub(crate) fn empty(size: (u32, u32)) -> Result<Self> {
+        let pm = Pixmap::new(size.0, size.1)
+            .ok_or_else(|| RenderError::Invalid("display has no size".into()))?;
         Ok(Self {
             frames: vec![(pm, Duration::ZERO)],
         })
@@ -441,7 +462,7 @@ impl Backdrop {
 }
 
 /// Size of the upright picture for a panel, the user's rotation and the mounting offset.
-pub(crate) fn upright_size(info: &DisplayInfo, rotation: u16) -> (u32, u32) {
+pub fn upright_size(info: &DisplayInfo, rotation: u16) -> (u32, u32) {
     let offset = info.rotation_offset % 360;
     let (vw, vh) = if offset % 180 == 90 {
         (info.height, info.width)
@@ -457,7 +478,7 @@ pub(crate) fn upright_size(info: &DisplayInfo, rotation: u16) -> (u32, u32) {
 
 /// `rgba` (`w` x `h`, 4 bytes a pixel) turned clockwise by `deg` (0, 90, 180 or 270); the
 /// result is `(pixels, width, height)`. Works in tiles so the transposes stay in cache.
-fn rotate_rgba(
+pub(crate) fn rotate_rgba(
     rgba: &[u8],
     w: usize,
     h: usize,
@@ -537,6 +558,63 @@ pub(crate) fn finish_frame(
         info,
         &rotate(rotate(img, rotation), info.rotation_offset % 360),
     )
+}
+
+/// Premultiplied upright pixmap -> rotated into native orientation -> unpremultiplied RGBA PNG.
+pub(crate) fn encode_overlay_png(
+    info: &DisplayInfo,
+    rotation: u16,
+    pm: &Pixmap,
+    max_bytes: Option<u32>,
+) -> Result<Vec<u8>> {
+    use image::codecs::png::{CompressionType, FilterType as PngFilter, PngEncoder};
+    use image::ImageEncoder;
+
+    let turn = (rotation % 360 + info.rotation_offset % 360) % 360;
+    let (premul, w, h) = rotate_rgba(pm.data(), pm.width() as usize, pm.height() as usize, turn);
+    let mut rgba = vec![0u8; premul.len()];
+    for (src, dst) in premul
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(rgba.as_chunks_mut::<4>().0.iter_mut())
+    {
+        let a = src[3];
+        if a == 0 {
+            continue;
+        }
+        if a == 255 {
+            *dst = *src;
+        } else {
+            let a32 = u32::from(a);
+            let half = a32 / 2;
+            dst[0] = ((u32::from(src[0]) * 255 + half) / a32).min(255) as u8;
+            dst[1] = ((u32::from(src[1]) * 255 + half) / a32).min(255) as u8;
+            dst[2] = ((u32::from(src[2]) * 255 + half) / a32).min(255) as u8;
+            dst[3] = a;
+        }
+    }
+
+    let mut last = 0usize;
+    let mut out = Vec::with_capacity(256 * 1024);
+    for (comp, filt) in [
+        (CompressionType::Fast, PngFilter::Sub),
+        (CompressionType::Default, PngFilter::Adaptive),
+        (CompressionType::Best, PngFilter::Adaptive),
+    ] {
+        out.clear();
+        PngEncoder::new_with_quality(&mut out, comp, filt)
+            .write_image(&rgba, w as u32, h as u32, image::ExtendedColorType::Rgba8)
+            .map_err(|e| RenderError::Decode(e.to_string()))?;
+        match max_bytes {
+            Some(max) if out.len() > max as usize => last = out.len(),
+            _ => return Ok(out),
+        }
+    }
+    Err(RenderError::TooLarge {
+        size: last,
+        max: max_bytes.unwrap_or(0),
+    })
 }
 
 /// Draws and caches the frames of one gauge on one panel.
@@ -1232,6 +1310,7 @@ mod tests {
             has_brightness: false,
             keepalive_ms: None,
             rotation_offset: 0,
+            layers: None,
         }
     }
 
@@ -1487,6 +1566,7 @@ mod gif_tests {
             has_brightness: false,
             keepalive_ms: None,
             rotation_offset: 0,
+            layers: None,
         }
     }
 

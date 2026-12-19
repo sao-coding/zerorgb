@@ -95,7 +95,15 @@ import {
   type SpacingGuide,
 } from "@/lib/canvas-geometry";
 import { instantiateTemplate, listDesignTemplates, type DesignTemplate } from "@/lib/design-templates";
-import { effectiveSize, mediaFileName, pickCanvasAsset, STAGE_OUTER_CLASS, stageBoxStyle } from "@/lib/display-utils";
+import {
+  DISPLAY_EXTENSIONS,
+  effectiveSize,
+  mediaFileName,
+  pickCanvasAsset,
+  STAGE_OUTER_CLASS,
+  stageBoxStyle,
+  VIDEO_EXTENSIONS,
+} from "@/lib/display-utils";
 import {
   createHtmlWidget,
   deleteHtmlWidget,
@@ -113,7 +121,7 @@ const MAX_HISTORY = 60;
 const HANDLES: ResizeHandle[] = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
 
 interface CanvasEditorProps {
-  info: Pick<DisplayInfo, "width" | "height" | "shape" | "rotation_offset">;
+  info: Pick<DisplayInfo, "width" | "height" | "shape" | "rotation_offset" | "layers">;
   rotation: number;
   deviceId?: string;
   displayId?: string;
@@ -1131,7 +1139,10 @@ export function CanvasEditor({
 
   const pickBackgroundImage = async () => {
     try {
-      const chosen = await pickCanvasAsset(t("displays.pickTitle"));
+      const chosen = await pickCanvasAsset(
+        t("displays.pickTitle"),
+        info.layers?.h264 ? [...DISPLAY_EXTENSIONS, ...VIDEO_EXTENSIONS] : DISPLAY_EXTENSIONS,
+      );
       if (chosen) setScene(localBg, localLayers, chosen);
     } catch (e) {
       notify.error(errorMessage(e));

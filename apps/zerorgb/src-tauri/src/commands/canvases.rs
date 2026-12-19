@@ -399,7 +399,7 @@ fn render_thumbnail_png(
 
 fn render_design_png(design: &SavedCanvasDesign, max_edge: u32) -> Result<Vec<u8>, ApiError> {
     render_design_with(design, |info, params, key, overlays| {
-        preview_canvas_png(info, params, 0, key, Some(max_edge), overlays)
+        preview_canvas_png(info, params, 0, key, Some(max_edge), overlays, None)
     })
 }
 
@@ -436,6 +436,7 @@ fn render_design_with(
         has_brightness: false,
         keepalive_ms: None,
         rotation_offset: 0,
+        layers: None,
     };
     let params = CanvasParams::new(design.background_color, design.layers.clone())
         .map(|p| p.with_background(design.background.as_deref()))
@@ -673,6 +674,7 @@ pub async fn apply_canvas_to_screen(
                 },
                 brightness: cur_state.brightness,
                 rotation: cur_state.rotation,
+                hardware_layers: cur_state.hardware_layers,
             },
             ttl_secs: None,
         },

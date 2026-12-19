@@ -27,6 +27,7 @@ fn info(w: u32, h: u32, round: bool, fps: u32) -> DisplayInfo {
         has_brightness: false,
         keepalive_ms: None,
         rotation_offset: 0,
+        layers: None,
     }
 }
 

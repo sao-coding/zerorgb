@@ -4,8 +4,8 @@
 use crate::font;
 use crate::gauge::{
     auto_sublabel, color, default_gauge_label, derive_end, draw_minimal_at, draw_ring_custom,
-    finish_frame, pill, upright_jpeg, upright_png, upright_size, value_text, Backdrop, FrameCache,
-    GaugeKey, RingCustom, GAUGE_CACHE_CAP, MAX_BACKGROUND_FRAMES,
+    encode_overlay_png, finish_frame, pill, upright_jpeg, upright_png, upright_size, value_text,
+    Backdrop, FrameCache, GaugeKey, RingCustom, GAUGE_CACHE_CAP, MAX_BACKGROUND_FRAMES,
 };
 use crate::panel::{
     date_parts, draw_bar, draw_card_ring, draw_clock, draw_value, plate, Card, Widget, WEEKDAYS,
@@ -264,12 +264,29 @@ fn copy_rect(from: &Pixmap, rect: PixRect, dst: &mut Pixmap) {
     }
 }
 
+/// Clears `rect` in `dst` to transparent black `[0, 0, 0, 0]`.
+fn clear_rect(rect: PixRect, dst: &mut Pixmap) {
+    let stride = dst.width() as usize * 4;
+    let row = (rect.x1 - rect.x0).max(0) as usize * 4;
+    let ddata = dst.data_mut();
+    for y in rect.y0.max(0) as usize..rect.y1.max(0) as usize {
+        let at = y * stride + rect.x0 as usize * 4;
+        ddata[at..at + row].fill(0);
+    }
+}
+
+#[derive(Clone)]
+enum OutputKind {
+    Frame(Arc<EncodedImage>),
+    Overlay(Arc<Vec<u8>>),
+}
+
 /// The last composited canvas and what each layer looked like in it.
 struct Composite {
     backdrop_idx: usize,
     layer_keys: Vec<u64>,
     pm: Pixmap,
-    frame: Arc<EncodedImage>,
+    output: OutputKind,
 }
 
 struct ImageLayerFrames {
@@ -359,6 +376,15 @@ struct PreparedLayer {
     opacity: f32,
 }
 
+type OverlayCache = FrameCache<(CanvasKey, usize), Vec<u8>>;
+
+#[derive(Clone, Copy)]
+enum BackdropMode {
+    Full,
+    Still,
+    Empty,
+}
+
 /// Draws and caches the frames of one custom canvas on one screen.
 pub struct CanvasRenderer {
     info: DisplayInfo,
@@ -375,7 +401,10 @@ pub struct CanvasRenderer {
     /// For each timeline step, the frame index to sample from each `PreparedLayer`.
     frame_indices: Vec<Vec<usize>>,
     backdrop: Backdrop,
+    overlay_only: bool,
+    overlay_max_bytes: Option<u32>,
     cache: CanvasCache,
+    overlay_cache: OverlayCache,
     renders: usize,
     /// JPEG quality the last frame fitted the size limit with.
     quality: crate::QualityMemo,
@@ -395,7 +424,20 @@ impl CanvasRenderer {
     pub fn new(info: &DisplayInfo, params: CanvasParams, rotation: u16) -> Result<Self> {
         check_args(info, rotation)?;
         let size = upright_size(info, rotation);
-        Self::build(info, params, rotation, size, false)
+        Self::build(info, params, rotation, size, BackdropMode::Full, None)
+    }
+
+    /// Creates a canvas renderer that draws only the widget layers onto a transparent canvas
+    /// (background color/image/video is excluded) and encodes transparent PNG overlays.
+    pub fn new_overlay(
+        info: &DisplayInfo,
+        params: CanvasParams,
+        rotation: u16,
+        max_bytes: Option<u32>,
+    ) -> Result<Self> {
+        check_args(info, rotation)?;
+        let size = upright_size(info, rotation);
+        Self::build(info, params, rotation, size, BackdropMode::Empty, max_bytes)
     }
 
     fn build(
@@ -403,8 +445,10 @@ impl CanvasRenderer {
         params: CanvasParams,
         rotation: u16,
         size: (u32, u32),
-        still_only: bool,
+        backdrop_mode: BackdropMode,
+        overlay_max_bytes: Option<u32>,
     ) -> Result<Self> {
+        let still_only = !matches!(backdrop_mode, BackdropMode::Full);
         let interval =
             Duration::from_secs_f64(1.0 / f64::from(info.max_fps.clamp(1, MAX_CANVAS_FPS)));
         let mut sensors = Vec::new();
@@ -570,15 +614,18 @@ impl CanvasRenderer {
             });
         }
 
-        let backdrop = if still_only {
-            Backdrop::still(size, params.background.as_deref(), params.background_color)?
-        } else {
-            Backdrop::new(
+        let overlay_only = matches!(backdrop_mode, BackdropMode::Empty);
+        let backdrop = match backdrop_mode {
+            BackdropMode::Empty => Backdrop::empty(size)?,
+            BackdropMode::Still => {
+                Backdrop::still(size, params.background.as_deref(), params.background_color)?
+            }
+            BackdropMode::Full => Backdrop::new(
                 info,
                 size,
                 params.background.as_deref(),
                 params.background_color,
-            )?
+            )?,
         };
         let (timeline, frame_indices) = build_timeline(&layers, &backdrop, interval);
         let needs_minute = params.needs_minute();
@@ -598,7 +645,10 @@ impl CanvasRenderer {
             timeline,
             frame_indices,
             backdrop,
+            overlay_only,
+            overlay_max_bytes,
             cache: CanvasCache::new(GAUGE_CACHE_CAP),
+            overlay_cache: OverlayCache::new(GAUGE_CACHE_CAP),
             renders: 0,
             quality: crate::QualityMemo::default(),
             html_overlays: std::collections::HashMap::new(),
@@ -664,6 +714,7 @@ impl CanvasRenderer {
             self.rev_counter += 1;
             self.html_revs.insert(layer_idx, self.rev_counter);
             self.cache = CanvasCache::new(GAUGE_CACHE_CAP);
+            self.overlay_cache = OverlayCache::new(GAUGE_CACHE_CAP);
         }
     }
 
@@ -700,10 +751,27 @@ impl CanvasRenderer {
         if let Some(hit) = self.cache.get(&(key.clone(), idx)) {
             return Ok(hit);
         }
-        let frame = self.render_incremental(key, idx)?;
+        let OutputKind::Frame(frame) = self.render_incremental(key, idx, false)? else {
+            unreachable!("frame_at requested full frame");
+        };
         self.renders += 1;
         self.cache.put((key.clone(), idx), Arc::clone(&frame));
         Ok(frame)
+    }
+
+    /// Renders and caches a transparent PNG overlay (in the panel's native orientation) for `key`
+    /// and timeline step `idx`.
+    pub fn overlay_png_at(&mut self, key: &CanvasKey, idx: usize) -> Result<Arc<Vec<u8>>> {
+        let idx = idx % self.timeline.len();
+        if let Some(hit) = self.overlay_cache.get(&(key.clone(), idx)) {
+            return Ok(hit);
+        }
+        let OutputKind::Overlay(png) = self.render_incremental(key, idx, true)? else {
+            unreachable!("overlay_png_at requested overlay");
+        };
+        self.renders += 1;
+        self.overlay_cache.put((key.clone(), idx), Arc::clone(&png));
+        Ok(png)
     }
 
     pub fn renders(&self) -> usize {
@@ -744,7 +812,12 @@ impl CanvasRenderer {
     /// Draws `key` on top of the previous frame, repainting only the part of the canvas whose
     /// layers changed, then encodes once. Falls back to a full draw when most of the canvas
     /// changed or the background moved.
-    fn render_incremental(&mut self, key: &CanvasKey, idx: usize) -> Result<Arc<EncodedImage>> {
+    fn render_incremental(
+        &mut self,
+        key: &CanvasKey,
+        idx: usize,
+        as_overlay: bool,
+    ) -> Result<OutputKind> {
         let idx = idx % self.timeline.len();
         let indices = &self.frame_indices[idx];
         let backdrop_idx = indices[self.layers.len()];
@@ -756,7 +829,11 @@ impl CanvasRenderer {
         let pm = match self.last.take() {
             Some(mut last)
                 if last.backdrop_idx == backdrop_idx
-                    && last.layer_keys.len() == layer_keys.len() =>
+                    && last.layer_keys.len() == layer_keys.len()
+                    && matches!(
+                        (&last.output, as_overlay),
+                        (OutputKind::Overlay(_), true) | (OutputKind::Frame(_), false)
+                    ) =>
             {
                 let dirty = (0..layer_keys.len())
                     .filter(|&i| last.layer_keys[i] != layer_keys[i])
@@ -765,10 +842,10 @@ impl CanvasRenderer {
                 match dirty {
                     // A different key that draws the same pixels: nothing to repaint or encode.
                     None => {
-                        let frame = Arc::clone(&last.frame);
+                        let output = last.output.clone();
                         last.layer_keys = layer_keys;
                         self.last = Some(last);
-                        return Ok(frame);
+                        return Ok(output);
                     }
                     Some(rect) if rect.area() * 2 <= i64::from(cw) * i64::from(ch) => {
                         self.repaint(&mut last.pm, rect, key, idx);
@@ -779,14 +856,28 @@ impl CanvasRenderer {
             }
             _ => self.render_pixmap(key, idx),
         };
-        let frame = Arc::new(finish_frame(&self.info, self.rotation, &pm, &self.quality)?);
+        let output = if as_overlay {
+            OutputKind::Overlay(Arc::new(encode_overlay_png(
+                &self.info,
+                self.rotation,
+                &pm,
+                self.overlay_max_bytes,
+            )?))
+        } else {
+            OutputKind::Frame(Arc::new(finish_frame(
+                &self.info,
+                self.rotation,
+                &pm,
+                &self.quality,
+            )?))
+        };
         self.last = Some(Composite {
             backdrop_idx,
             layer_keys,
             pm,
-            frame: Arc::clone(&frame),
+            output: output.clone(),
         });
-        Ok(frame)
+        Ok(output)
     }
 
     /// Redraws `rect` of `pm` from the background up: every layer that touches it is drawn
@@ -802,11 +893,15 @@ impl CanvasRenderer {
                 None => return,
             },
         };
-        copy_rect(
-            self.backdrop.frame(indices[self.layers.len()]),
-            rect,
-            &mut scratch,
-        );
+        if self.overlay_only {
+            clear_rect(rect, &mut scratch);
+        } else {
+            copy_rect(
+                self.backdrop.frame(indices[self.layers.len()]),
+                rect,
+                &mut scratch,
+            );
+        }
         for (i, layer) in self.layers.iter().enumerate() {
             if layer_bounds(layer, cw as i32, ch as i32).intersects(&rect) {
                 draw_layer(&mut scratch, layer, key, indices[i], &self.html_overlays);
@@ -820,6 +915,44 @@ impl CanvasRenderer {
         let pm = self.render_pixmap(key, idx);
         finish_frame(&self.info, self.rotation, &pm, &self.quality)
     }
+}
+
+/// Renders only the static background (solid color or dimmed image) of a canvas for two-layer
+/// displays.
+pub fn render_canvas_background_still(
+    info: &DisplayInfo,
+    background_color: Rgb,
+    background: Option<&Path>,
+    rotation: u16,
+) -> Result<EncodedImage> {
+    check_args(info, rotation)?;
+    let size = upright_size(info, rotation);
+    let backdrop = Backdrop::still(size, background, background_color)?;
+    finish_frame(
+        info,
+        rotation,
+        backdrop.frame(0),
+        &crate::QualityMemo::default(),
+    )
+}
+
+/// One-shot transparent PNG overlay render without cache (used by tests).
+pub fn render_canvas_overlay_png(
+    info: &DisplayInfo,
+    params: &CanvasParams,
+    rotation: u16,
+    readings: &[Option<(f32, SensorUnit)>],
+    max_bytes: Option<u32>,
+) -> Result<Vec<u8>> {
+    let decimals = params.slot_decimals();
+    let slots = readings
+        .iter()
+        .enumerate()
+        .map(|(i, r)| GaugeKey::from_reading_decimals(*r, decimals.get(i).copied().unwrap_or(0)))
+        .collect();
+    let r = CanvasRenderer::new_overlay(info, params.clone(), rotation, max_bytes)?;
+    let pm = r.render_pixmap(&CanvasKey::new(slots), 0);
+    encode_overlay_png(info, rotation, &pm, max_bytes)
 }
 
 fn resolve_label(label: Option<&str>, sensor: &str) -> String {
@@ -860,7 +993,21 @@ pub fn preview_canvas_jpeg(
     max_edge: u32,
     html_overlays: &[(usize, RgbaImage)],
 ) -> Result<Vec<u8>> {
-    let pm = render_preview_pixmap(info, params, rotation, key, html_overlays)?;
+    preview_canvas_jpeg_with_bg(info, params, rotation, key, max_edge, html_overlays, None)
+}
+
+/// Small upright JPEG of a canvas using an optional pre-decoded RGB still background (e.g. a
+/// video file's first frame).
+pub fn preview_canvas_jpeg_with_bg(
+    info: &DisplayInfo,
+    params: &CanvasParams,
+    rotation: u16,
+    key: &CanvasKey,
+    max_edge: u32,
+    html_overlays: &[(usize, RgbaImage)],
+    bg_rgb: Option<image::RgbImage>,
+) -> Result<Vec<u8>> {
+    let pm = render_preview_pixmap(info, params, rotation, key, html_overlays, bg_rgb)?;
     upright_jpeg(&pm, max_edge)
 }
 
@@ -873,8 +1020,9 @@ pub fn preview_canvas_png(
     key: &CanvasKey,
     max_edge: Option<u32>,
     html_overlays: &[(usize, RgbaImage)],
+    bg_rgb: Option<image::RgbImage>,
 ) -> Result<Vec<u8>> {
-    let pm = render_preview_pixmap(info, params, rotation, key, html_overlays)?;
+    let pm = render_preview_pixmap(info, params, rotation, key, html_overlays, bg_rgb)?;
     upright_png(&pm, max_edge)
 }
 
@@ -884,10 +1032,31 @@ fn render_preview_pixmap(
     rotation: u16,
     key: &CanvasKey,
     html_overlays: &[(usize, RgbaImage)],
+    bg_rgb: Option<image::RgbImage>,
 ) -> Result<Pixmap> {
     check_args(info, rotation)?;
     let size = upright_size(info, rotation);
-    let mut renderer = CanvasRenderer::build(info, params.clone(), rotation, size, true)?;
+    let mut renderer = if let Some(rgb) = bg_rgb {
+        let mut r = CanvasRenderer::build(
+            info,
+            params.clone(),
+            rotation,
+            size,
+            BackdropMode::Empty,
+            None,
+        )?;
+        r.backdrop = Backdrop::still_rgb(size, rgb)?;
+        r
+    } else {
+        CanvasRenderer::build(
+            info,
+            params.clone(),
+            rotation,
+            size,
+            BackdropMode::Still,
+            None,
+        )?
+    };
     for (idx, rgba) in html_overlays {
         renderer.set_html_overlay(*idx, rgba);
     }
@@ -1872,6 +2041,7 @@ mod tests {
             has_brightness: false,
             keepalive_ms: None,
             rotation_offset: 0,
+            layers: None,
         }
     }
 
@@ -2696,6 +2866,93 @@ mod tests {
     }
 
     #[test]
+    fn layer_split_puts_widgets_only_in_overlay_and_background_only_in_background() {
+        let mut info = test_info(48, 96); // native portrait 48x96, mounted sideways -> 96x48 upright
+        info.rotation_offset = 90;
+        info.format = ImageFormat::Rgb888;
+        let bg_color = Rgb::new(10, 40, 120);
+        // One bright green widget only in the top-left upright corner (0..20, 0..20).
+        let layer = CanvasLayer {
+            id: "bar".into(),
+            kind: CanvasLayerKind::Text {
+                text: "42".into(),
+                font_size: 16.0,
+                color: Rgb::new(0, 255, 0),
+                align: TextAlign::Center,
+            },
+            x: 0.0,
+            y: 0.0,
+            w: 32.0,
+            h: 24.0,
+            rotation: 0.0,
+            opacity: 1.0,
+            visible: true,
+            locked: false,
+        };
+        let html_layer = CanvasLayer {
+            id: "card".into(),
+            kind: CanvasLayerKind::Html {
+                widget: "stat-card".into(),
+                version: None,
+                params: serde_json::Map::new(),
+            },
+            x: 40.0,
+            y: 4.0,
+            w: 24.0,
+            h: 20.0,
+            rotation: 0.0,
+            opacity: 1.0,
+            visible: true,
+            locked: false,
+        };
+        let params = CanvasParams::new(bg_color, vec![layer, html_layer]).unwrap();
+
+        // Background layer: solid bg_color everywhere, zero widgets.
+        let bg = render_canvas_background_still(&info, params.background_color, None, 0).unwrap();
+        assert_eq!((bg.width, bg.height), (48, 96));
+        for px in bg.data.as_chunks::<3>().0 {
+            assert_eq!(*px, [10, 40, 120], "background must contain only bg_color");
+        }
+
+        // Overlay layer: transparent outside widgets, widget pixels inside widget box.
+        let mut r = CanvasRenderer::new_overlay(&info, params, 0, None).unwrap();
+        r.set_html_overlay(1, &RgbaImage::from_pixel(24, 20, Rgba([255, 60, 0, 255])));
+        let png_bytes = r.overlay_png_at(&CanvasKey::new(vec![]), 0).unwrap();
+        assert_eq!(&png_bytes[..8], b"\x89PNG\r\n\x1a\n");
+        let decoded = image::load_from_memory(&png_bytes).unwrap().into_rgba8();
+        assert_eq!(decoded.dimensions(), (48, 96));
+
+        // Upright (40..64, 4..24) rotated 90 deg CW into 48x96 -> x in [24..44), y in [40..64).
+        let inside = decoded.get_pixel(32, 50);
+        assert_eq!(inside.0[3], 255, "widget area must be opaque");
+        assert!(
+            inside.0[0] > 200,
+            "widget pixel must be widget color, not bg"
+        );
+
+        // Upright bottom-right (x=80, y=40) rotated 90 deg CW -> native (48-1-40=7, 80) is outside all widgets.
+        let outside = decoded.get_pixel(7, 80);
+        assert_eq!(
+            outside.0,
+            [0, 0, 0, 0],
+            "outside widgets must be fully transparent"
+        );
+
+        // Incremental partial repaint in overlay mode also matches full draw exactly.
+        let key2 = CanvasKey::new(vec![]).with_clock(Some(10), None, None);
+        r.set_html_overlay(1, &RgbaImage::from_pixel(24, 20, Rgba([0, 200, 255, 180])));
+        let png2 = r.overlay_png_at(&key2, 0).unwrap();
+        let want_pm = r.render_pixmap(&key2, 0);
+        let got_pm = &r.last.as_ref().unwrap().pm;
+        assert_eq!(want_pm.data(), got_pm.data());
+        let decoded2 = image::load_from_memory(&png2).unwrap().into_rgba8();
+        assert_eq!(decoded2.get_pixel(7, 80).0, [0, 0, 0, 0]);
+        let semi = decoded2.get_pixel(32, 50);
+        assert_eq!(semi.0[3], 180, "semi-transparent alpha preserved");
+        assert!(semi.0[2] > 230, "unpremultiplied blue channel preserved");
+    }
+
+    #[test]
     fn html_layer_without_overlay_draws_placeholder() {
         let layer: CanvasLayer = serde_json::from_value(serde_json::json!({
             "id": "h", "kind": {"type": "html", "widget": "ring", "params": {}},
@@ -2726,7 +2983,7 @@ mod tests {
         let empty_layer = CanvasLayer {
             id: "empty".into(),
             kind: CanvasLayerKind::Image {
-                path: "".into(),
+                path: String::new(),
                 fit: FitMode::Cover,
             },
             x: 10.0,
@@ -2739,8 +2996,15 @@ mod tests {
             locked: false,
         };
         let params_empty = CanvasParams::new(Rgb::BLACK, vec![empty_layer]).unwrap();
-        let r_empty =
-            CanvasRenderer::build(&test_info(140, 120), params_empty, 0, (140, 120), true).unwrap();
+        let r_empty = CanvasRenderer::build(
+            &test_info(140, 120),
+            params_empty,
+            0,
+            (140, 120),
+            BackdropMode::Still,
+            None,
+        )
+        .unwrap();
         let pm_empty = r_empty.render_pixmap(&CanvasKey::new(vec![]), 0);
         let lit_empty = pm_empty
             .pixels()
@@ -2769,9 +3033,15 @@ mod tests {
             locked: false,
         };
         let params_missing = CanvasParams::new(Rgb::BLACK, vec![missing_layer]).unwrap();
-        let r_missing =
-            CanvasRenderer::build(&test_info(140, 120), params_missing, 0, (140, 120), true)
-                .unwrap();
+        let r_missing = CanvasRenderer::build(
+            &test_info(140, 120),
+            params_missing,
+            0,
+            (140, 120),
+            BackdropMode::Still,
+            None,
+        )
+        .unwrap();
         let pm_missing = r_missing.render_pixmap(&CanvasKey::new(vec![]), 0);
         let lit_missing = pm_missing
             .pixels()

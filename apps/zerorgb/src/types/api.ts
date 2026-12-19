@@ -303,12 +303,22 @@ export type DisplayMode =
       background?: string | null;
       layers: CanvasLayer[];
     };
+export interface DisplayLayersCapability {
+  overlay_max_fps: number;
+  overlay_max_bytes?: number | null;
+  h264?: boolean;
+  h264_chunk_bytes?: number | null;
+  default_enabled?: boolean;
+}
+
 export interface DisplayState {
   mode: DisplayMode;
   /** 0..=100 */
   brightness?: number;
   /** Clockwise: 0, 90, 180 or 270. */
   rotation?: number;
+  /** Use hardware two-layer compositor when supported. Omitted = follow device default. */
+  hardware_layers?: boolean | null;
 }
 export interface DisplayInfo {
   id: string;
@@ -323,6 +333,8 @@ export interface DisplayInfo {
   keepalive_ms?: number | null;
   /** Clockwise mounting offset (0/90/180/270) applied after the user's rotation. */
   rotation_offset?: number;
+  /** Hardware two-layer compositor capability, if supported. */
+  layers?: DisplayLayersCapability | null;
 }
 
 // ---- core: device ----

@@ -40,6 +40,32 @@ pub struct DisplayInfo {
     /// compensate a panel that is mounted turned. The user sees the image upright at rotation 0.
     #[serde(default)]
     pub rotation_offset: u16,
+    /// Optional hardware two-layer compositor capabilities (static/H.264 background + PNG overlay).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layers: Option<DisplayLayersCapability>,
+}
+
+/// Hardware two-layer compositor capabilities declared by a display device.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DisplayLayersCapability {
+    /// Maximum overlay PNG updates per second accepted by the device.
+    pub overlay_max_fps: u32,
+    /// Maximum PNG overlay payload in bytes, if limited.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub overlay_max_bytes: Option<u32>,
+    /// Whether the background layer accepts H.264 Annex-B video streaming.
+    #[serde(default)]
+    pub h264: bool,
+    /// Maximum H.264 stream chunk size in bytes when `h264` is true.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub h264_chunk_bytes: Option<u32>,
+    /// Default value for per-screen `hardware_layers` when the user has not toggled it.
+    #[serde(default = "default_layers_enabled")]
+    pub default_enabled: bool,
+}
+
+fn default_layers_enabled() -> bool {
+    true
 }
 
 fn default_display_fps() -> u32 {
@@ -540,6 +566,19 @@ pub struct DisplayState {
     /// Clockwise rotation applied by the runtime before encoding: 0, 90, 180 or 270.
     #[serde(default)]
     pub rotation: u16,
+    /// Use hardware two-layer compositor (background + transparent widget overlay) when
+    /// supported by the display. `None` follows the device capability's `default_enabled`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hardware_layers: Option<bool>,
+}
+
+impl DisplayState {
+    /// Returns true if hardware two-layer compositing should be used for `info`.
+    pub fn use_hardware_layers(&self, info: &DisplayInfo) -> bool {
+        info.layers
+            .as_ref()
+            .is_some_and(|cap| self.hardware_layers.unwrap_or(cap.default_enabled))
+    }
 }
 
 fn d80() -> u8 {
@@ -552,6 +591,7 @@ impl Default for DisplayState {
             mode: DisplayMode::default(),
             brightness: 80,
             rotation: 0,
+            hardware_layers: None,
         }
     }
 }

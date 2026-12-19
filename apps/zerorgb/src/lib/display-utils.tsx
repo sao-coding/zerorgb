@@ -22,6 +22,7 @@ export interface DisplayDraft {
   fit: FitMode;
   rotation: number;
   brightness: number;
+  hardwareLayers?: boolean | null;
   canvasBackgroundColor: Rgb;
   canvasBackground: string | null;
   canvasLayers: CanvasLayer[];
@@ -55,6 +56,7 @@ export function toDisplayDraft(state?: DisplayState): DisplayDraft {
     fit: "cover",
     rotation: state?.rotation ?? 0,
     brightness: state?.brightness ?? 80,
+    hardwareLayers: state?.hardware_layers ?? null,
     canvasBackgroundColor: "#000000",
     canvasBackground: null,
     canvasLayers: [],
@@ -76,7 +78,11 @@ export function toDisplayDraft(state?: DisplayState): DisplayDraft {
 }
 
 export function toDisplayState(d: DisplayDraft): DisplayState | null {
-  const base = { brightness: d.brightness, rotation: d.rotation };
+  const base = {
+    brightness: d.brightness,
+    rotation: d.rotation,
+    ...(d.hardwareLayers != null ? { hardware_layers: d.hardwareLayers } : {}),
+  };
   if (d.kind === "off") return { mode: { mode: "off" }, ...base };
   if (d.kind === "color") return { mode: { mode: "color", color: d.color }, ...base };
   if (d.kind === "canvas") {
@@ -310,19 +316,23 @@ export function FitGlyph({ fit }: { fit: FitMode }) {
   );
 }
 
-export async function pickMediaFile(title?: string): Promise<string | null> {
+export const VIDEO_EXTENSIONS = ["mp4", "mov", "wmv", "avi", "mkv"];
+
+export async function pickMediaFile(title?: string, extensions: string[] = DISPLAY_EXTENSIONS): Promise<string | null> {
   const chosen = await open({
     multiple: false,
     directory: false,
     title: title ?? tr("displays.pickTitle"),
-    filters: [{ name: tr("displays.pickFilter"), extensions: DISPLAY_EXTENSIONS }],
+    filters: [{ name: tr("displays.pickFilter"), extensions }],
   });
   return typeof chosen === "string" ? chosen : null;
 }
 
-export async function pickCanvasAsset(title?: string): Promise<string | null> {
-  const chosen = await pickMediaFile(title);
+export async function pickCanvasAsset(title?: string, extensions?: string[]): Promise<string | null> {
+  const chosen = await pickMediaFile(title, extensions);
   if (!chosen) return null;
+  // Videos are referenced in place (large, transcoded by the runtime), images are copied into assets.
+  if (VIDEO_EXTENSIONS.includes(chosen.split(".").pop()?.toLowerCase() ?? "")) return chosen;
   return importCanvasAsset(chosen);
 }
 

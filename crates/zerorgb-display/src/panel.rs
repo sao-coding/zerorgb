@@ -638,6 +638,7 @@ mod tests {
             has_brightness: false,
             keepalive_ms: None,
             rotation_offset: offset,
+            layers: None,
         }
     }
 
