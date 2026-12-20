@@ -1,0 +1,28 @@
+zerorgb plugin: Gigabyte RGB Fusion 2 (USB mainboard lighting)
+
+This plugin is licensed AGPL-3.0-or-later (see LICENSE). Its protocol knowledge comes from
+OpenRGB, which is licensed GPL-2.0-or-later (compatible with AGPL-3.0-or-later). The original
+notices follow.
+
+----------------------------------------------------------------------------
+OpenRGB
+https://gitlab.com/CalcProgrammer1/OpenRGB
+Ported from commit 672e0667ef4ade3f3683af014200b13b6049e9aa (2026-12-06)
+
+Source files:
+  Controllers/GigabyteRGBFusion2USBController/GigabyteRGBFusion2USBController.cpp / .h
+  Controllers/GigabyteRGBFusion2USBController/RGBController_GigabyteRGBFusion2USB.cpp
+  Controllers/GigabyteRGBFusion2USBController/GigabyteFusion2USB_Devices.cpp / .h
+  Controllers/GigabyteRGBFusion2USBController/GigabyteRGBFusion2USBControllerDetect.cpp
+
+Authors named in those files:
+  jackun    (08 Jan 2020)
+  megadjc   (03 Sep 2026)
+  and the OpenRGB contributors ("This file is part of the OpenRGB project")
+
+Parts ported: the 0xCC feature-report framing, the info report layout (0x60), the
+controller reset / beat / LampArray / LED-count / built-in-effect commands, the effect
+register packet with its speed-to-period formulas, the apply packet, the direct ARGB packet
+(19 LEDs per packet, byte offset and count), the colour-order calibration decoding, the
+LED-count classes, the generic IT8297/IT5702 layout and the X570 AORUS ELITE layout.
+No OpenRGB source code is copied verbatim; main.luau is a new implementation in Luau.

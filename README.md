@@ -43,9 +43,11 @@ No admin rights or drivers are needed, except for RAM RGB, which needs PawnIO an
 | [`lianli-wireless`](plugins/lianli-wireless) | Lian Li wireless TX/RX, TL V2 / SL V3 LCD fans | Lighting, fan curves, RPM, 400×400 LCD |
 | [`lianli-universal-screen`](plugins/lianli-universal-screen) | Lian Li Universal Screen 8.8" | 480×1920 LCD, 60-LED ring |
 | [`asus-aura`](plugins/asus-aura) | ASUS Aura USB motherboards | Multi-zone lighting |
+| [`gigabyte-fusion2-usb`](plugins/gigabyte-fusion2-usb) | Gigabyte RGB Fusion 2 USB motherboards (IT8297 / IT5702) | Multi-zone lighting, D_LED headers per LED, hardware effects |
 | [`msi-mysticlight`](plugins/msi-mysticlight) | MSI Mystic Light USB motherboards (JRGB / JRAINBOW headers) | Multi-zone lighting, hardware effects |
 | [`asus-ene-gpu`](plugins/asus-ene-gpu) | ASUS graphics cards (ENE over GPU I2C) | Lighting |
 | [`asus-tuf-lc3-lcd`](plugins/asus-tuf-lc3-lcd) | ASUS TUF GAMING LC III 360 ARGB LCD | 320×320 LCD |
+| [`logitech-hidpp20-perkey`](plugins/logitech-hidpp20-perkey) | Logitech per-key keyboards on a LIGHTSPEED receiver (PRO X TKL, G915 TKL ...) | Per-key lighting |
 | [`keychron-qmk`](plugins/keychron-qmk) | Keychron QMK/ZMK keyboards | Per-key lighting, hardware effects |
 | [`royuan-keyboard`](plugins/royuan-keyboard) | Royuan keyboards (POJUN PK02, Epomaker TH80 Pro), wired and 2.4G | Hardware effects, per-key lighting |
 | built-in `zerorgb-ram` | DDR4/DDR5 RAM (ENE / Kingston / Corsair) | Lighting, needs PawnIO |

@@ -1,0 +1,22 @@
+{
+  "_meta": {
+    "name": "繁體中文"
+  },
+  "plugin": {
+    "name": "羅技 HID++ 2.0 逐鍵燈光鍵盤（LIGHTSPEED 接收器）"
+  },
+  "zone": {
+    "keys": "按鍵",
+    "extras": "其他燈"
+  },
+  "setting": {
+    "layout": {
+      "label": "鍵盤配列",
+      "description": "鍵盤的實體配列；韌體會同時回報兩種配列的按鍵。",
+      "option": {
+        "ansi": "ANSI（美式）",
+        "iso": "ISO（歐式）"
+      }
+    }
+  }
+}

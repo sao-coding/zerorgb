@@ -198,6 +198,9 @@ pub fn run() {
             commands::store::store_set_settings,
             commands::app_settings::get_app_settings,
             commands::app_settings::update_app_settings,
+            commands::app_settings::get_auto_profile_config,
+            commands::app_settings::set_auto_profile_config,
+            commands::app_settings::list_running_processes,
             commands::app_settings::config_dir_path,
             commands::app_settings::open_config_dir,
             commands::region::pick_region,
@@ -236,8 +239,14 @@ pub fn run() {
                 }
             };
 
+            let profiles = profiles::store::ProfileStore::load(
+                system::config_dir().map(|d| d.join("config.json")),
+            );
+            let (auto_rules, off_on_display_sleep) = profiles.auto_profile_config();
+            let auto_profile = system::auto_profile::AutoProfileManager::new();
+
             if let Some(rt) = &runtime {
-                system::power::spawn_power_listener(rt.clone());
+                system::power::spawn_power_listener(rt.clone(), off_on_display_sleep);
 
                 let cp: Arc<dyn ControlPlane> = rt.clone();
                 tauri::async_runtime::spawn(async move {
@@ -413,14 +422,20 @@ pub fn run() {
                 ),
             )));
             app.manage(commands::app_update::AppUpdateState::default());
+            let has_runtime = runtime.is_some();
             app.manage(AppState {
                 runtime,
                 startup_error,
                 profiles,
+                auto_profile: auto_profile.clone(),
                 mqtt,
                 http,
                 openrgb,
             });
+
+            if has_runtime {
+                auto_profile.sync_rules(app.handle(), auto_rules);
+            }
 
             system::build_tray(app, locale.as_deref())?;
             spawn_startup_checks(app.handle().clone());

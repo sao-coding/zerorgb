@@ -1,0 +1,24 @@
+id = "community.logitech-hidpp20-perkey"
+name = "Logitech HID++ 2.0 per-key keyboards (LIGHTSPEED receiver)"
+version = "0.1.0"
+api = "1"
+license = "AGPL-3.0-or-later"
+# Protocol knowledge: OpenRGB (GPL-2.0-or-later, compatible with AGPL-3.0-or-later), reimplemented
+# in Luau; see NOTICE.
+protocol_provenance = "gpl:OpenRGB@672e0667ef4ade3f3683af014200b13b6049e9aa"
+entry = "main.luau"
+permissions = ["hid"]
+# A full per-key frame over the radio is up to ~25 acknowledged packets plus a FrameEnd that
+# the keyboard may answer BUSY for a while. See README, "Timing".
+call_budget_ms = 500
+
+# LIGHTSPEED receiver 0xC547 (PRO X TKL, G915 TKL, G915 X, G515 ...): HID++ interface 2, the
+# long-report collection (usage 2). The short-report collection (usage 1) is not used.
+# One keyboard per receiver slot 1..6; the plugin drives the first one with per-key lighting.
+[[match]]
+vid = 0x046D
+pid = 0xC547
+usage_page = 0xFF00
+usage = 0x0002
+interface = 2
+display_name = "Logitech LIGHTSPEED receiver (per-key keyboard)"

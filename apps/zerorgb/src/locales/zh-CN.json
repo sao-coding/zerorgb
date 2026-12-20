@@ -236,6 +236,23 @@
     "appData": "配置文件 (config.json)",
     "appDataDescription": "应用设置、配置文件和偏好都存放在此文件夹的 config.json 中。",
     "openConfigDir": "打开文件夹",
+    "autoProfile": {
+      "title": "自动切换",
+      "description": "根据前台程序自动切换配置文件，并在显示器关闭时自动关灯。",
+      "offOnDisplaySleep": "显示器关闭时关灯",
+      "offOnDisplaySleepHint": "Windows 空闲关闭显示器时关闭所有灯效，屏幕亮起时自动恢复。",
+      "rules": "程序规则",
+      "noRules": "尚未设置任何规则。",
+      "exePlaceholder": "例如 cs2.exe",
+      "pickRunning": "从运行中程序选择…",
+      "refreshProcesses": "刷新运行中程序",
+      "selectProfile": "选择配置文件",
+      "missingProfile": "配置文件已不存在",
+      "add": "添加规则",
+      "deleteRule": "删除规则",
+      "duplicateExe": "{{exe}} 已存在对应规则",
+      "saved": "已保存自动切换设置"
+    },
     "httpApi": {
       "title": "本地 API",
       "description": "供脚本、Home Assistant 及本机或局域网内其他应用使用的 HTTP / WebSocket API。",
