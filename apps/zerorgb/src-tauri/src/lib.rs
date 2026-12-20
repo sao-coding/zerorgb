@@ -255,6 +255,29 @@ pub fn run() {
                     }
                 });
 
+                // Debounced (500 ms trailing) auto-save writer for config.json.
+                let autosave_notify = Arc::new(tokio::sync::Notify::new());
+                {
+                    let handle = app.handle().clone();
+                    let notify = Arc::clone(&autosave_notify);
+                    tauri::async_runtime::spawn(async move {
+                        loop {
+                            notify.notified().await;
+                            loop {
+                                tokio::select! {
+                                    () = tokio::time::sleep(std::time::Duration::from_millis(500)) => break,
+                                    () = notify.notified() => {}
+                                }
+                            }
+                            if let Some(st) = handle.try_state::<AppState>() {
+                                if let Err(e) = st.profiles.flush() {
+                                    tracing::warn!("profile auto-save failed: {}", e.message);
+                                }
+                            }
+                        }
+                    });
+                }
+
                 // Forward runtime events to the frontend (emit is a no-op without listeners).
                 let mut rx = rt.subscribe();
                 let handle = app.handle().clone();
@@ -272,10 +295,22 @@ pub fn run() {
                                                     .current_applied_id()
                                                     .or_else(|| st.profiles.active());
                                                 if let Some(active_id) = target_id {
-                                                    if st.profiles.needs_seed_from_live()
-                                                        || !st
+                                                    if st.profiles.needs_seed_from_live() {
+                                                        if st
                                                             .profiles
-                                                            .has_device(&active_id, &snap.info.id)
+                                                            .seed_active_from_live(vec![
+                                                                profiles::types::DeviceProfile::from_snapshot(snap),
+                                                            ])
+                                                            .is_ok()
+                                                        {
+                                                            let _ = handle.emit(
+                                                                commands::profiles::PROFILES_EVENT,
+                                                                st.profiles.changed_payload(),
+                                                            );
+                                                        }
+                                                    } else if !st
+                                                        .profiles
+                                                        .has_device(&active_id, &snap.info.id)
                                                     {
                                                         if let Ok(true) = st.profiles.upsert_device(
                                                             &active_id,
@@ -316,10 +351,11 @@ pub fn run() {
                                                     .current_applied_id()
                                                     .or_else(|| st.profiles.active());
                                                 if let Some(active_id) = target_id {
-                                                    if let Ok(true) = st.profiles.upsert_device(
+                                                    if st.profiles.upsert_device_deferred(
                                                         &active_id,
                                                         profiles::types::DeviceProfile::from_snapshot(snap),
                                                     ) {
+                                                        autosave_notify.notify_one();
                                                         let _ = handle.emit(
                                                             commands::profiles::PROFILES_EVENT,
                                                             st.profiles.changed_payload(),
@@ -359,7 +395,7 @@ pub fn run() {
             if let Some(rt) = &runtime {
                 if profiles.needs_seed_from_live() {
                     if let Ok(devices) = profiles::capture::capture(rt) {
-                        let _ = profiles.seed_default_if_needed(devices);
+                        let _ = profiles.seed_active_from_live(devices);
                     }
                 } else if let Some(active_id) = profiles.active() {
                     if let Ok(profile) = profiles.get(&active_id) {
@@ -505,7 +541,12 @@ pub fn run() {
             RunEvent::ExitRequested { api, code, .. } if code.is_none() => {
                 api.prevent_exit();
             }
-            RunEvent::Exit => system::shutdown_services(app),
+            RunEvent::Exit => {
+                if let Some(st) = app.try_state::<AppState>() {
+                    let _ = st.profiles.flush();
+                }
+                system::shutdown_services(app);
+            }
             _ => {}
         });
 }

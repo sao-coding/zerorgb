@@ -140,6 +140,9 @@ pub struct ConfigFile {
     /// App update version skipped by the user.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub skipped_update_version: Option<String>,
+    /// One-time migration marker for auto-saving into the active profile.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profiles_autosave: Option<u32>,
 }
 
 #[allow(
@@ -168,6 +171,7 @@ impl Default for ConfigFile {
             off_on_display_sleep: false,
             run_as_admin: false,
             skipped_update_version: None,
+            profiles_autosave: None,
         }
     }
 }

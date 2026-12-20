@@ -610,4 +610,146 @@ mod tests {
         rt2.shutdown();
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    #[test]
+    fn migration_with_stale_default_profile_preserves_live_state_and_updates_profile() {
+        use crate::profiles::store::DEFAULT_PROFILE_ID;
+        use crate::profiles::types::{ConfigFile, Profile, PROFILE_FORMAT, VERSION};
+
+        let dir =
+            std::env::temp_dir().join(format!("zerorgb-stale-default-mig-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let state_path = dir.join("state.json");
+        let config_path = dir.join("config.json");
+
+        // 1. Seed state.json with the user's real live state (rainbow_wave), different from #0080ff.
+        let live_argb0 = LightingMode::Effect {
+            effect: "rainbow_wave".into(),
+            params: EffectParams {
+                speed: 65,
+                smoothness: 9,
+                brightness: 70,
+                reverse: false,
+                colors: vec![Rgb::new(0xFF, 0x00, 0x40)],
+                values: BTreeMap::new(),
+            },
+        };
+        let rt_seed = start_test_runtime(state_path.clone(), Arc::new(Mutex::new(Vec::new())));
+        rt_seed
+            .execute(
+                Command::SetLighting {
+                    target: Target::Zone {
+                        device: DeviceId(AURA_ID.into()),
+                        zone: "argb0".into(),
+                    },
+                    mode: live_argb0.clone(),
+                    ttl_secs: None,
+                },
+                Origin::Ui,
+            )
+            .unwrap();
+        rt_seed.shutdown();
+
+        // 2. Write a pre-migration config.json with an existing stale p_default (#0080ff)
+        //    plus an absent offline device, and NO profiles_autosave marker.
+        let mut stale_lighting = BTreeMap::new();
+        stale_lighting.insert(
+            "argb0".to_owned(),
+            LightingMode::Static {
+                color: Rgb::new(0x00, 0x80, 0xFF),
+            },
+        );
+        let cfg = ConfigFile {
+            active_profile: Some(DEFAULT_PROFILE_ID.into()),
+            profiles: vec![Profile {
+                format: PROFILE_FORMAT.into(),
+                version: VERSION,
+                id: DEFAULT_PROFILE_ID.into(),
+                name: "Default".into(),
+                updated_at: 1000,
+                devices: vec![
+                    DeviceProfile {
+                        device: DeviceId(AURA_ID.into()),
+                        lighting: stale_lighting,
+                        fans: BTreeMap::new(),
+                        displays: BTreeMap::new(),
+                        settings: BTreeMap::new(),
+                        color_correction: Default::default(),
+                        flip: Default::default(),
+                    },
+                    DeviceProfile {
+                        device: DeviceId("community.other/offline1".into()),
+                        lighting: BTreeMap::new(),
+                        fans: BTreeMap::new(),
+                        displays: BTreeMap::new(),
+                        settings: BTreeMap::new(),
+                        color_correction: Default::default(),
+                        flip: Default::default(),
+                    },
+                ],
+            }],
+            profiles_autosave: None,
+            ..ConfigFile::default()
+        };
+        std::fs::write(&config_path, serde_json::to_vec_pretty(&cfg).unwrap()).unwrap();
+
+        // 3. First start of the new build: needs_seed_from_live() is true even though p_default exists.
+        let store = ProfileStore::load(Some(config_path.clone()));
+        assert!(store.needs_seed_from_live());
+
+        let applied_1 = Arc::new(Mutex::new(Vec::new()));
+        let rt1 = start_test_runtime(state_path.clone(), Arc::clone(&applied_1));
+        // Migration path: do NOT apply stale p_default; instead merge live state into p_default.
+        let live_devices = crate::profiles::capture::capture(&rt1).unwrap();
+        store.seed_active_from_live(live_devices).unwrap();
+
+        let Response::Devices(devs) = rt1.query(Query::Devices).unwrap() else {
+            panic!("expected devices");
+        };
+        let aura = devs.iter().find(|d| d.info.id.as_str() == AURA_ID).unwrap();
+        assert_eq!(aura.lighting.get("argb0").unwrap().mode, live_argb0);
+        assert!(
+            !applied_1.lock().unwrap().iter().any(|(z, m)| {
+                z == "argb0"
+                    && matches!(m, LightingMode::Static { color } if *color == Rgb::new(0x00, 0x80, 0xFF))
+            }),
+            "migration start must never apply stale #0080ff"
+        );
+
+        // p_default now has live_argb0 AND still keeps the absent offline device.
+        let updated_default = store.get(DEFAULT_PROFILE_ID).unwrap();
+        assert_eq!(
+            updated_default
+                .devices
+                .iter()
+                .find(|d| d.device.as_str() == AURA_ID)
+                .unwrap()
+                .lighting
+                .get("argb0"),
+            Some(&live_argb0)
+        );
+        assert!(updated_default
+            .devices
+            .iter()
+            .any(|d| d.device.as_str() == "community.other/offline1"));
+        rt1.shutdown();
+
+        // 4. Second start: marker is now set, so needs_seed_from_live() is false and startup applies live_argb0.
+        let store2 = ProfileStore::load(Some(config_path));
+        assert!(!store2.needs_seed_from_live());
+        let rt2 = start_test_runtime(state_path, Arc::new(Mutex::new(Vec::new())));
+        let p2 = store2.get(DEFAULT_PROFILE_ID).unwrap();
+        apply(&rt2, &p2);
+        let Response::Devices(devs2) = rt2.query(Query::Devices).unwrap() else {
+            panic!("expected devices");
+        };
+        let aura2 = devs2
+            .iter()
+            .find(|d| d.info.id.as_str() == AURA_ID)
+            .unwrap();
+        assert_eq!(aura2.lighting.get("argb0").unwrap().mode, live_argb0);
+        rt2.shutdown();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

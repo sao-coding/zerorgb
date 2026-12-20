@@ -48,6 +48,7 @@ pub fn apply_profile(app: &AppHandle, state: &AppState, id: String) -> Result<()
     let profile = state.profiles.get(&id)?;
     let rt = state.runtime()?;
     state.auto_profile.on_manual_profile_change();
+    state.profiles.clear_seed_from_live();
     state.profiles.set_active(Some(id))?;
     let _apply = state.begin_apply();
     let touched = apply::apply(rt, &profile);
