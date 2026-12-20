@@ -89,6 +89,103 @@ pub fn apply_device(rt: &Runtime, profile: &Profile, device_id: &DeviceId) -> bo
     true
 }
 
+pub(crate) enum EventSyncOutcome {
+    None,
+    ProfilesChanged { schedule_autosave: bool },
+}
+
+/// Handle a runtime event for profile synchronization:
+/// - On `DeviceAdded`: either seed live state during one-time migration / for unseen devices,
+///   or apply the active profile's entry for that device (logging at info).
+/// - On `StateChanged` (outside `apply_depth` guards): defer-upsert into the active profile.
+pub(crate) fn handle_runtime_event(
+    rt: &Runtime,
+    profiles: &crate::profiles::store::ProfileStore,
+    auto_profile: &crate::system::auto_profile::AutoProfileManager,
+    apply_depth: &std::sync::atomic::AtomicUsize,
+    ev: &zerorgb_api::Event,
+) -> (EventSyncOutcome, Option<DeviceId>) {
+    use std::sync::atomic::Ordering;
+    let target_id = auto_profile
+        .current_applied_id()
+        .or_else(|| profiles.active());
+    let Some(active_id) = target_id else {
+        return (EventSyncOutcome::None, None);
+    };
+
+    match ev {
+        zerorgb_api::Event::DeviceAdded(snap) => {
+            if profiles.needs_seed_from_live() {
+                if profiles
+                    .seed_active_from_live(vec![
+                        crate::profiles::types::DeviceProfile::from_snapshot(snap),
+                    ])
+                    .is_ok()
+                {
+                    tracing::info!(
+                        "migration: seeded device {} into active profile {:?}",
+                        snap.info.id,
+                        active_id
+                    );
+                    return (
+                        EventSyncOutcome::ProfilesChanged {
+                            schedule_autosave: false,
+                        },
+                        None,
+                    );
+                }
+            } else if !profiles.has_device(&active_id, &snap.info.id) {
+                if let Ok(true) = profiles.upsert_device(
+                    &active_id,
+                    crate::profiles::types::DeviceProfile::from_snapshot(snap),
+                ) {
+                    tracing::info!(
+                        "captured new device {} into active profile {:?}",
+                        snap.info.id,
+                        active_id
+                    );
+                    return (
+                        EventSyncOutcome::ProfilesChanged {
+                            schedule_autosave: false,
+                        },
+                        None,
+                    );
+                }
+            } else if let Ok(profile) = profiles.get(&active_id) {
+                apply_depth.fetch_add(1, Ordering::Acquire);
+                let applied = apply_device(rt, &profile, &snap.info.id);
+                apply_depth.fetch_sub(1, Ordering::Release);
+                if applied {
+                    tracing::info!(
+                        "applied active profile {:?} to added device {}",
+                        profile.name,
+                        snap.info.id
+                    );
+                    return (EventSyncOutcome::None, Some(snap.info.id.clone()));
+                }
+            }
+            (EventSyncOutcome::None, None)
+        }
+        zerorgb_api::Event::StateChanged(snap) => {
+            if apply_depth.load(Ordering::Acquire) == 0
+                && profiles.upsert_device_deferred(
+                    &active_id,
+                    crate::profiles::types::DeviceProfile::from_snapshot(snap),
+                )
+            {
+                return (
+                    EventSyncOutcome::ProfilesChanged {
+                        schedule_autosave: true,
+                    },
+                    None,
+                );
+            }
+            (EventSyncOutcome::None, None)
+        }
+        _ => (EventSyncOutcome::None, None),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -750,6 +847,222 @@ mod tests {
             .unwrap();
         assert_eq!(aura2.lighting.get("argb0").unwrap().mode, live_argb0);
         rt2.shutdown();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn delayed_device_arrival_applies_active_profile_without_autosave_clobber() {
+        use crate::profiles::store::PROFILES_AUTOSAVE_VERSION;
+        use crate::profiles::types::{ConfigFile, Profile, PROFILE_FORMAT, VERSION};
+        use crate::system::auto_profile::AutoProfileManager;
+        use std::sync::atomic::AtomicUsize;
+
+        struct DynamicHidBackend {
+            devices: Arc<Mutex<Vec<HidDeviceInfo>>>,
+        }
+        impl HidBackend for DynamicHidBackend {
+            fn name(&self) -> &'static str {
+                "dynamic-fake"
+            }
+            fn enumerate(&self) -> zerorgb_core::Result<Vec<HidDeviceInfo>> {
+                Ok(self.devices.lock().unwrap().clone())
+            }
+            fn open(&self, info: &HidDeviceInfo) -> zerorgb_core::Result<Box<dyn HidDevice>> {
+                Ok(Box::new(FakeHid(info.clone())))
+            }
+        }
+
+        let dir =
+            std::env::temp_dir().join(format!("zerorgb-delayed-arrival-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let state_path = dir.join("state.json");
+        let config_path = dir.join("config.json");
+
+        // 1. Seed state.json with an older pre-apply state (#0080ff).
+        let rt_seed = start_test_runtime(state_path.clone(), Arc::new(Mutex::new(Vec::new())));
+        rt_seed
+            .execute(
+                Command::SetLighting {
+                    target: Target::Zone {
+                        device: DeviceId(AURA_ID.into()),
+                        zone: "argb0".into(),
+                    },
+                    mode: LightingMode::Static {
+                        color: Rgb::new(0x00, 0x80, 0xFF),
+                    },
+                    ttl_secs: None,
+                },
+                Origin::Ui,
+            )
+            .unwrap();
+        rt_seed.shutdown();
+
+        // 2. Write config.json with active profile "test" (#ff0040) and migration already done.
+        let profile_color = LightingMode::Static {
+            color: Rgb::new(0xFF, 0x00, 0x40),
+        };
+        let mut test_lighting = BTreeMap::new();
+        test_lighting.insert("argb0".to_owned(), profile_color.clone());
+        let cfg = ConfigFile {
+            active_profile: Some("p_test".into()),
+            profiles: vec![Profile {
+                format: PROFILE_FORMAT.into(),
+                version: VERSION,
+                id: "p_test".into(),
+                name: "test".into(),
+                updated_at: 1000,
+                devices: vec![DeviceProfile {
+                    device: DeviceId(AURA_ID.into()),
+                    lighting: test_lighting,
+                    fans: BTreeMap::new(),
+                    displays: BTreeMap::new(),
+                    settings: BTreeMap::new(),
+                    color_correction: Default::default(),
+                    flip: Default::default(),
+                }],
+            }],
+            profiles_autosave: Some(PROFILES_AUTOSAVE_VERSION),
+            ..ConfigFile::default()
+        };
+        std::fs::write(&config_path, serde_json::to_vec_pretty(&cfg).unwrap()).unwrap();
+
+        let store = ProfileStore::load(Some(config_path));
+        assert!(!store.needs_seed_from_live());
+        let auto_profile = AutoProfileManager::new();
+        let apply_depth = AtomicUsize::new(0);
+
+        // 3. Start runtime with 0 devices present at startup (simulating delayed USB enumeration).
+        let hid_devices = Arc::new(Mutex::new(Vec::new()));
+        let applied = Arc::new(Mutex::new(Vec::new()));
+        let rt = Runtime::start_with(
+            RuntimeConfig {
+                plugin_dirs: vec![],
+                state_path,
+                enable_hidapi: false,
+                enable_usb: false,
+                enable_gpu_i2c: false,
+                enable_smbus_ram: false,
+                enable_serial: false,
+                enable_virtual_demo: false,
+            },
+            vec![Arc::new(DynamicHidBackend {
+                devices: Arc::clone(&hid_devices),
+            })],
+            vec![],
+            vec![Arc::new(FakeAuraFactory {
+                applied: Arc::clone(&applied),
+            })],
+            vec![],
+        )
+        .unwrap();
+        let mut rx = rt.subscribe();
+
+        // Confirm 0 devices initially.
+        let Response::Devices(initial_devs) = rt.query(Query::Devices).unwrap() else {
+            panic!("expected devices");
+        };
+        assert_eq!(initial_devs.len(), 0);
+
+        // 4. Device arrives after startup.
+        hid_devices.lock().unwrap().push(aura_hid_descriptor());
+        rt.execute(Command::Rescan, Origin::Ui).unwrap();
+
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let mut saw_added = false;
+        while Instant::now() < deadline {
+            match rx.try_recv() {
+                Ok(ev) => {
+                    let is_added = matches!(ev, zerorgb_api::Event::DeviceAdded(_));
+                    let (_outcome, emit_dev) =
+                        handle_runtime_event(&rt, &store, &auto_profile, &apply_depth, &ev);
+                    if is_added {
+                        assert_eq!(emit_dev, Some(DeviceId(AURA_ID.into())));
+                        saw_added = true;
+                        break;
+                    }
+                }
+                Err(_) => std::thread::sleep(Duration::from_millis(10)),
+            }
+        }
+        assert!(saw_added, "DeviceAdded was not received after rescan");
+
+        // Drain any StateChanged events emitted by apply_device: they must NOT overwrite "test"
+        // with the pre-apply #0080ff live state.
+        std::thread::sleep(Duration::from_millis(50));
+        while let Ok(ev) = rx.try_recv() {
+            let _ = handle_runtime_event(&rt, &store, &auto_profile, &apply_depth, &ev);
+        }
+
+        // Verify runtime and profile both have #ff0040 (not pre-apply #0080ff).
+        let Response::Devices(devs) = rt.query(Query::Devices).unwrap() else {
+            panic!("expected devices");
+        };
+        let aura = devs.iter().find(|d| d.info.id.as_str() == AURA_ID).unwrap();
+        assert_eq!(aura.lighting.get("argb0").unwrap().mode, profile_color);
+        assert_eq!(
+            store
+                .get("p_test")
+                .unwrap()
+                .devices
+                .iter()
+                .find(|d| d.device.as_str() == AURA_ID)
+                .unwrap()
+                .lighting
+                .get("argb0"),
+            Some(&profile_color)
+        );
+
+        // 5. Subsequent user edit DOES auto-save into "test".
+        let user_edit = LightingMode::Static {
+            color: Rgb::new(0x00, 0xFF, 0x80),
+        };
+        rt.execute(
+            Command::SetLighting {
+                target: Target::Zone {
+                    device: DeviceId(AURA_ID.into()),
+                    zone: "argb0".into(),
+                },
+                mode: user_edit.clone(),
+                ttl_secs: None,
+            },
+            Origin::Ui,
+        )
+        .unwrap();
+        let mut saved = false;
+        let deadline2 = Instant::now() + Duration::from_secs(2);
+        while Instant::now() < deadline2 {
+            if let Ok(ev) = rx.try_recv() {
+                if let (
+                    EventSyncOutcome::ProfilesChanged {
+                        schedule_autosave: true,
+                    },
+                    _,
+                ) = handle_runtime_event(&rt, &store, &auto_profile, &apply_depth, &ev)
+                {
+                    saved = true;
+                    break;
+                }
+            } else {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        }
+        assert!(saved, "user edit after DeviceAdded should auto-save");
+        store.flush().unwrap();
+        assert_eq!(
+            store
+                .get("p_test")
+                .unwrap()
+                .devices
+                .iter()
+                .find(|d| d.device.as_str() == AURA_ID)
+                .unwrap()
+                .lighting
+                .get("argb0"),
+            Some(&user_edit)
+        );
+
+        rt.shutdown();
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

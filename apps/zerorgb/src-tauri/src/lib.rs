@@ -286,86 +286,36 @@ pub fn run() {
                     loop {
                         match rx.recv().await {
                             Ok(ev) => {
-                                match ev {
-                                    zerorgb_api::Event::DeviceAdded(ref snap) => {
-                                        if let Some(st) = handle.try_state::<AppState>() {
-                                            if let Some(rt) = &st.runtime {
-                                                let target_id = st
-                                                    .auto_profile
-                                                    .current_applied_id()
-                                                    .or_else(|| st.profiles.active());
-                                                if let Some(active_id) = target_id {
-                                                    if st.profiles.needs_seed_from_live() {
-                                                        if st
-                                                            .profiles
-                                                            .seed_active_from_live(vec![
-                                                                profiles::types::DeviceProfile::from_snapshot(snap),
-                                                            ])
-                                                            .is_ok()
-                                                        {
-                                                            let _ = handle.emit(
-                                                                commands::profiles::PROFILES_EVENT,
-                                                                st.profiles.changed_payload(),
-                                                            );
-                                                        }
-                                                    } else if !st
-                                                        .profiles
-                                                        .has_device(&active_id, &snap.info.id)
-                                                    {
-                                                        if let Ok(true) = st.profiles.upsert_device(
-                                                            &active_id,
-                                                            profiles::types::DeviceProfile::from_snapshot(snap),
-                                                        ) {
-                                                            let _ = handle.emit(
-                                                                commands::profiles::PROFILES_EVENT,
-                                                                st.profiles.changed_payload(),
-                                                            );
-                                                        }
-                                                    } else if let Ok(profile) =
-                                                        st.profiles.get(&active_id)
-                                                    {
-                                                        let _apply = st.begin_apply();
-                                                        if profiles::apply::apply_device(
-                                                            rt,
-                                                            &profile,
-                                                            &snap.info.id,
-                                                        ) {
-                                                            profiles::emit_device_states(
-                                                                &handle,
-                                                                rt,
-                                                                std::slice::from_ref(&snap.info.id),
-                                                            );
-                                                        }
-                                                    }
-                                                }
+                                if let Some(st) = handle.try_state::<AppState>() {
+                                    if let Some(rt) = &st.runtime {
+                                        let (outcome, emit_dev) =
+                                            profiles::apply::handle_runtime_event(
+                                                rt,
+                                                &st.profiles,
+                                                &st.auto_profile,
+                                                &st.apply_depth,
+                                                &ev,
+                                            );
+                                        if let Some(dev_id) = emit_dev {
+                                            profiles::emit_device_states(
+                                                &handle,
+                                                rt,
+                                                std::slice::from_ref(&dev_id),
+                                            );
+                                        }
+                                        if let profiles::apply::EventSyncOutcome::ProfilesChanged {
+                                            schedule_autosave,
+                                        } = outcome
+                                        {
+                                            if schedule_autosave {
+                                                autosave_notify.notify_one();
                                             }
+                                            let _ = handle.emit(
+                                                commands::profiles::PROFILES_EVENT,
+                                                st.profiles.changed_payload(),
+                                            );
                                         }
                                     }
-                                    zerorgb_api::Event::StateChanged(ref snap) => {
-                                        if let Some(st) = handle.try_state::<AppState>() {
-                                            if st.apply_depth.load(std::sync::atomic::Ordering::Acquire)
-                                                == 0
-                                            {
-                                                let target_id = st
-                                                    .auto_profile
-                                                    .current_applied_id()
-                                                    .or_else(|| st.profiles.active());
-                                                if let Some(active_id) = target_id {
-                                                    if st.profiles.upsert_device_deferred(
-                                                        &active_id,
-                                                        profiles::types::DeviceProfile::from_snapshot(snap),
-                                                    ) {
-                                                        autosave_notify.notify_one();
-                                                        let _ = handle.emit(
-                                                            commands::profiles::PROFILES_EVENT,
-                                                            st.profiles.changed_payload(),
-                                                        );
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                    _ => {}
                                 }
                                 let _ = handle.emit(EVENT_NAME, ev);
                             }
@@ -389,22 +339,6 @@ pub fn run() {
                         } else {
                             let _ = mgr.disable();
                         }
-                    }
-                }
-            }
-            if let Some(rt) = &runtime {
-                if profiles.needs_seed_from_live() {
-                    if let Ok(devices) = profiles::capture::capture(rt) {
-                        let _ = profiles.seed_active_from_live(devices);
-                    }
-                } else if let Some(active_id) = profiles.active() {
-                    if let Ok(profile) = profiles.get(&active_id) {
-                        let touched = profiles::apply::apply(rt, &profile);
-                        tracing::info!(
-                            "applied active profile {:?} to {} device(s) on startup",
-                            profile.name,
-                            touched.len()
-                        );
                     }
                 }
             }
