@@ -1,7 +1,7 @@
 <div align="center">
   <img src="apps/zerorgb/logo.svg" alt="zerorgb logo" width="84" height="84" />
   <h1>zerorgb</h1>
-  <p><strong>轻量的 Windows RGB、风扇与 LCD 控制工具，硬件支持以沙箱化的 Luau 插件编写。</strong></p>
+  <p><strong>轻量的 Windows RGB 灯光控制工具，部分设备也支持风扇与 LCD，硬件支持以沙箱化的 Luau 插件编写。</strong></p>
   <p><a href="README.md">English</a> | <a href="README.zh-TW.md">繁體中文</a> | <strong>简体中文</strong></p>
   <p>
     <a href="https://github.com/sao-coding/zerorgb/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/sao-coding/zerorgb/ci.yml?branch=main&style=flat-square&label=CI" alt="CI" /></a>
@@ -11,10 +11,10 @@
   </p>
 </div>
 
-zerorgb 用来取代 Armoury Crate、L-Connect 3 这类原厂软件。关闭窗口后 WebView 会被释放，只留下约 5 MB 的托盘进程，继续维持灯效、风扇曲线和 LCD 仪表，并在睡眠唤醒后自动恢复。
+zerorgb 以灯光为主，支持哪些设备由插件决定，目前支持的列在下方。关闭窗口后 WebView 会被释放，只留下约 5 MB 的托盘进程，继续维持灯效、风扇曲线和 LCD 仪表，并在睡眠唤醒后自动恢复。
 
 > [!NOTE]
-> v0.1，积极开发中。
+> v0.3，积极开发中。
 
 <table>
   <tr>
@@ -34,7 +34,11 @@ zerorgb 用来取代 Armoury Crate、L-Connect 3 这类原厂软件。关闭窗�
 | `zerorgb-*-windows-x64-portable.zip` | `zerorgb-app.exe`（GUI）+ `zerorgb.exe`（CLI）+ `plugins/` |
 | `zerorgb-*-windows-x64-cli.zip` | 只有 CLI |
 
-不需要管理员权限或驱动程序。唯一例外是内存 RGB，需要 PawnIO 和管理员权限，见 [docs/pawnio-and-ram.md](docs/pawnio-and-ram.md)。自定义 LCD 屏幕与 HTML 小组件请看 [docs/widgets.md](docs/widgets.md)（[繁體中文](docs/widgets.zh-TW.md)），投稿请看 [docs/widgets-contributing.md](docs/widgets-contributing.md)。
+不需要管理员权限或驱动程序。例外是内存 RGB、CPU 温度和主板风扇转速，需要 PawnIO 和管理员权限，见 [docs/pawnio-and-ram.md](docs/pawnio-and-ram.md)。自定义 LCD 屏幕与 HTML 小组件请看 [docs/widgets.md](docs/widgets.md)（[繁體中文](docs/widgets.zh-TW.md)），投稿请看 [docs/widgets-contributing.md](docs/widgets-contributing.md)。
+
+## 灯效
+
+内置 55 种灯效，包括随音乐变化的灯效和屏幕同步（ScreenMirror）。只有在用到它们的灯效开着时，才会采集音频或屏幕。灯效也是 Luau 脚本，可以自己写，见 [docs/effect-plugins.md](docs/effect-plugins.md) 和 [docs/signals.md](docs/signals.md)。
 
 ## 支持的硬件
 
@@ -50,9 +54,10 @@ zerorgb 用来取代 Armoury Crate、L-Connect 3 这类原厂软件。关闭窗�
 | [`logitech-hidpp20-perkey`](plugins/logitech-hidpp20-perkey) | 使用 LIGHTSPEED 接收器的罗技逐键灯光键盘（PRO X TKL、G915 TKL…） | 逐键灯效 |
 | [`keychron-qmk`](plugins/keychron-qmk) | Keychron QMK/ZMK 键盘 | 逐键灯效、硬件效果 |
 | [`royuan-keyboard`](plugins/royuan-keyboard) | Royuan 键盘（POJUN PK02、Epomaker TH80 Pro），有线与 2.4G | 硬件效果、逐键灯效 |
+| [`skydimo-serial`](plugins/skydimo-serial) | Skydimo USB 串口显示器背光灯条 | 灯效 |
 | 内置 `zerorgb-ram` | DDR4/DDR5 内存（ENE / Kingston / Corsair） | 灯效，需要 PawnIO |
 
-放在 `%APPDATA%\zerorgb\plugins` 的插件，会覆盖同 id 的内置插件。编写插件请看 [docs/plugin-api.md](docs/plugin-api.md)。
+app 本身不附插件，请从插件商店（插件 → 商店）安装，商店会推荐检测到的设备需要的插件。插件装在 `%APPDATA%\zerorgb\plugins`，exe 旁边的 `plugins` 文件夹也会加载，供手动安装。编写插件请看 [docs/plugin-api.md](docs/plugin-api.md)。
 
 ## CLI
 
@@ -160,7 +165,7 @@ npx tauri build --no-bundle   # 生成 target\release\zerorgb-app.exe
 | `designs/` | 内置与商店屏幕设计 |
 | `examples/plugins/` | 虚拟演示设备 |
 
-更多：[CONTRIBUTING.md](CONTRIBUTING.md) · [HTTP/WS API](docs/api.md) · [OpenRGB 服务器](docs/openrgb.md) · [MQTT](docs/mqtt.md) · [Home Assistant](integrations/home-assistant/README.md) · [传感器与屏幕](docs/sensors-and-displays.md)
+更多：[CONTRIBUTING.md](CONTRIBUTING.md) · [HTTP/WS API](docs/api.md) · [OpenRGB 服务器](docs/openrgb.md) · [MQTT](docs/mqtt.md) · [Home Assistant](integrations/home-assistant/README.md) · [传感器与屏幕](docs/sensors-and-displays.md) · [灯效插件](docs/effect-plugins.md) · [信号](docs/signals.md) · [插件商店](docs/plugin-store.md)
 
 ## 许可证
 

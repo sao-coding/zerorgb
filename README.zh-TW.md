@@ -1,7 +1,7 @@
 <div align="center">
   <img src="apps/zerorgb/logo.svg" alt="zerorgb logo" width="84" height="84" />
   <h1>zerorgb</h1>
-  <p><strong>輕量的 Windows RGB、風扇與 LCD 控制工具，硬體支援以沙箱化的 Luau 外掛撰寫。</strong></p>
+  <p><strong>輕量的 Windows RGB 燈光控制工具，部分裝置也支援風扇與 LCD，硬體支援以沙箱化的 Luau 外掛撰寫。</strong></p>
   <p><a href="README.md">English</a> | <strong>繁體中文</strong> | <a href="README.zh-CN.md">简体中文</a></p>
   <p>
     <a href="https://github.com/sao-coding/zerorgb/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/sao-coding/zerorgb/ci.yml?branch=main&style=flat-square&label=CI" alt="CI" /></a>
@@ -11,10 +11,10 @@
   </p>
 </div>
 
-zerorgb 用來取代 Armoury Crate、L-Connect 3 這類原廠軟體。關閉視窗後 WebView 會被釋放，只留下約 5 MB 的系統匣程序，繼續維持燈效、風扇曲線和 LCD 儀表，並在睡眠喚醒後自動恢復。
+zerorgb 以燈光為主，支援哪些裝置由外掛決定，目前支援的列在下方。關閉視窗後 WebView 會被釋放，只留下約 5 MB 的系統匣程序，繼續維持燈效、風扇曲線和 LCD 儀表，並在睡眠喚醒後自動恢復。
 
 > [!NOTE]
-> v0.1，積極開發中。
+> v0.3，積極開發中。
 
 <table>
   <tr>
@@ -34,7 +34,11 @@ zerorgb 用來取代 Armoury Crate、L-Connect 3 這類原廠軟體。關閉視�
 | `zerorgb-*-windows-x64-portable.zip` | `zerorgb-app.exe`（GUI）+ `zerorgb.exe`（CLI）+ `plugins/` |
 | `zerorgb-*-windows-x64-cli.zip` | 只有 CLI |
 
-不需要系統管理員權限或驅動程式。唯一例外是記憶體 RGB，需要 PawnIO 和系統管理員權限，見 [docs/pawnio-and-ram.md](docs/pawnio-and-ram.md)。自訂 LCD 螢幕與 HTML 小工具請看 [docs/widgets.zh-TW.md](docs/widgets.zh-TW.md)（[English](docs/widgets.md)），投稿請看 [docs/widgets-contributing.zh-TW.md](docs/widgets-contributing.zh-TW.md)。
+不需要系統管理員權限或驅動程式。例外是記憶體 RGB、CPU 溫度和主機板風扇轉速，需要 PawnIO 和系統管理員權限，見 [docs/pawnio-and-ram.md](docs/pawnio-and-ram.md)。自訂 LCD 螢幕與 HTML 小工具請看 [docs/widgets.zh-TW.md](docs/widgets.zh-TW.md)（[English](docs/widgets.md)），投稿請看 [docs/widgets-contributing.zh-TW.md](docs/widgets-contributing.zh-TW.md)。
+
+## 燈效
+
+內建 55 種燈效，包含跟著音樂變化的燈效和螢幕同步（ScreenMirror）。只有在用到它們的燈效開著時，才會擷取音訊或螢幕。燈效也是 Luau 腳本，可以自己寫，見 [docs/effect-plugins.md](docs/effect-plugins.md) 和 [docs/signals.md](docs/signals.md)。
 
 ## 支援硬體
 
@@ -50,9 +54,10 @@ zerorgb 用來取代 Armoury Crate、L-Connect 3 這類原廠軟體。關閉視�
 | [`logitech-hidpp20-perkey`](plugins/logitech-hidpp20-perkey) | 使用 LIGHTSPEED 接收器的羅技逐鍵燈光鍵盤（PRO X TKL、G915 TKL…） | 逐鍵燈效 |
 | [`keychron-qmk`](plugins/keychron-qmk) | Keychron QMK/ZMK 鍵盤 | 逐鍵燈效、硬體效果 |
 | [`royuan-keyboard`](plugins/royuan-keyboard) | Royuan 鍵盤（POJUN PK02、Epomaker TH80 Pro），有線與 2.4G | 硬體效果、逐鍵燈效 |
+| [`skydimo-serial`](plugins/skydimo-serial) | Skydimo USB 序列埠螢幕背光燈條 | 燈效 |
 | 內建 `zerorgb-ram` | DDR4/DDR5 記憶體（ENE / Kingston / Corsair） | 燈效，需要 PawnIO |
 
-放在 `%APPDATA%\zerorgb\plugins` 的外掛，會覆蓋同 id 的內建外掛。撰寫外掛請看 [docs/plugin-api.md](docs/plugin-api.md)。
+app 本身不附外掛，請從外掛商店（外掛 → 商店）安裝，商店會推薦偵測到的裝置需要的外掛。外掛裝在 `%APPDATA%\zerorgb\plugins`，exe 旁邊的 `plugins` 資料夾也會載入，供手動安裝。撰寫外掛請看 [docs/plugin-api.md](docs/plugin-api.md)。
 
 ## CLI
 
@@ -160,7 +165,7 @@ npx tauri build --no-bundle   # 產出 target\release\zerorgb-app.exe
 | `designs/` | 內建與商店螢幕設計 |
 | `examples/plugins/` | 虛擬示範裝置 |
 
-更多：[CONTRIBUTING.md](CONTRIBUTING.md) · [HTTP/WS API](docs/api.md) · [OpenRGB 伺服器](docs/openrgb.md) · [MQTT](docs/mqtt.md) · [Home Assistant](integrations/home-assistant/README.md) · [感測器與螢幕](docs/sensors-and-displays.md)
+更多：[CONTRIBUTING.md](CONTRIBUTING.md) · [HTTP/WS API](docs/api.md) · [OpenRGB 伺服器](docs/openrgb.md) · [MQTT](docs/mqtt.md) · [Home Assistant](integrations/home-assistant/README.md) · [感測器與螢幕](docs/sensors-and-displays.md) · [燈效外掛](docs/effect-plugins.md) · [訊號](docs/signals.md) · [外掛商店](docs/plugin-store.md)
 
 ## 授權
 
