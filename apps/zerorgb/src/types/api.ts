@@ -162,9 +162,11 @@ export interface ValueSource {
   min?: number;
   max?: number;
   decimals?: number;
+  /** Stretch min/max to the readings seen so far (panel cards). */
+  auto_scale?: boolean;
 }
 export type Paint = { type: "solid"; color: Rgb } | { type: "gradient"; from: Rgb; to: Rgb };
-export type RingStyle = "full" | "arc";
+export type RingStyle = "full" | "arc" | "minimal";
 export type BarStyle = "stacked" | "inline";
 export type ClockFormat = "hh_mm" | "hh_mm_ss" | "h12_mm";
 export type DateFormat = "iso" | "dots" | "weekday" | "long";
@@ -191,6 +193,7 @@ export type CanvasLayerKind =
       track: Rgb;
       thickness?: number;
       text?: TextStyle;
+      card?: boolean;
     }
   | {
       type: "bar";
@@ -201,6 +204,7 @@ export type CanvasLayerKind =
       fill: Paint;
       track: Rgb;
       text?: TextStyle;
+      card?: boolean;
     }
   | {
       type: "value";
@@ -209,16 +213,26 @@ export type CanvasLayerKind =
       unit?: string | null;
       text?: TextStyle;
       accent?: Rgb | null;
+      accent_end?: Rgb | null;
+      card?: boolean;
     }
   | {
       type: "clock";
       format?: ClockFormat;
       text?: TextStyle;
+      card?: boolean;
+      accent?: Paint | null;
     }
   | {
       type: "date";
       format?: DateFormat;
       text?: TextStyle;
+    }
+  | {
+      type: "html";
+      widget: string;
+      version?: string | null;
+      params?: Record<string, ParamValue>;
     };
 
 export interface SavedCanvasDesign {
@@ -228,6 +242,8 @@ export interface SavedCanvasDesign {
   height: number;
   round: boolean;
   background_color: Rgb;
+  /** Image or animated GIF path drawn dimmed behind the widgets. */
+  background?: string | null;
   layers: CanvasLayer[];
   updated_at: number;
 }
@@ -245,6 +261,7 @@ export interface CanvasLayer {
   rotation?: number;
   opacity?: number;
   visible?: boolean;
+  locked?: boolean;
 }
 export type DisplayMode =
   | { mode: "off" }
@@ -283,14 +300,25 @@ export type DisplayMode =
   | {
       mode: "canvas";
       background_color?: Rgb;
+      background?: string | null;
       layers: CanvasLayer[];
     };
+export interface DisplayLayersCapability {
+  overlay_max_fps: number;
+  overlay_max_bytes?: number | null;
+  h264?: boolean;
+  h264_chunk_bytes?: number | null;
+  default_enabled?: boolean;
+}
+
 export interface DisplayState {
   mode: DisplayMode;
   /** 0..=100 */
   brightness?: number;
   /** Clockwise: 0, 90, 180 or 270. */
   rotation?: number;
+  /** Use hardware two-layer compositor when supported. Omitted = follow device default. */
+  hardware_layers?: boolean | null;
 }
 export interface DisplayInfo {
   id: string;
@@ -305,6 +333,8 @@ export interface DisplayInfo {
   keepalive_ms?: number | null;
   /** Clockwise mounting offset (0/90/180/270) applied after the user's rotation. */
   rotation_offset?: number;
+  /** Hardware two-layer compositor capability, if supported. */
+  layers?: DisplayLayersCapability | null;
 }
 
 // ---- core: device ----
@@ -717,7 +747,90 @@ export interface StoreEntry {
   compat: StoreCompat;
   matched_devices: StoreDeviceHint[];
 }
+export type PackageKind = "plugin" | "widget" | "design";
+export interface StoreWidgetSize {
+  w: number;
+  h: number;
+}
+export type DesignTarget = { width: number; height: number } | { aspect: string };
+export interface DesignWidgetDep {
+  id: string;
+  version?: string | null;
+}
+export interface StoreWidgetEntry {
+  id: string;
+  name: string;
+  names?: Record<string, string>;
+  version: string;
+  author: string;
+  license: string;
+  description?: Record<string, string>;
+  tags: string[];
+  default_size: StoreWidgetSize;
+  min_size?: StoreWidgetSize | null;
+  aspect?: number | null;
+  fps?: number | null;
+  min_app_version: string;
+  preview_url?: string | null;
+  url: string;
+  sha256: string;
+  size: number;
+  content_hash: string;
+  source: PluginSource | null;
+  installed_version: string | null;
+  update_available: boolean;
+  compat: StoreCompat;
+}
+export interface StoreDesignEntry {
+  id: string;
+  name: string;
+  names?: Record<string, string>;
+  version: string;
+  author: string;
+  license: string;
+  description?: Record<string, string>;
+  targets: DesignTarget[];
+  widgets: DesignWidgetDep[];
+  min_app_version: string;
+  preview_url?: string | null;
+  url: string;
+  sha256: string;
+  size: number;
+  content_hash: string;
+  source: PluginSource | null;
+  installed_version: string | null;
+  update_available: boolean;
+  compat: StoreCompat;
+}
+export interface LocalDesignSummary {
+  id: string;
+  name: string;
+  version: string;
+  author: string;
+  license: string;
+  targets: DesignTarget[];
+  widgets: DesignWidgetDep[];
+  source: PluginSource;
+  thumbnail_data_url?: string | null;
+}
+export interface InstallDesignOutcome {
+  design: { id: string; version: string };
+  installed_widgets: string[];
+  skipped_local_widgets: string[];
+}
+export interface ImportedDesignResult {
+  id: string;
+  name: string;
+  imported_widgets: string[];
+  skipped_local_widgets: string[];
+}
+export interface ImportedPackageSummary {
+  kind: "widget" | "design";
+  id: string;
+  name: string;
+}
 export interface StoreUpdate {
+  kind?: PackageKind;
   id: string;
   name: string;
   installed_version: string;
@@ -729,6 +842,8 @@ export interface StoreIndexView {
   fetched_from_cache: boolean;
   refresh_error: string | null;
   entries: StoreEntry[];
+  widgets?: StoreWidgetEntry[];
+  designs?: StoreDesignEntry[];
   recommendations: { entry: StoreEntry }[];
   updates: StoreUpdate[];
 }

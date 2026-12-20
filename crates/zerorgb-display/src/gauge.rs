@@ -14,14 +14,14 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 use tiny_skia::{Color, LineCap, LineJoin, Paint, Pixmap, Stroke};
-use zerorgb_core::display::{DisplayInfo, EncodedImage, GAUGE_STYLES};
+use zerorgb_core::display::{DisplayInfo, EncodedImage, ImageFormat, GAUGE_STYLES};
 use zerorgb_core::sensor::SensorUnit;
 use zerorgb_core::Rgb;
 
 /// Frames kept per renderer.
 pub const GAUGE_CACHE_CAP: usize = 128;
 /// Background images are darkened to this brightness for legibility.
-const BACKGROUND_DIM: f32 = 0.55;
+pub const BACKGROUND_DIM: f32 = 0.55;
 
 /// Everything that decides how a gauge looks except the value.
 #[derive(Debug, Clone, PartialEq)]
@@ -220,16 +220,16 @@ impl GaugeKey {
 }
 
 /// Small LRU of encoded frames.
-pub struct FrameCache<K> {
+pub struct FrameCache<K, V = EncodedImage> {
     cap: usize,
     tick: u64,
-    map: HashMap<K, (Arc<EncodedImage>, u64)>,
+    map: HashMap<K, (Arc<V>, u64)>,
 }
 
 /// Gauge frames by value and background frame index.
 pub type GaugeCache = FrameCache<(GaugeKey, usize)>;
 
-impl<K: std::hash::Hash + Eq + Clone> FrameCache<K> {
+impl<K: std::hash::Hash + Eq + Clone, V> FrameCache<K, V> {
     pub fn new(cap: usize) -> Self {
         Self {
             cap: cap.max(1),
@@ -238,7 +238,7 @@ impl<K: std::hash::Hash + Eq + Clone> FrameCache<K> {
         }
     }
 
-    pub fn get(&mut self, key: &K) -> Option<Arc<EncodedImage>> {
+    pub fn get(&mut self, key: &K) -> Option<Arc<V>> {
         self.tick += 1;
         let tick = self.tick;
         self.map.get_mut(key).map(|e| {
@@ -247,7 +247,7 @@ impl<K: std::hash::Hash + Eq + Clone> FrameCache<K> {
         })
     }
 
-    pub fn put(&mut self, key: K, frame: Arc<EncodedImage>) {
+    pub fn put(&mut self, key: K, frame: Arc<V>) {
         self.tick += 1;
         if !self.map.contains_key(&key) && self.map.len() >= self.cap {
             if let Some(oldest) = self
@@ -397,31 +397,52 @@ impl Backdrop {
 
     /// Single-frame backdrop for previews: the first frame of `path` (dimmed) or the flat color.
     pub(crate) fn still(size: (u32, u32), path: Option<&Path>, flat: Rgb) -> Result<Self> {
-        let mut pm = Pixmap::new(size.0, size.1)
-            .ok_or_else(|| RenderError::Invalid("display has no size".into()))?;
         match path {
-            None => pm.fill(color(flat, 255)),
+            None => {
+                let mut pm = Pixmap::new(size.0, size.1)
+                    .ok_or_else(|| RenderError::Invalid("display has no size".into()))?;
+                pm.fill(color(flat, 255));
+                Ok(Self {
+                    frames: vec![(pm, Duration::ZERO)],
+                })
+            }
             Some(p) => {
                 let (src, _) = open_source(p)?
                     .next()
                     .ok_or_else(|| RenderError::Decode("image has no frames".into()))??;
-                let fitted = fit_image(
-                    src,
-                    size.0,
-                    size.1,
-                    zerorgb_core::display::FitMode::Cover,
-                    0,
-                    FilterType::Triangle,
-                );
-                let data = pm.data_mut();
-                for (i, rgb) in fitted.pixels().enumerate() {
-                    for (c, v) in rgb.0.iter().enumerate() {
-                        data[i * 4 + c] = (f32::from(*v) * BACKGROUND_DIM).round() as u8;
-                    }
-                    data[i * 4 + 3] = 255;
-                }
+                Self::still_rgb(size, src)
             }
         }
+    }
+
+    /// Single-frame dimmed backdrop from a pre-decoded RGB image.
+    pub(crate) fn still_rgb(size: (u32, u32), src: RgbImage) -> Result<Self> {
+        let mut pm = Pixmap::new(size.0, size.1)
+            .ok_or_else(|| RenderError::Invalid("display has no size".into()))?;
+        let fitted = fit_image(
+            src,
+            size.0,
+            size.1,
+            zerorgb_core::display::FitMode::Cover,
+            0,
+            FilterType::Triangle,
+        );
+        let data = pm.data_mut();
+        for (i, rgb) in fitted.pixels().enumerate() {
+            for (c, v) in rgb.0.iter().enumerate() {
+                data[i * 4 + c] = (f32::from(*v) * BACKGROUND_DIM).round() as u8;
+            }
+            data[i * 4 + 3] = 255;
+        }
+        Ok(Self {
+            frames: vec![(pm, Duration::ZERO)],
+        })
+    }
+
+    /// Transparent single-frame backdrop for hardware overlay rendering.
+    pub(crate) fn empty(size: (u32, u32)) -> Result<Self> {
+        let pm = Pixmap::new(size.0, size.1)
+            .ok_or_else(|| RenderError::Invalid("display has no size".into()))?;
         Ok(Self {
             frames: vec![(pm, Duration::ZERO)],
         })
@@ -441,7 +462,7 @@ impl Backdrop {
 }
 
 /// Size of the upright picture for a panel, the user's rotation and the mounting offset.
-pub(crate) fn upright_size(info: &DisplayInfo, rotation: u16) -> (u32, u32) {
+pub fn upright_size(info: &DisplayInfo, rotation: u16) -> (u32, u32) {
     let offset = info.rotation_offset % 360;
     let (vw, vh) = if offset % 180 == 90 {
         (info.height, info.width)
@@ -455,8 +476,79 @@ pub(crate) fn upright_size(info: &DisplayInfo, rotation: u16) -> (u32, u32) {
     }
 }
 
+/// `rgba` (`w` x `h`, 4 bytes a pixel) turned clockwise by `deg` (0, 90, 180 or 270); the
+/// result is `(pixels, width, height)`. Works in tiles so the transposes stay in cache.
+pub(crate) fn rotate_rgba(
+    rgba: &[u8],
+    w: usize,
+    h: usize,
+    deg: u16,
+) -> (std::borrow::Cow<'_, [u8]>, usize, usize) {
+    use std::borrow::Cow;
+    const TILE: usize = 32;
+    let px = |buf: &mut [u8], di: usize, si: usize| {
+        buf[di * 4..di * 4 + 4].copy_from_slice(&rgba[si * 4..si * 4 + 4]);
+    };
+    match deg {
+        90 | 270 => {
+            let mut out = vec![0u8; rgba.len()];
+            for ty in (0..h).step_by(TILE) {
+                for tx in (0..w).step_by(TILE) {
+                    for y in ty..(ty + TILE).min(h) {
+                        for x in tx..(tx + TILE).min(w) {
+                            // The destination is `h` wide and `w` tall.
+                            let (dx, dy) = if deg == 90 {
+                                (h - 1 - y, x)
+                            } else {
+                                (y, w - 1 - x)
+                            };
+                            px(&mut out, dy * h + dx, y * w + x);
+                        }
+                    }
+                }
+            }
+            (Cow::Owned(out), h, w)
+        }
+        180 => {
+            let mut out = vec![0u8; rgba.len()];
+            for (i, p) in rgba.as_chunks::<4>().0.iter().enumerate() {
+                let d = (w * h - 1 - i) * 4;
+                out[d..d + 4].copy_from_slice(p);
+            }
+            (Cow::Owned(out), w, h)
+        }
+        _ => (Cow::Borrowed(rgba), w, h),
+    }
+}
+
 /// Pixmap -> upright RGB image -> rotated into the panel's native orientation -> encoded.
-pub(crate) fn finish_frame(info: &DisplayInfo, rotation: u16, pm: &Pixmap) -> Result<EncodedImage> {
+pub(crate) fn finish_frame(
+    info: &DisplayInfo,
+    rotation: u16,
+    pm: &Pixmap,
+    memo: &crate::QualityMemo,
+) -> Result<EncodedImage> {
+    // An opaque pixmap goes to the JPEG encoder as it is (alpha is ignored), turned into the
+    // panel's orientation first. Two quarter turns in a row are one turn by their sum.
+    let turn = (rotation % 360 + info.rotation_offset % 360) % 360;
+    if info.format == ImageFormat::Jpeg && turn.is_multiple_of(90) {
+        let (pixels, w, h) =
+            rotate_rgba(pm.data(), pm.width() as usize, pm.height() as usize, turn);
+        let data = crate::encode_jpeg_raw(
+            &pixels,
+            w as u32,
+            h as u32,
+            jpeg_encoder::ColorType::Rgba,
+            info.max_bytes,
+            memo,
+        )?;
+        return Ok(EncodedImage {
+            format: info.format,
+            width: w as u32,
+            height: h as u32,
+            data,
+        });
+    }
     let mut img = RgbImage::new(pm.width(), pm.height());
     let data = pm.data();
     for (i, dst) in img.pixels_mut().enumerate() {
@@ -466,6 +558,63 @@ pub(crate) fn finish_frame(info: &DisplayInfo, rotation: u16, pm: &Pixmap) -> Re
         info,
         &rotate(rotate(img, rotation), info.rotation_offset % 360),
     )
+}
+
+/// Premultiplied upright pixmap -> rotated into native orientation -> unpremultiplied RGBA PNG.
+pub(crate) fn encode_overlay_png(
+    info: &DisplayInfo,
+    rotation: u16,
+    pm: &Pixmap,
+    max_bytes: Option<u32>,
+) -> Result<Vec<u8>> {
+    use image::codecs::png::{CompressionType, FilterType as PngFilter, PngEncoder};
+    use image::ImageEncoder;
+
+    let turn = (rotation % 360 + info.rotation_offset % 360) % 360;
+    let (premul, w, h) = rotate_rgba(pm.data(), pm.width() as usize, pm.height() as usize, turn);
+    let mut rgba = vec![0u8; premul.len()];
+    for (src, dst) in premul
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(rgba.as_chunks_mut::<4>().0.iter_mut())
+    {
+        let a = src[3];
+        if a == 0 {
+            continue;
+        }
+        if a == 255 {
+            *dst = *src;
+        } else {
+            let a32 = u32::from(a);
+            let half = a32 / 2;
+            dst[0] = ((u32::from(src[0]) * 255 + half) / a32).min(255) as u8;
+            dst[1] = ((u32::from(src[1]) * 255 + half) / a32).min(255) as u8;
+            dst[2] = ((u32::from(src[2]) * 255 + half) / a32).min(255) as u8;
+            dst[3] = a;
+        }
+    }
+
+    let mut last = 0usize;
+    let mut out = Vec::with_capacity(256 * 1024);
+    for (comp, filt) in [
+        (CompressionType::Fast, PngFilter::Sub),
+        (CompressionType::Default, PngFilter::Adaptive),
+        (CompressionType::Best, PngFilter::Adaptive),
+    ] {
+        out.clear();
+        PngEncoder::new_with_quality(&mut out, comp, filt)
+            .write_image(&rgba, w as u32, h as u32, image::ExtendedColorType::Rgba8)
+            .map_err(|e| RenderError::Decode(e.to_string()))?;
+        match max_bytes {
+            Some(max) if out.len() > max as usize => last = out.len(),
+            _ => return Ok(out),
+        }
+    }
+    Err(RenderError::TooLarge {
+        size: last,
+        max: max_bytes.unwrap_or(0),
+    })
 }
 
 /// Draws and caches the frames of one gauge on one panel.
@@ -542,7 +691,12 @@ impl GaugeRenderer {
             "minimal" => draw_minimal(&mut pm, &self.params, key),
             _ => draw_ring(&mut pm, &self.params, key),
         }
-        finish_frame(&self.info, self.rotation, &pm)
+        finish_frame(
+            &self.info,
+            self.rotation,
+            &pm,
+            &crate::QualityMemo::default(),
+        )
     }
 }
 
@@ -557,25 +711,55 @@ pub fn render_gauge(
         .render_uncached(GaugeKey::from_reading(reading), 0)
 }
 
-/// Upright pixmap -> JPEG whose longer edge is at most `max_edge` (live previews in the UI).
-pub(crate) fn upright_jpeg(pm: &Pixmap, max_edge: u32) -> Result<Vec<u8>> {
+/// Upright pixmap -> RGB image, optionally downscaled (never upscaled) with `Lanczos3`.
+fn upright_rgb(pm: &Pixmap, max_edge: Option<u32>) -> RgbImage {
     let mut img = RgbImage::new(pm.width(), pm.height());
+    let d = pm.data();
     for (i, dst) in img.pixels_mut().enumerate() {
-        let d = pm.data();
         dst.0 = [d[i * 4], d[i * 4 + 1], d[i * 4 + 2]];
     }
-    let scale = (f64::from(max_edge.max(16)) / f64::from(pm.width().max(pm.height()))).min(1.0);
-    if scale < 1.0 {
-        let (w, h) = (
-            ((f64::from(pm.width()) * scale).round() as u32).max(1),
-            ((f64::from(pm.height()) * scale).round() as u32).max(1),
-        );
-        img = image::imageops::resize(&img, w, h, FilterType::Triangle);
+    if let Some(edge) = max_edge {
+        let cur_max = pm.width().max(pm.height());
+        let cap = edge.max(16);
+        if cur_max > cap {
+            let scale = f64::from(cap) / f64::from(cur_max);
+            let (w, h) = (
+                ((f64::from(pm.width()) * scale).round() as u32).max(1),
+                ((f64::from(pm.height()) * scale).round() as u32).max(1),
+            );
+            img = image::imageops::resize(&img, w, h, FilterType::Lanczos3);
+        }
     }
+    img
+}
+
+/// Upright pixmap -> JPEG whose longer edge is at most `max_edge` (live previews in the UI).
+pub(crate) fn upright_jpeg(pm: &Pixmap, max_edge: u32) -> Result<Vec<u8>> {
+    let img = upright_rgb(pm, Some(max_edge));
     let mut out = Vec::new();
     image::codecs::jpeg::JpegEncoder::new_with_quality(&mut std::io::Cursor::new(&mut out), 85)
         .encode_image(&img)
         .map_err(|e| RenderError::Decode(e.to_string()))?;
+    Ok(out)
+}
+
+/// Upright pixmap -> lossless PNG (at native size, or downscaled with `Lanczos3` if `max_edge` is smaller).
+pub(crate) fn upright_png(pm: &Pixmap, max_edge: Option<u32>) -> Result<Vec<u8>> {
+    use image::ImageEncoder as _;
+    let img = upright_rgb(pm, max_edge);
+    let mut out = Vec::new();
+    image::codecs::png::PngEncoder::new_with_quality(
+        &mut out,
+        image::codecs::png::CompressionType::Fast,
+        image::codecs::png::FilterType::Sub,
+    )
+    .write_image(
+        img.as_raw(),
+        img.width(),
+        img.height(),
+        image::ExtendedColorType::Rgb8,
+    )
+    .map_err(|e| RenderError::Decode(e.to_string()))?;
     Ok(out)
 }
 
@@ -770,6 +954,14 @@ pub(crate) fn sweep_arc(
     fill_sdf(pm, (cx - ext, cy - ext, cx + ext, cy + ext), 1.0, |x, y| {
         let (dx, dy) = (x - cx, y - cy);
         let band = ((dx * dx + dy * dy).sqrt() - r).abs() - half;
+        // Farther than half a pixel from the band: transparent whatever the angle is (the
+        // caps lie on the band's centerline, so they are never closer).
+        if band >= 0.5 {
+            return (band, from);
+        }
+        if closed && from == to {
+            return (band, from);
+        }
         let rel = (dy.atan2(dx) - start_angle).rem_euclid(TAU);
         if closed {
             return (band, lerp(from, to, rel / TAU));
@@ -921,6 +1113,8 @@ pub(crate) fn draw_ring_custom(
     let (start_angle, max_sweep) = match c.style {
         RingStyle::Full => (-FRAC_PI_2, TAU),
         RingStyle::Arc => (3.0 * FRAC_PI_4, 3.0 * FRAC_PI_2),
+        // Drawn by `draw_minimal_at`; a full ring is the safe fallback for direct callers.
+        RingStyle::Minimal => (-FRAC_PI_2, TAU),
     };
     sweep_arc(
         pm,
@@ -1024,8 +1218,35 @@ pub(crate) fn ring_widget(
 
 fn draw_minimal(pm: &mut Pixmap, p: &GaugeParams, key: GaugeKey) {
     let (w, h) = (pm.width() as f32, pm.height() as f32);
-    let (cx, cy) = (w / 2.0, h / 2.0);
-    let s = w.min(h);
+    draw_minimal_at(
+        pm,
+        w / 2.0,
+        h / 2.0,
+        w.min(h),
+        key,
+        fraction(p, key),
+        &p.label,
+        p.text_color,
+        p.accent,
+        p.accent_end,
+    );
+}
+
+/// The "minimal" gauge (big value, thin bar, label) centered on (`cx`, `cy`) inside a square of
+/// side `s`.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn draw_minimal_at(
+    pm: &mut Pixmap,
+    cx: f32,
+    cy: f32,
+    s: f32,
+    key: GaugeKey,
+    frac: Option<f32>,
+    label: &str,
+    text_color: Rgb,
+    accent: Rgb,
+    accent_end: Rgb,
+) {
     value_big(
         pm,
         key,
@@ -1033,7 +1254,7 @@ fn draw_minimal(pm: &mut Pixmap, p: &GaugeParams, key: GaugeKey) {
         cy - s * 0.10,
         s * 0.40,
         s * 0.80,
-        color(p.text_color, 255),
+        color(text_color, 255),
     );
     let bar_w = s * 0.56;
     let bar_h = s * 0.045;
@@ -1044,11 +1265,11 @@ fn draw_minimal(pm: &mut Pixmap, p: &GaugeParams, key: GaugeKey) {
         cx + bar_w / 2.0,
         y,
         bar_h,
-        track_color(p.accent_end),
-        track_color(p.accent_end),
+        track_color(accent_end),
+        track_color(accent_end),
         1.0,
     );
-    if let Some(frac) = fraction(p, key).filter(|f| *f > 0.0) {
+    if let Some(frac) = frac.filter(|f| *f > 0.0) {
         let end = cx - bar_w / 2.0 + bar_w * frac;
         pill(
             pm,
@@ -1056,18 +1277,18 @@ fn draw_minimal(pm: &mut Pixmap, p: &GaugeParams, key: GaugeKey) {
             end.max(cx - bar_w / 2.0 + bar_h),
             y,
             bar_h,
-            p.accent,
-            p.accent_end,
+            accent,
+            accent_end,
             1.0,
         );
     }
     centered(
         pm,
-        &p.label,
+        label,
         cx,
         cy + s * 0.31,
         s * 0.075,
-        text_color_alpha(p.text_color, 0.65),
+        text_color_alpha(text_color, 0.65),
     );
 }
 
@@ -1089,6 +1310,7 @@ mod tests {
             has_brightness: false,
             keepalive_ms: None,
             rotation_offset: 0,
+            layers: None,
         }
     }
 
@@ -1344,6 +1566,7 @@ mod gif_tests {
             has_brightness: false,
             keepalive_ms: None,
             rotation_offset: 0,
+            layers: None,
         }
     }
 
@@ -1408,5 +1631,102 @@ mod gif_tests {
         let one = write_gif("gauge-one", 1, 100);
         assert_eq!(renderer(&one).frame_count(), 1);
         let _ = std::fs::remove_file(one);
+    }
+}
+
+#[cfg(test)]
+mod sweep_arc_tests {
+    use super::*;
+    use std::f32::consts::{FRAC_PI_2, FRAC_PI_4, TAU};
+
+    /// The arc as it was drawn before the shortcuts for pixels outside the band.
+    #[allow(clippy::too_many_arguments)]
+    fn reference(
+        pm: &mut Pixmap,
+        (cx, cy, r, thick): (f32, f32, f32, f32),
+        (start_angle, max_sweep, frac): (f32, f32, f32),
+        from: Rgb,
+        to: Rgb,
+    ) {
+        let sweep = frac.clamp(0.0, 1.0) * max_sweep.clamp(0.0, TAU);
+        if sweep <= 0.0 {
+            return;
+        }
+        let closed = sweep >= TAU - 1e-3;
+        let half = thick / 2.0;
+        let cap = |a: f32| (cx + r * a.cos(), cy + r * a.sin());
+        let (c0, c1) = (cap(start_angle), cap(start_angle + sweep));
+        let ext = r + half + 1.0;
+        fill_sdf(pm, (cx - ext, cy - ext, cx + ext, cy + ext), 1.0, |x, y| {
+            let (dx, dy) = (x - cx, y - cy);
+            let band = ((dx * dx + dy * dy).sqrt() - r).abs() - half;
+            let rel = (dy.atan2(dx) - start_angle).rem_euclid(TAU);
+            if closed {
+                return (band, lerp(from, to, rel / TAU));
+            }
+            if rel <= sweep {
+                return (band, lerp(from, to, rel / sweep));
+            }
+            let (d0, d1) = ((x - c0.0).hypot(y - c0.1), (x - c1.0).hypot(y - c1.1));
+            if d0 < d1 {
+                (d0 - half, from)
+            } else {
+                (d1 - half, to)
+            }
+        });
+    }
+
+    #[test]
+    fn skipping_pixels_outside_the_band_changes_nothing() {
+        let (a, b) = (Rgb::new(0, 229, 255), Rgb::new(13, 49, 255));
+        for (size, r, thick) in [
+            (120u32, 40.0f32, 12.0f32),
+            (400, 150.7, 50.0),
+            (321, 90.3, 9.5),
+        ] {
+            for (start, max) in [(-FRAC_PI_2, TAU), (3.0 * FRAC_PI_4, 3.0 * FRAC_PI_2)] {
+                for frac in [0.0, 0.03, 0.37, 0.5, 0.999, 1.0] {
+                    for (from, to) in [(a, b), (a, a)] {
+                        let c = size as f32 / 2.0 + 0.3;
+                        let mut want = Pixmap::new(size, size).unwrap();
+                        want.fill(tiny_skia::Color::from_rgba8(11, 13, 18, 255));
+                        let mut got = want.clone();
+                        reference(&mut want, (c, c, r, thick), (start, max, frac), from, to);
+                        sweep_arc(&mut got, c, c, r, thick, start, max, frac, from, to);
+                        assert_eq!(want.data(), got.data(), "size {size} frac {frac}");
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod rotate_rgba_tests {
+    use super::*;
+
+    #[test]
+    fn matches_the_image_crate_turns() {
+        for (w, h) in [(5usize, 3usize), (70, 33), (33, 70)] {
+            let rgb = RgbImage::from_fn(w as u32, h as u32, |x, y| {
+                image::Rgb([(x * 7 + y) as u8, (y * 5) as u8, (x ^ y) as u8])
+            });
+            let rgba: Vec<u8> = rgb
+                .pixels()
+                .flat_map(|p| [p.0[0], p.0[1], p.0[2], 255])
+                .collect();
+            for deg in [0u16, 90, 180, 270] {
+                let want = rotate(rgb.clone(), deg);
+                let (got, gw, gh) = rotate_rgba(&rgba, w, h, deg);
+                assert_eq!((gw as u32, gh as u32), want.dimensions(), "{w}x{h} {deg}");
+                let got_rgb: Vec<u8> = got
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .flat_map(|p| [p[0], p[1], p[2]])
+                    .collect();
+                assert_eq!(got_rgb, want.as_raw().as_slice(), "{w}x{h} {deg}");
+            }
+        }
     }
 }

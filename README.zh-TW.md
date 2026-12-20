@@ -34,7 +34,7 @@ zerorgb 用來取代 Armoury Crate、L-Connect 3 這類原廠軟體。關閉視�
 | `zerorgb-*-windows-x64-portable.zip` | `zerorgb-app.exe`（GUI）+ `zerorgb.exe`（CLI）+ `plugins/` |
 | `zerorgb-*-windows-x64-cli.zip` | 只有 CLI |
 
-不需要系統管理員權限或驅動程式。唯一例外是記憶體 RGB，需要 PawnIO 和系統管理員權限，見 [docs/pawnio-and-ram.md](docs/pawnio-and-ram.md)。
+不需要系統管理員權限或驅動程式。唯一例外是記憶體 RGB，需要 PawnIO 和系統管理員權限，見 [docs/pawnio-and-ram.md](docs/pawnio-and-ram.md)。自訂 LCD 螢幕與 HTML 小工具請看 [docs/widgets.zh-TW.md](docs/widgets.zh-TW.md)（[English](docs/widgets.md)），投稿請看 [docs/widgets-contributing.zh-TW.md](docs/widgets-contributing.zh-TW.md)。
 
 ## 支援硬體
 
@@ -156,6 +156,8 @@ npx tauri build --no-bundle   # 產出 target\release\zerorgb-app.exe
 | `crates/zerorgb-display` | LCD 繪製 |
 | `crates/zerorgb-{api,pipe,http,mqtt,openrgb}` | 控制 API 與整合 |
 | `plugins/` | 內建硬體外掛 |
+| `widgets/` | 內建與商店 HTML 小工具 |
+| `designs/` | 內建與商店螢幕設計 |
 | `examples/plugins/` | 虛擬示範裝置 |
 
 更多：[CONTRIBUTING.md](CONTRIBUTING.md) · [HTTP/WS API](docs/api.md) · [OpenRGB 伺服器](docs/openrgb.md) · [MQTT](docs/mqtt.md) · [Home Assistant](integrations/home-assistant/README.md) · [感測器與螢幕](docs/sensors-and-displays.md)

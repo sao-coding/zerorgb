@@ -1,0 +1,35 @@
+{
+  "id": "wide-dashboard",
+  "name": "Wide dashboard",
+  "version": "1.0.0",
+  "author": "zerorgb",
+  "license": "MIT",
+  "targets": [{ "width": 1920, "height": 480 }, { "aspect": "wide" }],
+  "background_color": "#050a18",
+  "widgets": [
+    {
+      "x": 0.02, "y": 0.06, "w": 0.22, "h": 0.88,
+      "kind": { "type": "clock", "format": "hh_mm", "card": true, "accent": { "type": "gradient", "from": "#00e5ff", "to": "#7c3aed" } }
+    },
+    {
+      "x": 0.255, "y": 0.06, "w": 0.2, "h": 0.88,
+      "kind": { "type": "html", "widget": "cpu-gpu-card", "version": "1.0.0", "params": { "label": "CPU", "temp_sensor": "system:cpu.temp", "load_sensor": "system:cpu.load", "accent": "#00e5ff" } }
+    },
+    {
+      "x": 0.465, "y": 0.06, "w": 0.2, "h": 0.88,
+      "kind": { "type": "html", "widget": "cpu-gpu-card", "version": "1.0.0", "params": { "label": "GPU", "temp_sensor": "gpu0:temp", "load_sensor": "gpu0:load", "accent": "#a855f7" } }
+    },
+    {
+      "x": 0.675, "y": 0.06, "w": 0.305, "h": 0.28,
+      "kind": { "type": "html", "widget": "stat-card", "version": "1.0.0", "params": { "label": "MEMORY", "sensor": "system:ram.load", "accent": "#00e5ff", "show_bar": true } }
+    },
+    {
+      "x": 0.675, "y": 0.36, "w": 0.305, "h": 0.28,
+      "kind": { "type": "html", "widget": "stat-card", "version": "1.0.0", "params": { "label": "GPU POWER", "sensor": "gpu0:power", "accent": "#a855f7", "show_bar": true } }
+    },
+    {
+      "x": 0.675, "y": 0.66, "w": 0.305, "h": 0.28,
+      "kind": { "type": "html", "widget": "stat-card", "version": "1.0.0", "params": { "label": "GPU FAN", "sensor": "gpu0:fan", "accent": "#38bdf8", "show_bar": true } }
+    }
+  ]
+}

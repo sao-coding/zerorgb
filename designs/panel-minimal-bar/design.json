@@ -1,0 +1,160 @@
+{
+  "author": "zerorgb",
+  "background_color": "#0b0d12",
+  "id": "panel-minimal-bar",
+  "license": "MIT",
+  "name": "Minimal bar panel",
+  "targets": [
+    {
+      "aspect": "wide"
+    }
+  ],
+  "version": "1.0.0",
+  "widgets": [
+    {
+      "h": 0.86,
+      "kind": {
+        "accent": {
+          "from": "#00e5ff",
+          "to": "#0d31ff",
+          "type": "gradient"
+        },
+        "card": true,
+        "format": "hh_mm",
+        "text": {
+          "bold": true,
+          "color": "#ffffff",
+          "font": "sans"
+        },
+        "type": "clock"
+      },
+      "w": 0.185,
+      "x": 0.0175,
+      "y": 0.07
+    },
+    {
+      "h": 0.86,
+      "kind": {
+        "card": true,
+        "fill": {
+          "from": "#00e5ff",
+          "to": "#0d31ff",
+          "type": "gradient"
+        },
+        "label": "GPU",
+        "source": {
+          "auto_scale": true,
+          "decimals": 0,
+          "max": 100.0,
+          "min": 0.0,
+          "sensor": "gpu0:temp"
+        },
+        "style": "stacked",
+        "text": {
+          "bold": true,
+          "color": "#ffffff",
+          "font": "sans"
+        },
+        "track": "#030c3d",
+        "type": "bar",
+        "unit": null
+      },
+      "w": 0.185,
+      "x": 0.2125,
+      "y": 0.07
+    },
+    {
+      "h": 0.86,
+      "kind": {
+        "card": true,
+        "fill": {
+          "from": "#00e5ff",
+          "to": "#0d31ff",
+          "type": "gradient"
+        },
+        "label": "GPU",
+        "source": {
+          "auto_scale": true,
+          "decimals": 0,
+          "max": 100.0,
+          "min": 0.0,
+          "sensor": "gpu0:load"
+        },
+        "style": "stacked",
+        "text": {
+          "bold": true,
+          "color": "#ffffff",
+          "font": "sans"
+        },
+        "track": "#030c3d",
+        "type": "bar",
+        "unit": null
+      },
+      "w": 0.185,
+      "x": 0.4075,
+      "y": 0.07
+    },
+    {
+      "h": 0.86,
+      "kind": {
+        "card": true,
+        "fill": {
+          "from": "#00e5ff",
+          "to": "#0d31ff",
+          "type": "gradient"
+        },
+        "label": "CPU",
+        "source": {
+          "auto_scale": true,
+          "decimals": 0,
+          "max": 100.0,
+          "min": 0.0,
+          "sensor": "system:cpu.load"
+        },
+        "style": "stacked",
+        "text": {
+          "bold": true,
+          "color": "#ffffff",
+          "font": "sans"
+        },
+        "track": "#030c3d",
+        "type": "bar",
+        "unit": null
+      },
+      "w": 0.185,
+      "x": 0.6025,
+      "y": 0.07
+    },
+    {
+      "h": 0.86,
+      "kind": {
+        "card": true,
+        "fill": {
+          "from": "#00e5ff",
+          "to": "#0d31ff",
+          "type": "gradient"
+        },
+        "label": "RAM",
+        "source": {
+          "auto_scale": true,
+          "decimals": 0,
+          "max": 100.0,
+          "min": 0.0,
+          "sensor": "system:ram.load"
+        },
+        "style": "stacked",
+        "text": {
+          "bold": true,
+          "color": "#ffffff",
+          "font": "sans"
+        },
+        "track": "#030c3d",
+        "type": "bar",
+        "unit": null
+      },
+      "w": 0.185,
+      "x": 0.7975,
+      "y": 0.07
+    }
+  ]
+}

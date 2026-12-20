@@ -9,15 +9,21 @@ on:
   pull_request:
     paths:
       - "plugins/**"
+      - "widgets/**"
+      - "designs/**"
       - "tools/plugin-index/**"
       - "crates/zerorgb-store/**"
+      - "crates/zerorgb-html/**"
       - ".github/workflows/plugins-index.yml"
   push:
     branches: [main]
     paths:
       - "plugins/**"
+      - "widgets/**"
+      - "designs/**"
       - "tools/plugin-index/**"
       - "crates/zerorgb-store/**"
+      - "crates/zerorgb-html/**"
       - ".github/workflows/plugins-index.yml"
   workflow_dispatch:
 
@@ -65,7 +71,7 @@ jobs:
           curl -fsSL -o prev/index.json "$INDEX_URL" || rm -f prev/index.json
           ls -l prev
       - name: build packages and index
-        run: ./target/release/plugin-index build --plugins plugins --out dist
+        run: ./target/release/plugin-index build --plugins plugins --widgets widgets --designs designs --out dist
       - name: versions bumped where files changed
         run: ./target/release/plugin-index check --index dist/index.json --previous prev/index.json
       - name: sign index.json
@@ -92,6 +98,9 @@ jobs:
           # Packages first, then the index and its signature, so the index never points at a
           # missing package.
           gh release upload "$RELEASE_TAG" dist/*.zip --clobber
+          if compgen -G "dist/*.png" >/dev/null; then
+            gh release upload "$RELEASE_TAG" dist/*.png --clobber
+          fi
           gh release upload "$RELEASE_TAG" dist/index.json dist/index.json.minisig --clobber
           # Drop packages of old versions.
           gh release view "$RELEASE_TAG" --json assets -q '.assets[].name' | while read -r name; do

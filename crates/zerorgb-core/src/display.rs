@@ -40,6 +40,32 @@ pub struct DisplayInfo {
     /// compensate a panel that is mounted turned. The user sees the image upright at rotation 0.
     #[serde(default)]
     pub rotation_offset: u16,
+    /// Optional hardware two-layer compositor capabilities (static/H.264 background + PNG overlay).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layers: Option<DisplayLayersCapability>,
+}
+
+/// Hardware two-layer compositor capabilities declared by a display device.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DisplayLayersCapability {
+    /// Maximum overlay PNG updates per second accepted by the device.
+    pub overlay_max_fps: u32,
+    /// Maximum PNG overlay payload in bytes, if limited.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub overlay_max_bytes: Option<u32>,
+    /// Whether the background layer accepts H.264 Annex-B video streaming.
+    #[serde(default)]
+    pub h264: bool,
+    /// Maximum H.264 stream chunk size in bytes when `h264` is true.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub h264_chunk_bytes: Option<u32>,
+    /// Default value for per-screen `hardware_layers` when the user has not toggled it.
+    #[serde(default = "default_layers_enabled")]
+    pub default_enabled: bool,
+}
+
+fn default_layers_enabled() -> bool {
+    true
 }
 
 fn default_display_fps() -> u32 {
@@ -139,10 +165,17 @@ pub enum DisplayMode {
         #[serde(default)]
         widgets: Vec<PanelWidget>,
     },
-    /// User-composed layered canvas (images/GIFs, text, and live sensor values).
+    /// A screen design: a background plus an ordered list of widgets (built-in and HTML).
+    ///
+    /// `Gauge` and `Panel` are older forms of the same thing; they still load, and the
+    /// runtime turns them into a design when they are read (see `zerorgb_display::migrate`).
+    #[serde(alias = "design")]
     Canvas {
         #[serde(default)]
         background_color: Rgb,
+        /// Optional image or animated GIF drawn under the widgets (dimmed for legibility).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        background: Option<String>,
         #[serde(default)]
         layers: Vec<CanvasLayer>,
     },
@@ -193,6 +226,17 @@ pub struct ValueSource {
     pub max: f32,
     #[serde(default)]
     pub decimals: u8,
+    /// Use the natural full scale of the sensor's unit (from 0) instead of `min`/`max`.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub auto_scale: bool,
+}
+
+#[allow(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde skip_serializing_if signature"
+)]
+fn is_false(v: &bool) -> bool {
+    !*v
 }
 
 /// Solid or two-stop gradient fill for widget arcs and bars.
@@ -209,6 +253,8 @@ pub enum RingStyle {
     #[default]
     Full,
     Arc,
+    /// Big number with a thin bar below (the old "minimal" gauge).
+    Minimal,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -298,6 +344,9 @@ pub enum CanvasLayerKind {
         thickness: f32,
         #[serde(default)]
         text: TextStyle,
+        /// Draw on a glass card (the dashboard look) instead of bare.
+        #[serde(default, skip_serializing_if = "is_false")]
+        card: bool,
     },
     Bar {
         source: ValueSource,
@@ -311,6 +360,8 @@ pub enum CanvasLayerKind {
         track: Rgb,
         #[serde(default)]
         text: TextStyle,
+        #[serde(default, skip_serializing_if = "is_false")]
+        card: bool,
     },
     Value {
         source: ValueSource,
@@ -322,12 +373,23 @@ pub enum CanvasLayerKind {
         text: TextStyle,
         #[serde(default)]
         accent: Option<Rgb>,
+        /// End color of the accent pill (card only; derived from `accent` when unset).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        accent_end: Option<Rgb>,
+        #[serde(default, skip_serializing_if = "is_false")]
+        card: bool,
     },
     Clock {
         #[serde(default)]
         format: ClockFormat,
         #[serde(default)]
         text: TextStyle,
+        /// Glass card with the date line and an accent pill (the dashboard clock).
+        #[serde(default, skip_serializing_if = "is_false")]
+        card: bool,
+        /// Accent of the card's pill (card only).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        accent: Option<Paint>,
     },
     Date {
         #[serde(default)]
@@ -335,9 +397,19 @@ pub enum CanvasLayerKind {
         #[serde(default)]
         text: TextStyle,
     },
+    /// An installed HTML widget (`%APPDATA%\zerorgb\widgets\<id>`), rendered at the layer's size.
+    Html {
+        #[serde(alias = "theme")]
+        widget: String,
+        /// Version of the widget package the design was made with (informational).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        version: Option<String>,
+        #[serde(default)]
+        params: serde_json::Map<String, serde_json::Value>,
+    },
 }
 
-/// One layer in a [`DisplayMode::Canvas`], positioned in upright screen pixels.
+/// One widget of a design, positioned in upright screen pixels.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CanvasLayer {
     #[serde(default)]
@@ -359,6 +431,9 @@ pub struct CanvasLayer {
     pub opacity: f32,
     #[serde(default = "default_true")]
     pub visible: bool,
+    /// Prevents moving, resizing, or editing in the UI.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub locked: bool,
 }
 
 fn default_layer_size() -> f32 {
@@ -491,6 +566,19 @@ pub struct DisplayState {
     /// Clockwise rotation applied by the runtime before encoding: 0, 90, 180 or 270.
     #[serde(default)]
     pub rotation: u16,
+    /// Use hardware two-layer compositor (background + transparent widget overlay) when
+    /// supported by the display. `None` follows the device capability's `default_enabled`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hardware_layers: Option<bool>,
+}
+
+impl DisplayState {
+    /// Returns true if hardware two-layer compositing should be used for `info`.
+    pub fn use_hardware_layers(&self, info: &DisplayInfo) -> bool {
+        info.layers
+            .as_ref()
+            .is_some_and(|cap| self.hardware_layers.unwrap_or(cap.default_enabled))
+    }
 }
 
 fn d80() -> u8 {
@@ -503,6 +591,7 @@ impl Default for DisplayState {
             mode: DisplayMode::default(),
             brightness: 80,
             rotation: 0,
+            hardware_layers: None,
         }
     }
 }
@@ -574,6 +663,7 @@ mod tests {
         let DisplayMode::Canvas {
             background_color,
             layers,
+            ..
         } = &minimal
         else {
             panic!("canvas")
@@ -652,5 +742,46 @@ mod tests {
         ));
         let back: DisplayMode = serde_json::from_str(&serde_json::to_string(&v2).unwrap()).unwrap();
         assert_eq!(back, v2);
+    }
+
+    #[test]
+    fn html_widget_layer_serde_round_trip_and_old_theme_key() {
+        let canvas: DisplayMode = serde_json::from_str(
+            r##"{"mode":"canvas","layers":[{"kind":{"type":"html","widget":"ring","params":{"accent":"#00e5ff"}}},{"kind":{"type":"html","theme":"old-id"}}]}"##,
+        )
+        .unwrap();
+        let DisplayMode::Canvas { layers, .. } = &canvas else {
+            panic!("canvas")
+        };
+        assert!(matches!(
+            &layers[0].kind,
+            CanvasLayerKind::Html { widget, params, .. } if widget == "ring" && params.get("accent").and_then(|v| v.as_str()) == Some("#00e5ff")
+        ));
+        assert!(matches!(
+            &layers[1].kind,
+            CanvasLayerKind::Html { widget, .. } if widget == "old-id"
+        ));
+        let back: DisplayMode =
+            serde_json::from_str(&serde_json::to_string(&canvas).unwrap()).unwrap();
+        assert_eq!(back, canvas);
+    }
+
+    #[test]
+    fn design_alias_and_background_round_trip() {
+        let d: DisplayMode = serde_json::from_str(
+            r#"{"mode":"design","background":"C:/a.gif","layers":[{"kind":{"type":"clock","card":true}}]}"#,
+        )
+        .unwrap();
+        let DisplayMode::Canvas {
+            background, layers, ..
+        } = &d
+        else {
+            panic!("canvas")
+        };
+        assert_eq!(background.as_deref(), Some("C:/a.gif"));
+        assert!(matches!(
+            &layers[0].kind,
+            CanvasLayerKind::Clock { card: true, .. }
+        ));
     }
 }

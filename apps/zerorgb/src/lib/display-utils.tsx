@@ -1,36 +1,30 @@
 import { useEffect, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
-import { FileImage, Gauge, ImageIcon, Layers, LayoutDashboard, Power, TriangleAlert } from "lucide-react";
+import { FileImage, ImageIcon, Layers, Power, TriangleAlert } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { notify } from "@/lib/notify";
 import { t as tr } from "@/lib/i18n";
-import { errorMessage } from "@/lib/api";
+import { errorMessage, importCanvasAsset } from "@/lib/api";
 import { useMediaPreview } from "@/hooks/use-media-preview";
 import { useLivePreview } from "@/hooks/use-live-preview";
-import { send, useAppStore } from "@/store/app-store";
 import { Button } from "@/components/ui/button";
 import type { CanvasLayer, DisplayInfo, DisplayMode, DisplayState, FitMode, Rgb } from "@/types/api";
-import {
-  DEFAULT_ACCENT,
-  DEFAULT_SCREEN_BG,
-  gaugeModeFromDraft,
-  liveDraftFromMode,
-  panelModeFromDraft,
-  type LiveDraft,
-} from "@/lib/display-live";
 import { cn } from "cn";
 
-export type DisplayKind = "off" | "color" | "media" | "gauge" | "panel" | "canvas";
+/** Content tabs: Off, Solid color, Image / GIF (media) and Design (canvas). */
+export type DisplayKind = "off" | "color" | "media" | "canvas";
 
-export interface DisplayDraft extends LiveDraft {
+export interface DisplayDraft {
   kind: DisplayKind;
   color: string;
   path: string;
   fit: FitMode;
   rotation: number;
   brightness: number;
+  hardwareLayers?: boolean | null;
   canvasBackgroundColor: Rgb;
+  canvasBackground: string | null;
   canvasLayers: CanvasLayer[];
 }
 
@@ -52,55 +46,31 @@ export function effectiveSize(
   return eff % 180 === 90 ? { width: info.height, height: info.width } : { width: info.width, height: info.height };
 }
 
-/** Send one draft to the given displays of a device (each keeps its own rotation and, without a brightness control, brightness). */
-export function syncDraftToDisplays(deviceId: string, displayIds: string[], d: DisplayDraft) {
-  const base = toDisplayState(d);
-  if (!base) return;
-  const dev = useAppStore.getState().devices.find((x) => x.info.id === deviceId);
-  for (const id of displayIds) {
-    const info = dev?.info.displays?.find((x) => x.id === id);
-    const cur = dev?.displays?.[id]?.state;
-    void send(
-      {
-        cmd: "set_display",
-        device: deviceId,
-        display: id,
-        state: {
-          ...base,
-          brightness: info?.has_brightness ? base.brightness : (cur?.brightness ?? base.brightness),
-          rotation: cur?.rotation ?? 0,
-        },
-      },
-      deviceId,
-    );
-  }
-}
-
 export const DISPLAY_EXTENSIONS = ["png", "jpg", "jpeg", "gif"];
 
 export function toDisplayDraft(state?: DisplayState): DisplayDraft {
   const d: DisplayDraft = {
-    ...liveDraftFromMode(state?.mode),
     kind: "off",
     color: "#ffffff",
     path: "",
     fit: "cover",
     rotation: state?.rotation ?? 0,
     brightness: state?.brightness ?? 80,
+    hardwareLayers: state?.hardware_layers ?? null,
     canvasBackgroundColor: "#000000",
+    canvasBackground: null,
     canvasLayers: [],
   };
   if (state?.mode.mode === "color") return { ...d, kind: "color", color: state.mode.color };
   if (state?.mode.mode === "media") {
     return { ...d, kind: "media", path: state.mode.path, fit: state.mode.fit ?? "cover" };
   }
-  if (state?.mode.mode === "gauge") return { ...d, kind: "gauge" };
-  if (state?.mode.mode === "panel") return { ...d, kind: "panel" };
   if (state?.mode.mode === "canvas") {
     return {
       ...d,
       kind: "canvas",
       canvasBackgroundColor: state.mode.background_color ?? "#000000",
+      canvasBackground: state.mode.background ?? null,
       canvasLayers: state.mode.layers ?? [],
     };
   }
@@ -108,19 +78,19 @@ export function toDisplayDraft(state?: DisplayState): DisplayDraft {
 }
 
 export function toDisplayState(d: DisplayDraft): DisplayState | null {
-  const base = { brightness: d.brightness, rotation: d.rotation };
+  const base = {
+    brightness: d.brightness,
+    rotation: d.rotation,
+    ...(d.hardwareLayers != null ? { hardware_layers: d.hardwareLayers } : {}),
+  };
   if (d.kind === "off") return { mode: { mode: "off" }, ...base };
   if (d.kind === "color") return { mode: { mode: "color", color: d.color }, ...base };
-  if (d.kind === "gauge") {
-    const mode = gaugeModeFromDraft(d);
-    return mode ? { mode, ...base } : null;
-  }
-  if (d.kind === "panel") return { mode: panelModeFromDraft(d), ...base };
   if (d.kind === "canvas") {
     return {
       mode: {
         mode: "canvas",
         background_color: d.canvasBackgroundColor,
+        ...(d.canvasBackground ? { background: d.canvasBackground } : {}),
         layers: d.canvasLayers,
       },
       ...base,
@@ -154,6 +124,22 @@ function mediaErrorText(t: (key: string) => string, preview: ReturnType<typeof u
   }
 }
 
+export const STAGE_OUTER_CLASS = "flex w-full items-center justify-center rounded-lg bg-[#0F0F11] p-1.5";
+
+export function stageBoxStyle(
+  size: { width: number; height: number },
+  bg: string,
+  round: boolean,
+): React.CSSProperties {
+  const aspect = size.width / Math.max(1, size.height);
+  return {
+    width: `min(calc(34vh * ${aspect.toFixed(4)}), 100%)`,
+    aspectRatio: `${size.width} / ${size.height}`,
+    borderRadius: round ? "50%" : undefined,
+    backgroundColor: bg,
+  };
+}
+
 /**
  * Large upright display preview (never rotated). The aspect ratio is the viewer's view of the
  * panel (rotation and `rotation_offset` included), so a wide 8.8" bar stays a wide bar. Gauges and
@@ -175,40 +161,46 @@ export function DisplayStagePreview({
   className?: string;
 }) {
   const { t } = useTranslation();
-  const live = mode?.mode === "gauge" || mode?.mode === "panel" ? mode : undefined;
-  const mediaPath = mode?.mode === "media" ? mode.path : live?.background || undefined;
+  const mediaPath = mode?.mode === "media" ? mode.path : undefined;
   const fit: FitMode = mode?.mode === "media" ? (mode.fit ?? "cover") : "cover";
   const preview = useMediaPreview(mediaPath);
   const round = info.shape === "circle";
   const bg =
-    mode?.mode === "color"
-      ? mode.color
-      : mode?.mode === "canvas"
-        ? (mode.background_color ?? "#000000")
-        : live
-          ? (live.background_color ?? DEFAULT_SCREEN_BG)
-          : "#000000";
+    mode?.mode === "color" ? mode.color : mode?.mode === "canvas" ? (mode.background_color ?? "#000000") : "#000000";
   const size = effectiveSize(info, rotation);
   const wide = size.width / size.height > 1.6;
+  const dpr = typeof window !== "undefined" ? Math.min(3, Math.max(1, window.devicePixelRatio || 1)) : 1;
+  const boxRef = useRef<HTMLDivElement>(null);
+  const [measuredEdge, setMeasuredEdge] = useState(0);
+  useEffect(() => {
+    const el = boxRef.current;
+    if (!el) return;
+    const update = () => {
+      const next = Math.max(el.clientWidth, el.clientHeight);
+      if (next > 0) setMeasuredEdge(next);
+    };
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const targetEdge = Math.max(wide ? 680 : 320, Math.round(measuredEdge * dpr));
   const frame = useLivePreview(
     deviceId && displayId ? { device: deviceId, display: displayId } : undefined,
     mode,
     rotation ?? 0,
+    targetEdge,
   );
 
   return (
-    <div className={cn("flex w-full items-center justify-center rounded-lg bg-[#0F0F11] p-4", className)}>
+    <div className={cn(STAGE_OUTER_CLASS, className)}>
       <div
+        ref={boxRef}
         className={cn(
           "relative flex items-center justify-center overflow-hidden border border-border-subtle text-xs text-muted-foreground",
           !round && "rounded-lg",
         )}
-        style={{
-          width: wide ? "min(720px, 100%)" : "min(360px, 100%)",
-          aspectRatio: `${size.width} / ${size.height}`,
-          borderRadius: round ? "50%" : undefined,
-          background: bg,
-        }}
+        style={stageBoxStyle(size, bg, round)}
       >
         {mode?.mode === "media" && mode.path ? (
           preview.url ? (
@@ -231,46 +223,12 @@ export function DisplayStagePreview({
           )
         ) : mode?.mode === "media" ? (
           <span className="px-4 text-center text-[11px]">{t("displays.noMedia")}</span>
-        ) : live && frame ? (
+        ) : frame ? (
           <img src={frame} alt={t("displays.preview")} className="size-full select-none object-fill" />
-        ) : live ? (
-          <>
-            {preview.url && (
-              <img
-                src={preview.url}
-                alt=""
-                className="absolute inset-0 size-full select-none object-cover brightness-[0.55]"
-              />
-            )}
-            <LivePreviewOverlay mode={live} />
-          </>
         ) : !mode || mode.mode === "off" ? (
           <Power className="size-5 opacity-40" />
         ) : null}
       </div>
-    </div>
-  );
-}
-
-/** Schematic of a gauge / panel: what it shows and in which accent (the real frame is drawn by the runtime). */
-function LivePreviewOverlay({ mode }: { mode: Extract<DisplayMode, { mode: "gauge" | "panel" }> }) {
-  const { t } = useTranslation();
-  const accent = mode.accent ?? DEFAULT_ACCENT;
-  const keys = mode.mode === "gauge" ? [mode.sensor] : (mode.sensors ?? []);
-  const title =
-    mode.mode === "gauge"
-      ? t(`displays.gaugeStyles.${mode.style ?? "ring"}`, { defaultValue: t("displays.gauge") })
-      : t(`displays.panelLayouts.${mode.layout ?? "dashboard"}`, { defaultValue: t("displays.panel") });
-  const Icon = mode.mode === "gauge" ? Gauge : LayoutDashboard;
-  return (
-    <div className="relative flex max-w-full flex-col items-center gap-1 px-3 text-center">
-      <Icon className="size-4 shrink-0" style={{ color: accent }} />
-      <span className="text-[11px] font-medium text-white">{title}</span>
-      {keys.length > 0 && (
-        <span className="max-w-full break-all font-mono text-[10px] leading-tight text-white/70">
-          {keys.join("  ")}
-        </span>
-      )}
     </div>
   );
 }
@@ -286,20 +244,12 @@ export function DisplayThumbnail({
   rotation?: number;
 }) {
   const size = effectiveSize(info, rotation);
-  const live = mode?.mode === "gauge" || mode?.mode === "panel" ? mode : undefined;
   const mediaPath = mode?.mode === "media" ? mode.path : undefined;
   const fit: FitMode = mode?.mode === "media" ? (mode.fit ?? "cover") : "cover";
   const preview = useMediaPreview(mediaPath);
   const round = info.shape === "circle";
   const bg =
-    mode?.mode === "color"
-      ? mode.color
-      : mode?.mode === "canvas"
-        ? (mode.background_color ?? "#000000")
-        : live
-          ? (live.background_color ?? DEFAULT_SCREEN_BG)
-          : "#000000";
-  const LiveIcon = mode?.mode === "panel" ? LayoutDashboard : Gauge;
+    mode?.mode === "color" ? mode.color : mode?.mode === "canvas" ? (mode.background_color ?? "#000000") : "#000000";
 
   return (
     <div className="flex size-8 shrink-0 items-center justify-center">
@@ -328,8 +278,6 @@ export function DisplayThumbnail({
           ) : (
             <ImageIcon className="size-3 text-muted-foreground/70" />
           )
-        ) : live ? (
-          <LiveIcon className="size-3" style={{ color: live.accent ?? DEFAULT_ACCENT }} />
         ) : mode?.mode === "canvas" ? (
           <Layers className="size-3 text-muted-foreground" />
         ) : !mode || mode.mode === "off" ? (
@@ -380,25 +328,64 @@ export function FitGlyph({ fit }: { fit: FitMode }) {
   );
 }
 
+export const VIDEO_EXTENSIONS = ["mp4", "mov", "wmv", "avi", "mkv"];
+
+export async function pickMediaFile(title?: string, extensions: string[] = DISPLAY_EXTENSIONS): Promise<string | null> {
+  const chosen = await open({
+    multiple: false,
+    directory: false,
+    title: title ?? tr("displays.pickTitle"),
+    filters: [{ name: tr("displays.pickFilter"), extensions }],
+  });
+  return typeof chosen === "string" ? chosen : null;
+}
+
+export async function pickCanvasAsset(title?: string, extensions?: string[]): Promise<string | null> {
+  const chosen = await pickMediaFile(title, extensions);
+  if (!chosen) return null;
+  // Videos are referenced in place (large, transcoded by the runtime), images are copied into assets.
+  if (VIDEO_EXTENSIONS.includes(chosen.split(".").pop()?.toLowerCase() ?? "")) return chosen;
+  return importCanvasAsset(chosen);
+}
+
 /** Drop target + file dialog. Uses Tauri's webview drag-drop (gives real file paths). */
 export function MediaPicker({
   path,
   disabled,
+  importAsset = false,
   onPick,
 }: {
   path: string;
   disabled?: boolean;
+  /** Copy picked file immediately into `canvases/assets` and store only the managed relative asset path. */
+  importAsset?: boolean;
   onPick: (p: string) => void;
 }) {
   const { t } = useTranslation();
   const box = useRef<HTMLDivElement>(null);
   const [hover, setHover] = useState(false);
+  const [dimensions, setDimensions] = useState<{ path: string; w: number; h: number } | null>(null);
   const pickRef = useRef(onPick);
   useEffect(() => {
     pickRef.current = onPick;
   });
+  const importRef = useRef(importAsset);
+  useEffect(() => {
+    importRef.current = importAsset;
+  });
   const preview = useMediaPreview(path || undefined);
   const missing = Boolean(path) && preview.errorCode === "missing";
+
+  const commitRef = useRef(async (raw: string) => {
+    const resolved = importRef.current ? await importCanvasAsset(raw) : raw;
+    pickRef.current(resolved);
+  });
+  useEffect(() => {
+    commitRef.current = async (raw: string) => {
+      const resolved = importRef.current ? await importCanvasAsset(raw) : raw;
+      pickRef.current(resolved);
+    };
+  });
 
   useEffect(() => {
     if (disabled) return;
@@ -421,8 +408,11 @@ export function MediaPicker({
             setHover(false);
             if (!inside(p.position)) return;
             const f = p.paths.find(isSupportedMedia);
-            if (f) pickRef.current(f);
-            else notify.error(tr("displays.unsupportedFile"));
+            if (f) {
+              void commitRef.current(f).catch((err) => notify.error(errorMessage(err)));
+            } else {
+              notify.error(tr("displays.unsupportedFile"));
+            }
           }
         })
         .then((u) => (dead ? u() : (off = u)))
@@ -439,17 +429,14 @@ export function MediaPicker({
   const pick = async () => {
     if (disabled) return;
     try {
-      const chosen = await open({
-        multiple: false,
-        directory: false,
-        title: t("displays.pickTitle"),
-        filters: [{ name: t("displays.pickFilter"), extensions: DISPLAY_EXTENSIONS }],
-      });
-      if (typeof chosen === "string") onPick(chosen);
+      const chosen = await pickMediaFile(t("displays.pickTitle"));
+      if (chosen) await commitRef.current(chosen);
     } catch (e) {
       notify.error(errorMessage(e));
     }
   };
+
+  const pixelSize = dimensions && dimensions.path === path ? `${dimensions.w} × ${dimensions.h}` : null;
 
   return (
     <div
@@ -461,9 +448,21 @@ export function MediaPicker({
         disabled && "opacity-50",
       )}
     >
-      <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
+      <span className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-md bg-muted text-muted-foreground">
         {missing ? (
           <TriangleAlert className="size-4 text-destructive" />
+        ) : preview.url ? (
+          <img
+            src={preview.url}
+            alt=""
+            className="size-full object-cover"
+            onLoad={(e) => {
+              const { naturalWidth, naturalHeight } = e.currentTarget;
+              if (naturalWidth > 0 && naturalHeight > 0) {
+                setDimensions({ path, w: naturalWidth, h: naturalHeight });
+              }
+            }}
+          />
         ) : path ? (
           <FileImage className="size-4" />
         ) : (
@@ -473,10 +472,10 @@ export function MediaPicker({
       <div className="min-w-0 flex-1">
         {path ? (
           <div className="flex flex-col gap-0.5">
-            <p className="break-words text-xs font-medium" title={path}>
+            <p className="truncate text-xs font-medium" title={mediaFileName(path)}>
               {mediaFileName(path)}
             </p>
-            <p className="break-all font-mono text-[11px] text-muted-foreground">{path}</p>
+            {pixelSize && <p className="font-mono text-[11px] text-muted-foreground">{pixelSize}</p>}
             {missing && <p className="break-words text-[11px] text-destructive">{t("displays.fileMissing")}</p>}
           </div>
         ) : (

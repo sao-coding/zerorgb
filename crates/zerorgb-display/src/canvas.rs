@@ -3,24 +3,29 @@
 
 use crate::font;
 use crate::gauge::{
-    auto_sublabel, color, default_gauge_label, draw_ring_custom, finish_frame, pill, upright_jpeg,
-    upright_size, value_text, FrameCache, GaugeKey, RingCustom, GAUGE_CACHE_CAP,
-    MAX_BACKGROUND_FRAMES,
+    auto_sublabel, color, default_gauge_label, derive_end, draw_minimal_at, draw_ring_custom,
+    encode_overlay_png, finish_frame, pill, upright_jpeg, upright_png, upright_size, value_text,
+    Backdrop, FrameCache, GaugeKey, RingCustom, GAUGE_CACHE_CAP, MAX_BACKGROUND_FRAMES,
 };
-use crate::panel::{date_parts, WEEKDAYS};
+use crate::panel::{
+    date_parts, draw_bar, draw_card_ring, draw_clock, draw_value, plate, Card, Widget, WEEKDAYS,
+};
 use crate::{
     check_args, fit_rgba_image, open_rgba_source, RenderError, Result, DEFAULT_GIF_DELAY,
     MIN_GIF_DELAY,
 };
 use image::imageops::FilterType;
 use image::RgbaImage;
-use std::path::Path;
+use std::collections::hash_map::DefaultHasher;
+use std::hash::{Hash, Hasher};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 use tiny_skia::{FilterQuality, Pixmap, PixmapPaint, Transform};
 use zerorgb_core::display::{
     BarStyle, CanvasLayer, CanvasLayerKind, ClockFormat, DateFormat, DisplayInfo, EncodedImage,
-    FitMode, Paint as CanvasPaint, RingStyle, TextAlign, TextStyle, ValueSource, CANVAS_MAX_LAYERS,
+    FitMode, Paint as CanvasPaint, PanelWidgetKind, RingStyle, TextAlign, TextStyle, ValueSource,
+    CANVAS_MAX_LAYERS,
 };
 use zerorgb_core::sensor::SensorUnit;
 use zerorgb_core::Rgb;
@@ -29,8 +34,7 @@ const MAX_TIMELINE_FRAMES: usize = 120;
 const MAX_TIMELINE_SECS: f64 = 10.0;
 const MAX_CANVAS_FPS: u32 = 30;
 
-/// Reference design dimensions `(width, height)` for each widget kind.
-pub const REF_RING: (u32, u32) = (200, 200);
+/// Reference design dimensions `(width, height)` for each widget kind that is scaled.
 pub const REF_BAR_STACKED: (u32, u32) = (360, 60);
 pub const REF_BAR_INLINE: (u32, u32) = (480, 40);
 pub const REF_VALUE: (u32, u32) = (200, 120);
@@ -41,6 +45,8 @@ pub const REF_DATE: (u32, u32) = (360, 60);
 #[derive(Debug, Clone, PartialEq)]
 pub struct CanvasParams {
     pub background_color: Rgb,
+    /// Image or animated GIF drawn under the layers (dimmed).
+    pub background: Option<PathBuf>,
     pub layers: Vec<CanvasLayer>,
 }
 
@@ -73,8 +79,19 @@ impl CanvasParams {
         }
         Ok(Self {
             background_color,
+            background: None,
             layers,
         })
+    }
+
+    /// Image or GIF under the layers (blank = none).
+    #[must_use]
+    pub fn with_background(mut self, background: Option<&str>) -> Self {
+        self.background = background
+            .map(str::trim)
+            .filter(|b| !b.is_empty())
+            .map(PathBuf::from);
+        self
     }
 
     /// Sensor keys of all visible sensor-bound layers, in layer order.
@@ -125,9 +142,13 @@ impl CanvasParams {
     }
 
     pub fn needs_date(&self) -> bool {
-        self.layers
-            .iter()
-            .any(|l| l.visible && matches!(l.kind, CanvasLayerKind::Date { .. }))
+        self.layers.iter().any(|l| {
+            l.visible
+                && matches!(
+                    l.kind,
+                    CanvasLayerKind::Date { .. } | CanvasLayerKind::Clock { card: true, .. }
+                )
+        })
     }
 }
 
@@ -186,6 +207,88 @@ impl CanvasKey {
 
 type CanvasCache = FrameCache<(CanvasKey, usize)>;
 
+/// A pixel rectangle `[x0, x1) x [y0, y1)` on the canvas.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct PixRect {
+    x0: i32,
+    y0: i32,
+    x1: i32,
+    y1: i32,
+}
+
+impl PixRect {
+    fn area(&self) -> i64 {
+        i64::from(self.x1 - self.x0) * i64::from(self.y1 - self.y0)
+    }
+
+    fn union(self, o: PixRect) -> PixRect {
+        PixRect {
+            x0: self.x0.min(o.x0),
+            y0: self.y0.min(o.y0),
+            x1: self.x1.max(o.x1),
+            y1: self.y1.max(o.y1),
+        }
+    }
+
+    fn intersects(&self, o: &PixRect) -> bool {
+        self.x0 < o.x1 && o.x0 < self.x1 && self.y0 < o.y1 && o.y0 < self.y1
+    }
+}
+
+/// Where a layer can leave pixels: its rectangle turned by its rotation, plus a margin for
+/// anti-aliasing and strokes, clipped to the canvas.
+fn layer_bounds(layer: &PreparedLayer, canvas_w: i32, canvas_h: i32) -> PixRect {
+    let (sin, cos) = layer.rotation.to_radians().sin_cos();
+    let (hw, hh) = (layer.w / 2.0, layer.h / 2.0);
+    let ex = hw * cos.abs() + hh * sin.abs();
+    let ey = hw * sin.abs() + hh * cos.abs();
+    let margin = 3.0 + layer.w.max(layer.h) * 0.01;
+    let (cx, cy) = (layer.x + hw, layer.y + hh);
+    PixRect {
+        x0: ((cx - ex - margin).floor() as i32).clamp(0, canvas_w),
+        y0: ((cy - ey - margin).floor() as i32).clamp(0, canvas_h),
+        x1: ((cx + ex + margin).ceil() as i32).clamp(0, canvas_w),
+        y1: ((cy + ey + margin).ceil() as i32).clamp(0, canvas_h),
+    }
+}
+
+/// Copies `rect` from one pixmap to the same place in another of the same size.
+fn copy_rect(from: &Pixmap, rect: PixRect, dst: &mut Pixmap) {
+    let stride = from.width() as usize * 4;
+    let row = (rect.x1 - rect.x0).max(0) as usize * 4;
+    let sdata = from.data();
+    let ddata = dst.data_mut();
+    for y in rect.y0.max(0) as usize..rect.y1.max(0) as usize {
+        let at = y * stride + rect.x0 as usize * 4;
+        ddata[at..at + row].copy_from_slice(&sdata[at..at + row]);
+    }
+}
+
+/// Clears `rect` in `dst` to transparent black `[0, 0, 0, 0]`.
+fn clear_rect(rect: PixRect, dst: &mut Pixmap) {
+    let stride = dst.width() as usize * 4;
+    let row = (rect.x1 - rect.x0).max(0) as usize * 4;
+    let ddata = dst.data_mut();
+    for y in rect.y0.max(0) as usize..rect.y1.max(0) as usize {
+        let at = y * stride + rect.x0 as usize * 4;
+        ddata[at..at + row].fill(0);
+    }
+}
+
+#[derive(Clone)]
+enum OutputKind {
+    Frame(Arc<EncodedImage>),
+    Overlay(Arc<Vec<u8>>),
+}
+
+/// The last composited canvas and what each layer looked like in it.
+struct Composite {
+    backdrop_idx: usize,
+    layer_keys: Vec<u64>,
+    pm: Pixmap,
+    output: OutputKind,
+}
+
 struct ImageLayerFrames {
     /// `(pixmap, start_time)` pairs for this layer. Non-empty.
     frames: Vec<(Pixmap, Duration)>,
@@ -194,6 +297,9 @@ struct ImageLayerFrames {
 
 enum PreparedKind {
     Image(ImageLayerFrames),
+    ImagePlaceholder {
+        missing: bool,
+    },
     Text {
         text: String,
         font_size: f32,
@@ -212,6 +318,8 @@ enum PreparedKind {
         slot: Option<usize>,
         min: f32,
         max: f32,
+        auto_scale: bool,
+        card: bool,
         style: RingStyle,
         label: String,
         unit: Option<String>,
@@ -224,6 +332,8 @@ enum PreparedKind {
         slot: Option<usize>,
         min: f32,
         max: f32,
+        auto_scale: bool,
+        card: bool,
         style: BarStyle,
         label: String,
         unit: Option<String>,
@@ -237,19 +347,27 @@ enum PreparedKind {
         unit: Option<String>,
         text: TextStyle,
         accent: Option<Rgb>,
+        accent_end: Option<Rgb>,
+        card: bool,
     },
     Clock {
         format: ClockFormat,
         text: TextStyle,
+        card: bool,
+        accent: Option<CanvasPaint>,
     },
     Date {
         format: DateFormat,
         text: TextStyle,
     },
+    Html {
+        layer_idx: usize,
+    },
 }
 
+#[derive(Clone)]
 struct PreparedLayer {
-    kind: PreparedKind,
+    kind: Arc<PreparedKind>,
     x: f32,
     y: f32,
     w: f32,
@@ -258,12 +376,20 @@ struct PreparedLayer {
     opacity: f32,
 }
 
+type OverlayCache = FrameCache<(CanvasKey, usize), Vec<u8>>;
+
+#[derive(Clone, Copy)]
+enum BackdropMode {
+    Full,
+    Still,
+    Empty,
+}
+
 /// Draws and caches the frames of one custom canvas on one screen.
 pub struct CanvasRenderer {
     info: DisplayInfo,
     params: CanvasParams,
     rotation: u16,
-    size: (u32, u32),
     sensors: Vec<String>,
     slot_decimals: Vec<u8>,
     needs_minute: bool,
@@ -274,15 +400,44 @@ pub struct CanvasRenderer {
     timeline: Vec<Duration>,
     /// For each timeline step, the frame index to sample from each `PreparedLayer`.
     frame_indices: Vec<Vec<usize>>,
+    backdrop: Backdrop,
+    overlay_only: bool,
+    overlay_max_bytes: Option<u32>,
     cache: CanvasCache,
+    overlay_cache: OverlayCache,
     renders: usize,
+    /// JPEG quality the last frame fitted the size limit with.
+    quality: crate::QualityMemo,
+    html_overlays: std::collections::HashMap<usize, Pixmap>,
+    /// Bumped each time an HTML layer's bitmap is replaced.
+    html_revs: std::collections::HashMap<usize, u64>,
+    rev_counter: u64,
+    /// Id of the bitmap each HTML layer shows, when the caller named it.
+    html_ids: std::collections::HashMap<usize, u64>,
+    /// The last composited canvas, so a frame only redraws what changed since it.
+    last: Option<Composite>,
+    /// Canvas-sized working pixmap for repainting part of `last`.
+    scratch: Option<Pixmap>,
 }
 
 impl CanvasRenderer {
     pub fn new(info: &DisplayInfo, params: CanvasParams, rotation: u16) -> Result<Self> {
         check_args(info, rotation)?;
         let size = upright_size(info, rotation);
-        Self::build(info, params, rotation, size, false)
+        Self::build(info, params, rotation, size, BackdropMode::Full, None)
+    }
+
+    /// Creates a canvas renderer that draws only the widget layers onto a transparent canvas
+    /// (background color/image/video is excluded) and encodes transparent PNG overlays.
+    pub fn new_overlay(
+        info: &DisplayInfo,
+        params: CanvasParams,
+        rotation: u16,
+        max_bytes: Option<u32>,
+    ) -> Result<Self> {
+        check_args(info, rotation)?;
+        let size = upright_size(info, rotation);
+        Self::build(info, params, rotation, size, BackdropMode::Empty, max_bytes)
     }
 
     fn build(
@@ -290,8 +445,10 @@ impl CanvasRenderer {
         params: CanvasParams,
         rotation: u16,
         size: (u32, u32),
-        still_only: bool,
+        backdrop_mode: BackdropMode,
+        overlay_max_bytes: Option<u32>,
     ) -> Result<Self> {
+        let still_only = !matches!(backdrop_mode, BackdropMode::Full);
         let interval =
             Duration::from_secs_f64(1.0 / f64::from(info.max_fps.clamp(1, MAX_CANVAS_FPS)));
         let mut sensors = Vec::new();
@@ -309,7 +466,7 @@ impl CanvasRenderer {
             }
         };
 
-        for layer in &params.layers {
+        for (layer_idx, layer) in params.layers.iter().enumerate() {
             if !layer.visible || layer.opacity <= 0.0 || layer.w < 1.0 || layer.h < 1.0 {
                 continue;
             }
@@ -319,11 +476,26 @@ impl CanvasRenderer {
                 CanvasLayerKind::Image { path, fit } => {
                     let trimmed = path.trim();
                     if trimmed.is_empty() {
-                        continue;
+                        if still_only {
+                            PreparedKind::ImagePlaceholder { missing: false }
+                        } else {
+                            continue;
+                        }
+                    } else {
+                        match load_image_layer(
+                            Path::new(trimmed),
+                            (lw, lh),
+                            *fit,
+                            interval,
+                            still_only,
+                        ) {
+                            Ok(frames) => PreparedKind::Image(frames),
+                            Err(_) if still_only => {
+                                PreparedKind::ImagePlaceholder { missing: true }
+                            }
+                            Err(e) => return Err(e),
+                        }
                     }
-                    let frames =
-                        load_image_layer(Path::new(trimmed), (lw, lh), *fit, interval, still_only)?;
-                    PreparedKind::Image(frames)
                 }
                 CanvasLayerKind::Text {
                     text,
@@ -360,10 +532,13 @@ impl CanvasRenderer {
                     track,
                     thickness,
                     text,
+                    card,
                 } => PreparedKind::Ring {
                     slot: push_slot(&source.sensor, source.decimals),
                     min: source.min,
                     max: source.max,
+                    auto_scale: source.auto_scale,
+                    card: *card,
                     style: *style,
                     label: resolve_label(label.as_deref(), &source.sensor),
                     unit: clean_opt(unit.as_deref()),
@@ -380,10 +555,13 @@ impl CanvasRenderer {
                     fill,
                     track,
                     text,
+                    card,
                 } => PreparedKind::Bar {
                     slot: push_slot(&source.sensor, source.decimals),
                     min: source.min,
                     max: source.max,
+                    auto_scale: source.auto_scale,
+                    card: *card,
                     style: *style,
                     label: resolve_label(label.as_deref(), &source.sensor),
                     unit: clean_opt(unit.as_deref()),
@@ -397,24 +575,36 @@ impl CanvasRenderer {
                     unit,
                     text,
                     accent,
+                    accent_end,
+                    card,
                 } => PreparedKind::Value {
                     slot: push_slot(&source.sensor, source.decimals),
                     label: resolve_label(label.as_deref(), &source.sensor),
                     unit: clean_opt(unit.as_deref()),
                     text: text.clone(),
                     accent: *accent,
+                    accent_end: *accent_end,
+                    card: *card,
                 },
-                CanvasLayerKind::Clock { format, text } => PreparedKind::Clock {
+                CanvasLayerKind::Clock {
+                    format,
+                    text,
+                    card,
+                    accent,
+                } => PreparedKind::Clock {
                     format: *format,
                     text: text.clone(),
+                    card: *card,
+                    accent: accent.clone(),
                 },
                 CanvasLayerKind::Date { format, text } => PreparedKind::Date {
                     format: *format,
                     text: text.clone(),
                 },
+                CanvasLayerKind::Html { .. } => PreparedKind::Html { layer_idx },
             };
             layers.push(PreparedLayer {
-                kind,
+                kind: Arc::new(kind),
                 x: layer.x,
                 y: layer.y,
                 w: layer.w,
@@ -424,7 +614,20 @@ impl CanvasRenderer {
             });
         }
 
-        let (timeline, frame_indices) = build_timeline(&layers, interval);
+        let overlay_only = matches!(backdrop_mode, BackdropMode::Empty);
+        let backdrop = match backdrop_mode {
+            BackdropMode::Empty => Backdrop::empty(size)?,
+            BackdropMode::Still => {
+                Backdrop::still(size, params.background.as_deref(), params.background_color)?
+            }
+            BackdropMode::Full => Backdrop::new(
+                info,
+                size,
+                params.background.as_deref(),
+                params.background_color,
+            )?,
+        };
+        let (timeline, frame_indices) = build_timeline(&layers, &backdrop, interval);
         let needs_minute = params.needs_minute();
         let needs_second = params.needs_second();
         let needs_date = params.needs_date();
@@ -433,7 +636,6 @@ impl CanvasRenderer {
             info: info.clone(),
             params,
             rotation,
-            size,
             sensors,
             slot_decimals,
             needs_minute,
@@ -442,9 +644,78 @@ impl CanvasRenderer {
             layers,
             timeline,
             frame_indices,
+            backdrop,
+            overlay_only,
+            overlay_max_bytes,
             cache: CanvasCache::new(GAUGE_CACHE_CAP),
+            overlay_cache: OverlayCache::new(GAUGE_CACHE_CAP),
             renders: 0,
+            quality: crate::QualityMemo::default(),
+            html_overlays: std::collections::HashMap::new(),
+            html_revs: std::collections::HashMap::new(),
+            rev_counter: 0,
+            html_ids: std::collections::HashMap::new(),
+            last: None,
+            scratch: None,
         })
+    }
+
+    /// Returns `(layer_idx, widget id, width, height)` for every visible HTML layer.
+    pub fn html_layers(&self) -> Vec<(usize, String, u32, u32)> {
+        self.params
+            .layers
+            .iter()
+            .enumerate()
+            .filter(|(_, l)| l.visible)
+            .filter_map(|(idx, l)| match &l.kind {
+                CanvasLayerKind::Html { widget, .. } => Some((
+                    idx,
+                    widget.clone(),
+                    (l.w.round().max(1.0)) as u32,
+                    (l.h.round().max(1.0)) as u32,
+                )),
+                _ => None,
+            })
+            .collect()
+    }
+
+    pub fn params(&self) -> &CanvasParams {
+        &self.params
+    }
+
+    /// Like [`Self::set_html_overlay`] for a bitmap named `id`: nothing happens (and `false` is
+    /// returned) when the layer already shows the bitmap with that id.
+    pub fn set_html_overlay_keyed(&mut self, layer_idx: usize, id: u64, rgba: &RgbaImage) -> bool {
+        if self.html_ids.get(&layer_idx) == Some(&id) {
+            return false;
+        }
+        self.set_html_overlay(layer_idx, rgba);
+        self.html_ids.insert(layer_idx, id);
+        true
+    }
+
+    /// Updates the pre-rendered RGBA image for an HTML layer and invalidates the frame cache.
+    pub fn set_html_overlay(&mut self, layer_idx: usize, rgba: &RgbaImage) {
+        self.html_ids.remove(&layer_idx);
+        let (w, h) = rgba.dimensions();
+        let Some(size) = tiny_skia::IntSize::from_wh(w, h) else {
+            return;
+        };
+        let mut premul = Vec::with_capacity(rgba.as_raw().len());
+        for px in rgba.pixels() {
+            let a = u16::from(px[3]);
+            premul.push(((u16::from(px[0]) * a) / 255) as u8);
+            premul.push(((u16::from(px[1]) * a) / 255) as u8);
+            premul.push(((u16::from(px[2]) * a) / 255) as u8);
+            premul.push(px[3]);
+        }
+        if let Some(pm) = Pixmap::from_vec(premul, size) {
+            self.html_overlays.insert(layer_idx, pm);
+            self.rev_counter += 1;
+            self.html_revs.insert(layer_idx, self.rev_counter);
+            self.cache = CanvasCache::new(GAUGE_CACHE_CAP);
+            self.overlay_cache = OverlayCache::new(GAUGE_CACHE_CAP);
+        }
     }
 
     pub fn sensors(&self) -> &[String] {
@@ -480,34 +751,208 @@ impl CanvasRenderer {
         if let Some(hit) = self.cache.get(&(key.clone(), idx)) {
             return Ok(hit);
         }
-        let frame = Arc::new(self.render_uncached(key, idx)?);
+        let OutputKind::Frame(frame) = self.render_incremental(key, idx, false)? else {
+            unreachable!("frame_at requested full frame");
+        };
         self.renders += 1;
         self.cache.put((key.clone(), idx), Arc::clone(&frame));
         Ok(frame)
+    }
+
+    /// Renders and caches a transparent PNG overlay (in the panel's native orientation) for `key`
+    /// and timeline step `idx`.
+    pub fn overlay_png_at(&mut self, key: &CanvasKey, idx: usize) -> Result<Arc<Vec<u8>>> {
+        let idx = idx % self.timeline.len();
+        if let Some(hit) = self.overlay_cache.get(&(key.clone(), idx)) {
+            return Ok(hit);
+        }
+        let OutputKind::Overlay(png) = self.render_incremental(key, idx, true)? else {
+            unreachable!("overlay_png_at requested overlay");
+        };
+        self.renders += 1;
+        self.overlay_cache.put((key.clone(), idx), Arc::clone(&png));
+        Ok(png)
     }
 
     pub fn renders(&self) -> usize {
         self.renders
     }
 
-    fn render_pixmap(&self, key: &CanvasKey, idx: usize) -> Result<Pixmap> {
+    fn render_pixmap(&self, key: &CanvasKey, idx: usize) -> Pixmap {
         let idx = idx % self.timeline.len();
-        let mut pm = Pixmap::new(self.size.0, self.size.1)
-            .ok_or_else(|| RenderError::Invalid("display has no size".into()))?;
-        pm.fill(color(self.params.background_color, 255));
-
         let indices = &self.frame_indices[idx];
+        let mut pm = self.backdrop.frame(indices[self.layers.len()]).clone();
         for (layer_idx, layer) in self.layers.iter().enumerate() {
             let frame_idx = indices[layer_idx];
-            draw_layer(&mut pm, layer, key, frame_idx);
+            draw_layer(&mut pm, layer, key, frame_idx, &self.html_overlays);
         }
-        Ok(pm)
+        pm
+    }
+
+    /// What layer `i` looks like for `key`: equal values draw the same pixels.
+    fn layer_key(&self, i: usize, key: &CanvasKey, frame_idx: usize) -> u64 {
+        let mut h = DefaultHasher::new();
+        match &*self.layers[i].kind {
+            PreparedKind::Image(img) => (frame_idx % img.frames.len()).hash(&mut h),
+            PreparedKind::ImagePlaceholder { missing } => missing.hash(&mut h),
+            PreparedKind::Text { .. } => {}
+            PreparedKind::Sensor { slot, .. }
+            | PreparedKind::Ring { slot, .. }
+            | PreparedKind::Bar { slot, .. }
+            | PreparedKind::Value { slot, .. } => {
+                slot.and_then(|s| key.slots.get(s)).hash(&mut h);
+            }
+            PreparedKind::Clock { .. } => (key.minute, key.second, key.date).hash(&mut h),
+            PreparedKind::Date { .. } => key.date.hash(&mut h),
+            PreparedKind::Html { layer_idx } => self.html_revs.get(layer_idx).hash(&mut h),
+        }
+        h.finish()
+    }
+
+    /// Draws `key` on top of the previous frame, repainting only the part of the canvas whose
+    /// layers changed, then encodes once. Falls back to a full draw when most of the canvas
+    /// changed or the background moved.
+    fn render_incremental(
+        &mut self,
+        key: &CanvasKey,
+        idx: usize,
+        as_overlay: bool,
+    ) -> Result<OutputKind> {
+        let idx = idx % self.timeline.len();
+        let indices = &self.frame_indices[idx];
+        let backdrop_idx = indices[self.layers.len()];
+        let layer_keys: Vec<u64> = (0..self.layers.len())
+            .map(|i| self.layer_key(i, key, indices[i]))
+            .collect();
+        let canvas = self.backdrop.frame(backdrop_idx);
+        let (cw, ch) = (canvas.width() as i32, canvas.height() as i32);
+        let pm = match self.last.take() {
+            Some(mut last)
+                if last.backdrop_idx == backdrop_idx
+                    && last.layer_keys.len() == layer_keys.len()
+                    && matches!(
+                        (&last.output, as_overlay),
+                        (OutputKind::Overlay(_), true) | (OutputKind::Frame(_), false)
+                    ) =>
+            {
+                let dirty = (0..layer_keys.len())
+                    .filter(|&i| last.layer_keys[i] != layer_keys[i])
+                    .map(|i| layer_bounds(&self.layers[i], cw, ch))
+                    .reduce(PixRect::union);
+                match dirty {
+                    // A different key that draws the same pixels: nothing to repaint or encode.
+                    None => {
+                        let output = last.output.clone();
+                        last.layer_keys = layer_keys;
+                        self.last = Some(last);
+                        return Ok(output);
+                    }
+                    Some(rect) if rect.area() * 2 <= i64::from(cw) * i64::from(ch) => {
+                        self.repaint(&mut last.pm, rect, key, idx);
+                        last.pm
+                    }
+                    Some(_) => self.render_pixmap(key, idx),
+                }
+            }
+            _ => self.render_pixmap(key, idx),
+        };
+        let output = if as_overlay {
+            OutputKind::Overlay(Arc::new(encode_overlay_png(
+                &self.info,
+                self.rotation,
+                &pm,
+                self.overlay_max_bytes,
+            )?))
+        } else {
+            OutputKind::Frame(Arc::new(finish_frame(
+                &self.info,
+                self.rotation,
+                &pm,
+                &self.quality,
+            )?))
+        };
+        self.last = Some(Composite {
+            backdrop_idx,
+            layer_keys,
+            pm,
+            output: output.clone(),
+        });
+        Ok(output)
+    }
+
+    /// Redraws `rect` of `pm` from the background up: every layer that touches it is drawn
+    /// again, at its real position, on a scratch canvas that starts as the background there;
+    /// only `rect` is copied back, so the pixels match a full draw exactly.
+    fn repaint(&mut self, pm: &mut Pixmap, rect: PixRect, key: &CanvasKey, idx: usize) {
+        let indices = &self.frame_indices[idx];
+        let (cw, ch) = (pm.width(), pm.height());
+        let mut scratch = match self.scratch.take() {
+            Some(s) if (s.width(), s.height()) == (cw, ch) => s,
+            _ => match Pixmap::new(cw, ch) {
+                Some(s) => s,
+                None => return,
+            },
+        };
+        if self.overlay_only {
+            clear_rect(rect, &mut scratch);
+        } else {
+            copy_rect(
+                self.backdrop.frame(indices[self.layers.len()]),
+                rect,
+                &mut scratch,
+            );
+        }
+        for (i, layer) in self.layers.iter().enumerate() {
+            if layer_bounds(layer, cw as i32, ch as i32).intersects(&rect) {
+                draw_layer(&mut scratch, layer, key, indices[i], &self.html_overlays);
+            }
+        }
+        copy_rect(&scratch, rect, pm);
+        self.scratch = Some(scratch);
     }
 
     fn render_uncached(&self, key: &CanvasKey, idx: usize) -> Result<EncodedImage> {
-        let pm = self.render_pixmap(key, idx)?;
-        finish_frame(&self.info, self.rotation, &pm)
+        let pm = self.render_pixmap(key, idx);
+        finish_frame(&self.info, self.rotation, &pm, &self.quality)
     }
+}
+
+/// Renders only the static background (solid color or dimmed image) of a canvas for two-layer
+/// displays.
+pub fn render_canvas_background_still(
+    info: &DisplayInfo,
+    background_color: Rgb,
+    background: Option<&Path>,
+    rotation: u16,
+) -> Result<EncodedImage> {
+    check_args(info, rotation)?;
+    let size = upright_size(info, rotation);
+    let backdrop = Backdrop::still(size, background, background_color)?;
+    finish_frame(
+        info,
+        rotation,
+        backdrop.frame(0),
+        &crate::QualityMemo::default(),
+    )
+}
+
+/// One-shot transparent PNG overlay render without cache (used by tests).
+pub fn render_canvas_overlay_png(
+    info: &DisplayInfo,
+    params: &CanvasParams,
+    rotation: u16,
+    readings: &[Option<(f32, SensorUnit)>],
+    max_bytes: Option<u32>,
+) -> Result<Vec<u8>> {
+    let decimals = params.slot_decimals();
+    let slots = readings
+        .iter()
+        .enumerate()
+        .map(|(i, r)| GaugeKey::from_reading_decimals(*r, decimals.get(i).copied().unwrap_or(0)))
+        .collect();
+    let r = CanvasRenderer::new_overlay(info, params.clone(), rotation, max_bytes)?;
+    let pm = r.render_pixmap(&CanvasKey::new(slots), 0);
+    encode_overlay_png(info, rotation, &pm, max_bytes)
 }
 
 fn resolve_label(label: Option<&str>, sensor: &str) -> String {
@@ -546,12 +991,76 @@ pub fn preview_canvas_jpeg(
     rotation: u16,
     key: &CanvasKey,
     max_edge: u32,
+    html_overlays: &[(usize, RgbaImage)],
 ) -> Result<Vec<u8>> {
+    preview_canvas_jpeg_with_bg(info, params, rotation, key, max_edge, html_overlays, None)
+}
+
+/// Small upright JPEG of a canvas using an optional pre-decoded RGB still background (e.g. a
+/// video file's first frame).
+pub fn preview_canvas_jpeg_with_bg(
+    info: &DisplayInfo,
+    params: &CanvasParams,
+    rotation: u16,
+    key: &CanvasKey,
+    max_edge: u32,
+    html_overlays: &[(usize, RgbaImage)],
+    bg_rgb: Option<image::RgbImage>,
+) -> Result<Vec<u8>> {
+    let pm = render_preview_pixmap(info, params, rotation, key, html_overlays, bg_rgb)?;
+    upright_jpeg(&pm, max_edge)
+}
+
+/// Lossless upright PNG of a canvas as the viewer sees it (at native size, or downscaled with
+/// `Lanczos3` when `max_edge` is smaller than the screen's native resolution).
+pub fn preview_canvas_png(
+    info: &DisplayInfo,
+    params: &CanvasParams,
+    rotation: u16,
+    key: &CanvasKey,
+    max_edge: Option<u32>,
+    html_overlays: &[(usize, RgbaImage)],
+    bg_rgb: Option<image::RgbImage>,
+) -> Result<Vec<u8>> {
+    let pm = render_preview_pixmap(info, params, rotation, key, html_overlays, bg_rgb)?;
+    upright_png(&pm, max_edge)
+}
+
+fn render_preview_pixmap(
+    info: &DisplayInfo,
+    params: &CanvasParams,
+    rotation: u16,
+    key: &CanvasKey,
+    html_overlays: &[(usize, RgbaImage)],
+    bg_rgb: Option<image::RgbImage>,
+) -> Result<Pixmap> {
     check_args(info, rotation)?;
     let size = upright_size(info, rotation);
-    let renderer = CanvasRenderer::build(info, params.clone(), rotation, size, true)?;
-    let pm = renderer.render_pixmap(key, 0)?;
-    upright_jpeg(&pm, max_edge)
+    let mut renderer = if let Some(rgb) = bg_rgb {
+        let mut r = CanvasRenderer::build(
+            info,
+            params.clone(),
+            rotation,
+            size,
+            BackdropMode::Empty,
+            None,
+        )?;
+        r.backdrop = Backdrop::still_rgb(size, rgb)?;
+        r
+    } else {
+        CanvasRenderer::build(
+            info,
+            params.clone(),
+            rotation,
+            size,
+            BackdropMode::Still,
+            None,
+        )?
+    };
+    for (idx, rgba) in html_overlays {
+        renderer.set_html_overlay(*idx, rgba);
+    }
+    Ok(renderer.render_pixmap(key, 0))
 }
 
 fn layer_transform(x: f32, y: f32, w: f32, h: f32, rotation: f32) -> Transform {
@@ -602,22 +1111,86 @@ fn paint_endpoints(paint: &CanvasPaint) -> (Rgb, Rgb) {
     }
 }
 
-fn slot_fraction(key: GaugeKey, min: f32, max: f32) -> Option<f32> {
+fn slot_fraction(key: GaugeKey, min: f32, max: f32, auto_scale: bool) -> Option<f32> {
     let v = key.numeric_value()?;
+    let (min, max) = if auto_scale {
+        (0.0, key.default_max())
+    } else {
+        (min, max)
+    };
     Some(((v - min) / (max - min)).clamp(0.0, 1.0))
 }
 
-fn draw_layer(pm: &mut Pixmap, layer: &PreparedLayer, key: &CanvasKey, frame_idx: usize) {
+/// Draws a widget at the layer's own pixel size (no reference-size scaling): straight onto the
+/// canvas when it is upright and opaque, otherwise on a layer-sized pixmap that is composited.
+fn draw_native(pm: &mut Pixmap, layer: &PreparedLayer, f: impl FnOnce(&mut Pixmap, f32, f32)) {
+    if layer.rotation.abs() <= f32::EPSILON && layer.opacity >= 1.0 {
+        f(pm, layer.x, layer.y);
+        return;
+    }
+    let lw = (layer.w.round() as u32).clamp(1, 4096);
+    let lh = (layer.h.round() as u32).clamp(1, 4096);
+    let Some(mut tmp) = Pixmap::new(lw, lh) else {
+        return;
+    };
+    f(&mut tmp, 0.0, 0.0);
+    let paint = PixmapPaint {
+        opacity: layer.opacity,
+        quality: FilterQuality::Bilinear,
+        ..PixmapPaint::default()
+    };
+    pm.draw_pixmap(
+        0,
+        0,
+        tmp.as_ref(),
+        &paint,
+        layer_transform(layer.x, layer.y, layer.w, layer.h, layer.rotation),
+        None,
+    );
+}
+
+fn card_widget(
+    kind: PanelWidgetKind,
+    label: &str,
+    sublabel: Option<&str>,
+    accent: Rgb,
+    end: Rgb,
+) -> Widget {
+    Widget {
+        kind,
+        slot: None,
+        label: label.to_owned(),
+        sublabel: sublabel.map(str::to_owned),
+        scale: None,
+        accent,
+        end,
+    }
+}
+
+fn draw_layer(
+    pm: &mut Pixmap,
+    layer: &PreparedLayer,
+    key: &CanvasKey,
+    frame_idx: usize,
+    html_overlays: &std::collections::HashMap<usize, Pixmap>,
+) {
     let paint = PixmapPaint {
         opacity: layer.opacity,
         ..PixmapPaint::default()
     };
     let transform = layer_transform(layer.x, layer.y, layer.w, layer.h, layer.rotation);
 
-    match &layer.kind {
+    match &*layer.kind {
         PreparedKind::Image(img) => {
             let (src, _) = &img.frames[frame_idx % img.frames.len()];
             pm.draw_pixmap(0, 0, src.as_ref(), &paint, transform, None);
+        }
+        PreparedKind::ImagePlaceholder { missing } => {
+            let (w, h) = (layer.w, layer.h);
+            let missing = *missing;
+            draw_native(pm, layer, |pm, ox, oy| {
+                draw_image_placeholder(pm, ox, oy, w, h, missing);
+            });
         }
         PreparedKind::Text {
             text,
@@ -649,6 +1222,8 @@ fn draw_layer(pm: &mut Pixmap, layer: &PreparedLayer, key: &CanvasKey, frame_idx
             slot,
             min,
             max,
+            auto_scale,
+            card,
             style,
             label,
             unit,
@@ -661,34 +1236,57 @@ fn draw_layer(pm: &mut Pixmap, layer: &PreparedLayer, key: &CanvasKey, frame_idx
                 .and_then(|s| key.slots.get(s).copied())
                 .unwrap_or(GaugeKey::NONE);
             let (from, to) = paint_endpoints(fill);
-            let frac = slot_fraction(reading, *min, *max);
-            draw_widget_scaled(pm, layer, REF_RING, |ref_pm| {
-                draw_ring_custom(
-                    ref_pm,
-                    REF_RING.0 as f32 / 2.0,
-                    REF_RING.1 as f32 / 2.0,
-                    REF_RING.0 as f32 / 2.0,
-                    frac,
-                    RingCustom {
-                        style: *style,
-                        accent: from,
-                        end: to,
-                        track: *track,
-                        text: text.color,
-                        thickness: *thickness,
-                        font: text.font,
-                        bold: text.bold,
+            let frac = slot_fraction(reading, *min, *max, *auto_scale);
+            let (w, h) = (layer.w, layer.h);
+            draw_native(pm, layer, |pm, ox, oy| {
+                if *card {
+                    plate(pm, ox, oy, w, h, w.min(h) * 0.10);
+                    let wd = card_widget(PanelWidgetKind::Ring, label, unit.as_deref(), from, to);
+                    let c = Card { x: ox, y: oy, w, h };
+                    draw_card_ring(pm, &c, &wd, frac, reading);
+                } else if *style == RingStyle::Minimal {
+                    draw_minimal_at(
+                        pm,
+                        ox + w / 2.0,
+                        oy + h / 2.0,
+                        w.min(h),
+                        reading,
+                        frac,
                         label,
-                        sublabel: unit.as_deref(),
-                    },
-                    reading,
-                );
+                        text.color,
+                        from,
+                        to,
+                    );
+                } else {
+                    draw_ring_custom(
+                        pm,
+                        ox + w / 2.0,
+                        oy + h / 2.0,
+                        w.min(h) / 2.0,
+                        frac,
+                        RingCustom {
+                            style: *style,
+                            accent: from,
+                            end: to,
+                            track: *track,
+                            text: text.color,
+                            thickness: *thickness,
+                            font: text.font,
+                            bold: text.bold,
+                            label,
+                            sublabel: unit.as_deref(),
+                        },
+                        reading,
+                    );
+                }
             });
         }
         PreparedKind::Bar {
             slot,
             min,
             max,
+            auto_scale,
+            card,
             style,
             label,
             unit,
@@ -700,7 +1298,16 @@ fn draw_layer(pm: &mut Pixmap, layer: &PreparedLayer, key: &CanvasKey, frame_idx
                 .and_then(|s| key.slots.get(s).copied())
                 .unwrap_or(GaugeKey::NONE);
             let (from, to) = paint_endpoints(fill);
-            let frac = slot_fraction(reading, *min, *max);
+            let frac = slot_fraction(reading, *min, *max, *auto_scale);
+            if *card {
+                let (w, h) = (layer.w, layer.h);
+                draw_native(pm, layer, |pm, ox, oy| {
+                    plate(pm, ox, oy, w, h, w.min(h) * 0.10);
+                    let wd = card_widget(PanelWidgetKind::Bar, label, unit.as_deref(), from, to);
+                    draw_bar(pm, &Card { x: ox, y: oy, w, h }, &wd, frac, reading);
+                });
+                return;
+            }
             let ref_size = match style {
                 BarStyle::Stacked => REF_BAR_STACKED,
                 BarStyle::Inline => REF_BAR_INLINE,
@@ -726,17 +1333,52 @@ fn draw_layer(pm: &mut Pixmap, layer: &PreparedLayer, key: &CanvasKey, frame_idx
             unit,
             text,
             accent,
+            accent_end,
+            card,
         } => {
             let reading = slot
                 .and_then(|s| key.slots.get(s).copied())
                 .unwrap_or(GaugeKey::NONE);
+            if *card {
+                let (w, h) = (layer.w, layer.h);
+                let acc = accent.unwrap_or(Rgb::new(0x00, 0xe5, 0xff));
+                let end = accent_end.unwrap_or_else(|| derive_end(acc));
+                draw_native(pm, layer, |pm, ox, oy| {
+                    plate(pm, ox, oy, w, h, w.min(h) * 0.10);
+                    let wd = card_widget(PanelWidgetKind::Value, label, unit.as_deref(), acc, end);
+                    draw_value(pm, &Card { x: ox, y: oy, w, h }, &wd, reading);
+                });
+                return;
+            }
             draw_widget_scaled(pm, layer, REF_VALUE, |ref_pm| {
                 draw_value_widget(ref_pm, label, unit.as_deref(), reading, text, *accent);
             });
         }
-        PreparedKind::Clock { format, text } => {
+        PreparedKind::Clock {
+            format,
+            text,
+            card,
+            accent,
+        } => {
             let minute = key.minute.unwrap_or(0);
             let second = key.second.unwrap_or(0);
+            if *card {
+                let (w, h) = (layer.w, layer.h);
+                let (from, to) = accent.as_ref().map_or_else(
+                    || {
+                        let a = Rgb::new(0x00, 0xe5, 0xff);
+                        (a, derive_end(a))
+                    },
+                    paint_endpoints,
+                );
+                let date = key.date.unwrap_or(0);
+                draw_native(pm, layer, |pm, ox, oy| {
+                    plate(pm, ox, oy, w, h, w.min(h) * 0.10);
+                    let wd = card_widget(PanelWidgetKind::Clock, "", None, from, to);
+                    draw_clock(pm, &Card { x: ox, y: oy, w, h }, &wd, minute, date);
+                });
+                return;
+            }
             draw_widget_scaled(pm, layer, REF_CLOCK, |ref_pm| {
                 draw_clock_widget(ref_pm, minute, second, *format, text);
             });
@@ -747,6 +1389,134 @@ fn draw_layer(pm: &mut Pixmap, layer: &PreparedLayer, key: &CanvasKey, frame_idx
                 draw_date_widget(ref_pm, date, *format, text);
             });
         }
+        PreparedKind::Html { layer_idx } => {
+            if let Some(overlay) = html_overlays.get(layer_idx) {
+                let ow = overlay.width().max(1) as f32;
+                let oh = overlay.height().max(1) as f32;
+                let mut tf = tiny_skia::Transform::from_scale(layer.w / ow, layer.h / oh);
+                if layer.rotation.abs() > 1e-4 {
+                    tf = tf.post_rotate_at(layer.rotation, layer.w / 2.0, layer.h / 2.0);
+                }
+                tf = tf.post_translate(layer.x, layer.y);
+                pm.draw_pixmap(0, 0, overlay.as_ref(), &paint, tf, None);
+            } else {
+                let (w, h) = (layer.w, layer.h);
+                draw_native(pm, layer, |pm, ox, oy| {
+                    draw_html_placeholder(pm, ox, oy, w, h);
+                });
+            }
+        }
+    }
+}
+
+fn draw_placeholder_frame(pm: &mut Pixmap, ox: f32, oy: f32, w: f32, h: f32, border_rgba: [u8; 4]) {
+    let min_dim = w.min(h);
+    let r = (min_dim * 0.08).clamp(2.0, 14.0);
+    if let Some(rect) =
+        tiny_skia::Rect::from_xywh(ox + 1.0, oy + 1.0, (w - 2.0).max(1.0), (h - 2.0).max(1.0))
+    {
+        let mut pb = tiny_skia::PathBuilder::new();
+        let (x0, y0, x1, y1) = (rect.left(), rect.top(), rect.right(), rect.bottom());
+        let r = r.min((x1 - x0) * 0.45).min((y1 - y0) * 0.45);
+        pb.move_to(x0 + r, y0);
+        pb.line_to(x1 - r, y0);
+        pb.quad_to(x1, y0, x1, y0 + r);
+        pb.line_to(x1, y1 - r);
+        pb.quad_to(x1, y1, x1 - r, y1);
+        pb.line_to(x0 + r, y1);
+        pb.quad_to(x0, y1, x0, y1 - r);
+        pb.line_to(x0, y0 + r);
+        pb.quad_to(x0, y0, x0 + r, y0);
+        pb.close();
+        if let Some(path) = pb.finish() {
+            let mut fill = tiny_skia::Paint::default();
+            fill.set_color_rgba8(0x14, 0x18, 0x22, 230);
+            fill.anti_alias = true;
+            pm.fill_path(
+                &path,
+                &fill,
+                tiny_skia::FillRule::Winding,
+                Transform::identity(),
+                None,
+            );
+
+            let mut stroke = tiny_skia::Paint::default();
+            stroke.set_color_rgba8(
+                border_rgba[0],
+                border_rgba[1],
+                border_rgba[2],
+                border_rgba[3],
+            );
+            stroke.anti_alias = true;
+            let sk = tiny_skia::Stroke {
+                width: (min_dim * 0.015).clamp(1.5, 3.0),
+                ..tiny_skia::Stroke::default()
+            };
+            pm.stroke_path(&path, &stroke, &sk, Transform::identity(), None);
+        }
+    }
+}
+
+fn draw_image_placeholder(pm: &mut Pixmap, ox: f32, oy: f32, w: f32, h: f32, missing: bool) {
+    let border = if missing {
+        [0xef, 0x44, 0x44, 255]
+    } else {
+        [0x47, 0x55, 0x69, 255]
+    };
+    draw_placeholder_frame(pm, ox, oy, w, h, border);
+    let title = if missing { "MISSING" } else { "IMAGE" };
+    let cx = ox + w * 0.5;
+    let cy = oy + h * 0.5;
+    let title_px = font::fit_px(title, (h * 0.22).clamp(9.0, 22.0), w * 0.8, true);
+    let col = if missing {
+        Rgb::new(0xf8, 0x71, 0x71)
+    } else {
+        Rgb::new(0x94, 0xa3, 0xb8)
+    };
+    font::draw_text_centered(pm, title, cx, cy, title_px, color(col, 255), true);
+}
+
+fn draw_html_placeholder(pm: &mut Pixmap, ox: f32, oy: f32, w: f32, h: f32) {
+    draw_placeholder_frame(pm, ox, oy, w, h, [0x47, 0x55, 0x69, 255]);
+    let cx = ox + w * 0.5;
+    let cy = oy + h * 0.5;
+    if w >= 120.0 && h >= 64.0 {
+        let title_px = font::fit_px("HTML", (h * 0.22).clamp(12.0, 28.0), w * 0.8, true);
+        let sub_px = font::fit_px(
+            "Engine required",
+            (h * 0.14).clamp(10.0, 18.0),
+            w * 0.84,
+            false,
+        );
+        font::draw_text_centered(
+            pm,
+            "HTML",
+            cx,
+            cy - sub_px * 0.75,
+            title_px,
+            color(Rgb::new(0x94, 0xa3, 0xb8), 255),
+            true,
+        );
+        font::draw_text_centered(
+            pm,
+            "Engine required",
+            cx,
+            cy + title_px * 0.65,
+            sub_px,
+            color(Rgb::new(0x64, 0x74, 0x8b), 255),
+            false,
+        );
+    } else {
+        let title_px = font::fit_px("HTML", (h * 0.35).clamp(9.0, 24.0), w * 0.8, true);
+        font::draw_text_centered(
+            pm,
+            "HTML",
+            cx,
+            cy,
+            title_px,
+            color(Rgb::new(0x94, 0xa3, 0xb8), 255),
+            true,
+        );
     }
 }
 
@@ -1141,34 +1911,62 @@ fn load_image_layer(
     })
 }
 
+/// One animated source on the timeline: an image layer or the background.
+struct Anim {
+    /// Index into a timeline row (`layers.len()` is the background).
+    slot: usize,
+    /// Start of every kept frame.
+    starts: Vec<Duration>,
+    total: Duration,
+}
+
 fn build_timeline(
     layers: &[PreparedLayer],
+    backdrop: &Backdrop,
     interval: Duration,
 ) -> (Vec<Duration>, Vec<Vec<usize>>) {
-    let animated: Vec<(usize, &ImageLayerFrames)> = layers
+    let mut animated: Vec<Anim> = layers
         .iter()
         .enumerate()
-        .filter_map(|(i, l)| match &l.kind {
-            PreparedKind::Image(img) if img.frames.len() > 1 => Some((i, img)),
+        .filter_map(|(i, l)| match &*l.kind {
+            PreparedKind::Image(img) if img.frames.len() > 1 => Some(Anim {
+                slot: i,
+                starts: img.frames.iter().map(|f| f.1).collect(),
+                total: img.total_duration,
+            }),
             _ => None,
         })
         .collect();
+    if backdrop.len() > 1 {
+        let mut starts = Vec::with_capacity(backdrop.len());
+        let mut t = Duration::ZERO;
+        for f in 0..backdrop.len() {
+            starts.push(t);
+            t += backdrop.delay(f);
+        }
+        animated.push(Anim {
+            slot: layers.len(),
+            starts,
+            total: t,
+        });
+    }
+    let row_len = layers.len() + 1;
 
     if animated.is_empty() {
-        return (vec![Duration::ZERO], vec![vec![0; layers.len()]]);
+        return (vec![Duration::ZERO], vec![vec![0; row_len]]);
     }
 
     if animated.len() == 1 {
-        let (anim_idx, img) = animated[0];
-        let n = img.frames.len();
+        let a = &animated[0];
+        let n = a.starts.len();
         let mut delays = Vec::with_capacity(n);
         let mut indices = Vec::with_capacity(n);
         for f in 0..n {
-            let start = img.frames[f].1;
-            let end = img.frames.get(f + 1).map_or(img.total_duration, |x| x.1);
+            let start = a.starts[f];
+            let end = a.starts.get(f + 1).copied().unwrap_or(a.total);
             delays.push(end.saturating_sub(start).max(interval));
-            let mut row = vec![0; layers.len()];
-            row[anim_idx] = f;
+            let mut row = vec![0; row_len];
+            row[a.slot] = f;
             indices.push(row);
         }
         return (delays, indices);
@@ -1176,7 +1974,7 @@ fn build_timeline(
 
     let max_dur = animated
         .iter()
-        .map(|(_, img)| img.total_duration.as_secs_f64())
+        .map(|a| a.total.as_secs_f64())
         .fold(0.0f64, f64::max)
         .min(MAX_TIMELINE_SECS);
     let step_secs = interval.as_secs_f64().max(0.02);
@@ -1187,15 +1985,15 @@ fn build_timeline(
     let mut indices = Vec::with_capacity(count);
     for t_idx in 0..count {
         let t_ms = (step * t_idx as u32).as_millis();
-        let mut row = vec![0; layers.len()];
-        for &(layer_idx, img) in &animated {
-            let total_ms = img.total_duration.as_millis().max(1);
+        let mut row = vec![0; row_len];
+        for a in &animated {
+            let total_ms = a.total.as_millis().max(1);
             let local_ms = t_ms % total_ms;
-            let frame_idx = img
-                .frames
-                .partition_point(|(_, start)| start.as_millis() <= local_ms)
+            let frame_idx = a
+                .starts
+                .partition_point(|start| start.as_millis() <= local_ms)
                 .saturating_sub(1);
-            row[layer_idx] = frame_idx;
+            row[a.slot] = frame_idx;
         }
         delays.push(step);
         indices.push(row);
@@ -1243,6 +2041,7 @@ mod tests {
             has_brightness: false,
             keepalive_ms: None,
             rotation_offset: 0,
+            layers: None,
         }
     }
 
@@ -1298,6 +2097,7 @@ mod tests {
                     rotation: 0.0,
                     opacity: 1.0,
                     visible: true,
+                    locked: false,
                 },
                 CanvasLayer {
                     id: "2".into(),
@@ -1312,6 +2112,7 @@ mod tests {
                     rotation: 0.0,
                     opacity: 1.0,
                     visible: true,
+                    locked: false,
                 },
             ],
         )
@@ -1348,6 +2149,7 @@ mod tests {
                     rotation: 0.0,
                     opacity: 1.0,
                     visible: true,
+                    locked: false,
                 },
                 CanvasLayer {
                     id: "txt".into(),
@@ -1364,6 +2166,7 @@ mod tests {
                     rotation: 0.0,
                     opacity: 1.0,
                     visible: true,
+                    locked: false,
                 },
             ],
         )
@@ -1413,6 +2216,7 @@ mod tests {
                 rotation: 0.0,
                 opacity: 1.0,
                 visible: true,
+                locked: false,
             }],
         )
         .unwrap();
@@ -1438,7 +2242,9 @@ mod tests {
         let info = test_info(400, 300);
         let cases = vec![
             CanvasLayerKind::Ring {
+                card: false,
                 source: ValueSource {
+                    auto_scale: false,
                     sensor: "gpu0:temp".into(),
                     min: 0.0,
                     max: 100.0,
@@ -1456,7 +2262,9 @@ mod tests {
                 text: TextStyle::default(),
             },
             CanvasLayerKind::Bar {
+                card: false,
                 source: ValueSource {
+                    auto_scale: false,
                     sensor: "system:cpu.load".into(),
                     min: 0.0,
                     max: 100.0,
@@ -1472,7 +2280,10 @@ mod tests {
                 text: TextStyle::default(),
             },
             CanvasLayerKind::Value {
+                card: false,
+                accent_end: None,
                 source: ValueSource {
+                    auto_scale: false,
                     sensor: "system:ram.load".into(),
                     min: 0.0,
                     max: 100.0,
@@ -1484,6 +2295,8 @@ mod tests {
                 accent: Some(Rgb::new(0xf5, 0x9e, 0x0b)),
             },
             CanvasLayerKind::Clock {
+                card: false,
+                accent: None,
                 format: ClockFormat::HhMmSs,
                 text: TextStyle::default(),
             },
@@ -1506,6 +2319,7 @@ mod tests {
                     rotation: 0.0,
                     opacity: 1.0,
                     visible: true,
+                    locked: false,
                 }],
             )
             .unwrap();
@@ -1526,7 +2340,9 @@ mod tests {
             vec![CanvasLayer {
                 id: "ring".into(),
                 kind: CanvasLayerKind::Ring {
+                    card: false,
                     source: ValueSource {
+                        auto_scale: false,
                         sensor: "gpu0:temp".into(),
                         min: 0.0,
                         max: 100.0,
@@ -1549,6 +2365,7 @@ mod tests {
                 rotation: 0.0,
                 opacity: 1.0,
                 visible: true,
+                locked: false,
             }],
         )
         .unwrap();
@@ -1637,7 +2454,9 @@ mod tests {
                 CanvasLayer {
                     id: "r_full".into(),
                     kind: CanvasLayerKind::Ring {
+                        card: false,
                         source: ValueSource {
+                            auto_scale: false,
                             sensor: "gpu0:temp".into(),
                             min: 0.0,
                             max: 100.0,
@@ -1661,11 +2480,14 @@ mod tests {
                     rotation: 0.0,
                     opacity: 1.0,
                     visible: true,
+                    locked: false,
                 },
                 CanvasLayer {
                     id: "r_arc".into(),
                     kind: CanvasLayerKind::Ring {
+                        card: false,
                         source: ValueSource {
+                            auto_scale: false,
                             sensor: "system:cpu.load".into(),
                             min: 0.0,
                             max: 100.0,
@@ -1692,10 +2514,13 @@ mod tests {
                     rotation: 0.0,
                     opacity: 1.0,
                     visible: true,
+                    locked: false,
                 },
                 CanvasLayer {
                     id: "clock".into(),
                     kind: CanvasLayerKind::Clock {
+                        card: false,
+                        accent: None,
                         format: ClockFormat::HhMmSs,
                         text: TextStyle {
                             font: zerorgb_core::display::FontFamily::Mono,
@@ -1710,6 +2535,7 @@ mod tests {
                     rotation: 0.0,
                     opacity: 1.0,
                     visible: true,
+                    locked: false,
                 },
                 CanvasLayer {
                     id: "date".into(),
@@ -1728,11 +2554,15 @@ mod tests {
                     rotation: 0.0,
                     opacity: 1.0,
                     visible: true,
+                    locked: false,
                 },
                 CanvasLayer {
                     id: "val".into(),
                     kind: CanvasLayerKind::Value {
+                        card: false,
+                        accent_end: None,
                         source: ValueSource {
+                            auto_scale: false,
                             sensor: "gpu0:power".into(),
                             min: 0.0,
                             max: 400.0,
@@ -1750,11 +2580,14 @@ mod tests {
                     rotation: 0.0,
                     opacity: 1.0,
                     visible: true,
+                    locked: false,
                 },
                 CanvasLayer {
                     id: "bar_s".into(),
                     kind: CanvasLayerKind::Bar {
+                        card: false,
                         source: ValueSource {
+                            auto_scale: false,
                             sensor: "system:ram.load".into(),
                             min: 0.0,
                             max: 100.0,
@@ -1777,11 +2610,14 @@ mod tests {
                     rotation: 0.0,
                     opacity: 1.0,
                     visible: true,
+                    locked: false,
                 },
                 CanvasLayer {
                     id: "bar_i".into(),
                     kind: CanvasLayerKind::Bar {
+                        card: false,
                         source: ValueSource {
+                            auto_scale: false,
                             sensor: "gpu0:load".into(),
                             min: 0.0,
                             max: 100.0,
@@ -1803,6 +2639,7 @@ mod tests {
                     rotation: 0.0,
                     opacity: 1.0,
                     visible: true,
+                    locked: false,
                 },
             ],
         )
@@ -1815,7 +2652,7 @@ mod tests {
             GaugeKey::from_reading(Some((76.0, SensorUnit::Percent))),
         ])
         .with_clock(Some(14 * 60 + 35), Some(42), Some(20261218));
-        let wide_jpg = preview_canvas_jpeg(&wide, &wide_params, 0, &wide_key, 1920).unwrap();
+        let wide_jpg = preview_canvas_jpeg(&wide, &wide_params, 0, &wide_key, 1920, &[]).unwrap();
         image::load_from_memory(&wide_jpg)
             .unwrap()
             .save(out_dir.join("wide_widgets_1920x480.png"))
@@ -1833,7 +2670,9 @@ mod tests {
                 CanvasLayer {
                     id: "r".into(),
                     kind: CanvasLayerKind::Ring {
+                        card: false,
                         source: ValueSource {
+                            auto_scale: false,
                             sensor: "system:cpu.load".into(),
                             min: 0.0,
                             max: 100.0,
@@ -1857,10 +2696,13 @@ mod tests {
                     rotation: 0.0,
                     opacity: 1.0,
                     visible: true,
+                    locked: false,
                 },
                 CanvasLayer {
                     id: "c".into(),
                     kind: CanvasLayerKind::Clock {
+                        card: false,
+                        accent: None,
                         format: ClockFormat::H12Mm,
                         text: TextStyle::default(),
                     },
@@ -1871,6 +2713,7 @@ mod tests {
                     rotation: 0.0,
                     opacity: 1.0,
                     visible: true,
+                    locked: false,
                 },
             ],
         )
@@ -1880,7 +2723,8 @@ mod tests {
             SensorUnit::Percent,
         )))])
         .with_clock(Some(14 * 60 + 35), None, None);
-        let round_jpg = preview_canvas_jpeg(&round, &round_params, 0, &round_key, 400).unwrap();
+        let round_jpg =
+            preview_canvas_jpeg(&round, &round_params, 0, &round_key, 400, &[]).unwrap();
         let mut rgba = image::load_from_memory(&round_jpg).unwrap().to_rgba8();
         for (x, y, px) in rgba.enumerate_pixels_mut() {
             let dx = x as f32 - 200.0;
@@ -1891,5 +2735,344 @@ mod tests {
         }
         rgba.save(out_dir.join("round_widgets_400x400.png"))
             .unwrap();
+    }
+
+    /// Canvas layers of an example design file, scaled to a `w` x `h` screen.
+    fn design_layers(json: &str, w: u32, h: u32) -> Vec<CanvasLayer> {
+        let v: serde_json::Value = serde_json::from_str(json).unwrap();
+        v["widgets"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .enumerate()
+            .map(|(i, wd)| {
+                let g = |k: &str| wd[k].as_f64().unwrap() as f32;
+                serde_json::from_value(serde_json::json!({
+                    "id": format!("w{i}"), "kind": wd["kind"],
+                    "x": g("x") * w as f32, "y": g("y") * h as f32,
+                    "w": g("w") * w as f32, "h": g("h") * h as f32,
+                }))
+                .unwrap()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn incremental_frames_match_full_redraws() {
+        let designs = [
+            (
+                include_str!("../../../designs/wide-dashboard/design.json"),
+                1920,
+                480,
+            ),
+            (
+                include_str!("../../../designs/square-stats/design.json"),
+                320,
+                320,
+            ),
+            (
+                include_str!("../../../designs/round-ring/design.json"),
+                400,
+                400,
+            ),
+            (
+                include_str!("../../../designs/panel-dashboard/design.json"),
+                1920,
+                480,
+            ),
+            (
+                include_str!("../../../designs/gauge-ring/design.json"),
+                400,
+                400,
+            ),
+        ];
+        for (json, w, h) in designs {
+            let layers = design_layers(json, w, h);
+            let params = CanvasParams::new(Rgb::new(5, 10, 24), layers.clone()).unwrap();
+            let mut r = CanvasRenderer::new(&test_info(w, h), params.clone(), 0).unwrap();
+            let slots = params.sensors().len();
+            let overlay = |shade: u8, l: &CanvasLayer| {
+                RgbaImage::from_pixel(l.w as u32, l.h as u32, Rgba([shade, 120, 200, 200]))
+            };
+            for (idx, l) in layers.iter().enumerate() {
+                if matches!(l.kind, CanvasLayerKind::Html { .. }) {
+                    r.set_html_overlay(idx, &overlay(10, l));
+                }
+            }
+            for step in 0..14usize {
+                // Move one or two sensors per step, and the clock every fifth.
+                let key = CanvasKey::new(
+                    (0..slots)
+                        .map(|s| {
+                            let moved = step * 3 + s * 7;
+                            let v =
+                                if s == step % slots.max(1) || s == (step * 2 + 1) % slots.max(1) {
+                                    (moved % 97) as f32
+                                } else {
+                                    (s * 11 % 90) as f32
+                                };
+                            GaugeKey::from_reading_decimals(Some((v, SensorUnit::Percent)), 0)
+                        })
+                        .collect(),
+                )
+                .with_clock(Some((step / 5) as u16 + 600), None, Some(20261218));
+                if step == 8 {
+                    for (idx, l) in layers.iter().enumerate() {
+                        if matches!(l.kind, CanvasLayerKind::Html { .. }) {
+                            r.set_html_overlay(idx, &overlay(200, l));
+                            break;
+                        }
+                    }
+                }
+                r.frame_at(&key, 0).unwrap();
+                let want = r.render_pixmap(&key, 0);
+                let got = &r.last.as_ref().unwrap().pm;
+                let worst = want
+                    .data()
+                    .iter()
+                    .zip(got.data())
+                    .map(|(a, b)| a.abs_diff(*b))
+                    .max()
+                    .unwrap();
+                assert_eq!(
+                    worst, 0,
+                    "{w}x{h} step {step}: repainted canvas differs from a full draw"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_named_html_bitmap_is_only_uploaded_once() {
+        let layer: CanvasLayer = serde_json::from_value(serde_json::json!({
+            "id": "h", "kind": {"type": "html", "widget": "ring", "params": {}},
+            "x": 0, "y": 0, "w": 40, "h": 40,
+        }))
+        .unwrap();
+        let params = CanvasParams::new(Rgb::new(0, 0, 0), vec![layer]).unwrap();
+        let mut r = CanvasRenderer::new(&test_info(64, 64), params, 0).unwrap();
+        let red = RgbaImage::from_pixel(40, 40, Rgba([255, 0, 0, 255]));
+        let green = RgbaImage::from_pixel(40, 40, Rgba([0, 255, 0, 255]));
+        let key = CanvasKey::new(vec![]);
+        assert!(r.set_html_overlay_keyed(0, 1, &red));
+        let first = r.frame_at(&key, 0).unwrap();
+        assert!(
+            !r.set_html_overlay_keyed(0, 1, &green),
+            "same id keeps the bitmap"
+        );
+        assert_eq!(first.data, r.frame_at(&key, 0).unwrap().data);
+        assert!(r.set_html_overlay_keyed(0, 2, &green));
+        assert_ne!(first.data, r.frame_at(&key, 0).unwrap().data);
+    }
+
+    #[test]
+    fn layer_split_puts_widgets_only_in_overlay_and_background_only_in_background() {
+        let mut info = test_info(48, 96); // native portrait 48x96, mounted sideways -> 96x48 upright
+        info.rotation_offset = 90;
+        info.format = ImageFormat::Rgb888;
+        let bg_color = Rgb::new(10, 40, 120);
+        // One bright green widget only in the top-left upright corner (0..20, 0..20).
+        let layer = CanvasLayer {
+            id: "bar".into(),
+            kind: CanvasLayerKind::Text {
+                text: "42".into(),
+                font_size: 16.0,
+                color: Rgb::new(0, 255, 0),
+                align: TextAlign::Center,
+            },
+            x: 0.0,
+            y: 0.0,
+            w: 32.0,
+            h: 24.0,
+            rotation: 0.0,
+            opacity: 1.0,
+            visible: true,
+            locked: false,
+        };
+        let html_layer = CanvasLayer {
+            id: "card".into(),
+            kind: CanvasLayerKind::Html {
+                widget: "stat-card".into(),
+                version: None,
+                params: serde_json::Map::new(),
+            },
+            x: 40.0,
+            y: 4.0,
+            w: 24.0,
+            h: 20.0,
+            rotation: 0.0,
+            opacity: 1.0,
+            visible: true,
+            locked: false,
+        };
+        let params = CanvasParams::new(bg_color, vec![layer, html_layer]).unwrap();
+
+        // Background layer: solid bg_color everywhere, zero widgets.
+        let bg = render_canvas_background_still(&info, params.background_color, None, 0).unwrap();
+        assert_eq!((bg.width, bg.height), (48, 96));
+        for px in bg.data.as_chunks::<3>().0 {
+            assert_eq!(*px, [10, 40, 120], "background must contain only bg_color");
+        }
+
+        // Overlay layer: transparent outside widgets, widget pixels inside widget box.
+        let mut r = CanvasRenderer::new_overlay(&info, params, 0, None).unwrap();
+        r.set_html_overlay(1, &RgbaImage::from_pixel(24, 20, Rgba([255, 60, 0, 255])));
+        let png_bytes = r.overlay_png_at(&CanvasKey::new(vec![]), 0).unwrap();
+        assert_eq!(&png_bytes[..8], b"\x89PNG\r\n\x1a\n");
+        let decoded = image::load_from_memory(&png_bytes).unwrap().into_rgba8();
+        assert_eq!(decoded.dimensions(), (48, 96));
+
+        // Upright (40..64, 4..24) rotated 90 deg CW into 48x96 -> x in [24..44), y in [40..64).
+        let inside = decoded.get_pixel(32, 50);
+        assert_eq!(inside.0[3], 255, "widget area must be opaque");
+        assert!(
+            inside.0[0] > 200,
+            "widget pixel must be widget color, not bg"
+        );
+
+        // Upright bottom-right (x=80, y=40) rotated 90 deg CW -> native (48-1-40=7, 80) is outside all widgets.
+        let outside = decoded.get_pixel(7, 80);
+        assert_eq!(
+            outside.0,
+            [0, 0, 0, 0],
+            "outside widgets must be fully transparent"
+        );
+
+        // Incremental partial repaint in overlay mode also matches full draw exactly.
+        let key2 = CanvasKey::new(vec![]).with_clock(Some(10), None, None);
+        r.set_html_overlay(1, &RgbaImage::from_pixel(24, 20, Rgba([0, 200, 255, 180])));
+        let png2 = r.overlay_png_at(&key2, 0).unwrap();
+        let want_pm = r.render_pixmap(&key2, 0);
+        let got_pm = &r.last.as_ref().unwrap().pm;
+        assert_eq!(want_pm.data(), got_pm.data());
+        let decoded2 = image::load_from_memory(&png2).unwrap().into_rgba8();
+        assert_eq!(decoded2.get_pixel(7, 80).0, [0, 0, 0, 0]);
+        let semi = decoded2.get_pixel(32, 50);
+        assert_eq!(semi.0[3], 180, "semi-transparent alpha preserved");
+        assert!(semi.0[2] > 230, "unpremultiplied blue channel preserved");
+    }
+
+    #[test]
+    fn html_layer_without_overlay_draws_placeholder() {
+        let layer: CanvasLayer = serde_json::from_value(serde_json::json!({
+            "id": "h", "kind": {"type": "html", "widget": "ring", "params": {}},
+            "x": 10, "y": 10, "w": 160, "h": 100,
+        }))
+        .unwrap();
+        let params = CanvasParams::new(Rgb::new(0, 0, 0), vec![layer]).unwrap();
+        let r = CanvasRenderer::new(&test_info(200, 140), params, 0).unwrap();
+        let pm = r.render_pixmap(&CanvasKey::new(vec![]), 0);
+        // Placeholder card + text should produce non-black pixels inside the layer bounds.
+        let lit = pm
+            .pixels()
+            .iter()
+            .filter(|p| p.red() > 20 || p.green() > 20 || p.blue() > 20)
+            .count();
+        assert!(lit > 100, "expected visible placeholder, got {lit} lit px");
+    }
+
+    #[test]
+    fn image_layer_empty_and_missing_draw_placeholders_in_preview_and_valid_renders_pixels() {
+        let dir = TestDir::new("image_widget");
+        let img_path = dir.path().join("photo.png");
+        RgbaImage::from_pixel(32, 16, Rgba([20, 180, 240, 255]))
+            .save(&img_path)
+            .unwrap();
+
+        // Empty path draws placeholder in preview (`preview_canvas_jpeg`) without failing.
+        let empty_layer = CanvasLayer {
+            id: "empty".into(),
+            kind: CanvasLayerKind::Image {
+                path: String::new(),
+                fit: FitMode::Cover,
+            },
+            x: 10.0,
+            y: 10.0,
+            w: 100.0,
+            h: 80.0,
+            rotation: 0.0,
+            opacity: 1.0,
+            visible: true,
+            locked: false,
+        };
+        let params_empty = CanvasParams::new(Rgb::BLACK, vec![empty_layer]).unwrap();
+        let r_empty = CanvasRenderer::build(
+            &test_info(140, 120),
+            params_empty,
+            0,
+            (140, 120),
+            BackdropMode::Still,
+            None,
+        )
+        .unwrap();
+        let pm_empty = r_empty.render_pixmap(&CanvasKey::new(vec![]), 0);
+        let lit_empty = pm_empty
+            .pixels()
+            .iter()
+            .filter(|p| p.red() > 15 || p.green() > 15 || p.blue() > 15)
+            .count();
+        assert!(
+            lit_empty > 50,
+            "empty image preview should draw placeholder"
+        );
+
+        // Missing file draws placeholder in preview (`still_only = true`) instead of failing.
+        let missing_layer = CanvasLayer {
+            id: "missing".into(),
+            kind: CanvasLayerKind::Image {
+                path: dir.path().join("nope.png").to_string_lossy().into_owned(),
+                fit: FitMode::Contain,
+            },
+            x: 10.0,
+            y: 10.0,
+            w: 100.0,
+            h: 80.0,
+            rotation: 0.0,
+            opacity: 1.0,
+            visible: true,
+            locked: false,
+        };
+        let params_missing = CanvasParams::new(Rgb::BLACK, vec![missing_layer]).unwrap();
+        let r_missing = CanvasRenderer::build(
+            &test_info(140, 120),
+            params_missing,
+            0,
+            (140, 120),
+            BackdropMode::Still,
+            None,
+        )
+        .unwrap();
+        let pm_missing = r_missing.render_pixmap(&CanvasKey::new(vec![]), 0);
+        let lit_missing = pm_missing
+            .pixels()
+            .iter()
+            .filter(|p| p.red() > 15 || p.green() > 15 || p.blue() > 15)
+            .count();
+        assert!(
+            lit_missing > 50,
+            "missing image preview should draw placeholder"
+        );
+
+        // Valid image renders exact color pixels onto device frame and Contain preserves letterbox.
+        let valid_layer = CanvasLayer {
+            id: "valid".into(),
+            kind: CanvasLayerKind::Image {
+                path: img_path.to_string_lossy().into_owned(),
+                fit: FitMode::Contain,
+            },
+            x: 20.0,
+            y: 20.0,
+            w: 80.0,
+            h: 80.0,
+            rotation: 0.0,
+            opacity: 1.0,
+            visible: true,
+            locked: false,
+        };
+        let params_valid = CanvasParams::new(Rgb::BLACK, vec![valid_layer]).unwrap();
+        let img = render_canvas(&test_info(120, 120), &params_valid, 0, &[]).unwrap();
+        // Top strip of 80x80 Contain box for 2:1 image is letterboxed black; center (60, 60) is cyan.
+        assert_eq!(pixel_at(&img, 60, 22), [0, 0, 0]);
+        assert_eq!(pixel_at(&img, 60, 60), [20, 180, 240]);
     }
 }

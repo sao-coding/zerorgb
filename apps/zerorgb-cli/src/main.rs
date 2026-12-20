@@ -656,6 +656,7 @@ Hardware effects (run by the device itself):
                 mode,
                 brightness: a.brightness.unwrap_or(current.brightness),
                 rotation: a.rotate.unwrap_or(current.rotation),
+                hardware_layers: current.hardware_layers,
             };
             exec(
                 &mut client,
@@ -1336,6 +1337,7 @@ mod tests {
                 has_brightness: false,
                 keepalive_ms: None,
                 rotation_offset: 0,
+                layers: None,
             })
             .collect();
         d

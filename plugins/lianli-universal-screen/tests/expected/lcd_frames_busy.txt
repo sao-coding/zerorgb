@@ -1,4 +1,12 @@
 step=init enc=winusb cmd=0x7b len=512 params=
+step=init enc=winusb cmd=0x7a len=512 params=
+step=init enc=winusb cmd=0x7a len=512 params=
+step=init enc=winusb cmd=0x7a len=512 params=
+step=init enc=winusb cmd=0x7a len=512 params=
+step=init enc=winusb cmd=0x7a len=512 params=
+step=init enc=winusb cmd=0x7a len=512 params=
+step=init enc=winusb cmd=0x7a len=512 params=
+step=init enc=winusb cmd=0x7a len=512 params=
 step=init enc=winusb cmd=0x0a len=512 params=
 step=init enc=winusb cmd=0x0f len=512 params=78
 step=init enc=winusb cmd=0x11 len=512 params=

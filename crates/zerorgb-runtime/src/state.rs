@@ -198,6 +198,31 @@ impl StateStore {
         (user.unwrap_or(FanPolicy::Hardware), false)
     }
 
+    /// Like [`Self::effective_display`], with a saved gauge or panel turned into the design it
+    /// is a preset of (settings from before there was one design editor). The saved file keeps
+    /// the old shape until the user edits the screen.
+    pub fn effective_design(
+        &self,
+        dev: &DeviceId,
+        info: &zerorgb_core::display::DisplayInfo,
+    ) -> (Option<DisplayState>, bool) {
+        let (state, overridden) = self.effective_display(dev, &info.id);
+        let state = state.map(|mut st| {
+            match zerorgb_display::design_from_mode(info, st.rotation, &st.mode) {
+                Ok(Some(design)) => st.mode = design,
+                Ok(None) => {
+                    if let Some(design) = zerorgb_display::expand_retired_themes(&st.mode) {
+                        st.mode = design;
+                    }
+                }
+                // Keep the old mode: the engine reports why it cannot be drawn.
+                Err(e) => tracing::debug!("{}: display {}: {e}", dev, info.id),
+            }
+            st
+        });
+        (state, overridden)
+    }
+
     /// `None` while the user never configured the screen.
     pub fn effective_display(&self, dev: &DeviceId, display: &str) -> (Option<DisplayState>, bool) {
         if let Some(o) = self
@@ -256,7 +281,7 @@ impl StateStore {
             displays: info
                 .displays
                 .iter()
-                .map(|d| (d.id.clone(), self.effective_display(&info.id, &d.id).0))
+                .map(|d| (d.id.clone(), self.effective_design(&info.id, d).0))
                 .collect(),
             color_correction: self.color_correction_of(&info.id),
             flip: self.flip_of(&info.id),
@@ -312,7 +337,7 @@ impl StateStore {
             .displays
             .iter()
             .map(|d| {
-                let (state, overridden) = self.effective_display(&info.id, &d.id);
+                let (state, overridden) = self.effective_design(&info.id, d);
                 (
                     d.id.clone(),
                     DisplayStatus {

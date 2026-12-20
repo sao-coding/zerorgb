@@ -14,24 +14,25 @@ export function useLivePreview(
   target: { device: string; display: string } | undefined,
   mode: DisplayMode | undefined,
   rotation: number,
+  maxEdge?: number,
 ): string | undefined {
   // The frame is tagged with the request it belongs to, so a stale one is never shown.
   const [frame, setFrame] = useState<{ key: string; url: string | undefined }>();
-  const live = mode?.mode === "gauge" || mode?.mode === "panel" || mode?.mode === "canvas";
+  const live = mode?.mode === "canvas";
   const modeKey = live ? JSON.stringify(mode) : "";
   const device = target?.device;
   const display = target?.display;
-  const requestKey = live && device && display ? `${device}\0${display}\0${rotation}\0${modeKey}` : "";
+  const requestKey = live && device && display ? `${device}\0${display}\0${rotation}\0${maxEdge ?? 0}\0${modeKey}` : "";
 
   useEffect(() => {
     if (!modeKey || !device || !display) return;
     const liveMode = JSON.parse(modeKey) as DisplayMode;
-    const key = `${device}\0${display}\0${rotation}\0${modeKey}`;
+    const key = `${device}\0${display}\0${rotation}\0${maxEdge ?? 0}\0${modeKey}`;
     const setUrl = (url: string | undefined) => setFrame({ key, url });
     let dead = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const run = () => {
-      displayPreview(device, display, "", "cover", rotation, liveMode)
+      displayPreview(device, display, "", "cover", rotation, liveMode, maxEdge)
         .then((u) => {
           if (!dead) setUrl(u);
         })
@@ -47,7 +48,7 @@ export function useLivePreview(
       dead = true;
       clearTimeout(timer);
     };
-  }, [device, display, rotation, modeKey]);
+  }, [device, display, rotation, maxEdge, modeKey]);
 
   return requestKey && frame?.key === requestKey ? frame.url : undefined;
 }

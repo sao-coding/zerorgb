@@ -17,6 +17,7 @@ zerorgb-api.workspace = true
 zerorgb-runtime.workspace = true
 zerorgb-pipe.workspace = true
 zerorgb-display.workspace = true
+zerorgb-html.workspace = true
 zerorgb-mqtt.workspace = true
 zerorgb-http.workspace = true
 zerorgb-openrgb.workspace = true
@@ -29,6 +30,7 @@ tauri-plugin-dialog.workspace = true
 tauri-plugin-fs.workspace = true
 tauri-plugin-updater.workspace = true
 tauri-plugin-autostart.workspace = true
+tauri-plugin-window-state.workspace = true
 sha2 = "0.11"
 ureq = { version = "3.5", default-features = false, features = ["rustls", "gzip"] }
 base64.workspace = true

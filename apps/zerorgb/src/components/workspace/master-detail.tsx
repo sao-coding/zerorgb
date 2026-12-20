@@ -80,6 +80,9 @@ export function MasterDetail({
   tabs,
   tab,
   onTabChange,
+  tabsExtra,
+  fillHeight = false,
+  fullWidth = false,
 }: {
   title: string;
   loaded: boolean;
@@ -105,6 +108,12 @@ export function MasterDetail({
   tabs?: { value: string; label: ReactNode }[];
   tab?: string;
   onTabChange?: (value: string) => void;
+  /** Optional control placed on the right end of the `tabs` bar. */
+  tabsExtra?: ReactNode;
+  /** Keep the detail pane locked to viewport height (no outer scrollbar) so inner panels scroll independently. */
+  fillHeight?: boolean;
+  /** Remove the default PAGE_MAX_W cap so the workspace fills wide/maximised windows. */
+  fullWidth?: boolean;
 }) {
   const { t } = useTranslation();
   const optionRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -221,7 +230,7 @@ export function MasterDetail({
       {/* Left column: resizable list on desktop (>=900px), horizontal strip < 900px */}
       <aside
         style={{ "--master-width": `${listWidth}px` } as CSSProperties}
-        className="flex shrink-0 flex-col border-b border-border bg-sidebar min-[900px]:h-full min-[900px]:w-[var(--master-width)] min-[900px]:border-b-0"
+        className="flex shrink-0 flex-col border-b border-border bg-sidebar min-[900px]:h-full min-[900px]:w-[min(var(--master-width),230px)] min-[1200px]:w-[var(--master-width)] min-[900px]:border-b-0"
       >
         <div className="flex shrink-0 items-center justify-between gap-2 px-4 pt-4 pb-3">
           <h1 className="min-w-0 break-words text-base font-semibold tracking-tight text-foreground">{title}</h1>
@@ -400,8 +409,15 @@ export function MasterDetail({
       </div>
 
       {/* Right column: detail + controls + info sections */}
-      <div className="min-w-0 flex-1 overflow-y-auto">
-        <div className={cn("mx-auto flex w-full flex-col gap-5 p-5 min-[900px]:p-7", PAGE_MAX_W)}>
+      <div className={cn("min-w-0 flex-1", fillHeight ? "flex min-h-0 flex-col overflow-hidden" : "overflow-y-auto")}>
+        <div
+          className={cn(
+            "mx-auto flex w-full flex-col p-3 min-[900px]:p-3.5 min-[1200px]:p-5",
+            tabs ? "gap-2 min-[1200px]:gap-3" : "gap-3 min-[1200px]:gap-5",
+            fillHeight && "min-h-0 flex-1",
+            fullWidth ? "max-w-none" : PAGE_MAX_W,
+          )}
+        >
           {!loaded ? (
             <div className="flex flex-col gap-5">
               <Skeleton className="h-12 w-64 rounded-lg" />
@@ -411,12 +427,14 @@ export function MasterDetail({
             emptyState
           ) : (
             <>
-              <header className="flex items-start gap-3">
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-border bg-panel text-foreground">
-                  <DetailIcon className="size-5" />
+              <header className="flex shrink-0 items-start gap-3">
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-border bg-panel text-foreground">
+                  <DetailIcon className="size-4.5" />
                 </span>
                 <div className="min-w-0 flex-1">
-                  <h2 className="break-words text-lg font-semibold tracking-tight text-foreground">{detailTitle}</h2>
+                  <h2 className="break-words text-base font-semibold tracking-tight text-foreground min-[1200px]:text-lg">
+                    {detailTitle}
+                  </h2>
                   <p className="break-words text-xs text-muted-foreground">{detailSubtitle}</p>
                 </div>
               </header>
@@ -424,7 +442,7 @@ export function MasterDetail({
               {detailError && (
                 <div
                   role="alert"
-                  className="flex items-start gap-2 rounded-[12px] border border-destructive/60 bg-destructive/10 px-4 py-3 text-xs text-destructive"
+                  className="flex shrink-0 items-start gap-2 rounded-[12px] border border-destructive/60 bg-destructive/10 px-4 py-3 text-xs text-destructive"
                 >
                   <TriangleAlert className="mt-0.5 size-4 shrink-0" />
                   <span className="min-w-0 break-words">{detailError}</span>
@@ -433,25 +451,42 @@ export function MasterDetail({
 
               {tabs && tabs.length > 1 && !isAll ? (
                 <>
-                  <Tabs value={tab ?? tabs[0].value} onValueChange={(v) => onTabChange?.(String(v))}>
-                    <TabsList variant="line" className="w-full justify-start border-b border-border">
-                      {tabs.map((x) => (
-                        <TabsTrigger key={x.value} value={x.value} className="flex-none px-3">
-                          {x.label}
-                        </TabsTrigger>
-                      ))}
-                    </TabsList>
-                  </Tabs>
+                  <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border pb-1.5">
+                    <Tabs value={tab ?? tabs[0].value} onValueChange={(v) => onTabChange?.(String(v))}>
+                      <TabsList variant="line" className="justify-start">
+                        {tabs.map((x) => (
+                          <TabsTrigger key={x.value} value={x.value} className="flex-none px-3">
+                            {x.label}
+                          </TabsTrigger>
+                        ))}
+                      </TabsList>
+                    </Tabs>
+                    {tabsExtra && <div className="max-w-full overflow-x-auto">{tabsExtra}</div>}
+                  </div>
                   {(tab ?? tabs[0].value) === tabs[0].value ? (
-                    <section className="rounded-[12px] bg-panel p-5">{controls}</section>
+                    <section
+                      className={cn(
+                        "rounded-[12px] bg-panel p-4 min-[1200px]:p-5",
+                        fillHeight && "flex min-h-0 flex-1 flex-col overflow-hidden pb-3 min-[1200px]:pb-4",
+                      )}
+                    >
+                      {controls}
+                    </section>
                   ) : (
                     infoSections
                   )}
                 </>
               ) : (
                 <>
-                  <section className="rounded-[12px] bg-panel p-5">{controls}</section>
-                  {!isAll && infoSections}
+                  <section
+                    className={cn(
+                      "rounded-[12px] bg-panel p-4 min-[1200px]:p-5",
+                      fillHeight && "flex min-h-0 flex-1 flex-col overflow-hidden pb-3 min-[1200px]:pb-4",
+                    )}
+                  >
+                    {controls}
+                  </section>
+                  {!isAll && !fillHeight && infoSections}
                 </>
               )}
             </>

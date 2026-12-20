@@ -6,4 +6,19 @@ export const notify = {
   info: (msg: string) => toast.add({ title: msg, type: "info" }),
   warning: (msg: string) => toast.add({ title: msg, type: "warning" }),
   error: (msg: string) => toast.add({ title: msg, type: "error" }),
+  action: (msg: string, actionLabel: string, onAction: () => void) => {
+    const id = toast.add({
+      title: msg,
+      type: "success",
+      timeout: 5000,
+      actionProps: {
+        children: actionLabel,
+        onClick: () => {
+          toast.close(id);
+          onAction();
+        },
+      },
+    });
+    return id;
+  },
 };

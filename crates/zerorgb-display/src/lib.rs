@@ -13,14 +13,20 @@ mod canvas;
 mod font;
 mod gauge;
 mod glyphs;
+mod migrate;
 mod panel;
 
-pub use canvas::{preview_canvas_jpeg, render_canvas, CanvasKey, CanvasParams, CanvasRenderer};
+pub use canvas::{
+    preview_canvas_jpeg, preview_canvas_jpeg_with_bg, preview_canvas_png, render_canvas,
+    render_canvas_background_still, render_canvas_overlay_png, CanvasKey, CanvasParams,
+    CanvasRenderer,
+};
 pub use font::has_system_font;
 pub use gauge::{
-    default_gauge_label, preview_gauge_jpeg, render_gauge, FrameCache, GaugeCache, GaugeKey,
-    GaugeParams, GaugeRenderer, GAUGE_CACHE_CAP, MAX_BACKGROUND_FRAMES,
+    default_gauge_label, preview_gauge_jpeg, render_gauge, upright_size, FrameCache, GaugeCache,
+    GaugeKey, GaugeParams, GaugeRenderer, BACKGROUND_DIM, GAUGE_CACHE_CAP, MAX_BACKGROUND_FRAMES,
 };
+pub use migrate::{design_from_mode, expand_retired_themes};
 pub use panel::{preview_panel_jpeg, render_panel, PanelKey, PanelParams, PanelRenderer};
 
 use image::codecs::gif::GifDecoder;
@@ -186,8 +192,44 @@ pub(crate) fn open_rgba_source(path: &Path) -> Result<RgbaFrameIter> {
     }
 }
 
+/// Whether a canvas background path is a single still image or an animation (GIF / video).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BackgroundKind {
+    Still,
+    Animated,
+}
+
+/// Returns true if `path` has a common video container extension.
+pub fn is_video_path(path: &Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_ascii_lowercase)
+        .is_some_and(|ext| {
+            matches!(
+                ext.as_str(),
+                "mp4" | "mov" | "wmv" | "avi" | "mkv" | "webm" | "m4v"
+            )
+        })
+}
+
+/// Inspects a background file to tell a static image apart from an animated GIF or video.
+pub fn inspect_background_source(path: &Path) -> Result<BackgroundKind> {
+    if is_video_path(path) {
+        return Ok(BackgroundKind::Animated);
+    }
+    let mut frames = open_source(path)?;
+    if frames.next().is_none() {
+        return Err(RenderError::Decode("image has no frames".into()));
+    }
+    if frames.next().is_some() {
+        Ok(BackgroundKind::Animated)
+    } else {
+        Ok(BackgroundKind::Still)
+    }
+}
+
 /// Open `path` as a lazily decoded frame sequence. Stills yield exactly one frame with zero delay.
-fn open_source(path: &Path) -> Result<FrameIter> {
+pub fn open_source(path: &Path) -> Result<FrameIter> {
     let frames = open_rgba_source(path)?;
     Ok(Box::new(
         frames.map(|r| r.map(|(img, d)| (flatten(img), d))),
@@ -351,19 +393,74 @@ fn check_size(data: Vec<u8>, max: Option<u32>) -> Result<Vec<u8>> {
 }
 
 fn encode_jpeg(img: &RgbImage, max_bytes: Option<u32>) -> Result<Vec<u8>> {
+    encode_jpeg_raw(
+        img.as_raw(),
+        img.width(),
+        img.height(),
+        jpeg_encoder::ColorType::Rgb,
+        max_bytes,
+        &QualityMemo::default(),
+    )
+}
+
+/// How often a screen that had to lower its JPEG quality tries one step higher again.
+const QUALITY_RETRY_EVERY: u32 = 32;
+
+/// The JPEG quality a screen last managed to fit its size limit with, so the next frame starts
+/// there instead of at the top of [`JPEG_QUALITIES`] and one encode per frame is the norm.
+#[derive(Debug, Default)]
+pub(crate) struct QualityMemo {
+    idx: std::sync::atomic::AtomicUsize,
+    frames: std::sync::atomic::AtomicU32,
+}
+
+impl QualityMemo {
+    /// Index into [`JPEG_QUALITIES`] to start from; every few frames one step better than the
+    /// last good one, so a busy moment does not lock the quality down for good.
+    fn start(&self) -> usize {
+        use std::sync::atomic::Ordering::Relaxed;
+        let idx = self.idx.load(Relaxed);
+        if idx > 0
+            && self.frames.fetch_add(1, Relaxed) % QUALITY_RETRY_EVERY == QUALITY_RETRY_EVERY - 1
+        {
+            idx - 1
+        } else {
+            idx
+        }
+    }
+
+    fn remember(&self, idx: usize) {
+        self.idx.store(idx, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+/// JPEG from raw pixels (`Rgba` ignores alpha, so an opaque pixmap needs no conversion).
+pub(crate) fn encode_jpeg_raw(
+    data: &[u8],
+    width: u32,
+    height: u32,
+    color: jpeg_encoder::ColorType,
+    max_bytes: Option<u32>,
+    memo: &QualityMemo,
+) -> Result<Vec<u8>> {
     let mut last = 0usize;
-    for q in JPEG_QUALITIES {
-        let mut out = Vec::with_capacity(32 * 1024);
-        let (w, h) = (
-            u16::try_from(img.width()).map_err(decode_err)?,
-            u16::try_from(img.height()).map_err(decode_err)?,
-        );
-        jpeg_encoder::Encoder::new(&mut out, q)
-            .encode(img.as_raw(), w, h, jpeg_encoder::ColorType::Rgb)
+    let (w, h) = (
+        u16::try_from(width).map_err(decode_err)?,
+        u16::try_from(height).map_err(decode_err)?,
+    );
+    // The first quality usually fits, so size the buffer for it once.
+    let mut out = Vec::with_capacity(((width * height / 8) as usize).max(32 * 1024));
+    for (idx, &quality) in JPEG_QUALITIES.iter().enumerate().skip(memo.start()) {
+        out.clear();
+        jpeg_encoder::Encoder::new(&mut out, quality)
+            .encode(data, w, h, color)
             .map_err(decode_err)?;
         match max_bytes {
             Some(max) if out.len() > max as usize => last = out.len(),
-            _ => return Ok(out),
+            _ => {
+                memo.remember(idx);
+                return Ok(out);
+            }
         }
     }
     Err(RenderError::TooLarge {
@@ -493,19 +590,67 @@ pub fn render_preview_jpeg(
     rotation: u16,
     max_edge: u32,
 ) -> Result<Vec<u8>> {
-    check_args(info, rotation)?;
-    let scale = (f64::from(max_edge.max(16)) / f64::from(info.width.max(info.height))).min(1.0);
-    let w = ((f64::from(info.width) * scale).round() as u32).max(1);
-    let h = ((f64::from(info.height) * scale).round() as u32).max(1);
-    let (src, _) = open_source(path)?
-        .next()
-        .ok_or_else(|| RenderError::Decode("image has no frames".into()))??;
-    let img = fit_image(src, w, h, fit, rotation, FilterType::Triangle);
+    let img = render_preview_rgb(
+        info,
+        path,
+        fit,
+        rotation,
+        Some(max_edge),
+        FilterType::Triangle,
+    )?;
     let mut out = Vec::new();
     JpegEncoder::new_with_quality(&mut Cursor::new(&mut out), 80)
         .encode_image(&img)
         .map_err(decode_err)?;
     Ok(out)
+}
+
+/// Lossless PNG preview of what the panel will show for `path` (first frame of animations):
+/// rendered at native screen resolution (or downscaled with `Lanczos3` when `max_edge` is smaller,
+/// never upscaling a smaller source/screen bitmap).
+pub fn render_preview_png(
+    info: &DisplayInfo,
+    path: &Path,
+    fit: FitMode,
+    rotation: u16,
+    max_edge: Option<u32>,
+) -> Result<Vec<u8>> {
+    use image::ImageEncoder as _;
+    let img = render_preview_rgb(info, path, fit, rotation, max_edge, FilterType::Lanczos3)?;
+    let mut out = Vec::new();
+    image::codecs::png::PngEncoder::new_with_quality(
+        &mut out,
+        image::codecs::png::CompressionType::Fast,
+        image::codecs::png::FilterType::Sub,
+    )
+    .write_image(
+        img.as_raw(),
+        img.width(),
+        img.height(),
+        image::ExtendedColorType::Rgb8,
+    )
+    .map_err(decode_err)?;
+    Ok(out)
+}
+
+fn render_preview_rgb(
+    info: &DisplayInfo,
+    path: &Path,
+    fit: FitMode,
+    rotation: u16,
+    max_edge: Option<u32>,
+    filter: FilterType,
+) -> Result<RgbImage> {
+    check_args(info, rotation)?;
+    let scale = max_edge.map_or(1.0, |edge| {
+        (f64::from(edge.max(16)) / f64::from(info.width.max(info.height))).min(1.0)
+    });
+    let w = ((f64::from(info.width) * scale).round() as u32).max(1);
+    let h = ((f64::from(info.height) * scale).round() as u32).max(1);
+    let (src, _) = open_source(path)?
+        .next()
+        .ok_or_else(|| RenderError::Decode("image has no frames".into()))??;
+    Ok(fit_image(src, w, h, fit, rotation, filter))
 }
 
 #[cfg(test)]
@@ -528,6 +673,7 @@ mod tests {
             has_brightness: false,
             keepalive_ms: None,
             rotation_offset: 0,
+            layers: None,
         }
     }
 
@@ -836,6 +982,27 @@ mod tests {
         assert_eq!((decoded.width(), decoded.height()), (50, 200));
         std::fs::remove_dir_all(dir).ok();
     }
+
+    #[test]
+    fn preview_png_never_upscales_and_downscales_cleanly() {
+        let dir = temp_dir("preview_png");
+        let path = dir.join("a.png");
+        halves(300, 200).save(&path).unwrap();
+
+        let small = info(120, 80, ImageFormat::Jpeg, None);
+        let png_small = render_preview_png(&small, &path, FitMode::Contain, 0, Some(800)).unwrap();
+        assert!(png_small.starts_with(b"\x89PNG"));
+        let decoded_small = image::load_from_memory(&png_small).unwrap();
+        assert_eq!((decoded_small.width(), decoded_small.height()), (120, 80));
+
+        let large = info(480, 1920, ImageFormat::Jpeg, None);
+        let png_large = render_preview_png(&large, &path, FitMode::Contain, 0, Some(960)).unwrap();
+        assert!(png_large.starts_with(b"\x89PNG"));
+        let decoded_large = image::load_from_memory(&png_large).unwrap();
+        assert_eq!((decoded_large.width(), decoded_large.height()), (240, 960));
+
+        std::fs::remove_dir_all(dir).ok();
+    }
 }
 
 #[cfg(test)]
@@ -869,6 +1036,7 @@ mod rotation_offset_tests {
             has_brightness: false,
             keepalive_ms: None,
             rotation_offset: 270,
+            layers: None,
         };
         let out = render_media(&info, &path, FitMode::Stretch, 0).unwrap();
         let data = &out.frames[0].image.data;
@@ -877,5 +1045,46 @@ mod rotation_offset_tests {
         assert!(px(1, 6) > 200, "bottom-left should be red");
         assert!(px(1, 1) < 50, "top-left should be black");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod quality_memo_tests {
+    use super::*;
+
+    #[test]
+    fn a_screen_that_had_to_lower_quality_starts_there_next_frame() {
+        let img = RgbImage::from_fn(200, 200, |x, y| {
+            image::Rgb([(x * 7 + y * 3) as u8, (x ^ y) as u8, (x * y) as u8])
+        });
+        let at = |q: u8| {
+            let mut out = Vec::new();
+            jpeg_encoder::Encoder::new(&mut out, q)
+                .encode(img.as_raw(), 200, 200, jpeg_encoder::ColorType::Rgb)
+                .unwrap();
+            out.len() as u32
+        };
+        // Fits at quality 70 but not at 80.
+        let limit = u32::midpoint(at(70), at(80));
+        let memo = QualityMemo::default();
+        let encode = || {
+            encode_jpeg_raw(
+                img.as_raw(),
+                200,
+                200,
+                jpeg_encoder::ColorType::Rgb,
+                Some(limit),
+                &memo,
+            )
+            .unwrap()
+        };
+        assert!(encode().len() as u32 <= limit);
+        assert_eq!(JPEG_QUALITIES[memo.start()], 70);
+        assert!(encode().len() as u32 <= limit);
+        // After enough frames it tries one step up, then falls back to 70 again.
+        for _ in 0..QUALITY_RETRY_EVERY {
+            assert!(encode().len() as u32 <= limit);
+        }
+        assert_eq!(JPEG_QUALITIES[memo.start()], 70);
     }
 }

@@ -30,16 +30,16 @@ use zerorgb_core::Rgb;
 
 /// One resolved card.
 #[derive(Debug, Clone, PartialEq)]
-struct Widget {
-    kind: PanelWidgetKind,
+pub(crate) struct Widget {
+    pub(crate) kind: PanelWidgetKind,
     /// Index into the readings (`None` for clocks).
-    slot: Option<usize>,
-    label: String,
-    sublabel: Option<String>,
+    pub(crate) slot: Option<usize>,
+    pub(crate) label: String,
+    pub(crate) sublabel: Option<String>,
     /// Scale; `None` = natural full scale of the unit, from 0.
-    scale: Option<(f32, f32)>,
-    accent: Rgb,
-    end: Rgb,
+    pub(crate) scale: Option<(f32, f32)>,
+    pub(crate) accent: Rgb,
+    pub(crate) end: Rgb,
 }
 
 /// Everything that decides how a panel looks except the time and the sensor values.
@@ -48,7 +48,7 @@ pub struct PanelParams {
     pub layout: String,
     /// Sensor key per reading slot, in widget order (clocks have none).
     pub sensors: Vec<String>,
-    widgets: Vec<Widget>,
+    pub(crate) widgets: Vec<Widget>,
     pub accent: Rgb,
     pub background_color: Rgb,
     pub background: Option<PathBuf>,
@@ -269,7 +269,12 @@ impl PanelRenderer {
     fn render_uncached(&self, key: &PanelKey, idx: usize) -> Result<EncodedImage> {
         let mut pm = self.backdrop.frame(idx).clone();
         draw_panel(&mut pm, &self.params.widgets, key);
-        finish_frame(&self.info, self.rotation, &pm)
+        finish_frame(
+            &self.info,
+            self.rotation,
+            &pm,
+            &crate::QualityMemo::default(),
+        )
     }
 }
 
@@ -331,7 +336,7 @@ fn rounded_rect(x: f32, y: f32, w: f32, h: f32, r: f32) -> Option<Path> {
 }
 
 /// Dark translucent rounded glass plate with a faint rim: keeps text readable on busy backgrounds.
-fn plate(pm: &mut Pixmap, x: f32, y: f32, w: f32, h: f32, r: f32) {
+pub(crate) fn plate(pm: &mut Pixmap, x: f32, y: f32, w: f32, h: f32, r: f32) {
     if let Some(p) = rounded_rect(x, y, w, h, r) {
         pm.fill_path(
             &p,
@@ -404,29 +409,19 @@ fn draw_panel(pm: &mut Pixmap, widgets: &[Widget], key: &PanelKey) {
             h: card_h,
         };
         match wd.kind {
-            PanelWidgetKind::Ring => {
-                let r = card_w.min(card_h) / 2.0 * 0.94;
-                let look = RingLook {
-                    accent: wd.accent,
-                    end: wd.end,
-                    text: Rgb::WHITE,
-                    label: &wd.label,
-                    sublabel: wd.sublabel.as_deref(),
-                };
-                ring_widget(pm, card.cx(), card.y + card.h / 2.0, r, frac, look, reading);
-            }
+            PanelWidgetKind::Ring => draw_card_ring(pm, &card, wd, frac, reading),
             PanelWidgetKind::Bar => draw_bar(pm, &card, wd, frac, reading),
             PanelWidgetKind::Value => draw_value(pm, &card, wd, reading),
-            PanelWidgetKind::Clock => draw_clock(pm, &card, wd, key),
+            PanelWidgetKind::Clock => draw_clock(pm, &card, wd, key.minute, key.date),
         }
     }
 }
 
-struct Card {
-    x: f32,
-    y: f32,
-    w: f32,
-    h: f32,
+pub(crate) struct Card {
+    pub(crate) x: f32,
+    pub(crate) y: f32,
+    pub(crate) w: f32,
+    pub(crate) h: f32,
 }
 
 impl Card {
@@ -438,6 +433,25 @@ impl Card {
     fn at(&self, f: f32) -> f32 {
         self.y + self.h * f
     }
+}
+
+/// The ring of a dashboard card (also used by card-style ring widgets).
+pub(crate) fn draw_card_ring(
+    pm: &mut Pixmap,
+    card: &Card,
+    wd: &Widget,
+    frac: Option<f32>,
+    reading: GaugeKey,
+) {
+    let r = card.w.min(card.h) / 2.0 * 0.94;
+    let look = RingLook {
+        accent: wd.accent,
+        end: wd.end,
+        text: Rgb::WHITE,
+        label: &wd.label,
+        sublabel: wd.sublabel.as_deref(),
+    };
+    ring_widget(pm, card.cx(), card.y + card.h / 2.0, r, frac, look, reading);
 }
 
 fn sub_text(wd: &Widget, key: GaugeKey) -> &str {
@@ -466,7 +480,7 @@ fn small_text(
     );
 }
 
-fn draw_bar(pm: &mut Pixmap, c: &Card, wd: &Widget, frac: Option<f32>, key: GaugeKey) {
+pub(crate) fn draw_bar(pm: &mut Pixmap, c: &Card, wd: &Widget, frac: Option<f32>, key: GaugeKey) {
     let inner = c.w * 0.82;
     small_text(
         pm,
@@ -523,7 +537,7 @@ fn draw_bar(pm: &mut Pixmap, c: &Card, wd: &Widget, frac: Option<f32>, key: Gaug
     );
 }
 
-fn draw_value(pm: &mut Pixmap, c: &Card, wd: &Widget, key: GaugeKey) {
+pub(crate) fn draw_value(pm: &mut Pixmap, c: &Card, wd: &Widget, key: GaugeKey) {
     let inner = c.w * 0.84;
     small_text(
         pm,
@@ -567,10 +581,10 @@ fn draw_value(pm: &mut Pixmap, c: &Card, wd: &Widget, key: GaugeKey) {
     );
 }
 
-fn draw_clock(pm: &mut Pixmap, c: &Card, wd: &Widget, key: &PanelKey) {
+pub(crate) fn draw_clock(pm: &mut Pixmap, c: &Card, wd: &Widget, minute: u16, date: u32) {
     let inner = c.w * 0.86;
-    let time = format!("{:02}:{:02}", key.minute / 60 % 24, key.minute % 60);
-    let date = date_text(key.date);
+    let time = format!("{:02}:{:02}", minute / 60 % 24, minute % 60);
+    let date = date_text(date);
     let ty = if date.is_some() { 0.44 } else { 0.5 };
     let px = font::fit_px(&time, c.h * 0.40, inner, true);
     font::draw_text_centered(
@@ -624,6 +638,7 @@ mod tests {
             has_brightness: false,
             keepalive_ms: None,
             rotation_offset: offset,
+            layers: None,
         }
     }
 

@@ -37,6 +37,10 @@ import type {
   StoreSettings,
   StoreSettingsView,
   StoreUpdate,
+  InstallDesignOutcome,
+  ImportedDesignResult,
+  ImportedPackageSummary,
+  LocalDesignSummary,
   ProfileMeta,
   ProfilesPayload,
   Query,
@@ -88,7 +92,7 @@ export const startupError = () => invoke<string | null>("startup_error");
 export const readZoneColors = (device: string, zone: string) =>
   invoke<string[] | null>("read_zone_colors", { device, zone });
 
-/** Small data-URL preview of what a screen will show for a media file (runtime pipeline, first GIF frame). */
+/** Data-URL PNG preview of what a screen will show (runtime pipeline, first GIF frame). */
 export const displayPreview = (
   device: string,
   display: string,
@@ -96,7 +100,17 @@ export const displayPreview = (
   fit: FitMode,
   rotation: number,
   mode?: DisplayMode,
-) => invoke<string>("display_preview", { device, display, path, fit, rotation, mode: mode ?? null });
+  maxEdge?: number,
+) =>
+  invoke<string>("display_preview", {
+    device,
+    display,
+    path,
+    fit,
+    rotation,
+    mode: mode ?? null,
+    maxEdge: maxEdge ?? null,
+  });
 
 export async function fetchDevices(): Promise<DeviceSnapshot[]> {
   const r = await query({ query: "devices" });
@@ -212,7 +226,15 @@ export const storeUpdates = () => invoke<StoreUpdate[]>("store_updates");
 export const storeRecommendations = () => invoke<{ entry: StoreEntry }[]>("store_recommendations");
 export const storeInstall = (id: string) => invoke<{ id: string; version: string }>("store_install", { id });
 export const storeUninstall = (id: string) => invoke<void>("store_uninstall", { id });
+export const storeInstallWidget = (id: string) =>
+  invoke<{ id: string; version: string }>("store_install_widget", { id });
+export const storeUninstallWidget = (id: string) => invoke<void>("store_uninstall_widget", { id });
+export const storeInstallDesign = (id: string) => invoke<InstallDesignOutcome>("store_install_design", { id });
+export const storeUninstallDesign = (id: string) => invoke<void>("store_uninstall_design", { id });
 export const storeInstalled = () => invoke<StoreInstalled[]>("store_installed");
+export const listLocalDesigns = () => invoke<LocalDesignSummary[]>("list_local_designs");
+export const importDesignZip = (zipPath: string) => invoke<ImportedDesignResult>("import_design_zip", { zipPath });
+export const importPackageZip = (zipPath: string) => invoke<ImportedPackageSummary>("import_package_zip", { zipPath });
 export const storeGetSettings = () => invoke<StoreSettingsView>("store_get_settings");
 export const storeSetSettings = (settings: StoreSettings) => invoke<void>("store_set_settings", { settings });
 
@@ -256,6 +278,7 @@ export function pickRegion(display: DisplayOption): Promise<[number, number, num
 }
 
 export const listCanvases = () => invoke<SavedCanvasSummary[]>("list_canvases");
+export const importCanvasAsset = (source: string) => invoke<string>("import_canvas_asset", { source });
 export const saveCanvas = (design: SavedCanvasDesign) => invoke<SavedCanvasSummary>("save_canvas", { design });
 export const renameCanvas = (id: string, name: string) => invoke<SavedCanvasSummary>("rename_canvas", { id, name });
 export const duplicateCanvas = (id: string, newId: string, newName: string, updatedAt: number) =>
@@ -265,11 +288,34 @@ export const duplicateCanvas = (id: string, newId: string, newName: string, upda
     newName,
     updatedAt,
   });
+export const exportCanvasZip = (id: string, zipPath: string) => invoke<void>("export_canvas_zip", { id, zipPath });
+export const exportCanvasDataZip = (design: SavedCanvasDesign, zipPath: string) =>
+  invoke<void>("export_canvas_data_zip", { design, zipPath });
+export const exportDesignTemplateZip = (id: string, zipPath: string) =>
+  invoke<void>("export_design_template_zip", { id, zipPath });
 export const deleteCanvas = (id: string) => invoke<void>("delete_canvas", { id });
 export const applyCanvasToScreen = (device: string, display: string, id: string) =>
   invoke<void>("apply_canvas_to_screen", { device, display, id });
 export const previewWidgetSample = (layer: CanvasLayer, width: number, height: number) =>
   invoke<string>("preview_widget_sample", { layer, width, height });
+export const previewDesignThumbnail = (args: {
+  width: number;
+  height: number;
+  round: boolean;
+  backgroundColor: string;
+  background?: string | null;
+  layers: CanvasLayer[];
+  maxEdge?: number;
+}) =>
+  invoke<string>("preview_design_thumbnail", {
+    width: args.width,
+    height: args.height,
+    round: args.round,
+    backgroundColor: args.backgroundColor,
+    background: args.background ?? null,
+    layers: args.layers,
+    maxEdge: args.maxEdge ?? null,
+  });
 export const getAdminAutostartStatus = () => invoke<AdminAutostartStatus>("get_admin_autostart_status");
 export const setRunAsAdmin = (enabled: boolean) => invoke<AdminAutostartStatus>("set_run_as_admin", { enabled });
 export const setAutostart = (enabled: boolean) => invoke<AdminAutostartStatus>("set_autostart", { enabled });

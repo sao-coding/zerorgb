@@ -6,7 +6,9 @@ use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 use zerorgb_core::device::HARDWARE_EFFECT_PREFIX;
-use zerorgb_core::display::{DisplayInfo, DisplayShape, EncodedImage, ImageFormat};
+use zerorgb_core::display::{
+    DisplayInfo, DisplayLayersCapability, DisplayShape, EncodedImage, ImageFormat,
+};
 use zerorgb_core::lighting::{EffectDescriptor, LightingMode};
 use zerorgb_core::sensor::SensorUnit;
 use zerorgb_core::settings::{
@@ -133,6 +135,25 @@ struct DisplayDesc {
     keepalive_ms: Option<u32>,
     #[serde(default)]
     rotation: u16,
+    #[serde(default)]
+    layers: Option<DisplayLayersDesc>,
+}
+
+#[derive(Debug, Deserialize)]
+struct DisplayLayersDesc {
+    overlay_max_fps: u32,
+    #[serde(default)]
+    overlay_max_bytes: Option<u32>,
+    #[serde(default)]
+    h264: bool,
+    #[serde(default)]
+    h264_chunk_bytes: Option<u32>,
+    #[serde(default = "default_layers_enabled")]
+    default_enabled: bool,
+}
+
+fn default_layers_enabled() -> bool {
+    true
 }
 
 #[derive(Debug, Deserialize)]
@@ -260,6 +281,45 @@ fn build_displays(plugin: &str, descs: Vec<DisplayDesc>) -> Result<Vec<DisplayIn
                 ),
             ));
         }
+        let layers = match d.layers {
+            None => None,
+            Some(l) => {
+                if !(1..=MAX_DISPLAY_FPS).contains(&l.overlay_max_fps) {
+                    return Err(bad(
+                        plugin,
+                        format!(
+                            "probe: display {:?} overlay_max_fps {} out of range 1..={MAX_DISPLAY_FPS}",
+                            d.id, l.overlay_max_fps
+                        ),
+                    ));
+                }
+                if l.overlay_max_bytes == Some(0) {
+                    return Err(bad(
+                        plugin,
+                        format!(
+                            "probe: display {:?} overlay_max_bytes must be positive",
+                            d.id
+                        ),
+                    ));
+                }
+                if l.h264_chunk_bytes == Some(0) {
+                    return Err(bad(
+                        plugin,
+                        format!(
+                            "probe: display {:?} h264_chunk_bytes must be positive",
+                            d.id
+                        ),
+                    ));
+                }
+                Some(DisplayLayersCapability {
+                    overlay_max_fps: l.overlay_max_fps,
+                    overlay_max_bytes: l.overlay_max_bytes,
+                    h264: l.h264,
+                    h264_chunk_bytes: l.h264_chunk_bytes,
+                    default_enabled: l.default_enabled,
+                })
+            }
+        };
         out.push(DisplayInfo {
             name: d.name.unwrap_or_else(|| d.id.clone()),
             id: d.id,
@@ -272,6 +332,7 @@ fn build_displays(plugin: &str, descs: Vec<DisplayDesc>) -> Result<Vec<DisplayIn
             has_brightness: d.brightness,
             keepalive_ms: d.keepalive_ms,
             rotation_offset: d.rotation,
+            layers,
         });
     }
     Ok(out)
@@ -634,6 +695,12 @@ pub(crate) struct PluginDriver {
     shutdown_fn: Option<Function>,
     display_fn: Option<Function>,
     display_brightness_fn: Option<Function>,
+    display_background_fn: Option<Function>,
+    display_overlay_fn: Option<Function>,
+    start_h264_fn: Option<Function>,
+    push_h264_chunk_fn: Option<Function>,
+    query_h264_buffer_fn: Option<Function>,
+    stop_h264_fn: Option<Function>,
     /// Budget of `display` (frames can be ~100 KB): at least [`DISPLAY_BUDGET`].
     display_budget: Duration,
     /// Table passed to `render`; reused every frame.
@@ -762,6 +829,21 @@ impl PluginDriver {
         let read_direct_fn = opt("read_direct")?;
         let tick_fn = opt("tick")?;
         let (display_fn, display_brightness_fn) = (opt("display")?, opt("set_display_brightness")?);
+        let (
+            display_background_fn,
+            display_overlay_fn,
+            start_h264_fn,
+            push_h264_chunk_fn,
+            query_h264_buffer_fn,
+            stop_h264_fn,
+        ) = (
+            opt("display_background")?,
+            opt("display_overlay")?,
+            opt("start_h264")?,
+            opt("push_h264_chunk")?,
+            opt("query_h264_buffer")?,
+            opt("stop_h264")?,
+        );
         if display_fn.is_none() && !info.displays.is_empty() {
             return Err(bad(
                 plugin,
@@ -772,6 +854,28 @@ impl PluginDriver {
             return Err(bad(
                 plugin,
                 "a display declares brightness but module has no `set_display_brightness`",
+            ));
+        }
+        if info.displays.iter().any(|d| d.layers.is_some())
+            && (display_background_fn.is_none() || display_overlay_fn.is_none())
+        {
+            return Err(bad(
+                plugin,
+                "a display declares layers but module lacks `display_background` or `display_overlay`",
+            ));
+        }
+        if info
+            .displays
+            .iter()
+            .any(|d| d.layers.as_ref().is_some_and(|l| l.h264))
+            && (start_h264_fn.is_none()
+                || push_h264_chunk_fn.is_none()
+                || query_h264_buffer_fn.is_none()
+                || stop_h264_fn.is_none())
+        {
+            return Err(bad(
+                plugin,
+                "a display declares h264 layers but module lacks H.264 streaming functions",
             ));
         }
 
@@ -813,6 +917,12 @@ impl PluginDriver {
             shutdown_fn,
             display_fn,
             display_brightness_fn,
+            display_background_fn,
+            display_overlay_fn,
+            start_h264_fn,
+            push_h264_chunk_fn,
+            query_h264_buffer_fn,
+            stop_h264_fn,
             display_budget,
             frame_table,
             zone_buffers,
@@ -1077,6 +1187,172 @@ impl DeviceDriver for PluginDriver {
             &f,
             (&self.dev, display, buf),
         )
+    }
+
+    fn display_background_frame(&mut self, display: &str, image: &EncodedImage) -> Result<()> {
+        let info = self
+            .info
+            .displays
+            .iter()
+            .find(|d| d.id == display)
+            .ok_or_else(|| Error::NotFound(format!("display {display:?}")))?;
+        if info.layers.is_none() {
+            return Err(Error::Unsupported("display layers".into()));
+        }
+        if (image.width, image.height, image.format) != (info.width, info.height, info.format) {
+            return Err(Error::InvalidArgument(format!(
+                "display {display:?} expects {}x{} {:?}, got {}x{} {:?}",
+                info.width, info.height, info.format, image.width, image.height, image.format
+            )));
+        }
+        let Some(f) = self.display_background_fn.clone() else {
+            return Err(Error::Unsupported("display layers".into()));
+        };
+        let buf = self
+            .vm
+            .lua
+            .create_buffer(&image.data)
+            .map_err(|e| self.lua_err("display_background", e))?;
+        self.vm.call::<_, ()>(
+            "display_background",
+            self.display_budget,
+            &f,
+            (&self.dev, display, buf),
+        )
+    }
+
+    fn take_io_timing(&mut self) -> Option<zerorgb_core::IoTiming> {
+        crate::vm::take_io_timing(&self.dev)
+    }
+
+    fn display_overlay_png(&mut self, display: &str, png: &[u8]) -> Result<()> {
+        let info = self
+            .info
+            .displays
+            .iter()
+            .find(|d| d.id == display)
+            .ok_or_else(|| Error::NotFound(format!("display {display:?}")))?;
+        let Some(cap) = &info.layers else {
+            return Err(Error::Unsupported("display layers".into()));
+        };
+        if cap
+            .overlay_max_bytes
+            .is_some_and(|max| png.len() > max as usize)
+        {
+            return Err(Error::InvalidArgument(format!(
+                "overlay PNG is {} bytes, exceeds limit {}",
+                png.len(),
+                cap.overlay_max_bytes.unwrap_or(0)
+            )));
+        }
+        let Some(f) = self.display_overlay_fn.clone() else {
+            return Err(Error::Unsupported("display layers".into()));
+        };
+        let buf = self
+            .vm
+            .lua
+            .create_buffer(png)
+            .map_err(|e| self.lua_err("display_overlay", e))?;
+        self.vm.call::<_, ()>(
+            "display_overlay",
+            self.display_budget,
+            &f,
+            (&self.dev, display, buf),
+        )
+    }
+
+    fn start_display_h264(&mut self, display: &str, fps: u8) -> Result<()> {
+        let info = self
+            .info
+            .displays
+            .iter()
+            .find(|d| d.id == display)
+            .ok_or_else(|| Error::NotFound(format!("display {display:?}")))?;
+        if !info.layers.as_ref().is_some_and(|l| l.h264) {
+            return Err(Error::Unsupported("display h264".into()));
+        }
+        let Some(f) = self.start_h264_fn.clone() else {
+            return Err(Error::Unsupported("display h264".into()));
+        };
+        self.vm.call::<_, ()>(
+            "start_h264",
+            self.display_budget,
+            &f,
+            (&self.dev, display, fps),
+        )
+    }
+
+    fn push_display_h264_chunk(
+        &mut self,
+        display: &str,
+        chunk: &[u8],
+        is_last: bool,
+        play_count: u8,
+        play_tick: u32,
+    ) -> Result<u8> {
+        let info = self
+            .info
+            .displays
+            .iter()
+            .find(|d| d.id == display)
+            .ok_or_else(|| Error::NotFound(format!("display {display:?}")))?;
+        if !info.layers.as_ref().is_some_and(|l| l.h264) {
+            return Err(Error::Unsupported("display h264".into()));
+        }
+        let Some(f) = self.push_h264_chunk_fn.clone() else {
+            return Err(Error::Unsupported("display h264".into()));
+        };
+        let buf = self
+            .vm
+            .lua
+            .create_buffer(chunk)
+            .map_err(|e| self.lua_err("push_h264_chunk", e))?;
+        let level: Option<i64> = self.vm.call(
+            "push_h264_chunk",
+            self.display_budget,
+            &f,
+            (&self.dev, display, buf, is_last, play_count, play_tick),
+        )?;
+        Ok(level.unwrap_or(0).clamp(0, 255) as u8)
+    }
+
+    fn query_display_h264_buffer(&mut self, display: &str) -> Result<u8> {
+        let info = self
+            .info
+            .displays
+            .iter()
+            .find(|d| d.id == display)
+            .ok_or_else(|| Error::NotFound(format!("display {display:?}")))?;
+        if !info.layers.as_ref().is_some_and(|l| l.h264) {
+            return Err(Error::Unsupported("display h264".into()));
+        }
+        let Some(f) = self.query_h264_buffer_fn.clone() else {
+            return Err(Error::Unsupported("display h264".into()));
+        };
+        let level: Option<i64> = self.vm.call(
+            "query_h264_buffer",
+            self.display_budget,
+            &f,
+            (&self.dev, display),
+        )?;
+        Ok(level.unwrap_or(0).clamp(0, 255) as u8)
+    }
+
+    fn stop_display_h264(&mut self, display: &str) -> Result<()> {
+        let info = self
+            .info
+            .displays
+            .iter()
+            .find(|d| d.id == display)
+            .ok_or_else(|| Error::NotFound(format!("display {display:?}")))?;
+        if !info.layers.as_ref().is_some_and(|l| l.h264) {
+            return Ok(());
+        }
+        let Some(f) = self.stop_h264_fn.clone() else {
+            return Ok(());
+        };
+        self.vm
+            .call::<_, ()>("stop_h264", self.display_budget, &f, (&self.dev, display))
     }
 
     fn set_display_brightness(&mut self, display: &str, percent: u8) -> Result<()> {

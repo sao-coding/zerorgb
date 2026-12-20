@@ -273,6 +273,7 @@ impl Vm {
         info: TransportInfo,
     ) -> mlua::Result<AnyUserData> {
         self.lua.create_userdata(DevHandle {
+            io_ns: Default::default(),
             io: Mutex::new(handle),
             budget: self.budget.clone(),
             info,
@@ -423,6 +424,8 @@ pub fn des_cbc_encrypt(key: &[u8], iv: &[u8], data: &[u8]) -> Result<Vec<u8>, St
 // ---------------------------------------------------------------------------------------
 
 struct DevHandle {
+    /// Nanoseconds spent in endpoint writes, reply reads and flush reads (see `take_io_timing`).
+    io_ns: [AtomicU64; 3],
     io: Mutex<TransportHandle>,
     budget: Arc<Budget>,
     info: TransportInfo,
@@ -493,6 +496,11 @@ impl DevHandle {
         }
     }
 
+    fn add_io(&self, phase: usize, start: Instant) {
+        let ns = u64::try_from(start.elapsed().as_nanos()).unwrap_or(u64::MAX);
+        self.io_ns[phase].fetch_add(ns, Ordering::Relaxed);
+    }
+
     /// Requested USB timeout: default 1000 ms, at most 5000 ms, and never beyond what is left
     /// of the current call's budget.
     fn usb_timeout(&self, requested: Option<f64>) -> u32 {
@@ -507,6 +515,17 @@ impl DevHandle {
         }
         ms as u32
     }
+}
+
+/// Reads and clears the I/O phase counters of a `dev` userdata made by [`Vm::make_dev`].
+pub fn take_io_timing(dev: &AnyUserData) -> Option<zerorgb_core::IoTiming> {
+    let h = dev.borrow::<DevHandle>().ok()?;
+    let take = |i: usize| Duration::from_nanos(h.io_ns[i].swap(0, Ordering::Relaxed));
+    Some(zerorgb_core::IoTiming {
+        write: take(0),
+        read: take(1),
+        flush: take(2),
+    })
 }
 
 /// Which methods to use instead, per transport kind.
@@ -658,18 +677,25 @@ impl UserData for DevHandle {
             |_, t, (ep, data, timeout_ms): (u8, Value, Option<f64>)| {
                 let bytes = value_to_bytes(&data)?;
                 let timeout = t.usb_timeout(timeout_ms);
-                t.usb("write_ep", |d| d.write_endpoint(ep, &bytes, timeout))
+                let start = Instant::now();
+                let r = t.usb("write_ep", |d| d.write_endpoint(ep, &bytes, timeout));
+                t.add_io(0, start);
+                r
             },
         );
         methods.add_method(
             "read_ep",
-            |lua, t, (ep, len, timeout_ms): (u8, usize, Option<f64>)| {
+            |lua, t, (ep, len, timeout_ms, flush): (u8, usize, Option<f64>, Option<bool>)| {
                 if !(1..=MAX_REPORT_LEN).contains(&len) {
                     return Err(mlua::Error::runtime("dev:read_ep: len must be 1..=65535"));
                 }
                 let timeout = t.usb_timeout(timeout_ms);
                 let mut buf = vec![0u8; len];
-                let n = t.usb("read_ep", |d| d.read_endpoint(ep, &mut buf, timeout))?;
+                let start = Instant::now();
+                let r = t.usb("read_ep", |d| d.read_endpoint(ep, &mut buf, timeout));
+                // The optional fourth argument files the read under "flush" in the statistics.
+                t.add_io(if flush == Some(true) { 2 } else { 1 }, start);
+                let n = r?;
                 buf.truncate(n.min(len));
                 lua.create_string(&buf)
             },

@@ -1,0 +1,78 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+.dial {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  color: #f8fafc;
+  font-family: "Segoe UI", "Microsoft JhengHei", sans-serif;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.orbit {
+  position: absolute;
+  width: 96vmin;
+  height: 96vmin;
+  border-radius: 999px;
+  border: 0.6vmin dashed rgba(255, 255, 255, 0.12);
+  border-top-color: var(--accent);
+  animation: spin 8s linear infinite;
+}
+
+.gauge {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+}
+
+.readout {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.tag {
+  font-size: 6.6vmin;
+  font-weight: 700;
+  letter-spacing: 1.1vmin;
+  color: #94a3b8;
+  margin-bottom: 1vmin;
+}
+
+/* The unit sits beside the number, level with its top, so it reads as part of the value. */
+.value {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  justify-content: center;
+}
+
+.num {
+  font-family: "Bahnschrift", "Segoe UI", sans-serif;
+  font-size: 31vmin;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.unit {
+  font-size: 9vmin;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--accent);
+  margin-left: 0.8vmin;
+  margin-top: 4.4vmin;
+}
