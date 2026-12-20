@@ -55,37 +55,34 @@ export function HtmlWidgetEditor({ widgetId, onClose, onSaved }: HtmlWidgetEdito
   const [problems, setProblems] = useState<HtmlDiagnostic[]>([]);
   const [contextSample, setContextSample] = useState<HtmlTemplateContext | null>(null);
 
-  const runPreview = useCallback(
-    (html: string, css: string, json: string, w: number, h: number) => {
-      let parsedManifest: HtmlWidgetManifest;
-      try {
-        parsedManifest = JSON.parse(json) as HtmlWidgetManifest;
-      } catch (e) {
-        setProblems([{ kind: "asset", message: `widget.json: ${String(e)}`, file: "widget.json" }]);
-        return;
-      }
-      previewHtml({
-        html,
-        css,
-        manifest: parsedManifest,
-        width: w,
-        height: h,
-        round: false,
-        timeMs: 0,
+  const runPreview = useCallback((html: string, css: string, json: string, w: number, h: number) => {
+    let parsedManifest: HtmlWidgetManifest;
+    try {
+      parsedManifest = JSON.parse(json) as HtmlWidgetManifest;
+    } catch (e) {
+      setProblems([{ kind: "asset", message: `widget.json: ${String(e)}`, file: "widget.json" }]);
+      return;
+    }
+    previewHtml({
+      html,
+      css,
+      manifest: parsedManifest,
+      width: w,
+      height: h,
+      round: false,
+      timeMs: 0,
+    })
+      .then((res) => {
+        setEngineMissing(Boolean(res.engine_missing));
+        if (res.jpeg_data_url) setPreviewUrl(res.jpeg_data_url);
+        else if (res.engine_missing) setPreviewUrl(null);
+        setRenderMs(res.render_ms ?? null);
+        setProblems(res.errors);
       })
-        .then((res) => {
-          setEngineMissing(Boolean(res.engine_missing));
-          if (res.jpeg_data_url) setPreviewUrl(res.jpeg_data_url);
-          else if (res.engine_missing) setPreviewUrl(null);
-          setRenderMs(res.render_ms ?? null);
-          setProblems(res.errors);
-        })
-        .catch((e) => {
-          setProblems([{ kind: "render", message: errorMessage(e) }]);
-        });
-    },
-    [],
-  );
+      .catch((e) => {
+        setProblems([{ kind: "render", message: errorMessage(e) }]);
+      });
+  }, []);
 
   const previewSize = useMemo(() => {
     try {
