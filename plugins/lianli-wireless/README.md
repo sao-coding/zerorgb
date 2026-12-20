@@ -180,6 +180,8 @@ Strimer/Lancool specifics, video. These commands are never sent.
 * Screen names guess the screen-to-group link (see "LCD screens"); the fan order within a
   hub is not known.
 * `set_fan` does not allow 0 %; shutdown sends nothing, so fans fall back to firmware default.
+  The protocol has no "store" command: once the 1 s clock sync and PWM keepalive stop, the
+  firmware drops the uploaded RGB loop (onboard rainbow) and the PWM target (its own curve).
 * `GetMac` on channel 8 may switch the TX channel (behaviour kept from upstream).
 
 ## Tests

@@ -1812,9 +1812,13 @@ end
 
 function M.shutdown(dev)
 	begin_call(SLOW_CALL_MS)
-	-- Nothing is sent on purpose: with PWM traffic gone the fans fall back to their own
-	-- default curve, and the last uploaded RGB loop keeps running on the device. The screens
-	-- keep their last frame and brightness (the host sends brightness 0 itself for "off").
+	-- Nothing is sent: the RF protocol has no command that stores the current effect, colour or
+	-- fan curve (RF opcodes known from lian-li-linux: PWM 0x10, clock sync 0x14, RGB upload 0x20,
+	-- motherboard sync 0x27, none persists). The uploaded RGB loop lives in RAM and the firmware
+	-- drops it (back to its onboard rainbow) and its PWM target (back to its own curve) when the
+	-- 1 s clock sync / PWM keepalive stops, so lighting and speed revert some seconds after the
+	-- app exits. The screens keep their last frame and brightness (the host sends brightness 0
+	-- itself for "off").
 	log("shutdown: stopped keepalive traffic")
 end
 

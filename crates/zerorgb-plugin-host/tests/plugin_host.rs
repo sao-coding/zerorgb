@@ -412,6 +412,37 @@ fn later_dir_replaces_same_id() {
 }
 
 #[test]
+fn lower_version_in_later_dir_does_not_replace() {
+    let tmp = TempDir::new();
+    let (a, b, c) = (
+        tmp.path().join("a"),
+        tmp.path().join("b"),
+        tmp.path().join("c"),
+    );
+    let with_version =
+        |v: &str| MANIFEST.replacen("version = \"0.0.1\"", &format!("version = \"{v}\""), 1);
+    assert!(MANIFEST.contains("version = \"0.0.1\""));
+    write_plugin(&a, "p", &with_version("0.3.1"), Some("return {}"));
+    write_plugin(&b, "p", &with_version("0.3.0"), Some("return {}"));
+    let loaded = load_plugins(&[a.clone(), b.clone()]);
+    assert_eq!(loaded.summaries.len(), 1);
+    assert_eq!(loaded.summaries[0].version, "0.3.1");
+    assert!(loaded.summaries[0]
+        .path
+        .starts_with(&a.display().to_string()));
+
+    // A higher or equal version in the later dir wins; "0.10.0" is higher than "0.9.0".
+    write_plugin(&a, "p", &with_version("0.9.0"), Some("return {}"));
+    write_plugin(&c, "p", &with_version("0.10.0"), Some("return {}"));
+    let loaded = load_plugins(&[a, b, c.clone()]);
+    assert_eq!(loaded.summaries.len(), 1);
+    assert_eq!(loaded.summaries[0].version, "0.10.0");
+    assert!(loaded.summaries[0]
+        .path
+        .starts_with(&c.display().to_string()));
+}
+
+#[test]
 fn match_rules() {
     let tmp = TempDir::new();
     let manifest = r#"

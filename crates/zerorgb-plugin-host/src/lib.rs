@@ -312,6 +312,28 @@ fn failed_summary(dir: &Path, manifest: Option<&Manifest>, error: String) -> Plu
     }
 }
 
+/// Compares two plugin versions (`1.2.3`, optionally with a `-pre` / `+build` suffix; a
+/// pre-release sorts below its release). `None` when either is not dotted numbers.
+fn compare_versions(a: &str, b: &str) -> Option<std::cmp::Ordering> {
+    fn parts(v: &str) -> Option<(Vec<u64>, bool)> {
+        let v = v.trim().trim_start_matches('v');
+        let core_end = v.find(['-', '+']).unwrap_or(v.len());
+        let pre = v[core_end..].starts_with('-');
+        let nums = v[..core_end]
+            .split('.')
+            .map(|p| p.parse::<u64>().ok())
+            .collect::<Option<Vec<_>>>()?;
+        Some((nums, pre))
+    }
+    let (mut x, xp) = parts(a)?;
+    let (mut y, yp) = parts(b)?;
+    let n = x.len().max(y.len());
+    x.resize(n, 0);
+    y.resize(n, 0);
+    // A release is higher than its pre-release, so `false` (no pre-release) sorts above `true`.
+    Some(x.cmp(&y).then(yp.cmp(&xp)))
+}
+
 /// Scan each dir for immediate subdirectories containing `plugin.toml`.
 /// Never fails as a whole: broken plugins are reported in `summaries`.
 pub fn load_plugins(dirs: &[PathBuf]) -> LoadedPlugins {
@@ -358,6 +380,27 @@ pub fn load_plugins(dirs: &[PathBuf]) -> LoadedPlugins {
                     let summary = f.summary(None);
                     let id = f.manifest.id.clone();
                     if let Some(&old) = by_id.get(&id) {
+                        // A later dir (a user's installed copy) replaces an earlier one (the
+                        // bundled copy) unless it is a lower version: an old installed copy must
+                        // not shadow a newer bundled plugin. Equal or unparseable versions keep
+                        // the later dir winning, so a local override of the same version works.
+                        let old_version = &factories[old]
+                            .as_ref()
+                            .expect("by_id only holds loaded plugins")
+                            .manifest
+                            .version;
+                        if compare_versions(&f.manifest.version, old_version)
+                            == Some(std::cmp::Ordering::Less)
+                        {
+                            tracing::info!(
+                                plugin = %id,
+                                "ignoring {} (version {} is lower than the loaded {})",
+                                sub.display(),
+                                f.manifest.version,
+                                old_version
+                            );
+                            continue;
+                        }
                         tracing::info!(plugin = %id, "plugin replaced by {}", sub.display());
                         factories[old] = None;
                         summaries[old] = None;
