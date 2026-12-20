@@ -1,7 +1,32 @@
 export const MIN_LAYER_SIZE = 12;
 
 export type ResizeHandle = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
-export type ScreenAlign = "left" | "center" | "right" | "top" | "middle" | "bottom";
+export type ScreenAlign = "left" | "center" | "right" | "top" | "middle" | "bottom" | "equalMargins";
+export type EdgeSide = "left" | "right" | "top" | "bottom";
+
+export interface EdgeBounds {
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+}
+
+export interface MatchedMarginSegment {
+  from: number;
+  to: number;
+  cross: number;
+  margin: number;
+}
+
+export interface EdgeMarginGuide {
+  side: EdgeSide;
+  from: number;
+  to: number;
+  cross: number;
+  margin: number;
+  snapped: boolean;
+  matchedSegments: MatchedMarginSegment[];
+}
 
 export interface LayerRect {
   id?: string;
@@ -43,6 +68,7 @@ export interface SnapResult {
   xGuides: number[];
   yGuides: number[];
   spacingGuides: SpacingGuide[];
+  edgeMargins: EdgeMarginGuide[];
 }
 
 export interface ResizeSnapResult {
@@ -52,6 +78,7 @@ export interface ResizeSnapResult {
   h: number;
   xGuides: number[];
   yGuides: number[];
+  edgeMargins: EdgeMarginGuide[];
 }
 
 function clampNum(v: number, min: number, max: number): number {
@@ -214,6 +241,129 @@ function collectAxisTargets(others: LayerRect[], axis: "x" | "y", screenSize: nu
   return targets;
 }
 
+/**
+ * Returns the effective screen edge bounds `[minX, maxX] x [minY, maxY]` for a layer box.
+ * On rectangular screens this is `[0, screenW] x [0, screenH]`; on round screens it uses the
+ * inscribed circle chord at the box's orthogonal span.
+ */
+export function edgeBoundsForBox(b: RotatedBounds, screenW: number, screenH: number, round: boolean): EdgeBounds {
+  if (!round || screenW <= 0 || screenH <= 0) {
+    return { minX: 0, maxX: screenW, minY: 0, maxY: screenH };
+  }
+  const rx = screenW / 2;
+  const ry = screenH / 2;
+  const worstDy = Math.min(ry, Math.max(Math.abs(b.minY - ry), Math.abs(b.maxY - ry)));
+  const maxDx = rx * Math.sqrt(Math.max(0, 1 - (worstDy / ry) ** 2));
+  const worstDx = Math.min(rx, Math.max(Math.abs(b.minX - rx), Math.abs(b.maxX - rx)));
+  const maxDy = ry * Math.sqrt(Math.max(0, 1 - (worstDx / rx) ** 2));
+  return {
+    minX: rx - maxDx,
+    maxX: rx + maxDx,
+    minY: ry - maxDy,
+    maxY: ry + maxDy,
+  };
+}
+
+function measureOtherMargins(others: LayerRect[], screenW: number, screenH: number, round: boolean) {
+  return others.map((o) => {
+    const ob = rotatedBounds(o);
+    const oBounds = edgeBoundsForBox(ob, screenW, screenH, round);
+    return {
+      ob,
+      oBounds,
+      left: Math.max(0, ob.minX - oBounds.minX),
+      right: Math.max(0, oBounds.maxX - ob.maxX),
+      top: Math.max(0, ob.minY - oBounds.minY),
+      bottom: Math.max(0, oBounds.maxY - ob.maxY),
+    };
+  });
+}
+
+export function computeEdgeMarginGuides(
+  rect: LayerRect,
+  others: LayerRect[],
+  screenW: number,
+  screenH: number,
+  round: boolean,
+  disableSnap: boolean,
+): EdgeMarginGuide[] {
+  const fb = rotatedBounds(rect);
+  const fBounds = edgeBoundsForBox(fb, screenW, screenH, round);
+  const leftRaw = Math.max(0, fb.minX - fBounds.minX);
+  const rightRaw = Math.max(0, fBounds.maxX - fb.maxX);
+  const topRaw = Math.max(0, fb.minY - fBounds.minY);
+  const bottomRaw = Math.max(0, fBounds.maxY - fb.maxY);
+
+  const otherMargins = disableSnap ? [] : measureOtherMargins(others, screenW, screenH, round);
+  const eqH =
+    !disableSnap &&
+    (leftRaw >= 0.5 || rightRaw >= 0.5) &&
+    (Math.abs(fb.cx - screenW / 2) < 0.75 || Math.abs(leftRaw - rightRaw) < 0.75);
+  const eqV =
+    !disableSnap &&
+    (topRaw >= 0.5 || bottomRaw >= 0.5) &&
+    (Math.abs(fb.cy - screenH / 2) < 0.75 || Math.abs(topRaw - bottomRaw) < 0.75);
+
+  const leftMatched: MatchedMarginSegment[] = [];
+  const rightMatched: MatchedMarginSegment[] = [];
+  const topMatched: MatchedMarginSegment[] = [];
+  const bottomMatched: MatchedMarginSegment[] = [];
+
+  for (const o of otherMargins) {
+    if (o.left >= 0.5 && Math.abs(leftRaw - o.left) < 0.75) {
+      leftMatched.push({ from: o.oBounds.minX, to: o.ob.minX, cross: o.ob.cy, margin: Math.round(o.left) });
+    }
+    if (o.right >= 0.5 && Math.abs(rightRaw - o.right) < 0.75) {
+      rightMatched.push({ from: o.ob.maxX, to: o.oBounds.maxX, cross: o.ob.cy, margin: Math.round(o.right) });
+    }
+    if (o.top >= 0.5 && Math.abs(topRaw - o.top) < 0.75) {
+      topMatched.push({ from: o.oBounds.minY, to: o.ob.minY, cross: o.ob.cx, margin: Math.round(o.top) });
+    }
+    if (o.bottom >= 0.5 && Math.abs(bottomRaw - o.bottom) < 0.75) {
+      bottomMatched.push({ from: o.ob.maxY, to: o.oBounds.maxY, cross: o.ob.cx, margin: Math.round(o.bottom) });
+    }
+  }
+
+  return [
+    {
+      side: "left",
+      from: fBounds.minX,
+      to: fb.minX,
+      cross: fb.cy,
+      margin: Math.round(leftRaw),
+      snapped: eqH || leftMatched.length > 0,
+      matchedSegments: leftMatched,
+    },
+    {
+      side: "right",
+      from: fb.maxX,
+      to: fBounds.maxX,
+      cross: fb.cy,
+      margin: Math.round(rightRaw),
+      snapped: eqH || rightMatched.length > 0,
+      matchedSegments: rightMatched,
+    },
+    {
+      side: "top",
+      from: fBounds.minY,
+      to: fb.minY,
+      cross: fb.cx,
+      margin: Math.round(topRaw),
+      snapped: eqV || topMatched.length > 0,
+      matchedSegments: topMatched,
+    },
+    {
+      side: "bottom",
+      from: fb.maxY,
+      to: fBounds.maxY,
+      cross: fb.cx,
+      margin: Math.round(bottomRaw),
+      snapped: eqV || bottomMatched.length > 0,
+      matchedSegments: bottomMatched,
+    },
+  ];
+}
+
 interface EqualSpacingCandidate {
   pos: number;
   dist: number;
@@ -315,10 +465,26 @@ export function computeMoveSnap(
 ): SnapResult {
   const clampedRaw = clampLayerToScreen(moving, screenW, screenH, MIN_LAYER_SIZE, round);
   if (disableSnap) {
-    return { x: clampedRaw.x, y: clampedRaw.y, xGuides: [], yGuides: [], spacingGuides: [] };
+    return {
+      x: clampedRaw.x,
+      y: clampedRaw.y,
+      xGuides: [],
+      yGuides: [],
+      spacingGuides: [],
+      edgeMargins: computeEdgeMarginGuides(
+        { ...moving, x: clampedRaw.x, y: clampedRaw.y },
+        others,
+        screenW,
+        screenH,
+        round,
+        true,
+      ),
+    };
   }
 
   const b = rotatedBounds({ ...moving, x: clampedRaw.x, y: clampedRaw.y });
+  const bounds = edgeBoundsForBox(b, screenW, screenH, round);
+  const otherMargins = measureOtherMargins(others, screenW, screenH, round);
   const xOffset = b.minX - clampedRaw.x;
   const yOffset = b.minY - clampedRaw.y;
 
@@ -345,6 +511,18 @@ export function computeMoveSnap(
       }
     }
   }
+  for (const o of otherMargins) {
+    const leftTarget = bounds.minX + o.left;
+    const distL = Math.abs(b.minX - leftTarget);
+    if (distL <= threshold && (!bestDx || distL < bestDx.dist)) {
+      bestDx = { dist: distL, minPos: Math.round(leftTarget), guide: leftTarget };
+    }
+    const rightEdgeTarget = bounds.maxX - o.right;
+    const distR = Math.abs(b.maxX - rightEdgeTarget);
+    if (distR <= threshold && (!bestDx || distR < bestDx.dist)) {
+      bestDx = { dist: distR, minPos: Math.round(rightEdgeTarget - b.aabbW), guide: rightEdgeTarget };
+    }
+  }
 
   let bestDy: { dist: number; minPos: number; guide: number } | null = null;
   for (const tVal of yTargets) {
@@ -353,6 +531,18 @@ export function computeMoveSnap(
       if (dist <= threshold && (!bestDy || dist < bestDy.dist)) {
         bestDy = { dist, minPos: Math.round(tVal - a.off), guide: tVal };
       }
+    }
+  }
+  for (const o of otherMargins) {
+    const topTarget = bounds.minY + o.top;
+    const distT = Math.abs(b.minY - topTarget);
+    if (distT <= threshold && (!bestDy || distT < bestDy.dist)) {
+      bestDy = { dist: distT, minPos: Math.round(topTarget), guide: topTarget };
+    }
+    const bottomEdgeTarget = bounds.maxY - o.bottom;
+    const distB = Math.abs(b.maxY - bottomEdgeTarget);
+    if (distB <= threshold && (!bestDy || distB < bestDy.dist)) {
+      bestDy = { dist: distB, minPos: Math.round(bottomEdgeTarget - b.aabbH), guide: bottomEdgeTarget };
     }
   }
 
@@ -388,7 +578,8 @@ export function computeMoveSnap(
     MIN_LAYER_SIZE,
     round,
   );
-  const fb = rotatedBounds({ ...moving, x: finalClamped.x, y: finalClamped.y });
+  const finalRect = { ...moving, x: finalClamped.x, y: finalClamped.y };
+  const fb = rotatedBounds(finalRect);
 
   const xGuides = Array.from(
     new Set(
@@ -411,6 +602,7 @@ export function computeMoveSnap(
     xGuides,
     yGuides,
     spacingGuides,
+    edgeMargins: computeEdgeMarginGuides(finalRect, others, screenW, screenH, round, false),
   };
 }
 
@@ -470,14 +662,24 @@ export function computeResizeSnap(
     nh = bottomFixed - ny;
   }
 
+  const round = Boolean(opts.round);
   const xTargets = collectAxisTargets(others, "x", screenW);
   const yTargets = collectAxisTargets(others, "y", screenH);
+  const otherMargins = opts.disableSnap ? [] : measureOtherMargins(others, screenW, screenH, round);
 
   if (!opts.disableSnap && axisAligned) {
+    const bounds = edgeBoundsForBox(
+      rotatedBounds({ x: nx, y: ny, w: nw, h: nh, rotation: rot }),
+      screenW,
+      screenH,
+      round,
+    );
     if (hasE) {
       const rightEdge = nx + nw;
+      const leftMargin = Math.max(0, nx - bounds.minX);
+      const candTargets = [...xTargets, bounds.maxX - leftMargin, ...otherMargins.map((o) => bounds.maxX - o.right)];
       let best: { dist: number; target: number } | null = null;
-      for (const tVal of xTargets) {
+      for (const tVal of candTargets) {
         const dist = Math.abs(rightEdge - tVal);
         const candW = Math.round(tVal - nx);
         if (dist <= threshold && candW >= MIN_LAYER_SIZE && nx + candW <= screenW && (!best || dist < best.dist)) {
@@ -486,8 +688,10 @@ export function computeResizeSnap(
       }
       if (best) nw = best.target - nx;
     } else if (hasW) {
+      const rightMargin = Math.max(0, bounds.maxX - rightFixed);
+      const candTargets = [...xTargets, bounds.minX + rightMargin, ...otherMargins.map((o) => bounds.minX + o.left)];
       let best: { dist: number; target: number } | null = null;
-      for (const tVal of xTargets) {
+      for (const tVal of candTargets) {
         const dist = Math.abs(nx - tVal);
         const candX = Math.round(tVal);
         const candW = rightFixed - candX;
@@ -501,10 +705,22 @@ export function computeResizeSnap(
       }
     }
 
+    const boundsAfterX = edgeBoundsForBox(
+      rotatedBounds({ x: nx, y: ny, w: nw, h: nh, rotation: rot }),
+      screenW,
+      screenH,
+      round,
+    );
     if (hasS) {
       const bottomEdge = ny + nh;
+      const topMargin = Math.max(0, ny - boundsAfterX.minY);
+      const candTargets = [
+        ...yTargets,
+        boundsAfterX.maxY - topMargin,
+        ...otherMargins.map((o) => boundsAfterX.maxY - o.bottom),
+      ];
       let best: { dist: number; target: number } | null = null;
-      for (const tVal of yTargets) {
+      for (const tVal of candTargets) {
         const dist = Math.abs(bottomEdge - tVal);
         const candH = Math.round(tVal - ny);
         if (dist <= threshold && candH >= MIN_LAYER_SIZE && ny + candH <= screenH && (!best || dist < best.dist)) {
@@ -513,8 +729,14 @@ export function computeResizeSnap(
       }
       if (best) nh = best.target - ny;
     } else if (hasN) {
+      const bottomMargin = Math.max(0, boundsAfterX.maxY - bottomFixed);
+      const candTargets = [
+        ...yTargets,
+        boundsAfterX.minY + bottomMargin,
+        ...otherMargins.map((o) => boundsAfterX.minY + o.top),
+      ];
       let best: { dist: number; target: number } | null = null;
-      for (const tVal of yTargets) {
+      for (const tVal of candTargets) {
         const dist = Math.abs(ny - tVal);
         const candY = Math.round(tVal);
         const candH = bottomFixed - candY;
@@ -556,7 +778,7 @@ export function computeResizeSnap(
     screenW,
     screenH,
     MIN_LAYER_SIZE,
-    Boolean(opts.round),
+    round,
   );
   const xGuides: number[] = [];
   const yGuides: number[] = [];
@@ -575,7 +797,19 @@ export function computeResizeSnap(
     }
   }
 
-  return { ...clamped, xGuides, yGuides };
+  return {
+    ...clamped,
+    xGuides,
+    yGuides,
+    edgeMargins: computeEdgeMarginGuides(
+      { ...clamped, rotation: rot },
+      others,
+      screenW,
+      screenH,
+      round,
+      opts.disableSnap,
+    ),
+  };
 }
 
 /** Normalizes rotation to `(-180, 180]` and optionally snaps to 15° increments. */
@@ -619,6 +853,10 @@ export function alignLayerToScreen(
       break;
     case "bottom":
       targetY = screenH - b.aabbH - yOff;
+      break;
+    case "equalMargins":
+      targetX = Math.round((screenW - layer.w) / 2);
+      targetY = Math.round((screenH - layer.h) / 2);
       break;
   }
   return clampLayerToScreen({ ...layer, x: targetX, y: targetY }, screenW, screenH, MIN_LAYER_SIZE, round);

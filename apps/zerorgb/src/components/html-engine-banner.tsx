@@ -18,7 +18,7 @@ export function HtmlEngineBanner({ status, downloading, progress, onDownload }: 
   const isUpdate = status.installed && status.update_available;
 
   return (
-    <div className="flex flex-col gap-1.5 rounded-md border border-border bg-muted/30 p-2 text-xs">
+    <div className="flex flex-col gap-2 rounded-md border border-border bg-muted/30 p-2 text-xs">
       <p className="text-muted-foreground">
         {isUpdate
           ? t("displays.html.engineUpdateAvailable", { version: status.expected_version })

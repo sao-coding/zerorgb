@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   Activity,
   AlignCenterHorizontal,
@@ -17,6 +17,7 @@ import {
   Download,
   Eye,
   EyeOff,
+  Focus,
   Gauge,
   GripVertical,
   Image as ImageIcon,
@@ -67,6 +68,7 @@ import {
 } from "@/components/ui/context-menu";
 import { Input } from "@/components/ui/input";
 import { Segmented } from "@/components/ui/segmented";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useHtmlEngine } from "@/hooks/use-html-engine";
 import { useSensors } from "@/hooks/use-sensors";
 import {
@@ -88,9 +90,13 @@ import {
   computeMoveSnap,
   computeResizeSnap,
   findNonOverlappingPosition,
+  isRectInsideCircle,
   MIN_LAYER_SIZE,
+  rotatedBounds,
   snapRotation,
+  type EdgeMarginGuide,
   type ResizeHandle,
+  type RotatedBounds,
   type ScreenAlign,
   type SpacingGuide,
 } from "@/lib/canvas-geometry";
@@ -442,6 +448,184 @@ function LayerKindIcon({ type }: { type: CanvasLayer["kind"]["type"] }) {
   return <Activity className="size-3.5 shrink-0" />;
 }
 
+function placeMarginBadge({
+  axis,
+  from,
+  to,
+  cross,
+  scale,
+  otherBoxes,
+  screenW,
+  screenH,
+  round,
+}: {
+  axis: "x" | "y";
+  from: number;
+  to: number;
+  cross: number;
+  scale: number;
+  otherBoxes: RotatedBounds[];
+  screenW: number;
+  screenH: number;
+  round: boolean;
+}): { leftPx: number; topPx: number } {
+  const s = Math.max(0.15, scale);
+  const bw = 34 / s;
+  const bh = 14 / s;
+  const pad = 2 / s;
+  const offset = 11 / s;
+  const mid = (from + to) / 2;
+
+  const overlapsOther = (cx: number, cy: number) =>
+    otherBoxes.some(
+      (b) =>
+        cx + bw / 2 + pad > b.minX &&
+        cx - bw / 2 - pad < b.maxX &&
+        cy + bh / 2 + pad > b.minY &&
+        cy - bh / 2 - pad < b.maxY,
+    );
+
+  const insideScreen = (cx: number, cy: number) => {
+    const x = cx - bw / 2;
+    const y = cy - bh / 2;
+    if (x < 1 || y < 1 || x + bw > screenW - 1 || y + bh > screenH - 1) return false;
+    return !round || isRectInsideCircle(x, y, bw, bh, screenW, screenH, 0);
+  };
+
+  const span = Math.max(0, to - from);
+  const candidates: { cx: number; cy: number }[] = [];
+  if (axis === "x") {
+    const xs =
+      span >= bw
+        ? [mid, from + bw / 2 + pad, to - bw / 2 - pad, from + span * 0.25, from + span * 0.75]
+        : [mid, Math.max(bw / 2 + pad, from), Math.min(screenW - bw / 2 - pad, to)];
+    for (const cy of [cross - offset, cross + offset]) {
+      for (const cx of xs) candidates.push({ cx, cy });
+    }
+  } else {
+    const ys =
+      span >= bh
+        ? [mid, to - bh / 2 - pad, from + bh / 2 + pad, from + span * 0.75, from + span * 0.25]
+        : [mid, Math.max(bh / 2 + pad, from), Math.min(screenH - bh / 2 - pad, to)];
+    for (const cx of [cross + bw / 2 + 6 / s, cross - bw / 2 - 6 / s]) {
+      for (const cy of ys) candidates.push({ cx, cy });
+    }
+  }
+
+  const chosen =
+    candidates.find((c) => !overlapsOther(c.cx, c.cy) && insideScreen(c.cx, c.cy)) ??
+    candidates.find((c) => !overlapsOther(c.cx, c.cy)) ??
+    candidates[0];
+
+  const clampedX = Math.max(bw / 2 + 1, Math.min(screenW - bw / 2 - 1, chosen.cx));
+  const clampedY = Math.max(bh / 2 + 1, Math.min(screenH - bh / 2 - 1, chosen.cy));
+  return { leftPx: clampedX * scale, topPx: clampedY * scale };
+}
+
+function EdgeMarginSegmentView({
+  axis,
+  from,
+  to,
+  cross,
+  margin,
+  snapped,
+  scale,
+  otherBoxes,
+  screenW,
+  screenH,
+  round,
+}: {
+  axis: "x" | "y";
+  from: number;
+  to: number;
+  cross: number;
+  margin: number;
+  snapped: boolean;
+  scale: number;
+  otherBoxes: RotatedBounds[];
+  screenW: number;
+  screenH: number;
+  round: boolean;
+}) {
+  if (margin <= 0) return null;
+  const spanPx = Math.max(1, (to - from) * scale);
+  const lineClass = snapped ? "bg-amber-400/95" : "bg-sky-400/65";
+  const tickClass = snapped ? "border-amber-400/95" : "border-sky-400/65";
+  const badgeClass = snapped
+    ? "border border-amber-400/60 bg-popover/95 text-amber-300"
+    : "border border-border bg-popover/90 text-muted-foreground";
+  const badgePos = placeMarginBadge({ axis, from, to, cross, scale, otherBoxes, screenW, screenH, round });
+  return (
+    <>
+      {axis === "x" ? (
+        <div
+          className={cn("pointer-events-none absolute flex items-center border-x", tickClass)}
+          style={{ left: from * scale, width: spanPx, top: cross * scale - 4, height: 8 }}
+        >
+          <span className={cn("h-px w-full", lineClass)} />
+        </div>
+      ) : (
+        <div
+          className={cn("pointer-events-none absolute flex justify-center border-y", tickClass)}
+          style={{ top: from * scale, height: spanPx, left: cross * scale - 4, width: 8 }}
+        >
+          <span className={cn("h-full w-px", lineClass)} />
+        </div>
+      )}
+      <span
+        className={cn(
+          "pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded px-1 font-mono text-[9px] leading-tight whitespace-nowrap",
+          badgeClass,
+        )}
+        style={{ left: badgePos.leftPx, top: badgePos.topPx }}
+      >
+        {margin}px
+      </span>
+    </>
+  );
+}
+
+function WidgetCardTile({
+  label,
+  disabled,
+  onClick,
+  preview,
+  badge,
+  menu,
+}: {
+  label: string;
+  disabled?: boolean;
+  onClick: () => void;
+  preview: ReactNode;
+  badge?: ReactNode;
+  menu: ReactNode;
+}) {
+  return (
+    <ContextMenu>
+      <ContextMenuTrigger
+        render={
+          <button
+            type="button"
+            aria-label={label}
+            disabled={disabled}
+            onClick={onClick}
+            className="group relative flex w-full min-w-0 flex-col items-center gap-1 rounded-md border border-border bg-card/60 p-1 text-center transition-colors outline-none hover:border-border-subtle hover:bg-accent/60 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset active:bg-accent disabled:pointer-events-none disabled:opacity-40"
+          />
+        }
+      >
+        <div className="relative flex h-10 w-full items-center justify-center overflow-hidden rounded bg-[#0b0d12]">
+          {preview}
+          {badge}
+        </div>
+        <span className="w-full truncate text-xs leading-tight font-medium text-text-secondary transition-colors group-hover:text-foreground">
+          {label}
+        </span>
+      </ContextMenuTrigger>
+      <ContextMenuContent>{menu}</ContextMenuContent>
+    </ContextMenu>
+  );
+}
+
 function WidgetPaletteCard({ item, disabled, onAdd }: { item: PaletteItem; disabled?: boolean; onAdd: () => void }) {
   const { t } = useTranslation();
   const dpr = typeof window !== "undefined" ? Math.min(3, Math.max(1, window.devicePixelRatio || 1)) : 1;
@@ -469,34 +653,24 @@ function WidgetPaletteCard({ item, disabled, onAdd }: { item: PaletteItem; disab
   }, [item, thumb, sw, sh, cacheKey]);
 
   return (
-    <ContextMenu>
-      <ContextMenuTrigger
-        render={
-          <button
-            type="button"
-            aria-label={t(item.labelKey)}
-            disabled={disabled}
-            onClick={onAdd}
-            className="flex flex-col items-center gap-1 rounded-md border border-border bg-card/60 p-1 text-center transition-colors hover:border-ring disabled:opacity-40"
-          />
-        }
-      >
-        <div className="flex h-9 w-full items-center justify-center overflow-hidden rounded bg-[#0b0d12]">
-          {thumb ? (
-            <img src={thumb} alt="" className="max-h-full max-w-full object-contain" />
-          ) : (
-            <LayerKindIcon type={item.make().type} />
-          )}
-        </div>
-        <span className="w-full truncate text-[10px] font-medium text-text-secondary">{t(item.labelKey)}</span>
-      </ContextMenuTrigger>
-      <ContextMenuContent>
+    <WidgetCardTile
+      label={t(item.labelKey)}
+      disabled={disabled}
+      onClick={onAdd}
+      preview={
+        thumb ? (
+          <img src={thumb} alt="" className="max-h-full max-w-full object-contain" />
+        ) : (
+          <LayerKindIcon type={item.make().type} />
+        )
+      }
+      menu={
         <ContextMenuItem disabled={disabled} onClick={onAdd}>
           <Plus />
           {t("displays.canvas.addToDesign")}
         </ContextMenuItem>
-      </ContextMenuContent>
-    </ContextMenu>
+      }
+    />
   );
 }
 
@@ -540,7 +714,8 @@ export function CanvasEditor({
     xGuides: number[];
     yGuides: number[];
     spacingGuides: SpacingGuide[];
-  }>({ xGuides: [], yGuides: [], spacingGuides: [] });
+    edgeMargins: EdgeMarginGuide[];
+  }>({ xGuides: [], yGuides: [], spacingGuides: [], edgeMargins: [] });
 
   const [history, setHistory] = useState<Snapshot[]>([]);
   const [future, setFuture] = useState<Snapshot[]>([]);
@@ -1058,7 +1233,12 @@ export function CanvasEditor({
           e.altKey,
           round,
         );
-        setSnapGuides({ xGuides: snapped.xGuides, yGuides: snapped.yGuides, spacingGuides: snapped.spacingGuides });
+        setSnapGuides({
+          xGuides: snapped.xGuides,
+          yGuides: snapped.yGuides,
+          spacingGuides: snapped.spacingGuides,
+          edgeMargins: snapped.edgeMargins,
+        });
         setLocalLayers((prev) => prev.map((l) => (l.id === d.id ? { ...l, x: snapped.x, y: snapped.y } : l)));
       } else if (d.kind === "resize") {
         const dx = (e.clientX - d.startX) / scale;
@@ -1075,7 +1255,12 @@ export function CanvasEditor({
           snapThreshold,
           { keepAspect: e.shiftKey, disableSnap: e.altKey, round },
         );
-        setSnapGuides({ xGuides: resized.xGuides, yGuides: resized.yGuides, spacingGuides: [] });
+        setSnapGuides({
+          xGuides: resized.xGuides,
+          yGuides: resized.yGuides,
+          spacingGuides: [],
+          edgeMargins: resized.edgeMargins,
+        });
         setLocalLayers((prev) =>
           prev.map((l) => (l.id === d.id ? { ...l, x: resized.x, y: resized.y, w: resized.w, h: resized.h } : l)),
         );
@@ -1102,7 +1287,7 @@ export function CanvasEditor({
         commitSnapshot(d.before);
       }
       dragRef.current = null;
-      setSnapGuides({ xGuides: [], yGuides: [], spacingGuides: [] });
+      setSnapGuides({ xGuides: [], yGuides: [], spacingGuides: [], edgeMargins: [] });
     };
 
     window.addEventListener("pointermove", onPointerMove);
@@ -1150,6 +1335,7 @@ export function CanvasEditor({
   };
 
   const queryNorm = widgetQuery.trim().toLowerCase();
+  const hasUserWidgets = useMemo(() => htmlWidgets.some(isUserWidget), [htmlWidgets]);
   const myHtmlWidgets = useMemo(
     () =>
       htmlWidgets.filter(
@@ -1180,65 +1366,60 @@ export function CanvasEditor({
   const renderHtmlCard = (item: HtmlWidgetSummary) => {
     const mine = isUserWidget(item);
     return (
-      <ContextMenu key={item.manifest.id}>
-        <ContextMenuTrigger
-          render={
-            <button
-              type="button"
-              aria-label={item.manifest.name}
+      <WidgetCardTile
+        key={item.manifest.id}
+        label={item.manifest.name}
+        disabled={disabled || localLayers.length >= CANVAS_MAX_LAYERS}
+        onClick={() => insertHtmlWidget(item)}
+        preview={
+          item.thumbnail_data_url ? (
+            <img src={item.thumbnail_data_url} alt="" className="max-h-full max-w-full object-contain" />
+          ) : (
+            <Code2 className="size-4 text-muted-foreground" />
+          )
+        }
+        badge={
+          mine ? (
+            <span className="pointer-events-none absolute top-1 right-1 rounded bg-background/85 p-0.5 text-muted-foreground">
+              <Code2 className="size-3" />
+            </span>
+          ) : null
+        }
+        menu={
+          <>
+            <ContextMenuItem
               disabled={disabled || localLayers.length >= CANVAS_MAX_LAYERS}
               onClick={() => insertHtmlWidget(item)}
-              className="group relative flex flex-col items-center gap-1 rounded-md border border-border bg-card/60 p-1 text-center transition-colors hover:border-ring disabled:opacity-40"
-            />
-          }
-        >
-          <div className="relative flex h-9 w-full items-center justify-center overflow-hidden rounded bg-[#0b0d12]">
-            {item.thumbnail_data_url ? (
-              <img src={item.thumbnail_data_url} alt="" className="max-h-full max-w-full object-contain" />
-            ) : (
-              <Code2 className="size-3.5 text-muted-foreground" />
-            )}
-            {mine && (
-              <span className="pointer-events-none absolute top-0.5 right-0.5 rounded bg-background/85 p-0.5 text-muted-foreground">
-                <Code2 className="size-3" />
-              </span>
-            )}
-          </div>
-          <span className="w-full truncate text-[10px] font-medium text-text-secondary">{item.manifest.name}</span>
-        </ContextMenuTrigger>
-        <ContextMenuContent>
-          <ContextMenuItem
-            disabled={disabled || localLayers.length >= CANVAS_MAX_LAYERS}
-            onClick={() => insertHtmlWidget(item)}
-          >
-            <Plus />
-            {t("displays.canvas.addToDesign")}
-          </ContextMenuItem>
-          {mine ? (
-            <ContextMenuItem onClick={() => setEditingWidgetId(item.manifest.id)}>
-              <Code2 />
-              {t("displays.html.editCode")}
+            >
+              <Plus />
+              {t("displays.canvas.addToDesign")}
             </ContextMenuItem>
-          ) : null}
-          <ContextMenuItem onClick={() => void duplicateHtmlAsMyWidget(item)}>
-            <Copy />
-            {t("displays.html.duplicateAsMine")}
-          </ContextMenuItem>
-          <ContextMenuItem onClick={() => void handleExportWidget(item.manifest.id)}>
-            <Download />
-            {t("displays.html.exportZip")}
-          </ContextMenuItem>
-          {mine && (
-            <>
-              <ContextMenuSeparator />
-              <ContextMenuItem variant="destructive" onClick={() => void handleDeleteHtmlWidget(item)}>
-                <Trash2 />
-                {t("displays.canvas.delete")}
+            {mine ? (
+              <ContextMenuItem onClick={() => setEditingWidgetId(item.manifest.id)}>
+                <Code2 />
+                {t("displays.html.editCode")}
               </ContextMenuItem>
-            </>
-          )}
-        </ContextMenuContent>
-      </ContextMenu>
+            ) : null}
+            <ContextMenuItem onClick={() => void duplicateHtmlAsMyWidget(item)}>
+              <Copy />
+              {t("displays.html.duplicateAsMine")}
+            </ContextMenuItem>
+            <ContextMenuItem onClick={() => void handleExportWidget(item.manifest.id)}>
+              <Download />
+              {t("displays.html.exportZip")}
+            </ContextMenuItem>
+            {mine && (
+              <>
+                <ContextMenuSeparator />
+                <ContextMenuItem variant="destructive" onClick={() => void handleDeleteHtmlWidget(item)}>
+                  <Trash2 />
+                  {t("displays.canvas.delete")}
+                </ContextMenuItem>
+              </>
+            )}
+          </>
+        }
+      />
     );
   };
 
@@ -1334,6 +1515,11 @@ export function CanvasEditor({
             <ContextMenuItem disabled={locked} onClick={() => alignLayer(layer.id, "bottom")}>
               <AlignEndHorizontal />
               {t("displays.canvas.alignBottom")}
+            </ContextMenuItem>
+            <ContextMenuSeparator />
+            <ContextMenuItem disabled={locked} onClick={() => alignLayer(layer.id, "equalMargins")}>
+              <Focus />
+              {t("displays.canvas.alignEqualMargins")}
             </ContextMenuItem>
           </ContextMenuSubContent>
         </ContextMenuSub>
@@ -1506,17 +1692,59 @@ export function CanvasEditor({
         {snapGuides.xGuides.map((gx) => (
           <div
             key={`gx_${gx}`}
-            className="pointer-events-none absolute inset-y-0 w-px bg-cyan-400/85"
+            className="pointer-events-none absolute inset-y-0 border-l border-dashed border-cyan-400/45"
             style={{ left: gx * scale }}
           />
         ))}
         {snapGuides.yGuides.map((gy) => (
           <div
             key={`gy_${gy}`}
-            className="pointer-events-none absolute inset-x-0 h-px bg-cyan-400/85"
+            className="pointer-events-none absolute inset-x-0 border-t border-dashed border-cyan-400/45"
             style={{ top: gy * scale }}
           />
         ))}
+        {/* Screen edge distance & equal-margin snap guides */}
+        {(() => {
+          const otherBoxes = localLayers
+            .filter((l) => l.id !== selectedId && l.visible !== false)
+            .map((l) => rotatedBounds(l));
+          return snapGuides.edgeMargins.map((em) => {
+            const axis = em.side === "left" || em.side === "right" ? "x" : "y";
+            return (
+              <div key={`em_${em.side}`}>
+                <EdgeMarginSegmentView
+                  axis={axis}
+                  from={em.from}
+                  to={em.to}
+                  cross={em.cross}
+                  margin={em.margin}
+                  snapped={em.snapped}
+                  scale={scale}
+                  otherBoxes={otherBoxes}
+                  screenW={size.width}
+                  screenH={size.height}
+                  round={round}
+                />
+                {em.matchedSegments.map((ms, mIdx) => (
+                  <EdgeMarginSegmentView
+                    key={`em_${em.side}_match_${mIdx}`}
+                    axis={axis}
+                    from={ms.from}
+                    to={ms.to}
+                    cross={ms.cross}
+                    margin={ms.margin}
+                    snapped
+                    scale={scale}
+                    otherBoxes={otherBoxes}
+                    screenW={size.width}
+                    screenH={size.height}
+                    round={round}
+                  />
+                ))}
+              </div>
+            );
+          });
+        })()}
         {/* Equal spacing hints */}
         {snapGuides.spacingGuides.map((sg, idx) =>
           sg.segments.map((seg, sIdx) =>
@@ -1568,7 +1796,7 @@ export function CanvasEditor({
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-1 border-b border-border pb-1.5">
           <div className="flex flex-wrap items-center gap-1">
             <Input
-              className="h-7 w-20 text-xs font-medium min-[1180px]:w-32"
+              className="h-7 w-20 text-xs font-medium min-[1180px]:w-24 min-[1440px]:w-32"
               value={designName}
               aria-label={t("displays.canvas.designName")}
               onChange={(e) => setDesignName(e.target.value)}
@@ -1604,7 +1832,7 @@ export function CanvasEditor({
                 <X />
               </Button>
             )}
-            <span className="hidden font-mono text-[11px] text-muted-foreground min-[1180px]:inline">
+            <span className="hidden font-mono text-[11px] text-muted-foreground min-[1360px]:inline">
               {size.width} × {size.height}
             </span>
           </div>
@@ -1632,6 +1860,41 @@ export function CanvasEditor({
             >
               <Redo2 className="size-3.5" />
             </Button>
+            <div className="mx-0.5 h-4 w-px bg-border" aria-hidden="true" />
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              disabled={disabled || !selectedLayer || Boolean(selectedLayer.locked)}
+              title={t("displays.canvas.alignCenter")}
+              aria-label={t("displays.canvas.alignCenter")}
+              onClick={() => selectedLayer && alignLayer(selectedLayer.id, "center")}
+            >
+              <AlignCenterVertical className="size-3.5" />
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              disabled={disabled || !selectedLayer || Boolean(selectedLayer.locked)}
+              title={t("displays.canvas.alignMiddle")}
+              aria-label={t("displays.canvas.alignMiddle")}
+              onClick={() => selectedLayer && alignLayer(selectedLayer.id, "middle")}
+            >
+              <AlignCenterHorizontal className="size-3.5" />
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              disabled={disabled || !selectedLayer || Boolean(selectedLayer.locked)}
+              title={t("displays.canvas.alignEqualMargins")}
+              aria-label={t("displays.canvas.alignEqualMargins")}
+              onClick={() => selectedLayer && alignLayer(selectedLayer.id, "equalMargins")}
+            >
+              <Focus className="size-3.5" />
+            </Button>
+            <div className="mx-0.5 h-4 w-px bg-border" aria-hidden="true" />
             <Button
               type="button"
               variant="outline"
@@ -1682,7 +1945,7 @@ export function CanvasEditor({
         {/* Two independently-scrollable columns below sticky stage: Widgets/Layers | Properties */}
         <div className="grid min-h-0 flex-1 grid-cols-1 gap-2.5 min-[740px]:grid-cols-[260px_minmax(0,1fr)] min-[1180px]:grid-cols-[310px_minmax(0,1fr)] min-[1440px]:grid-cols-[440px_minmax(0,1fr)] min-[1700px]:grid-cols-[560px_minmax(0,1fr)]">
           {/* Left: Widgets / Layers tabs */}
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-1.5">
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
             <Segmented<"widgets" | "layers">
               ariaLabel={t("displays.canvas.leftPanel")}
               className="shrink-0"
@@ -1706,13 +1969,13 @@ export function CanvasEditor({
             />
 
             {leftTab === "widgets" ? (
-              <div className="flex min-h-0 flex-1 flex-col gap-1">
-                {/* Search + Filter */}
-                <div className="flex shrink-0 flex-col gap-1">
+              <div className="flex min-h-0 flex-1 flex-col">
+                {/* Search + Tabs Header */}
+                <div className="flex shrink-0 flex-col gap-1 border-b border-border">
                   <div className="relative">
-                    <Search className="pointer-events-none absolute top-1/2 left-2 size-3 -translate-y-1/2 text-muted-foreground" />
+                    <Search className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground" />
                     <Input
-                      className="h-6 pr-6 pl-6 text-xs"
+                      className="h-7 pr-7 pl-7 text-xs"
                       placeholder={t("displays.canvas.searchWidgets")}
                       value={widgetQuery}
                       onChange={(e) => setWidgetQuery(e.target.value)}
@@ -1722,64 +1985,76 @@ export function CanvasEditor({
                         type="button"
                         aria-label={t("common.clear")}
                         onClick={() => setWidgetQuery("")}
-                        className="absolute top-1/2 right-1.5 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground"
+                        className="absolute top-1/2 right-1.5 -translate-y-1/2 rounded p-0.5 text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
                       >
-                        <X className="size-3" />
+                        <X className="size-3.5" />
                       </button>
                     )}
                   </div>
-                  <div className="flex flex-wrap gap-1">
-                    {(
-                      [
-                        ["all", t("displays.canvas.filterAll")],
-                        ["mine", `${t("displays.html.myWidgets")} (${myHtmlWidgets.length})`],
-                        ["builtin", t("displays.canvas.filterBuiltin")],
-                      ] as const
-                    ).map(([key, label]) => (
-                      <button
-                        key={key}
-                        type="button"
-                        onClick={() => setWidgetFilter(key)}
-                        className={cn(
-                          "rounded-md border px-1.5 py-0 text-[11px] font-medium transition-colors",
-                          widgetFilter === key
-                            ? "border-ring bg-popover text-foreground"
-                            : "border-border bg-card/60 text-muted-foreground hover:text-foreground",
-                        )}
+                  <Tabs
+                    value={widgetFilter}
+                    onValueChange={(v) => setWidgetFilter(v as "all" | "mine" | "builtin")}
+                    className="gap-0"
+                  >
+                    <TabsList activateOnFocus variant="line" className="h-7 w-full justify-start gap-1 p-0">
+                      <TabsTrigger
+                        value="all"
+                        className="flex-none px-2 py-1 text-xs group-data-horizontal/tabs:after:bottom-0"
                       >
-                        {label}
-                      </button>
-                    ))}
-                  </div>
+                        {t("displays.canvas.filterAll")}
+                      </TabsTrigger>
+                      <TabsTrigger
+                        value="mine"
+                        className="flex-none px-2 py-1 text-xs group-data-horizontal/tabs:after:bottom-0"
+                      >
+                        <span>{t("displays.html.myWidgets")}</span>
+                        <span className="font-mono text-[11px] font-normal text-muted-foreground tabular-nums">
+                          {myHtmlWidgets.length}
+                        </span>
+                      </TabsTrigger>
+                      <TabsTrigger
+                        value="builtin"
+                        className="flex-none px-2 py-1 text-xs group-data-horizontal/tabs:after:bottom-0"
+                      >
+                        {t("displays.canvas.filterBuiltin")}
+                      </TabsTrigger>
+                    </TabsList>
+                  </Tabs>
                 </div>
 
-                <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-1">
+                <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto py-2 pr-1">
                   {/* My widgets section */}
                   {(widgetFilter === "all" || widgetFilter === "mine") && (
-                    <div className="flex flex-col gap-1.5 border-b border-border pb-2.5">
-                      <div className="flex items-center justify-between gap-1">
-                        <span className="text-[11px] font-medium text-foreground">{t("displays.html.myWidgets")}</span>
-                        <div className="flex items-center gap-1">
+                    <section
+                      className={cn(
+                        "flex flex-col gap-2",
+                        widgetFilter === "all" && "border-b border-border pb-3",
+                      )}
+                    >
+                      <div className="flex min-h-6 items-center justify-between gap-2">
+                        <h3 className="min-w-0 truncate text-xs font-medium text-foreground">
+                          {t("displays.html.myWidgets")}
+                        </h3>
+                        <div className="flex shrink-0 items-center gap-1">
                           <Button
                             type="button"
                             variant="ghost"
-                            size="icon-sm"
+                            size="icon-xs"
                             title={t("displays.html.importZip")}
                             aria-label={t("displays.html.importZip")}
                             disabled={disabled}
                             onClick={() => void handleImportWidget()}
                           >
-                            <Upload className="size-3.5" />
+                            <Upload />
                           </Button>
                           <Button
                             type="button"
                             variant="outline"
-                            size="sm"
-                            className="h-6 text-[11px]"
+                            size="xs"
                             disabled={disabled}
                             onClick={() => void handleNewWidget()}
                           >
-                            <Plus className="mr-1 size-3" />
+                            <Plus />
                             {t("displays.html.newWidget")}
                           </Button>
                         </div>
@@ -1791,44 +2066,63 @@ export function CanvasEditor({
                         onDownload={() => void engine.download()}
                       />
                       {myHtmlWidgets.length === 0 ? (
-                        <p className="rounded-md border border-dashed border-border px-2 py-2 text-center text-[11px] text-muted-foreground">
-                          {t("displays.html.noMyWidgets")}
+                        <p className="rounded-md border border-dashed border-border px-3 py-3 text-center text-xs text-muted-foreground">
+                          {queryNorm && hasUserWidgets ? t("plugins.store.noWidgets") : t("displays.html.noMyWidgets")}
                         </p>
                       ) : (
-                        <div className="grid grid-cols-2 gap-1.5 min-[1440px]:grid-cols-3 min-[1700px]:grid-cols-4">
+                        <div className="grid grid-cols-2 gap-2 min-[1440px]:grid-cols-3 min-[1700px]:grid-cols-4">
                           {myHtmlWidgets.map(renderHtmlCard)}
                         </div>
                       )}
-                    </div>
+                    </section>
                   )}
 
                   {/* Built-in / Store HTML widgets */}
                   {(widgetFilter === "all" || widgetFilter === "builtin") && otherHtmlWidgets.length > 0 && (
-                    <div className="flex flex-col gap-1.5 border-b border-border pb-2.5">
-                      <span className="text-[11px] font-medium text-text-secondary">{t("displays.html.title")}</span>
-                      <div className="grid grid-cols-2 gap-1.5 min-[1440px]:grid-cols-3 min-[1700px]:grid-cols-4">
+                    <section
+                      className={cn(
+                        "flex flex-col gap-2",
+                        filteredBuiltins.length > 0 && "border-b border-border pb-3",
+                      )}
+                    >
+                      <div className="flex min-h-6 items-center justify-between gap-2">
+                        <h3 className="min-w-0 truncate text-xs font-medium text-foreground">
+                          {t("displays.html.title")}
+                        </h3>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2 min-[1440px]:grid-cols-3 min-[1700px]:grid-cols-4">
                         {otherHtmlWidgets.map(renderHtmlCard)}
                       </div>
-                    </div>
+                    </section>
                   )}
 
                   {/* Built-in native widgets */}
                   {(widgetFilter === "all" || widgetFilter === "builtin") && (
-                    <div className="flex flex-col gap-1.5">
-                      <span className="text-[11px] font-medium text-text-secondary">
-                        {t("displays.canvas.builtinWidgets")}
-                      </span>
-                      <div className="grid grid-cols-2 gap-1.5 min-[1440px]:grid-cols-3 min-[1700px]:grid-cols-4">
-                        {filteredBuiltins.map((item) => (
-                          <WidgetPaletteCard
-                            key={item.key}
-                            item={item}
-                            disabled={disabled || localLayers.length >= CANVAS_MAX_LAYERS}
-                            onAdd={() => addWidget(item)}
-                          />
-                        ))}
+                    <section className="flex flex-col gap-2">
+                      <div className="flex min-h-6 items-center justify-between gap-2">
+                        <h3 className="min-w-0 truncate text-xs font-medium text-foreground">
+                          {t("displays.canvas.builtinWidgets")}
+                        </h3>
                       </div>
-                    </div>
+                      {filteredBuiltins.length === 0 ? (
+                        otherHtmlWidgets.length === 0 && (
+                          <p className="rounded-md border border-dashed border-border px-3 py-3 text-center text-xs text-muted-foreground">
+                            {t("plugins.store.noWidgets")}
+                          </p>
+                        )
+                      ) : (
+                        <div className="grid grid-cols-2 gap-2 min-[1440px]:grid-cols-3 min-[1700px]:grid-cols-4">
+                          {filteredBuiltins.map((item) => (
+                            <WidgetPaletteCard
+                              key={item.key}
+                              item={item}
+                              disabled={disabled || localLayers.length >= CANVAS_MAX_LAYERS}
+                              onAdd={() => addWidget(item)}
+                            />
+                          ))}
+                        </div>
+                      )}
+                    </section>
                   )}
                 </div>
               </div>

@@ -904,6 +904,7 @@
       "alignTop": "靠上對齊",
       "alignMiddle": "垂直置中",
       "alignBottom": "靠下對齊",
+      "alignEqualMargins": "均等邊距",
       "rotationSnapHint": "按住 Shift 以 15° 對齊"
     },
     "sensor": "感測器",

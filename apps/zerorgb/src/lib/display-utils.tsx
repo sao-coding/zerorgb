@@ -135,8 +135,8 @@ export function stageBoxStyle(
   const wide = aspect > 1.6;
   return {
     width: wide
-      ? `min(680px, calc(28vh * ${aspect.toFixed(4)}), 100%)`
-      : `min(300px, calc(28vh * ${aspect.toFixed(4)}), 100%)`,
+      ? `min(680px, calc(clamp(112px, 66vh - 304px, 28vh) * ${aspect.toFixed(4)}), 100%)`
+      : `min(300px, calc(clamp(112px, 66vh - 304px, 28vh) * ${aspect.toFixed(4)}), 100%)`,
     aspectRatio: `${size.width} / ${size.height}`,
     borderRadius: round ? "50%" : undefined,
     backgroundColor: bg,

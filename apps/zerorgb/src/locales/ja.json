@@ -830,6 +830,7 @@
       "alignTop": "上揃え",
       "alignMiddle": "上下中央",
       "alignBottom": "下揃え",
+      "alignEqualMargins": "余白を均等",
       "rotationSnapHint": "Shift キーで 15° 単位"
     },
     "sensor": "センサー",

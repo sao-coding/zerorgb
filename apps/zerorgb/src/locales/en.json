@@ -922,6 +922,7 @@
       "alignTop": "Align top",
       "alignMiddle": "Align middle",
       "alignBottom": "Align bottom",
+      "alignEqualMargins": "Equal margins",
       "rotationSnapHint": "Hold Shift for 15°"
     },
     "sensor": "Sensor",

@@ -132,4 +132,66 @@ describe("canvas-geometry", () => {
       expect(ix * iy).toBe(0);
     }
   });
+
+  it("computes edge margins and snaps equal opposite or same-side margins on move and resize", () => {
+    // Move near center -> left margin == right margin (snapped)
+    const centered = computeMoveSnap({ x: 108, y: 40, w: 100, h: 60 }, [], 320, 320, 6, false);
+    expect(centered.x).toBe(110);
+    const leftM = centered.edgeMargins.find((m) => m.side === "left");
+    const rightM = centered.edgeMargins.find((m) => m.side === "right");
+    const topM = centered.edgeMargins.find((m) => m.side === "top");
+    const bottomM = centered.edgeMargins.find((m) => m.side === "bottom");
+    expect(leftM?.margin).toBe(110);
+    expect(rightM?.margin).toBe(110);
+    expect(leftM?.snapped).toBe(true);
+    expect(rightM?.snapped).toBe(true);
+    expect(topM?.margin).toBe(40);
+    expect(topM?.snapped).toBe(false);
+    expect(bottomM?.margin).toBe(220);
+
+    // Move near another widget's same-side margin (left = 36)
+    const others = [{ x: 36, y: 20, w: 80, h: 40 }];
+    const matchedLeft = computeMoveSnap({ x: 39, y: 120, w: 100, h: 60 }, others, 320, 320, 6, false);
+    expect(matchedLeft.x).toBe(36);
+    const matchedGuide = matchedLeft.edgeMargins.find((m) => m.side === "left");
+    expect(matchedGuide?.snapped).toBe(true);
+    expect(matchedGuide?.margin).toBe(36);
+    expect(matchedGuide?.matchedSegments.map((s) => s.margin)).toEqual([36]);
+
+    // Resize east edge until right margin == left margin (50px)
+    const resizedEq = computeResizeSnap({ x: 50, y: 80, w: 120, h: 60 }, "e", 98, 0, [], 320, 320, 6, {
+      keepAspect: false,
+      disableSnap: false,
+    });
+    expect(resizedEq.w).toBe(220); // 320 - 50 - 50
+    expect(resizedEq.edgeMargins.find((m) => m.side === "left")?.snapped).toBe(true);
+    expect(resizedEq.edgeMargins.find((m) => m.side === "right")?.margin).toBe(50);
+    expect(resizedEq.edgeMargins.find((m) => m.side === "right")?.snapped).toBe(true);
+
+    // Resize south edge to match another widget's bottom margin (25px)
+    const otherBottom = [{ x: 200, y: 200, w: 60, h: 95 }]; // bottom margin = 320 - 295 = 25
+    const resizedMatch = computeResizeSnap({ x: 40, y: 40, w: 100, h: 120 }, "s", 0, 132, otherBottom, 320, 320, 6, {
+      keepAspect: false,
+      disableSnap: false,
+    });
+    expect(resizedMatch.y + resizedMatch.h).toBe(295);
+    const bottomGuide = resizedMatch.edgeMargins.find((m) => m.side === "bottom");
+    expect(bottomGuide?.snapped).toBe(true);
+    expect(bottomGuide?.margin).toBe(25);
+    expect(bottomGuide?.matchedSegments.map((s) => s.margin)).toEqual([25]);
+  });
+
+  it("supports equalMargins alignment and round-screen circle margin bounds", () => {
+    const eq = alignLayerToScreen({ x: 20, y: 30, w: 160, h: 80 }, "equalMargins", 480, 480, true);
+    expect(eq).toEqual({ x: 160, y: 200, w: 160, h: 80 });
+    expect(isRectInsideCircle(eq.x, eq.y, eq.w, eq.h, 480, 480)).toBe(true);
+
+    // On round 480x480 screen, another widget at y=80 has a left circle margin; moving widget at y=280 snaps to same circle margin
+    const topWidget = { x: 80, y: 80, w: 120, h: 60 }; // circleMinX at y=80 (dy=160) = 240 - sqrt(240^2 - 160^2) ≈ 61.1 -> margin ≈ 18.9
+    const movedRound = computeMoveSnap({ x: 40, y: 280, w: 120, h: 60 }, [topWidget], 480, 480, 8, false, true);
+    expect(isRectInsideCircle(movedRound.x, movedRound.y, 120, 60, 480, 480)).toBe(true);
+    const lm = movedRound.edgeMargins.find((m) => m.side === "left");
+    expect(lm?.snapped).toBe(true);
+    expect(lm?.matchedSegments.length).toBe(1);
+  });
 });
