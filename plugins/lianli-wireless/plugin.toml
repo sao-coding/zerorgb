@@ -1,6 +1,6 @@
 id = "community.lianli-wireless"
 name = "Lian Li Wireless (TX/RX dongle, LCD fan screens)"
-version = "0.1.0"
+version = "0.1.1"
 api = "1"
 license = "AGPL-3.0-or-later"
 # Protocol knowledge ported from the MIT-licensed lian-li-linux project, see NOTICE.
