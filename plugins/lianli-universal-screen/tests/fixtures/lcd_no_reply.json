@@ -42,6 +42,9 @@
       },
       {
         "brightness": 30
+      },
+      {
+        "brightness": 0
       }
     ]
   }
