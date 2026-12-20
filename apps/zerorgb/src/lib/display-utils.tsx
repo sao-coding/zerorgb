@@ -132,11 +132,8 @@ export function stageBoxStyle(
   round: boolean,
 ): React.CSSProperties {
   const aspect = size.width / Math.max(1, size.height);
-  const wide = aspect > 1.6;
   return {
-    width: wide
-      ? `min(680px, calc(clamp(112px, 66vh - 304px, 28vh) * ${aspect.toFixed(4)}), 100%)`
-      : `min(300px, calc(clamp(112px, 66vh - 304px, 28vh) * ${aspect.toFixed(4)}), 100%)`,
+    width: `min(calc(34vh * ${aspect.toFixed(4)}), 100%)`,
     aspectRatio: `${size.width} / ${size.height}`,
     borderRadius: round ? "50%" : undefined,
     backgroundColor: bg,
@@ -173,7 +170,21 @@ export function DisplayStagePreview({
   const size = effectiveSize(info, rotation);
   const wide = size.width / size.height > 1.6;
   const dpr = typeof window !== "undefined" ? Math.min(3, Math.max(1, window.devicePixelRatio || 1)) : 1;
-  const targetEdge = Math.round((wide ? 680 : 320) * dpr);
+  const boxRef = useRef<HTMLDivElement>(null);
+  const [measuredEdge, setMeasuredEdge] = useState(0);
+  useEffect(() => {
+    const el = boxRef.current;
+    if (!el) return;
+    const update = () => {
+      const next = Math.max(el.clientWidth, el.clientHeight);
+      if (next > 0) setMeasuredEdge(next);
+    };
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const targetEdge = Math.max(wide ? 680 : 320, Math.round(measuredEdge * dpr));
   const frame = useLivePreview(
     deviceId && displayId ? { device: deviceId, display: displayId } : undefined,
     mode,
@@ -184,6 +195,7 @@ export function DisplayStagePreview({
   return (
     <div className={cn(STAGE_OUTER_CLASS, className)}>
       <div
+        ref={boxRef}
         className={cn(
           "relative flex items-center justify-center overflow-hidden border border-border-subtle text-xs text-muted-foreground",
           !round && "rounded-lg",

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useDefaultLayout } from "react-resizable-panels";
 import {
   Activity,
   AlignCenterHorizontal,
@@ -67,6 +68,7 @@ import {
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
 import { Input } from "@/components/ui/input";
+import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { Segmented } from "@/components/ui/segmented";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useHtmlEngine } from "@/hooks/use-html-engine";
@@ -106,8 +108,6 @@ import {
   effectiveSize,
   mediaFileName,
   pickCanvasAsset,
-  STAGE_OUTER_CLASS,
-  stageBoxStyle,
   VIDEO_EXTENSIONS,
 } from "@/lib/display-utils";
 import {
@@ -137,7 +137,7 @@ interface CanvasEditorProps {
   layers: CanvasLayer[];
   disabled?: boolean;
   sameSizeCount: number;
-  renderStageHeader?: (stage: React.ReactNode) => React.ReactNode;
+  stageFooter?: ReactNode;
   onApply: (backgroundColor: Rgb, layers: CanvasLayer[], background: string | null) => void;
   onApplySameSize: (backgroundColor: Rgb, layers: CanvasLayer[], background: string | null) => void;
 }
@@ -684,7 +684,7 @@ export function CanvasEditor({
   layers,
   disabled,
   sameSizeCount,
-  renderStageHeader,
+  stageFooter,
   onApply,
   onApplySameSize,
 }: CanvasEditorProps) {
@@ -721,10 +721,16 @@ export function CanvasEditor({
   const [future, setFuture] = useState<Snapshot[]>([]);
 
   const [backendFrame, setBackendFrame] = useState<string | undefined>();
+  const stageAreaRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const layerItemRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const [stageAreaSize, setStageAreaSize] = useState({ w: 300, h: 224 });
   const [stageWidth, setStageWidth] = useState(300);
   const dragRef = useRef<DragState | null>(null);
+  const { defaultLayout, onLayoutChanged } = useDefaultLayout({
+    id: "zerorgb:canvas-editor-split",
+    storage: localStorage,
+  });
 
   const commitSnapshot = useCallback((snap: Snapshot) => {
     setHistory((h) => [
@@ -743,6 +749,27 @@ export function CanvasEditor({
   useEffect(() => {
     refreshSaved();
   }, [refreshSaved]);
+
+  useEffect(() => {
+    const el = stageAreaRef.current;
+    if (!el) return;
+    const updateArea = () => {
+      if (el.clientWidth > 0 && el.clientHeight > 0) {
+        setStageAreaSize({ w: el.clientWidth, h: el.clientHeight });
+      }
+    };
+    updateArea();
+    const ro = new ResizeObserver(updateArea);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const fitScale = Math.min(
+    Math.max(1, stageAreaSize.w - 2) / Math.max(1, size.width),
+    Math.max(1, stageAreaSize.h - 2) / Math.max(1, size.height),
+  );
+  const stageBoxW = Math.max(1, Math.floor(size.width * fitScale));
+  const stageBoxH = Math.max(1, Math.floor(size.height * fitScale));
 
   useEffect(() => {
     const el = stageRef.current;
@@ -1537,13 +1564,22 @@ export function CanvasEditor({
   };
 
   const stageElement = (
-    <div className={STAGE_OUTER_CLASS}>
-      <div
-        ref={stageRef}
-        onPointerDown={() => setSelectedId(null)}
-        className={cn("relative select-none overflow-hidden border border-border-subtle", !round && "rounded-lg")}
-        style={stageBoxStyle(size, localBg, round)}
-      >
+    <div className="flex min-h-0 w-full flex-1 items-center justify-center overflow-hidden rounded-lg bg-[#0F0F11] p-2">
+      <div ref={stageAreaRef} className="flex size-full min-h-0 items-center justify-center">
+        <div
+          ref={stageRef}
+          onPointerDown={() => setSelectedId(null)}
+          className={cn(
+            "relative box-content select-none overflow-hidden border border-border-subtle",
+            !round && "rounded-lg",
+          )}
+          style={{
+            width: stageBoxW,
+            height: stageBoxH,
+            borderRadius: round ? "50%" : undefined,
+            backgroundColor: localBg,
+          }}
+        >
         {backendFrame && (
           <img
             src={backendFrame}
@@ -1785,13 +1821,29 @@ export function CanvasEditor({
         )}
       </div>
     </div>
+    </div>
   );
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-2">
-      {renderStageHeader ? renderStageHeader(stageElement) : stageElement}
+    <div className="flex min-h-0 flex-1 flex-col">
+      <ResizablePanelGroup
+        orientation="vertical"
+        defaultLayout={defaultLayout}
+        onLayoutChanged={onLayoutChanged}
+        className="min-h-0 flex-1"
+      >
+        <ResizablePanel id="stage" defaultSize="45%" minSize={120} className="flex min-h-0 flex-col gap-1.5 pb-2">
+          {stageElement}
+          {stageFooter && <div className="flex shrink-0 flex-col gap-1.5">{stageFooter}</div>}
+        </ResizablePanel>
 
-      <div className="flex min-h-0 flex-1 flex-col gap-2 rounded-lg border border-border bg-card/40 p-2">
+        <ResizableHandle
+          withHandle
+          className="cursor-row-resize transition-colors hover:bg-ring/60 data-[separator=active]:bg-ring [&>div]:bg-border-subtle"
+        />
+
+        <ResizablePanel id="editor" defaultSize="55%" minSize={320} className="flex min-h-0 flex-col pt-2">
+          <div className="flex min-h-0 flex-1 flex-col gap-2 rounded-lg border border-border bg-card/40 p-2">
         {/* Compact toolbar */}
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-1 border-b border-border pb-1.5">
           <div className="flex flex-wrap items-center gap-1">
@@ -2270,6 +2322,8 @@ export function CanvasEditor({
           </div>
         </div>
       </div>
+        </ResizablePanel>
+      </ResizablePanelGroup>
 
       {/* Unified Templates & My Designs Picker Dialog */}
       <DesignsDialog

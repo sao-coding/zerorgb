@@ -235,9 +235,8 @@ function DisplaysDetail({
     />
   );
 
-  const renderStageHeader = (stage: React.ReactNode) => (
-    <div className="shrink-0 -mx-4 -mt-4 flex flex-col gap-1.5 rounded-t-[12px] border-b border-border/60 bg-panel/95 px-4 pt-2 pb-1.5 backdrop-blur-xs min-[1200px]:-mx-5 min-[1200px]:-mt-5 min-[1200px]:px-5">
-      {stage}
+  const stageMeta = (
+    <>
       {count > 1 && sharedDraft === undefined && (
         <p className="text-xs text-muted-foreground">{t("displays.mixedNotice")}</p>
       )}
@@ -247,6 +246,13 @@ function DisplaysDetail({
           <div className="max-w-full overflow-x-auto">{modeSegmented}</div>
         </div>
       )}
+    </>
+  );
+
+  const renderStageHeader = (stage: React.ReactNode) => (
+    <div className="shrink-0 -mx-4 -mt-4 flex flex-col gap-1.5 rounded-t-[12px] border-b border-border/60 bg-panel/95 px-4 pt-2 pb-1.5 backdrop-blur-xs min-[1200px]:-mx-5 min-[1200px]:-mt-5 min-[1200px]:px-5">
+      {stage}
+      {stageMeta}
     </div>
   );
 
@@ -289,7 +295,7 @@ function DisplaysDetail({
           background={draft.canvasBackground}
           layers={draft.canvasLayers}
           disabled={count === 0}
-          renderStageHeader={renderStageHeader}
+          stageFooter={count > 1 || isAll ? stageMeta : undefined}
           sameSizeCount={(() => {
             const targetSize = effectiveSize(previewInfo, previewRotation);
             const devs = useAppStore.getState().devices;
