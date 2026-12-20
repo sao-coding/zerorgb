@@ -22,3 +22,4 @@ step=poll enc=winusb cmd=0x7a len=512 params=
 step=poll enc=winusb cmd=0x7a len=512 params=
 step=poll enc=winusb cmd=0x7a len=512 params=
 step=brightness enc=winusb cmd=0x0e len=512 params=32
+step=brightness enc=winusb cmd=0x0e len=512 params=00
