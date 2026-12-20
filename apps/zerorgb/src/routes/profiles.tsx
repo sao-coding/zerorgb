@@ -2,7 +2,7 @@ import { cn } from "cn";
 import { PAGE_MAX_W } from "@/lib/layout";
 import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { Download, Layers, MoreHorizontal, Pencil, Play, Plus, RefreshCw, Trash2, Upload } from "lucide-react";
+import { Download, Layers, MoreHorizontal, Pencil, Play, Plus, Trash2, Upload } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -33,11 +33,7 @@ import type { ProfileMeta } from "@/types/api";
 
 export const Route = createFileRoute("/profiles")({ component: ProfilesPage });
 
-type Dlg =
-  | { kind: "new" }
-  | { kind: "rename"; p: ProfileMeta }
-  | { kind: "overwrite"; p: ProfileMeta }
-  | { kind: "delete"; p: ProfileMeta };
+type Dlg = { kind: "new" } | { kind: "rename"; p: ProfileMeta } | { kind: "delete"; p: ProfileMeta };
 
 function formatTime(v: unknown): string {
   if (v == null || v === "") return "—";
@@ -123,16 +119,17 @@ function ProfilesPage() {
                             <DropdownMenuItem onClick={() => setDlg({ kind: "rename", p })}>
                               <Pencil /> {t("profiles.rename")}
                             </DropdownMenuItem>
-                            <DropdownMenuItem onClick={() => setDlg({ kind: "overwrite", p })}>
-                              <RefreshCw /> {t("profiles.overwrite")}
-                            </DropdownMenuItem>
                             <DropdownMenuItem onClick={() => void profileActions.export(p)}>
                               <Upload /> {t("profiles.export")}
                             </DropdownMenuItem>
-                            <DropdownMenuSeparator />
-                            <DropdownMenuItem variant="destructive" onClick={() => setDlg({ kind: "delete", p })}>
-                              <Trash2 /> {t("profiles.delete")}
-                            </DropdownMenuItem>
+                            {p.id !== "p_default" && (
+                              <>
+                                <DropdownMenuSeparator />
+                                <DropdownMenuItem variant="destructive" onClick={() => setDlg({ kind: "delete", p })}>
+                                  <Trash2 /> {t("profiles.delete")}
+                                </DropdownMenuItem>
+                              </>
+                            )}
                           </DropdownMenuContent>
                         </DropdownMenu>
                       </div>
@@ -158,18 +155,12 @@ function ProfilesPage() {
           close();
         }}
       />
-      <AlertDialog open={dlg?.kind === "delete" || dlg?.kind === "overwrite"} onOpenChange={(o) => !o && close()}>
+      <AlertDialog open={dlg?.kind === "delete"} onOpenChange={(o) => !o && close()}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>
-              {dlg?.kind === "delete" ? t("profiles.deleteTitle") : t("profiles.overwriteTitle")}
-            </AlertDialogTitle>
+            <AlertDialogTitle>{t("profiles.deleteTitle")}</AlertDialogTitle>
             <AlertDialogDescription>
-              {dlg?.kind === "delete"
-                ? t("profiles.deleteConfirm", { name: dlg.p.name })
-                : dlg?.kind === "overwrite"
-                  ? t("profiles.overwriteConfirm", { name: dlg.p.name })
-                  : ""}
+              {dlg?.kind === "delete" ? t("profiles.deleteConfirm", { name: dlg.p.name }) : ""}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -177,7 +168,6 @@ function ProfilesPage() {
             <AlertDialogAction
               onClick={() => {
                 if (dlg?.kind === "delete") void profileActions.remove(dlg.p);
-                else if (dlg?.kind === "overwrite") void profileActions.overwrite(dlg.p);
               }}
             >
               {t("common.ok")}

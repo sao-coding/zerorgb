@@ -1,9 +1,11 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use zerorgb_api::DeviceSnapshot;
+use zerorgb_core::color_correction::ColorCorrection;
 use zerorgb_core::device::DeviceId;
 use zerorgb_core::display::DisplayState;
 use zerorgb_core::fan::FanPolicy;
-use zerorgb_core::lighting::LightingMode;
+use zerorgb_core::lighting::{LightingMode, ZoneFlip};
 use zerorgb_core::settings::DeviceSettings;
 
 pub const PROFILE_FORMAT: &str = "zerorgb.profile";
@@ -22,6 +24,36 @@ pub struct DeviceProfile {
     pub displays: BTreeMap<String, DisplayState>,
     #[serde(default)]
     pub settings: DeviceSettings,
+    #[serde(default, skip_serializing_if = "ColorCorrection::is_identity")]
+    pub color_correction: ColorCorrection,
+    #[serde(default, skip_serializing_if = "ZoneFlip::is_identity")]
+    pub flip: ZoneFlip,
+}
+
+impl DeviceProfile {
+    pub fn from_snapshot(d: &DeviceSnapshot) -> Self {
+        Self {
+            device: d.info.id.clone(),
+            lighting: d
+                .lighting
+                .iter()
+                .map(|(k, v)| (k.clone(), v.mode.clone()))
+                .collect(),
+            fans: d
+                .fans
+                .iter()
+                .map(|(k, v)| (k.clone(), v.policy.clone()))
+                .collect(),
+            displays: d
+                .displays
+                .iter()
+                .map(|(k, v)| (k.clone(), v.state.clone()))
+                .collect(),
+            settings: d.settings.clone(),
+            color_correction: d.color_correction,
+            flip: d.flip,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -108,6 +140,9 @@ pub struct ConfigFile {
     /// App update version skipped by the user.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub skipped_update_version: Option<String>,
+    /// One-time migration marker for auto-saving into the active profile.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profiles_autosave: Option<u32>,
 }
 
 #[allow(
@@ -136,6 +171,7 @@ impl Default for ConfigFile {
             off_on_display_sleep: false,
             run_as_admin: false,
             skipped_update_version: None,
+            profiles_autosave: None,
         }
     }
 }

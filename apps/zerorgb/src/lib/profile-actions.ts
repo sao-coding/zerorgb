@@ -42,11 +42,6 @@ export const profileActions = {
       const meta = await profileSave(name, null);
       return t("profileActions.saved", { name: meta.name });
     }),
-  overwrite: (p: ProfileMeta) =>
-    run(async () => {
-      await profileSave(p.name, p.id);
-      return t("profileActions.updated", { name: p.name });
-    }),
   rename: (p: ProfileMeta, name: string) =>
     run(async () => {
       await profileRename(p.id, name);

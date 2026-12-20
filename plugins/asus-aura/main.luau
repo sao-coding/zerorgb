@@ -31,8 +31,9 @@ local REPLY_FIRMWARE = 0x02
 local REPLY_CONFIG = 0x30
 local CMD_EFFECT = 0x35
 local CMD_EFFECT_COLOR = 0x36
+local CMD_COMMIT = 0x3F
 local CMD_DIRECT = 0x40
--- NOTE: the commit / save-to-flash packet (0xEC 0x3F 0x55) is deliberately never sent.
+local COMMIT_MAGIC = 0x55
 
 local MODE_OFF = 0
 local MODE_STATIC = 1
@@ -151,6 +152,13 @@ local function send_effect_color(dev, z, r, g, b)
 	buffer.writeu8(packet, 2, bit32.rshift(mask, 8))
 	buffer.writeu8(packet, 3, bit32.band(mask, 0xFF))
 	buffer.writeu8(packet, 4, 0x00)
+	dev:write(packet)
+end
+
+local function send_commit(dev)
+	clear_packet()
+	buffer.writeu8(packet, 1, CMD_COMMIT)
+	buffer.writeu8(packet, 2, COMMIT_MAGIC)
 	dev:write(packet)
 end
 
@@ -327,6 +335,11 @@ function M.apply_mode(dev, zone_id, mode)
 	elseif mode.mode == "effect" then
 		local e = HW_BY_ID[mode.effect]
 		if e == nil then
+			local colors = mode.params and mode.params.colors
+			if colors and colors[1] then
+				local r, g, b = color_of(colors[1])
+				z.last_sw_rgb = { r = r, g = g, b = b }
+			end
 			return false -- software effect: the host renders it through render()
 		end
 		local r, g, b = 0, 0, 0 -- modes without a colour ignore it; send black as per spec
@@ -347,6 +360,19 @@ local function render_zone(dev, z, colors)
 		z.direct = true
 	end
 	local n = z.leds
+	if n > 0 then
+		local sr, sg, sb = 0, 0, 0
+		for i = 0, n - 1 do
+			sr = sr + buffer.readu8(colors, i * 3)
+			sg = sg + buffer.readu8(colors, i * 3 + 1)
+			sb = sb + buffer.readu8(colors, i * 3 + 2)
+		end
+		z.last_frame_rgb = {
+			r = math.floor(sr / n),
+			g = math.floor(sg / n),
+			b = math.floor(sb / n),
+		}
+	end
 	for start = 0, n - 1, DIRECT_CHUNK do
 		local count = math.min(DIRECT_CHUNK, n - start)
 		local cmd = z.direct_channel
@@ -377,15 +403,29 @@ function M.render(dev, frame)
 	end
 end
 
--- Spec 6: a device left in Direct mode freezes on the last frame. Hand streaming zones back to
--- their last hardware mode (or FALLBACK_MODE). Nothing is committed to flash.
+-- Spec 6: a device left in Direct mode freezes on the last frame. Write each streaming zone's
+-- last rendered colour as static (or its last hardware mode), then commit to the controller so
+-- the hardware persists the last state after exit and across reboots.
 function M.shutdown(dev)
+	local wrote = false
 	for _, id in ipairs(zone_order) do
 		local z = zones[id]
 		if z.direct then
-			local l = z.last or { mode = FALLBACK_MODE, r = 0, g = 0, b = 0 }
-			apply_hw(dev, z, l.mode, l.r, l.g, l.b)
+			if z.last_frame_rgb ~= nil then
+				apply_hw(dev, z, MODE_STATIC, z.last_frame_rgb.r, z.last_frame_rgb.g, z.last_frame_rgb.b)
+			elseif z.last_sw_rgb ~= nil then
+				apply_hw(dev, z, MODE_STATIC, z.last_sw_rgb.r, z.last_sw_rgb.g, z.last_sw_rgb.b)
+			else
+				local l = z.last or { mode = FALLBACK_MODE, r = 0, g = 0, b = 0 }
+				apply_hw(dev, z, l.mode, l.r, l.g, l.b)
+			end
+			wrote = true
+		elseif z.last ~= nil then
+			wrote = true
 		end
+	end
+	if wrote then
+		send_commit(dev)
 	end
 end
 

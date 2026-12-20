@@ -38,6 +38,7 @@ export function ProfileSwitcher() {
         <DropdownMenuContent className="min-w-60 rounded-lg" side="right" align="end" sideOffset={8}>
           <DropdownMenuGroup>
             <DropdownMenuLabel className="text-xs text-muted-foreground">{t("switcher.label")}</DropdownMenuLabel>
+            <div className="px-2 pb-1 text-[11px] text-muted-foreground">{t("switcher.autoSaveHint")}</div>
             {profiles.length === 0 && (
               <div className="px-2 py-1.5 text-xs text-muted-foreground">{t("switcher.empty")}</div>
             )}
