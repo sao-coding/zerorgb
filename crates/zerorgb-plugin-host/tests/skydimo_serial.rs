@@ -321,3 +321,42 @@ fn unplugged_port_reports_disconnect() {
     frame.zones.insert("leds".into(), vec![Rgb::WHITE; 71]);
     assert!(matches!(drv.render(&frame), Err(Error::Disconnected)));
 }
+
+#[test]
+fn keepalive_decision() {
+    with_protocol(|_, p| {
+        let due: Function = p.get("keepalive_due")?;
+        let ms: f64 = p.get("KEEPALIVE_MS")?;
+        assert!(
+            !due.call::<bool>((1000.0, Value::Nil))?,
+            "nothing rendered yet"
+        );
+        assert!(!due.call::<bool>((1000.0, 1000.0 - ms + 1.0))?);
+        assert!(due.call::<bool>((1000.0, 1000.0 - ms))?);
+        Ok(())
+    });
+}
+
+#[test]
+fn tick_rewrites_a_static_frame_so_the_strip_stays_lit() {
+    let rig = skydimo(b"SK0134\r\n");
+    let mut drv = create(&rig).unwrap();
+    let before = rig.port.writes().len();
+    // Nothing rendered yet: nothing to repeat.
+    drv.tick().unwrap();
+    assert_eq!(rig.port.writes().len(), before);
+    let mut frame = LightingFrame::default();
+    frame
+        .zones
+        .insert("leds".into(), vec![Rgb::new(255, 0, 0); 71]);
+    drv.render(&frame).unwrap();
+    // Right after a frame there is no repeat.
+    drv.tick().unwrap();
+    assert_eq!(rig.port.writes().len(), before + 1);
+    std::thread::sleep(std::time::Duration::from_millis(600));
+    drv.tick().unwrap();
+    let writes = rig.port.writes();
+    assert_eq!(writes.len(), before + 2, "the frame is sent again");
+    assert_eq!(writes[before], writes[before + 1]);
+    assert_eq!(&writes[before + 1][6..9], &[255, 0, 0]);
+}

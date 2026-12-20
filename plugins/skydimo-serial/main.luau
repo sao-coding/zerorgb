@@ -11,6 +11,8 @@ local ZONE_ID = "leds"
 -- Set in probe.
 local led_count = 0
 local frame = nil
+-- zrgb.clock() of the last frame written; nil until the first render.
+local last_write = nil
 
 -- Sends the identify command and returns `model, serial`, or nil when the port is not a
 -- Skydimo controller (another gadget behind the same CH340, or silence).
@@ -65,11 +67,22 @@ function M.render(dev, frames)
 	end
 	protocol.fill_frame(frame, led_count, leds)
 	dev:write(frame)
+	last_write = zrgb.clock()
+end
+
+-- The strip goes dark when it hears nothing for a moment, and the host sends a static colour
+-- only once. So the last frame is written again when no render did for a while.
+function M.tick(dev)
+	if protocol.keepalive_due(zrgb.clock(), last_write) then
+		dev:write(frame)
+		last_write = zrgb.clock()
+	end
 end
 
 function M.shutdown(dev)
 	-- Leave the strip dark.
 	dev:write(protocol.encode_frame(led_count, nil))
+	last_write = nil
 end
 
 return M
