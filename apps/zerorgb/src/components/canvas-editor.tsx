@@ -1996,16 +1996,16 @@ export function CanvasEditor({
                     onValueChange={(v) => setWidgetFilter(v as "all" | "mine" | "builtin")}
                     className="gap-0"
                   >
-                    <TabsList activateOnFocus variant="line" className="h-7 w-full justify-start gap-1 p-0">
+                    <TabsList activateOnFocus variant="line" className="h-7 w-full gap-0 p-0">
                       <TabsTrigger
                         value="all"
-                        className="flex-none px-2 py-1 text-xs group-data-horizontal/tabs:after:bottom-0"
+                        className="min-w-0 flex-1 basis-0 px-2 py-1 text-xs group-data-horizontal/tabs:after:bottom-0"
                       >
                         {t("displays.canvas.filterAll")}
                       </TabsTrigger>
                       <TabsTrigger
                         value="mine"
-                        className="flex-none px-2 py-1 text-xs group-data-horizontal/tabs:after:bottom-0"
+                        className="min-w-0 flex-1 basis-0 px-2 py-1 text-xs group-data-horizontal/tabs:after:bottom-0"
                       >
                         <span>{t("displays.html.myWidgets")}</span>
                         <span className="font-mono text-[11px] font-normal text-muted-foreground tabular-nums">
@@ -2014,7 +2014,7 @@ export function CanvasEditor({
                       </TabsTrigger>
                       <TabsTrigger
                         value="builtin"
-                        className="flex-none px-2 py-1 text-xs group-data-horizontal/tabs:after:bottom-0"
+                        className="min-w-0 flex-1 basis-0 px-2 py-1 text-xs group-data-horizontal/tabs:after:bottom-0"
                       >
                         {t("displays.canvas.filterBuiltin")}
                       </TabsTrigger>
