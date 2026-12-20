@@ -657,6 +657,8 @@ fn pump_displays(
         let now = Instant::now();
         if run.pending_overlay.is_some() && run.next_overlay_at.is_none_or(|t| now >= t) {
             let png = run.pending_overlay.take().expect("checked Some");
+            // Drop the I/O time of whatever ran since the last overlay (H.264 chunks, polls).
+            let _ = ctx.driver.take_io_timing();
             let sent_at = Instant::now();
             let res = guarded(|| ctx.driver.display_overlay_png(screen, &png));
             if let Some(t) = ctx.driver.take_io_timing() {
