@@ -1,7 +1,7 @@
 <div align="center">
   <img src="apps/zerorgb/logo.svg" alt="zerorgb logo" width="84" height="84" />
   <h1>zerorgb</h1>
-  <p><strong>Lightweight Windows RGB, fan and LCD control, with hardware support written as sandboxed Luau plugins.</strong></p>
+  <p><strong>Lightweight Windows RGB lighting control, with fan and LCD support on some devices. Hardware support is written as sandboxed Luau plugins.</strong></p>
   <p><strong>English</strong> | <a href="README.zh-TW.md">繁體中文</a> | <a href="README.zh-CN.md">简体中文</a></p>
   <p>
     <a href="https://github.com/sao-coding/zerorgb/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/sao-coding/zerorgb/ci.yml?branch=main&style=flat-square&label=CI" alt="CI" /></a>
@@ -11,10 +11,10 @@
   </p>
 </div>
 
-zerorgb replaces vendor suites such as Armoury Crate and L-Connect 3. When you close the window the WebView is destroyed and only a ~5 MB tray process remains, which keeps lighting, fan curves and LCD gauges running and restores them after sleep.
+zerorgb is lighting-first. Which devices it controls depends on the plugins; the ones available today are listed below. When you close the window the WebView is destroyed and only a ~5 MB tray process remains, which keeps lighting, fan curves and LCD gauges running and restores them after sleep.
 
 > [!NOTE]
-> v0.1, under active development.
+> v0.3, under active development.
 
 <table>
   <tr>
@@ -34,7 +34,11 @@ Download from [Releases](https://github.com/sao-coding/zerorgb/releases):
 | `zerorgb-*-windows-x64-portable.zip` | `zerorgb-app.exe` (GUI) + `zerorgb.exe` (CLI) + `plugins/` |
 | `zerorgb-*-windows-x64-cli.zip` | CLI only |
 
-No admin rights or drivers are needed, except for RAM RGB, which needs PawnIO and admin. See [docs/pawnio-and-ram.md](docs/pawnio-and-ram.md). For custom LCD screens, HTML widgets and sharing designs, see [docs/widgets.md](docs/widgets.md) ([繁體中文](docs/widgets.zh-TW.md)) and [docs/widgets-contributing.md](docs/widgets-contributing.md).
+No admin rights or drivers are needed, except for RAM RGB, the CPU temperature and motherboard fan speeds, which need PawnIO and admin. See [docs/pawnio-and-ram.md](docs/pawnio-and-ram.md). For custom LCD screens, HTML widgets and sharing designs, see [docs/widgets.md](docs/widgets.md) ([繁體中文](docs/widgets.zh-TW.md)) and [docs/widgets-contributing.md](docs/widgets-contributing.md).
+
+## Effects
+
+55 built-in effects, including audio-reactive effects and screen sync (ScreenMirror). The audio and screen capture only run while an effect that uses them is active. Effects are Luau scripts too, so you can add your own: see [docs/effect-plugins.md](docs/effect-plugins.md) and [docs/signals.md](docs/signals.md).
 
 ## Supported hardware
 
@@ -50,6 +54,7 @@ No admin rights or drivers are needed, except for RAM RGB, which needs PawnIO an
 | [`logitech-hidpp20-perkey`](plugins/logitech-hidpp20-perkey) | Logitech per-key keyboards on a LIGHTSPEED receiver (PRO X TKL, G915 TKL ...) | Per-key lighting |
 | [`keychron-qmk`](plugins/keychron-qmk) | Keychron QMK/ZMK keyboards | Per-key lighting, hardware effects |
 | [`royuan-keyboard`](plugins/royuan-keyboard) | Royuan keyboards (POJUN PK02, Epomaker TH80 Pro), wired and 2.4G | Hardware effects, per-key lighting |
+| [`skydimo-serial`](plugins/skydimo-serial) | Skydimo USB-serial monitor backlight strips | Lighting |
 | built-in `zerorgb-ram` | DDR4/DDR5 RAM (ENE / Kingston / Corsair) | Lighting, needs PawnIO |
 
 The app ships with no plugins: install them from the plugin store (Plugins → Store), which recommends the ones for detected devices. They go to `%APPDATA%\zerorgb\plugins`; a `plugins` folder next to the exe is also loaded, for manual installs. To write one, see [docs/plugin-api.md](docs/plugin-api.md).
@@ -160,7 +165,7 @@ Copy `plugins/` next to the exe, or set `ZERORGB_PLUGIN_DIRS`.
 | `designs/` | Built-in & Store screen designs |
 | `examples/plugins/` | Virtual demo devices |
 
-More: [CONTRIBUTING.md](CONTRIBUTING.md) · [HTTP/WS API](docs/api.md) · [OpenRGB server](docs/openrgb.md) · [MQTT](docs/mqtt.md) · [Home Assistant](integrations/home-assistant/README.md) · [Sensors and displays](docs/sensors-and-displays.md)
+More: [CONTRIBUTING.md](CONTRIBUTING.md) · [HTTP/WS API](docs/api.md) · [OpenRGB server](docs/openrgb.md) · [MQTT](docs/mqtt.md) · [Home Assistant](integrations/home-assistant/README.md) · [Sensors and displays](docs/sensors-and-displays.md) · [Effect plugins](docs/effect-plugins.md) · [Signals](docs/signals.md) · [Plugin store](docs/plugin-store.md)
 
 ## License
 
