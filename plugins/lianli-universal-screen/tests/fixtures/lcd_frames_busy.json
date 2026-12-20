@@ -51,6 +51,9 @@
       },
       {
         "brightness": 50
+      },
+      {
+        "brightness": 0
       }
     ]
   }

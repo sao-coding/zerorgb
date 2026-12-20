@@ -10,3 +10,4 @@ step=brightness enc=winusb cmd=0x0e len=512 params=01
 step=brightness enc=winusb cmd=0x0e len=512 params=32
 step=brightness enc=winusb cmd=0x0e len=512 params=63
 step=brightness enc=winusb cmd=0x0e len=512 params=64
+step=brightness enc=winusb cmd=0x0e len=512 params=00

@@ -32,6 +32,7 @@
   },
   "switcher": {
     "label": "情境",
+    "autoSaveHint": "變更會自動儲存到目前啟用的情境。",
     "none": "未套用情境",
     "noneShort": "無情境",
     "empty": "尚無已儲存的情境",
@@ -1023,6 +1024,7 @@
     "profile": {
       "notFound": "找不到設定檔（{{id}}）。",
       "emptyName": "設定檔名稱不可為空。",
+      "cannotDeleteDefault": "無法刪除內建的預設情境。",
       "invalidFormat": "設定檔格式無效（{{detail}}）。"
     },
     "config": {

@@ -51,6 +51,9 @@
       {
         "image": "tests/data/small64.jpg",
         "polls": 0
+      },
+      {
+        "brightness": 0
       }
     ]
   }

@@ -1,6 +1,6 @@
 id = "community.asus-aura"
 name = "ASUS Aura (USB mainboard lighting)"
-version = "0.1.0"
+version = "0.1.1"
 api = "1"
 license = "AGPL-3.0-or-later"
 # Protocol knowledge: written specification in the zerorgb repository (no third-party source code).

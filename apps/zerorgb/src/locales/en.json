@@ -32,6 +32,7 @@
   },
   "switcher": {
     "label": "Profile",
+    "autoSaveHint": "Changes save automatically to the active profile.",
     "none": "No profile applied",
     "noneShort": "None",
     "empty": "No saved profiles",
@@ -1041,6 +1042,7 @@
     "profile": {
       "notFound": "Profile not found ({{id}}).",
       "emptyName": "Profile name cannot be empty.",
+      "cannotDeleteDefault": "Cannot delete the built-in Default profile.",
       "invalidFormat": "Invalid profile file ({{detail}})."
     },
     "config": {

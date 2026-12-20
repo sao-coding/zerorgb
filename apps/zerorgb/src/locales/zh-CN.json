@@ -32,6 +32,7 @@
   },
   "switcher": {
     "label": "场景",
+    "autoSaveHint": "更改会自动保存到当前激活的场景。",
     "none": "未应用场景",
     "noneShort": "无场景",
     "empty": "暂无已保存的场景",
@@ -1023,6 +1024,7 @@
     "profile": {
       "notFound": "找不到配置文件（{{id}}）。",
       "emptyName": "配置文件名称不能为空。",
+      "cannotDeleteDefault": "无法删除内置的默认场景。",
       "invalidFormat": "配置文件格式无效（{{detail}}）。"
     },
     "config": {

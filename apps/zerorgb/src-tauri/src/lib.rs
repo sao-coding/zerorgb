@@ -255,6 +255,29 @@ pub fn run() {
                     }
                 });
 
+                // Debounced (500 ms trailing) auto-save writer for config.json.
+                let autosave_notify = Arc::new(tokio::sync::Notify::new());
+                {
+                    let handle = app.handle().clone();
+                    let notify = Arc::clone(&autosave_notify);
+                    tauri::async_runtime::spawn(async move {
+                        loop {
+                            notify.notified().await;
+                            loop {
+                                tokio::select! {
+                                    () = tokio::time::sleep(std::time::Duration::from_millis(500)) => break,
+                                    () = notify.notified() => {}
+                                }
+                            }
+                            if let Some(st) = handle.try_state::<AppState>() {
+                                if let Err(e) = st.profiles.flush() {
+                                    tracing::warn!("profile auto-save failed: {}", e.message);
+                                }
+                            }
+                        }
+                    });
+                }
+
                 // Forward runtime events to the frontend (emit is a no-op without listeners).
                 let mut rx = rt.subscribe();
                 let handle = app.handle().clone();
@@ -263,24 +286,34 @@ pub fn run() {
                     loop {
                         match rx.recv().await {
                             Ok(ev) => {
-                                if let zerorgb_api::Event::DeviceAdded(ref snap) = ev {
-                                    if let Some(st) = handle.try_state::<AppState>() {
-                                        if let (Some(rt), Some(active_id)) =
-                                            (&st.runtime, st.profiles.active())
+                                if let Some(st) = handle.try_state::<AppState>() {
+                                    if let Some(rt) = &st.runtime {
+                                        let (outcome, emit_dev) =
+                                            profiles::apply::handle_runtime_event(
+                                                rt,
+                                                &st.profiles,
+                                                &st.auto_profile,
+                                                &st.apply_depth,
+                                                &ev,
+                                            );
+                                        if let Some(dev_id) = emit_dev {
+                                            profiles::emit_device_states(
+                                                &handle,
+                                                rt,
+                                                std::slice::from_ref(&dev_id),
+                                            );
+                                        }
+                                        if let profiles::apply::EventSyncOutcome::ProfilesChanged {
+                                            schedule_autosave,
+                                        } = outcome
                                         {
-                                            if let Ok(profile) = st.profiles.get(&active_id) {
-                                                if profiles::apply::apply_device(
-                                                    rt,
-                                                    &profile,
-                                                    &snap.info.id,
-                                                ) {
-                                                    profiles::emit_device_states(
-                                                        &handle,
-                                                        rt,
-                                                        std::slice::from_ref(&snap.info.id),
-                                                    );
-                                                }
+                                            if schedule_autosave {
+                                                autosave_notify.notify_one();
                                             }
+                                            let _ = handle.emit(
+                                                commands::profiles::PROFILES_EVENT,
+                                                st.profiles.changed_payload(),
+                                            );
                                         }
                                     }
                                 }
@@ -307,16 +340,6 @@ pub fn run() {
                             let _ = mgr.disable();
                         }
                     }
-                }
-            }
-            if let (Some(rt), Some(active_id)) = (&runtime, profiles.active()) {
-                if let Ok(profile) = profiles.get(&active_id) {
-                    let touched = profiles::apply::apply(rt, &profile);
-                    tracing::info!(
-                        "applied active profile {:?} to {} device(s) on startup",
-                        profile.name,
-                        touched.len()
-                    );
                 }
             }
             let locale = profiles.locale();
@@ -431,6 +454,7 @@ pub fn run() {
                 mqtt,
                 http,
                 openrgb,
+                apply_depth: std::sync::atomic::AtomicUsize::new(0),
             });
 
             if has_runtime {
@@ -451,7 +475,12 @@ pub fn run() {
             RunEvent::ExitRequested { api, code, .. } if code.is_none() => {
                 api.prevent_exit();
             }
-            RunEvent::Exit => system::shutdown_services(app),
+            RunEvent::Exit => {
+                if let Some(st) = app.try_state::<AppState>() {
+                    let _ = st.profiles.flush();
+                }
+                system::shutdown_services(app);
+            }
             _ => {}
         });
 }

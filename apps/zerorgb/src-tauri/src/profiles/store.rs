@@ -1,6 +1,7 @@
 //! Persistence (`config.json`, atomic writes), import and export.
 use serde::Serialize;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -8,6 +9,10 @@ use super::types::{
     AutoProfileRule, ConfigFile, DeviceProfile, Profile, ProfileMeta, PROFILE_FORMAT, VERSION,
 };
 use crate::error::{internal_key, invalid_key, not_found_key, Result};
+
+pub const DEFAULT_PROFILE_ID: &str = "p_default";
+pub const DEFAULT_PROFILE_NAME: &str = "Default";
+pub const PROFILES_AUTOSAVE_VERSION: u32 = 1;
 
 /// Payload of the `zerorgb://profiles` event.
 #[derive(Debug, Clone, Serialize)]
@@ -19,6 +24,8 @@ pub struct ProfilesChanged {
 pub struct ProfileStore {
     path: Option<PathBuf>,
     cfg: Mutex<ConfigFile>,
+    needs_seed_from_live: AtomicBool,
+    dirty: AtomicBool,
 }
 
 pub fn now_ms() -> u64 {
@@ -88,15 +95,128 @@ fn read_cfg(p: &Path) -> Option<ConfigFile> {
     }
 }
 
+fn ensure_default(cfg: &mut ConfigFile) -> (bool, bool) {
+    let mut created = false;
+    let mut changed = false;
+    if !cfg.profiles.iter().any(|p| p.id == DEFAULT_PROFILE_ID) {
+        cfg.profiles.insert(
+            0,
+            Profile {
+                format: PROFILE_FORMAT.into(),
+                version: VERSION,
+                id: DEFAULT_PROFILE_ID.into(),
+                name: DEFAULT_PROFILE_NAME.into(),
+                updated_at: now_ms(),
+                devices: vec![],
+            },
+        );
+        created = true;
+        changed = true;
+    }
+    let active_valid = cfg
+        .active_profile
+        .as_deref()
+        .is_some_and(|id| cfg.profiles.iter().any(|p| p.id == id));
+    if !active_valid {
+        cfg.active_profile = Some(DEFAULT_PROFILE_ID.into());
+        changed = true;
+    }
+    (created, changed)
+}
+
 impl ProfileStore {
-    /// Load `config.json`; a missing or broken file yields an empty config (broken files are
-    /// kept aside as `config.json.bad`).
+    /// Load `config.json`; a missing or broken file yields a config with the built-in Default
+    /// profile (broken files are kept aside as `config.json.bad`).
     pub fn load(path: Option<PathBuf>) -> Self {
-        let cfg = path.as_deref().and_then(read_cfg).unwrap_or_default();
-        Self {
+        let existed = path.as_deref().is_some_and(Path::exists);
+        let mut cfg = path.as_deref().and_then(read_cfg).unwrap_or_default();
+        let (_created_default, changed) = ensure_default(&mut cfg);
+        let needs_seed = cfg.profiles_autosave != Some(PROFILES_AUTOSAVE_VERSION);
+        let store = Self {
             path,
             cfg: Mutex::new(cfg),
+            needs_seed_from_live: AtomicBool::new(needs_seed),
+            dirty: AtomicBool::new(false),
+        };
+        if changed && existed {
+            let c = store.lock();
+            let _ = store.persist(&c);
         }
+        store
+    }
+
+    pub fn needs_seed_from_live(&self) -> bool {
+        self.needs_seed_from_live.load(Ordering::Acquire)
+    }
+
+    pub fn clear_seed_from_live(&self) {
+        self.needs_seed_from_live.store(false, Ordering::Release);
+    }
+
+    /// Merge live device states into the active profile (live devices overwrite, absent devices
+    /// stay) and set the one-time `profiles_autosave` marker.
+    pub fn seed_active_from_live(&self, devices: Vec<DeviceProfile>) -> Result<()> {
+        let mut c = self.lock();
+        let active_id = c
+            .active_profile
+            .clone()
+            .unwrap_or_else(|| DEFAULT_PROFILE_ID.to_owned());
+        if let Some(p) = c.profiles.iter_mut().find(|p| p.id == active_id) {
+            for dp in devices {
+                if let Some(existing) = p.devices.iter_mut().find(|d| d.device == dp.device) {
+                    *existing = dp;
+                } else {
+                    p.devices.push(dp);
+                }
+            }
+            p.updated_at = now_ms();
+        }
+        c.profiles_autosave = Some(PROFILES_AUTOSAVE_VERSION);
+        self.persist(&c)
+    }
+
+    pub fn has_device(&self, profile_id: &str, device_id: &zerorgb_core::device::DeviceId) -> bool {
+        self.lock()
+            .profiles
+            .iter()
+            .find(|p| p.id == profile_id)
+            .is_some_and(|p| p.devices.iter().any(|d| &d.device == device_id))
+    }
+
+    /// Update a device in-memory without writing `config.json` yet; call `flush()` after debounce.
+    pub fn upsert_device_deferred(&self, profile_id: &str, dp: DeviceProfile) -> bool {
+        let mut c = self.lock();
+        let Some(p) = c.profiles.iter_mut().find(|p| p.id == profile_id) else {
+            return false;
+        };
+        if let Some(existing) = p.devices.iter_mut().find(|d| d.device == dp.device) {
+            if *existing == dp {
+                return false;
+            }
+            *existing = dp;
+        } else {
+            p.devices.push(dp);
+        }
+        p.updated_at = now_ms();
+        self.dirty.store(true, Ordering::Release);
+        true
+    }
+
+    /// Persist `config.json` atomically if any deferred auto-save is pending.
+    pub fn flush(&self) -> Result<()> {
+        if !self.dirty.swap(false, Ordering::AcqRel) {
+            return Ok(());
+        }
+        let c = self.lock();
+        self.persist(&c)
+    }
+
+    pub fn upsert_device(&self, profile_id: &str, dp: DeviceProfile) -> Result<bool> {
+        if !self.upsert_device_deferred(profile_id, dp) {
+            return Ok(false);
+        }
+        self.flush()?;
+        Ok(true)
     }
 
     fn lock(&self) -> MutexGuard<'_, ConfigFile> {
@@ -293,6 +413,7 @@ impl ProfileStore {
             };
             let m = p.meta();
             c.profiles.push(p);
+            c.active_profile = Some(m.id.clone());
             m
         };
         self.persist(&c)?;
@@ -326,6 +447,12 @@ impl ProfileStore {
     }
 
     pub fn delete(&self, id: &str) -> Result<()> {
+        if id == DEFAULT_PROFILE_ID {
+            return Err(invalid_key(
+                "errors.profile.cannotDeleteDefault",
+                "cannot delete the built-in Default profile",
+            ));
+        }
         let mut c = self.lock();
         let before = c.profiles.len();
         c.profiles.retain(|p| p.id != id);
@@ -336,7 +463,7 @@ impl ProfileStore {
             );
         }
         if c.active_profile.as_deref() == Some(id) {
-            c.active_profile = None;
+            c.active_profile = Some(DEFAULT_PROFILE_ID.into());
         }
         c.auto_profile_rules.retain(|r| r.profile_id != id);
         self.persist(&c)
@@ -489,6 +616,8 @@ mod tests {
                 fans: Default::default(),
                 displays: Default::default(),
                 settings: Default::default(),
+                color_correction: Default::default(),
+                flip: Default::default(),
             }],
         }
     }
@@ -581,7 +710,7 @@ mod tests {
         assert_eq!(a.id, "a");
         assert_ne!(b.id, "a");
         let reloaded = ProfileStore::load(Some(dir.join("config.json")));
-        assert_eq!(reloaded.list().len(), 2);
+        assert_eq!(reloaded.list().len(), 3);
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -620,6 +749,108 @@ mod tests {
         assert_eq!(mqtt.lights.len(), 1);
         assert!(mqtt.lights[0].enabled);
         assert_eq!(mqtt.lights[0].max_hz, 15);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn default_profile_is_always_present_cannot_be_deleted_and_migrates() {
+        let dir = std::env::temp_dir().join(format!("zerorgb-default-mig-{}", now_ms()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let cfg_path = dir.join("config.json");
+        // Legacy config with one custom profile ("Gaming") and no p_default.
+        std::fs::write(
+            &cfg_path,
+            serde_json::to_vec_pretty(&ConfigFile {
+                profiles: vec![sample()],
+                active_profile: None,
+                ..ConfigFile::default()
+            })
+            .unwrap(),
+        )
+        .unwrap();
+
+        let store = ProfileStore::load(Some(cfg_path.clone()));
+        assert!(store.needs_seed_from_live());
+        assert_eq!(store.active().as_deref(), Some(DEFAULT_PROFILE_ID));
+        // Existing custom profile is kept, plus built-in Default.
+        let list = store.list();
+        assert_eq!(list.len(), 2);
+        assert_eq!(list[0].id, DEFAULT_PROFILE_ID);
+        assert_eq!(list[1].id, "a");
+
+        // Built-in Default cannot be deleted.
+        assert!(store.delete(DEFAULT_PROFILE_ID).is_err());
+
+        // Seeding Default on first start populates it from live state and sets the marker.
+        store
+            .seed_active_from_live(vec![DeviceProfile {
+                device: zerorgb_core::device::DeviceId("p/live".into()),
+                lighting: Default::default(),
+                fans: Default::default(),
+                displays: Default::default(),
+                settings: Default::default(),
+                color_correction: Default::default(),
+                flip: Default::default(),
+            }])
+            .unwrap();
+        store.clear_seed_from_live();
+        assert!(!store.needs_seed_from_live());
+        assert_eq!(store.get(DEFAULT_PROFILE_ID).unwrap().devices.len(), 1);
+
+        let reloaded = ProfileStore::load(Some(cfg_path));
+        assert!(!reloaded.needs_seed_from_live());
+        assert_eq!(reloaded.get(DEFAULT_PROFILE_ID).unwrap().devices.len(), 1);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn deferred_upsert_batches_in_memory_and_flushes_atomically() {
+        let dir = std::env::temp_dir().join(format!("zerorgb-debounce-{}", now_ms()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let cfg_path = dir.join("config.json");
+        let store = ProfileStore::load(Some(cfg_path.clone()));
+        store.seed_active_from_live(vec![]).unwrap();
+        let before = std::fs::read_to_string(&cfg_path).unwrap();
+
+        // Simulate rapid color-picker drags: in-memory state updates immediately, disk does not.
+        for r in [10u8, 20, 30, 40] {
+            let mut lighting = std::collections::BTreeMap::new();
+            lighting.insert(
+                "argb0".to_owned(),
+                zerorgb_core::lighting::LightingMode::Static {
+                    color: zerorgb_core::Rgb::new(r, 0, 0),
+                },
+            );
+            assert!(store.upsert_device_deferred(
+                DEFAULT_PROFILE_ID,
+                DeviceProfile {
+                    device: zerorgb_core::device::DeviceId("p/drag".into()),
+                    lighting,
+                    fans: Default::default(),
+                    displays: Default::default(),
+                    settings: Default::default(),
+                    color_correction: Default::default(),
+                    flip: Default::default(),
+                },
+            ));
+        }
+        assert_eq!(std::fs::read_to_string(&cfg_path).unwrap(), before);
+
+        store.flush().unwrap();
+        let reloaded = ProfileStore::load(Some(cfg_path));
+        let dp = reloaded
+            .get(DEFAULT_PROFILE_ID)
+            .unwrap()
+            .devices
+            .into_iter()
+            .find(|d| d.device.as_str() == "p/drag")
+            .unwrap();
+        assert_eq!(
+            dp.lighting.get("argb0"),
+            Some(&zerorgb_core::lighting::LightingMode::Static {
+                color: zerorgb_core::Rgb::new(40, 0, 0),
+            })
+        );
         let _ = std::fs::remove_dir_all(dir);
     }
 }

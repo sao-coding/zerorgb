@@ -14,12 +14,6 @@ pub fn capture(rt: &Runtime) -> Result<Vec<DeviceProfile>> {
     };
     Ok(devs
         .into_iter()
-        .map(|d| DeviceProfile {
-            device: d.info.id,
-            lighting: d.lighting.into_iter().map(|(k, v)| (k, v.mode)).collect(),
-            fans: d.fans.into_iter().map(|(k, v)| (k, v.policy)).collect(),
-            displays: d.displays.into_iter().map(|(k, v)| (k, v.state)).collect(),
-            settings: d.settings,
-        })
+        .map(|d| DeviceProfile::from_snapshot(&d))
         .collect())
 }

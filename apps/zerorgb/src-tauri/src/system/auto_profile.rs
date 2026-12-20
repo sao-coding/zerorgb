@@ -145,6 +145,17 @@ impl AutoProfileManager {
         }
     }
 
+    /// Currently auto-applied profile id, if an auto-profile rule is active.
+    pub fn current_applied_id(&self) -> Option<String> {
+        self.inner
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .state
+            .auto_active
+            .as_ref()
+            .map(|a| a.applied_profile_id.clone())
+    }
+
     /// Called when the user manually applies a profile (UI or HTTP API).
     pub fn on_manual_profile_change(&self) {
         let mut guard = self
@@ -220,6 +231,7 @@ impl AutoProfileManager {
                         id = %profile.id,
                         "auto-profile: switched"
                     );
+                    let _apply = app_state.begin_apply();
                     let touched = apply::apply(rt, &profile);
                     profiles::emit_device_states(app, rt, &touched);
                 }
@@ -231,6 +243,7 @@ impl AutoProfileManager {
                         id = %profile.id,
                         "auto-profile: restored previous profile"
                     );
+                    let _apply = app_state.begin_apply();
                     let touched = apply::apply(rt, &profile);
                     profiles::emit_device_states(app, rt, &touched);
                 }

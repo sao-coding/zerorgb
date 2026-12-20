@@ -444,10 +444,10 @@ function M.set_display_brightness(dev, display_id, percent)
 	exchange(dev, build_header(CMD_BRIGHTNESS, { value }))
 end
 
--- The ring keeps its last frame. Upstream's own shutdown (StopPlay + brightness 0) is an explicit
--- "turn the screen off"; the brightness part is not done.
 -- A running H.264 stream and the overlay layer are stopped and removed so the next start finds a
--- quiet device (the last background picture stays on screen).
+-- quiet device, then the backlight goes to 0 (upstream's shutdown does the same) so the panel does
+-- not freeze on the last picture. The next start sends the saved brightness again (the worker
+-- always writes it after opening), which turns the backlight back on.
 function M.shutdown(dev)
 	if not initialized then
 		return
@@ -457,6 +457,7 @@ function M.shutdown(dev)
 		clear_overlay(dev)
 		overlay_active = false
 	end
+	exchange(dev, build_header(CMD_BRIGHTNESS, { 0 }))
 end
 
 return M

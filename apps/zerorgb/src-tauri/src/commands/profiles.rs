@@ -5,7 +5,7 @@ use zerorgb_api::ApiError;
 use crate::profiles::{self, apply, capture, ProfileMeta};
 use crate::state::AppState;
 
-const PROFILES_EVENT: &str = "zerorgb://profiles";
+pub(crate) const PROFILES_EVENT: &str = "zerorgb://profiles";
 
 fn notify(app: &AppHandle, state: &AppState) {
     let _ = app.emit(PROFILES_EVENT, state.profiles.changed_payload());
@@ -48,9 +48,11 @@ pub fn apply_profile(app: &AppHandle, state: &AppState, id: String) -> Result<()
     let profile = state.profiles.get(&id)?;
     let rt = state.runtime()?;
     state.auto_profile.on_manual_profile_change();
+    state.profiles.clear_seed_from_live();
+    state.profiles.set_active(Some(id))?;
+    let _apply = state.begin_apply();
     let touched = apply::apply(rt, &profile);
     profiles::emit_device_states(app, rt, &touched);
-    state.profiles.set_active(Some(id))?;
     notify(app, state);
     Ok(())
 }

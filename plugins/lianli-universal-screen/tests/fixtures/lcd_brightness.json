@@ -58,6 +58,9 @@
       },
       {
         "brightness": 100
+      },
+      {
+        "brightness": 0
       }
     ]
   }
