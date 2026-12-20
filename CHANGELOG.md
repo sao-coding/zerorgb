@@ -1,6 +1,13 @@
 # Changelog
 
 All notable changes to `zerorgb` will be documented in this file.
+## 0.3.1 (2026-12-20)
+
+### Fixes
+
+- Preserve saved device lighting/fan/display state across app restarts and improve ASUS Aura shutdown restore.
+- Prefer the higher plugin version when the same plugin ID exists across multiple plugin directories.
+
 ## 0.3.0 (2026-12-20)
 
 ### Features
