@@ -8224,7 +8224,7 @@ dependencies = [
 
 [[package]]
 name = "zerorgb-html"
-version = "0.2.0"
+version = "0.3.0-rc.0"
 dependencies = [
  "chrono",
  "image",
@@ -8241,7 +8241,7 @@ dependencies = [
 
 [[package]]
 name = "zerorgb-html-renderer"
-version = "0.2.0"
+version = "0.3.0-rc.0"
 dependencies = [
  "zerorgb-html",
 ]
