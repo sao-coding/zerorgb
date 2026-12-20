@@ -263,27 +263,6 @@ pub fn run() {
                     loop {
                         match rx.recv().await {
                             Ok(ev) => {
-                                if let zerorgb_api::Event::DeviceAdded(ref snap) = ev {
-                                    if let Some(st) = handle.try_state::<AppState>() {
-                                        if let (Some(rt), Some(active_id)) =
-                                            (&st.runtime, st.profiles.active())
-                                        {
-                                            if let Ok(profile) = st.profiles.get(&active_id) {
-                                                if profiles::apply::apply_device(
-                                                    rt,
-                                                    &profile,
-                                                    &snap.info.id,
-                                                ) {
-                                                    profiles::emit_device_states(
-                                                        &handle,
-                                                        rt,
-                                                        std::slice::from_ref(&snap.info.id),
-                                                    );
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
                                 let _ = handle.emit(EVENT_NAME, ev);
                             }
                             Err(RecvError::Lagged(_)) => {}
@@ -307,16 +286,6 @@ pub fn run() {
                             let _ = mgr.disable();
                         }
                     }
-                }
-            }
-            if let (Some(rt), Some(active_id)) = (&runtime, profiles.active()) {
-                if let Ok(profile) = profiles.get(&active_id) {
-                    let touched = profiles::apply::apply(rt, &profile);
-                    tracing::info!(
-                        "applied active profile {:?} to {} device(s) on startup",
-                        profile.name,
-                        touched.len()
-                    );
                 }
             }
             let locale = profiles.locale();

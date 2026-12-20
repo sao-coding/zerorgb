@@ -70,11 +70,353 @@ pub fn apply(rt: &Runtime, profile: &Profile) -> Vec<DeviceId> {
     touched
 }
 
-/// Apply only the entry for `device_id` in `profile`, used when a device enumerates after startup.
-pub fn apply_device(rt: &Runtime, profile: &Profile, device_id: &DeviceId) -> bool {
-    let Some(dp) = profile.devices.iter().find(|d| &d.device == device_id) else {
-        return false;
-    };
-    apply_device_profile(rt, &profile.name, dp);
-    true
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::profiles::store::ProfileStore;
+    use std::collections::BTreeMap;
+    use std::sync::{Arc, Mutex};
+    use std::time::{Duration, Instant};
+    use zerorgb_core::device::{DeviceInfo, DeviceType, ZoneInfo, ZoneKind};
+    use zerorgb_core::driver::{ClaimPlan, DeviceDriver, DriverFactory, OpenedEndpoint};
+    use zerorgb_core::lighting::{EffectParams, LightingMode};
+    use zerorgb_core::settings::DeviceSettings;
+    use zerorgb_core::transport::{HidBackend, HidDevice, HidDeviceInfo, TransportInfo};
+    use zerorgb_core::{LightingFrame, PlannedEndpoint, Rgb, PRIMARY_ROLE};
+    use zerorgb_runtime::RuntimeConfig;
+
+    const AURA_ID: &str = "community.asus-aura/9876543210";
+
+    struct FakeHid(HidDeviceInfo);
+
+    impl HidDevice for FakeHid {
+        fn info(&self) -> &HidDeviceInfo {
+            &self.0
+        }
+
+        fn write(&mut self, data: &[u8]) -> zerorgb_core::Result<usize> {
+            Ok(data.len())
+        }
+
+        fn send_feature_report(&mut self, _data: &[u8]) -> zerorgb_core::Result<()> {
+            Ok(())
+        }
+
+        fn get_feature_report(&mut self, _buf: &mut [u8]) -> zerorgb_core::Result<usize> {
+            Ok(0)
+        }
+
+        fn read_timeout(
+            &mut self,
+            _buf: &mut [u8],
+            _timeout_ms: i32,
+        ) -> zerorgb_core::Result<usize> {
+            Ok(0)
+        }
+    }
+
+    struct FakeHidBackend {
+        devices: Vec<HidDeviceInfo>,
+    }
+
+    impl HidBackend for FakeHidBackend {
+        fn name(&self) -> &'static str {
+            "fake"
+        }
+
+        fn enumerate(&self) -> zerorgb_core::Result<Vec<HidDeviceInfo>> {
+            Ok(self.devices.clone())
+        }
+
+        fn open(&self, info: &HidDeviceInfo) -> zerorgb_core::Result<Box<dyn HidDevice>> {
+            Ok(Box::new(FakeHid(info.clone())))
+        }
+    }
+
+    struct FakeAuraDriver {
+        info: DeviceInfo,
+        applied: Arc<Mutex<Vec<(String, LightingMode)>>>,
+    }
+
+    impl DeviceDriver for FakeAuraDriver {
+        fn info(&self) -> &DeviceInfo {
+            &self.info
+        }
+
+        fn render(&mut self, _frame: &LightingFrame) -> zerorgb_core::Result<()> {
+            Ok(())
+        }
+
+        fn apply_hardware_mode(
+            &mut self,
+            zone: &str,
+            mode: &LightingMode,
+        ) -> zerorgb_core::Result<bool> {
+            self.applied
+                .lock()
+                .unwrap()
+                .push((zone.to_owned(), mode.clone()));
+            Ok(matches!(
+                mode,
+                LightingMode::Off | LightingMode::Static { .. }
+            ))
+        }
+    }
+
+    struct FakeAuraFactory {
+        applied: Arc<Mutex<Vec<(String, LightingMode)>>>,
+    }
+
+    impl DriverFactory for FakeAuraFactory {
+        fn id(&self) -> &'static str {
+            "community.asus-aura"
+        }
+
+        fn matches(&self, primary: &TransportInfo) -> bool {
+            matches!(primary, TransportInfo::Hid(d) if d.vendor_id == 0x0B05)
+        }
+
+        fn plan(&self, primary: &TransportInfo, _unclaimed: &[TransportInfo]) -> Option<ClaimPlan> {
+            Some(ClaimPlan {
+                endpoints: vec![PlannedEndpoint {
+                    role: PRIMARY_ROLE.into(),
+                    info: primary.clone(),
+                    usb_interface: 0,
+                    i2c_address: 0,
+                    serial: Default::default(),
+                }],
+            })
+        }
+
+        fn device_id(&self, _plan: &ClaimPlan) -> DeviceId {
+            DeviceId(AURA_ID.into())
+        }
+
+        fn create(
+            &self,
+            _endpoints: Vec<OpenedEndpoint>,
+            _settings: &DeviceSettings,
+        ) -> zerorgb_core::Result<Box<dyn DeviceDriver>> {
+            Ok(Box::new(FakeAuraDriver {
+                info: DeviceInfo {
+                    id: DeviceId(AURA_ID.into()),
+                    plugin_id: "community.asus-aura".into(),
+                    name: "ASUS Aura Mainboard".into(),
+                    vendor: "ASUS".into(),
+                    device_type: Some(DeviceType::Motherboard),
+                    max_fps: 30,
+                    zones: vec![
+                        ZoneInfo {
+                            id: "argb0".into(),
+                            name: "ARGB Header 1".into(),
+                            led_count: 60,
+                            kind: ZoneKind::Linear,
+                            hardware_effects: vec![],
+                            animation_upload: None,
+                            realtime_whole: false,
+                            led_info: vec![],
+                            group: None,
+                            positions: None,
+                        },
+                        ZoneInfo {
+                            id: "argb1".into(),
+                            name: "ARGB Header 2".into(),
+                            led_count: 60,
+                            kind: ZoneKind::Linear,
+                            hardware_effects: vec![],
+                            animation_upload: None,
+                            realtime_whole: false,
+                            led_info: vec![],
+                            group: None,
+                            positions: None,
+                        },
+                    ],
+                    fans: vec![],
+                    displays: vec![],
+                    sensors: vec![],
+                    settings: vec![],
+                },
+                applied: Arc::clone(&self.applied),
+            }))
+        }
+    }
+
+    fn aura_hid_descriptor() -> HidDeviceInfo {
+        HidDeviceInfo {
+            path: "hid://aura-test".into(),
+            vendor_id: 0x0B05,
+            product_id: 0x19AF,
+            usage_page: 0xFF72,
+            usage: 0x00A1,
+            interface_number: 0,
+            serial_number: Some("9876543210".into()),
+            manufacturer: Some("ASUS".into()),
+            product: Some("AURA LED Controller".into()),
+        }
+    }
+
+    fn start_test_runtime(
+        state_path: std::path::PathBuf,
+        applied: Arc<Mutex<Vec<(String, LightingMode)>>>,
+    ) -> Arc<Runtime> {
+        let cfg = RuntimeConfig {
+            plugin_dirs: vec![],
+            state_path,
+            enable_hidapi: false,
+            enable_usb: false,
+            enable_gpu_i2c: false,
+            enable_smbus_ram: false,
+            enable_serial: false,
+            enable_virtual_demo: false,
+        };
+        let backend: Arc<dyn HidBackend> = Arc::new(FakeHidBackend {
+            devices: vec![aura_hid_descriptor()],
+        });
+        let factory: Arc<dyn DriverFactory> = Arc::new(FakeAuraFactory { applied });
+        let rt = Runtime::start_with(cfg, vec![backend], vec![], vec![factory], vec![]).unwrap();
+
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while Instant::now() < deadline {
+            if let Ok(Response::Devices(devs)) = rt.query(Query::Devices) {
+                if devs.iter().any(|d| d.info.id.as_str() == AURA_ID) {
+                    return rt;
+                }
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        panic!("test device did not appear");
+    }
+
+    #[test]
+    fn user_state_survives_restart_even_when_active_profile_has_default_color() {
+        let dir =
+            std::env::temp_dir().join(format!("zerorgb-aura-restore-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let state_path = dir.join("state.json");
+        let config_path = dir.join("config.json");
+
+        // 1. Seed a profile ("Default") with static #0080ff on argb0 and mark it active,
+        //    matching the real user config where an active profile still holds an older snapshot.
+        let store = ProfileStore::load(Some(config_path.clone()));
+        let mut default_lighting = BTreeMap::new();
+        default_lighting.insert(
+            "argb0".to_owned(),
+            LightingMode::Static {
+                color: Rgb::new(0x00, 0x80, 0xFF),
+            },
+        );
+        let default_meta = store
+            .save(
+                "Default".into(),
+                None,
+                vec![DeviceProfile {
+                    device: DeviceId(AURA_ID.into()),
+                    lighting: default_lighting,
+                    fans: BTreeMap::new(),
+                    displays: BTreeMap::new(),
+                    settings: BTreeMap::new(),
+                }],
+            )
+            .unwrap();
+        store.set_active(Some(default_meta.id.clone())).unwrap();
+
+        // 2. Session 1: start runtime, apply the profile, then change Aura Mainboard to a
+        //    different per-zone effect/color/brightness and stop (simulating app close).
+        let applied_1 = Arc::new(Mutex::new(Vec::new()));
+        let rt1 = start_test_runtime(state_path.clone(), Arc::clone(&applied_1));
+        let profile = store.get(&default_meta.id).unwrap();
+        apply(&rt1, &profile);
+
+        let user_argb0 = LightingMode::Effect {
+            effect: "rainbow_wave".into(),
+            params: EffectParams {
+                speed: 75,
+                smoothness: 10,
+                brightness: 60,
+                reverse: false,
+                colors: vec![Rgb::new(0xFF, 0x00, 0x40)],
+                values: BTreeMap::new(),
+            },
+        };
+        let user_argb1 = LightingMode::Static {
+            color: Rgb::new(0x11, 0xCC, 0x33),
+        };
+        rt1.execute(
+            Command::SetLighting {
+                target: Target::Zone {
+                    device: DeviceId(AURA_ID.into()),
+                    zone: "argb0".into(),
+                },
+                mode: user_argb0.clone(),
+                ttl_secs: None,
+            },
+            Origin::Ui,
+        )
+        .unwrap();
+        rt1.execute(
+            Command::SetLighting {
+                target: Target::Zone {
+                    device: DeviceId(AURA_ID.into()),
+                    zone: "argb1".into(),
+                },
+                mode: user_argb1.clone(),
+                ttl_secs: None,
+            },
+            Origin::Ui,
+        )
+        .unwrap();
+        rt1.shutdown();
+
+        // 3. Session 2: reload config.json (active_profile is still "p_default") and restart
+        //    runtime on the same state.json. The saved user state must be restored, not #0080ff.
+        let reloaded_store = ProfileStore::load(Some(config_path));
+        assert_eq!(
+            reloaded_store.active().as_deref(),
+            Some(default_meta.id.as_str())
+        );
+
+        let applied_2 = Arc::new(Mutex::new(Vec::new()));
+        let rt2 = start_test_runtime(state_path, Arc::clone(&applied_2));
+
+        let Response::Devices(devs) = rt2.query(Query::Devices).unwrap() else {
+            panic!("expected devices response");
+        };
+        let aura = devs
+            .iter()
+            .find(|d| d.info.id.as_str() == AURA_ID)
+            .expect("aura device present after restart");
+        assert_eq!(aura.lighting.get("argb0").unwrap().mode, user_argb0);
+        assert_eq!(aura.lighting.get("argb1").unwrap().mode, user_argb1);
+
+        // Also confirm the driver itself never received static #0080ff on startup.
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while Instant::now() < deadline {
+            if applied_2
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|(z, m)| z == "argb1" && m == &user_argb1)
+            {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let calls = applied_2.lock().unwrap();
+        assert!(
+            !calls.iter().any(|(z, m)| {
+                z == "argb0"
+                    && matches!(m, LightingMode::Static { color } if *color == Rgb::new(0x00, 0x80, 0xFF))
+            }),
+            "startup must not overwrite saved state with active profile's #0080ff: {calls:?}"
+        );
+        assert!(
+            calls.iter().any(|(z, m)| z == "argb1" && m == &user_argb1),
+            "driver should receive restored argb1 state: {calls:?}"
+        );
+
+        drop(calls);
+        rt2.shutdown();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
