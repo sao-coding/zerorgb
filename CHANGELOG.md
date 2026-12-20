@@ -1,6 +1,28 @@
 # Changelog
 
 All notable changes to `zerorgb` will be documented in this file.
+## 0.3.0 (2026-12-20)
+
+### Features
+
+- Add two plugins ported from OpenRGB: Gigabyte RGB Fusion 2 USB motherboard lighting (IT8297 / IT5702: D_LED headers per LED, on-board LEDs, hardware effects, board layout and LED count settings) and Logitech HID++ 2.0 per-key keyboards on a LIGHTSPEED receiver (PRO X TKL tested; per-key editor with ANSI / ISO layouts, pauses while the keyboard sleeps and takes the lighting back when it wakes).
+- Add a Custom Canvas mode for LCD screens (AIO pump heads, Lian Li fan and 8.8" screens). You build the screen from layers you can drag, resize and reorder: images and GIFs, text, sensor numbers, rings, progress bars, value cards, a clock and a date. The editor preview is the real rendered output. It also ships starter templates for wide, square and round screens, saves your designs with thumbnails, and can apply a design to every screen of the same size. Sensor values on gauges, panels and canvases now glide to the new value instead of jumping, digits no longer shift sideways when they change, and temperatures are shown as ℃.
+- Lighting page polish: effects now sit in an even grid below the Off / Static / Effect tabs, and a device's zones (and fan groups) can be picked straight from the device list. Colors use a new picker with a saturation/brightness area, hue slider, hex input and presets, and you can save your own colors (up to 16). Saved and recent colors are kept in `config.json`, and Settings shows where that file lives with a button to open the folder.
+- Add the Music effect, which makes lights react to whatever your PC is playing (spectrum bars from the default output device). It adds a SignalHub: audio capture runs only while a Music effect is active, and nothing audio-related runs otherwise. Also adds a VU Meter effect (mirrored level bar with a slowly falling peak; per-column bars on matrix zones) and a per-effect Smoothness setting for both audio effects.
+- Read the CPU temperature and motherboard fan speeds through PawnIO, and remove the HWiNFO sensor reader. `system:cpu.temp` now comes from the CPU itself (AMD Zen and Intel), and `mobo:fan<N>.rpm` reads fans on Nuvoton NCT6779D–NCT6799D Super-IO chips (read-only; the BIOS keeps controlling them). Both need PawnIO and Administrator. The fan curve mode is hidden in the UI for now.
+- Add the Screen Mirror effect: ambient lighting that follows the colors of your primary display (DXGI Desktop Duplication, reduced to a 64x36 grid on the GPU; capture runs only while a Screen Mirror effect is active). Add serial (USB-to-COM) device support for plugins, and a Skydimo plugin for monitor backlight strips (tested layout: SK0134), which tells Screen Mirror where each LED sits around the screen. Zones can now declare per-LED screen positions.
+- Explain why the CPU temperature and motherboard fan speed sensors are unavailable (PawnIO not installed, not running as administrator, or unsupported hardware) in the gauge and panel sensor pickers.
+- Add effect plugins and bundle the Skydimo effect set (54 effects, ported from the Skydimo effect plugins, GPL-2.0-or-later): scripts run on a Skydimo-compatible Luau API, with generic parameters (sliders, toggles, selects, colors and color lists, grouped, with dependencies and "restore defaults") rendered by the lighting editor and stored per effect. Zones with per-LED positions are drawn as a sparse matrix. Screen Mirror (now the ported one, with black-bar crop, gamma, color temperature, RGB calibration, blur and saturation) can pick the monitor and a capture region, audio effects can pick the audio output device, and devices get "flip horizontal / vertical" for matrix and positioned zones.
+
+#### Show effect names, parameter labels and group titles in the app language, and render the effect parameters in the lighting workspace. The monitor list uses the EDID monitor names. Screen Mirror gets a "select area" button that opens a drag overlay over the chosen monitor (DPI aware) to fill in the capture region. New bundled effect: Hypnotic Plasma (original implementation).
+
+Screen Mirror also gets capture-region presets (full screen, 21:9, 2.39:1, 16:9, 4:3, and a 21:9 film inside a centred 16:9 picture) that are resolved against the monitor's real resolution while capturing.
+
+### Fixes
+
+- Fix two lighting devices. A Skydimo strip with a static colour no longer turns off after a moment: the colour is now sent again every half second while nothing else changes. ENE Aura RAM (for example TeamGroup T-Force DDR5) can be controlled again after the app was closed or killed while a software effect was running: the sticks stay in a "direct" state that ignored static colours and hardware effects, and the driver now reads that state when it starts.
+- Move the "App updates" section from Settings → General to Settings → About.
+
 ## 0.3.0-rc.0 (2026-12-19)
 
 ### Features
