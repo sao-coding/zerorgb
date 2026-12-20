@@ -263,6 +263,74 @@ pub fn run() {
                     loop {
                         match rx.recv().await {
                             Ok(ev) => {
+                                match ev {
+                                    zerorgb_api::Event::DeviceAdded(ref snap) => {
+                                        if let Some(st) = handle.try_state::<AppState>() {
+                                            if let Some(rt) = &st.runtime {
+                                                let target_id = st
+                                                    .auto_profile
+                                                    .current_applied_id()
+                                                    .or_else(|| st.profiles.active());
+                                                if let Some(active_id) = target_id {
+                                                    if st.profiles.needs_seed_from_live()
+                                                        || !st
+                                                            .profiles
+                                                            .has_device(&active_id, &snap.info.id)
+                                                    {
+                                                        if let Ok(true) = st.profiles.upsert_device(
+                                                            &active_id,
+                                                            profiles::types::DeviceProfile::from_snapshot(snap),
+                                                        ) {
+                                                            let _ = handle.emit(
+                                                                commands::profiles::PROFILES_EVENT,
+                                                                st.profiles.changed_payload(),
+                                                            );
+                                                        }
+                                                    } else if let Ok(profile) =
+                                                        st.profiles.get(&active_id)
+                                                    {
+                                                        let _apply = st.begin_apply();
+                                                        if profiles::apply::apply_device(
+                                                            rt,
+                                                            &profile,
+                                                            &snap.info.id,
+                                                        ) {
+                                                            profiles::emit_device_states(
+                                                                &handle,
+                                                                rt,
+                                                                std::slice::from_ref(&snap.info.id),
+                                                            );
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                    zerorgb_api::Event::StateChanged(ref snap) => {
+                                        if let Some(st) = handle.try_state::<AppState>() {
+                                            if st.apply_depth.load(std::sync::atomic::Ordering::Acquire)
+                                                == 0
+                                            {
+                                                let target_id = st
+                                                    .auto_profile
+                                                    .current_applied_id()
+                                                    .or_else(|| st.profiles.active());
+                                                if let Some(active_id) = target_id {
+                                                    if let Ok(true) = st.profiles.upsert_device(
+                                                        &active_id,
+                                                        profiles::types::DeviceProfile::from_snapshot(snap),
+                                                    ) {
+                                                        let _ = handle.emit(
+                                                            commands::profiles::PROFILES_EVENT,
+                                                            st.profiles.changed_payload(),
+                                                        );
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                    _ => {}
+                                }
                                 let _ = handle.emit(EVENT_NAME, ev);
                             }
                             Err(RecvError::Lagged(_)) => {}
@@ -285,6 +353,22 @@ pub fn run() {
                         } else {
                             let _ = mgr.disable();
                         }
+                    }
+                }
+            }
+            if let Some(rt) = &runtime {
+                if profiles.needs_seed_from_live() {
+                    if let Ok(devices) = profiles::capture::capture(rt) {
+                        let _ = profiles.seed_default_if_needed(devices);
+                    }
+                } else if let Some(active_id) = profiles.active() {
+                    if let Ok(profile) = profiles.get(&active_id) {
+                        let touched = profiles::apply::apply(rt, &profile);
+                        tracing::info!(
+                            "applied active profile {:?} to {} device(s) on startup",
+                            profile.name,
+                            touched.len()
+                        );
                     }
                 }
             }
@@ -400,6 +484,7 @@ pub fn run() {
                 mqtt,
                 http,
                 openrgb,
+                apply_depth: std::sync::atomic::AtomicUsize::new(0),
             });
 
             if has_runtime {

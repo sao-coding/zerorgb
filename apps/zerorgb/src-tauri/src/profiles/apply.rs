@@ -38,13 +38,23 @@ fn apply_device_profile(rt: &Runtime, profile_name: &str, dp: &DeviceProfile) {
         });
     }
     for (display, state) in &dp.displays {
+        let mut resolved = state.clone();
+        crate::commands::canvases::resolve_mode_asset_paths(&mut resolved.mode);
         run(Command::SetDisplay {
             device: device.clone(),
             display: display.clone(),
-            state: state.clone(),
+            state: resolved,
             ttl_secs: None,
         });
     }
+    run(Command::SetColorCorrection {
+        device: device.clone(),
+        correction: dp.color_correction,
+    });
+    run(Command::SetZoneFlip {
+        device,
+        flip: dp.flip,
+    });
 }
 
 /// Apply a profile via commands (user layer, no TTL). Absent devices are skipped; individual
@@ -70,6 +80,15 @@ pub fn apply(rt: &Runtime, profile: &Profile) -> Vec<DeviceId> {
     touched
 }
 
+/// Apply only the entry for `device_id` in `profile`, used when a device enumerates after startup.
+pub fn apply_device(rt: &Runtime, profile: &Profile, device_id: &DeviceId) -> bool {
+    let Some(dp) = profile.devices.iter().find(|d| &d.device == device_id) else {
+        return false;
+    };
+    apply_device_profile(rt, &profile.name, dp);
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -78,6 +97,7 @@ mod tests {
     use std::sync::{Arc, Mutex};
     use std::time::{Duration, Instant};
     use zerorgb_core::device::{DeviceInfo, DeviceType, ZoneInfo, ZoneKind};
+    use zerorgb_core::display::{DisplayInfo, DisplayMode, DisplayState, ImageFormat};
     use zerorgb_core::driver::{ClaimPlan, DeviceDriver, DriverFactory, OpenedEndpoint};
     use zerorgb_core::lighting::{EffectParams, LightingMode};
     use zerorgb_core::settings::DeviceSettings;
@@ -232,7 +252,20 @@ mod tests {
                         },
                     ],
                     fans: vec![],
-                    displays: vec![],
+                    displays: vec![DisplayInfo {
+                        id: "lcd".into(),
+                        name: "LCD".into(),
+                        width: 16,
+                        height: 16,
+                        shape: Default::default(),
+                        format: ImageFormat::Rgb888,
+                        max_fps: 20,
+                        max_bytes: None,
+                        has_brightness: true,
+                        keepalive_ms: None,
+                        rotation_offset: 0,
+                        layers: None,
+                    }],
                     sensors: vec![],
                     settings: vec![],
                 },
@@ -316,6 +349,8 @@ mod tests {
                     fans: BTreeMap::new(),
                     displays: BTreeMap::new(),
                     settings: BTreeMap::new(),
+                    color_correction: Default::default(),
+                    flip: Default::default(),
                 }],
             )
             .unwrap();
@@ -416,6 +451,162 @@ mod tests {
         );
 
         drop(calls);
+        rt2.shutdown();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn auto_save_switch_apply_and_hotplug_cover_effects_zones_brightness_and_screens() {
+        let dir =
+            std::env::temp_dir().join(format!("zerorgb-profile-full-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let state_path = dir.join("state.json");
+        let config_path = dir.join("config.json");
+
+        let store = ProfileStore::load(Some(config_path.clone()));
+        assert_eq!(
+            store.active().as_deref(),
+            Some(crate::profiles::store::DEFAULT_PROFILE_ID)
+        );
+
+        let applied_1 = Arc::new(Mutex::new(Vec::new()));
+        let rt1 = start_test_runtime(state_path.clone(), Arc::clone(&applied_1));
+
+        // Edit effects, per-zone colors, brightness, and screen in Default and auto-save.
+        let fx_argb0 = LightingMode::Effect {
+            effect: "rainbow_wave".into(),
+            params: EffectParams {
+                speed: 80,
+                smoothness: 12,
+                brightness: 45,
+                reverse: true,
+                colors: vec![Rgb::new(0xFF, 0x22, 0x00)],
+                values: BTreeMap::new(),
+            },
+        };
+        let static_argb1 = LightingMode::Static {
+            color: Rgb::new(0x22, 0xDD, 0x88),
+        };
+        let screen_state = DisplayState {
+            mode: DisplayMode::Color {
+                color: Rgb::new(0x10, 0x20, 0x30),
+            },
+            brightness: 55,
+            rotation: 90,
+            hardware_layers: None,
+        };
+        rt1.execute(
+            Command::SetLighting {
+                target: Target::Zone {
+                    device: DeviceId(AURA_ID.into()),
+                    zone: "argb0".into(),
+                },
+                mode: fx_argb0.clone(),
+                ttl_secs: None,
+            },
+            Origin::Ui,
+        )
+        .unwrap();
+        rt1.execute(
+            Command::SetLighting {
+                target: Target::Zone {
+                    device: DeviceId(AURA_ID.into()),
+                    zone: "argb1".into(),
+                },
+                mode: static_argb1.clone(),
+                ttl_secs: None,
+            },
+            Origin::Ui,
+        )
+        .unwrap();
+        rt1.execute(
+            Command::SetDisplay {
+                device: DeviceId(AURA_ID.into()),
+                display: "lcd".into(),
+                state: screen_state.clone(),
+                ttl_secs: None,
+            },
+            Origin::Ui,
+        )
+        .unwrap();
+
+        let captured = crate::profiles::capture::capture(&rt1).unwrap();
+        for dp in captured {
+            store
+                .upsert_device(crate::profiles::store::DEFAULT_PROFILE_ID, dp)
+                .unwrap();
+        }
+
+        // Save as new profile ("Gaming"), which becomes active, then modify argb1 to another color.
+        let gaming_meta = store
+            .save(
+                "Gaming".into(),
+                None,
+                crate::profiles::capture::capture(&rt1).unwrap(),
+            )
+            .unwrap();
+        assert_eq!(store.active().as_deref(), Some(gaming_meta.id.as_str()));
+
+        let gaming_argb1 = LightingMode::Static {
+            color: Rgb::new(0xAA, 0x00, 0xFF),
+        };
+        rt1.execute(
+            Command::SetLighting {
+                target: Target::Zone {
+                    device: DeviceId(AURA_ID.into()),
+                    zone: "argb1".into(),
+                },
+                mode: gaming_argb1.clone(),
+                ttl_secs: None,
+            },
+            Origin::Ui,
+        )
+        .unwrap();
+        for dp in crate::profiles::capture::capture(&rt1).unwrap() {
+            store.upsert_device(&gaming_meta.id, dp).unwrap();
+        }
+
+        // Switch back to Default and verify apply() updates all zones, brightness, and screen.
+        let default_profile = store
+            .get(crate::profiles::store::DEFAULT_PROFILE_ID)
+            .unwrap();
+        store
+            .set_active(Some(crate::profiles::store::DEFAULT_PROFILE_ID.into()))
+            .unwrap();
+        let touched = apply(&rt1, &default_profile);
+        assert_eq!(touched, vec![DeviceId(AURA_ID.into())]);
+
+        let Response::Devices(devs) = rt1.query(Query::Devices).unwrap() else {
+            panic!("expected devices");
+        };
+        let aura = devs.iter().find(|d| d.info.id.as_str() == AURA_ID).unwrap();
+        assert_eq!(aura.lighting.get("argb0").unwrap().mode, fx_argb0);
+        assert_eq!(aura.lighting.get("argb1").unwrap().mode, static_argb1);
+        assert_eq!(aura.displays.get("lcd").unwrap().state, screen_state);
+        rt1.shutdown();
+
+        // Switch to Gaming in config, restart runtime, and verify hot-plug apply_device() applies Gaming.
+        let reloaded = ProfileStore::load(Some(config_path));
+        reloaded.set_active(Some(gaming_meta.id.clone())).unwrap();
+        let gaming_profile = reloaded.get(&gaming_meta.id).unwrap();
+
+        let applied_2 = Arc::new(Mutex::new(Vec::new()));
+        let rt2 = start_test_runtime(state_path, Arc::clone(&applied_2));
+        assert!(apply_device(
+            &rt2,
+            &gaming_profile,
+            &DeviceId(AURA_ID.into())
+        ));
+
+        let Response::Devices(devs2) = rt2.query(Query::Devices).unwrap() else {
+            panic!("expected devices");
+        };
+        let aura2 = devs2
+            .iter()
+            .find(|d| d.info.id.as_str() == AURA_ID)
+            .unwrap();
+        assert_eq!(aura2.lighting.get("argb1").unwrap().mode, gaming_argb1);
         rt2.shutdown();
         let _ = std::fs::remove_dir_all(&dir);
     }
