@@ -23,7 +23,9 @@ jobs:
     name: changes
     runs-on: ubuntu-latest
     outputs:
-      code: ${{ steps.diff.outputs.code }}
+      frontend: ${{ steps.diff.outputs.frontend }}
+      rust: ${{ steps.diff.outputs.rust }}
+      plugins: ${{ steps.diff.outputs.plugins }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -34,18 +36,42 @@ jobs:
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
+          BEFORE: ${{ github.event.before }}
+          SHA: ${{ github.sha }}
         run: |
-          docs='^((README|CONTRIBUTING|SECURITY|CHANGELOG)[^/]*\.md|LICENSE|docs/.*|\.changeset/.*|\.github/assets/.*|\.github/ISSUE_TEMPLATE/.*)$'
-          if [ "$EVENT" != pull_request ] || git diff --name-only "$BASE...$HEAD" | grep -qvE "$docs"; then
-            echo code=true >> "$GITHUB_OUTPUT"
+          if [ "$EVENT" = pull_request ]; then
+            files=$(git diff --name-only "$BASE...$HEAD")
+          elif [ "$EVENT" = push ] && [ -n "$BEFORE" ] && [ "$BEFORE" != "0000000000000000000000000000000000000000" ]; then
+            files=$(git diff --name-only "$BEFORE..$SHA")
           else
-            echo code=false >> "$GITHUB_OUTPUT"
+            echo frontend=true >> "$GITHUB_OUTPUT"
+            echo rust=true >> "$GITHUB_OUTPUT"
+            echo plugins=true >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if echo "$files" | grep -qE '^(apps/zerorgb/(src/|index\.html|package.*\.json|tsconfig.*\.json|vite\.config\.|\.ox)|\.github/workflows/ci\.yml)'; then
+            echo frontend=true >> "$GITHUB_OUTPUT"
+          else
+            echo frontend=false >> "$GITHUB_OUTPUT"
+          fi
+
+          if echo "$files" | grep -qE '^(crates/|apps/zerorgb/src-tauri/|apps/zerorgb-cli/|tools/[^/]+/|Cargo\.(toml|lock)|rust-toolchain\.toml|\.github/workflows/ci\.yml)'; then
+            echo rust=true >> "$GITHUB_OUTPUT"
+          else
+            echo rust=false >> "$GITHUB_OUTPUT"
+          fi
+
+          if echo "$files" | grep -qE '^(plugins/|examples/plugins/|crates/zerorgb-plugin-host/|tools/check-plugins\.sh|\.github/workflows/ci\.yml)'; then
+            echo plugins=true >> "$GITHUB_OUTPUT"
+          else
+            echo plugins=false >> "$GITHUB_OUTPUT"
           fi
 
   frontend:
     name: frontend (oxfmt · oxlint · tsc · vitest · vite)
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -73,7 +99,7 @@ jobs:
   lint:
     name: fmt · clippy
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.rust == 'true'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -99,9 +125,9 @@ jobs:
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
 
   test:
-    name: test · plugins
+    name: unit tests
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.rust == 'true'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -126,6 +152,22 @@ jobs:
           tool: cargo-nextest
       - name: unit tests
         run: cargo nextest run --locked --workspace --lib --bins
+
+  plugins:
+    name: plugin golden packet tests
+    needs: changes
+    if: needs.changes.outputs.plugins == 'true'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: toolchain (rust-toolchain.toml)
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: plugins
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: plugin golden packet tests
         shell: bash
         run: bash tools/check-plugins.sh
