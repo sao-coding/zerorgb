@@ -94,6 +94,12 @@ pub trait DeviceDriver: Send {
         Err(crate::Error::Unsupported("display layers".into()))
     }
 
+    /// Cumulative USB time spent in endpoint writes, reply reads and post-reply flush reads
+    /// since the last call (the counters restart). `None` when the driver does not track it.
+    fn take_io_timing(&mut self) -> Option<IoTiming> {
+        None
+    }
+
     /// Push a full-frame transparent PNG overlay (`width x height` in native orientation).
     fn display_overlay_png(&mut self, _display: &str, _png: &[u8]) -> Result<()> {
         Err(crate::Error::Unsupported("display layers".into()))
@@ -190,6 +196,14 @@ pub struct OpenedEndpoint {
 
 /// Something that can claim endpoints (HID interfaces / USB devices) and produce drivers
 /// (one factory per plugin).
+/// Time a driver spent in USB endpoint I/O, split by phase.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct IoTiming {
+    pub write: std::time::Duration,
+    pub read: std::time::Duration,
+    pub flush: std::time::Duration,
+}
+
 pub trait DriverFactory: Send + Sync {
     /// Plugin id, e.g. "example.virtual-strip".
     fn id(&self) -> &str;

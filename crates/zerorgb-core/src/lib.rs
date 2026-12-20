@@ -29,7 +29,7 @@ pub use device::{
     ZoneKind,
 };
 pub use driver::{
-    ClaimPlan, DeviceDriver, DriverFactory, LightingFrame, LoopAnimation, OpenedEndpoint,
+    ClaimPlan, DeviceDriver, DriverFactory, IoTiming, LightingFrame, LoopAnimation, OpenedEndpoint,
     PlannedEndpoint, PRIMARY_ROLE,
 };
 pub use error::{Error, Result};

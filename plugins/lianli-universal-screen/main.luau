@@ -111,7 +111,7 @@ end
 -- ref: usb.rs read_flush: drain whatever else the device queued.
 local function flush(dev)
 	for _ = 1, FLUSH_MAX_READS do
-		if #dev:read_ep(EP_IN, REPLY_READ_LEN, FLUSH_TIMEOUT_MS) == 0 then
+		if #dev:read_ep(EP_IN, REPLY_READ_LEN, FLUSH_TIMEOUT_MS, true) == 0 then
 			return
 		end
 	end
@@ -167,12 +167,29 @@ local function clear_overlay(dev)
 	end
 end
 
+-- ref: core.rs wait_buffer(threshold = 2). Stops early when the device does not answer.
+local function wait_buffer(dev)
+	for _ = 1, MAX_BUFFER_POLLS do
+		local level = buffer_level(exchange(dev, build_header(CMD_QUERY_BLOCK, nil)))
+		if level == nil or level <= READY_LEVEL then
+			return
+		end
+		zrgb.sleep(POLL_INTERVAL_MS)
+	end
+end
+
 local function ensure_init(dev)
 	if initialized then
 		return
 	end
+	-- Takeover: a previous run (or L-Connect) may have left an H.264 stream playing or its
+	-- buffer filled. Stop it, wait until the device's buffer is drained, and forget our own
+	-- stream/overlay state, before the first frame.
 	exchange(dev, build_header(CMD_STOP_PLAY, nil))
 	zrgb.sleep(WAKE_STEP_MS)
+	h264_active = false
+	overlay_active = false
+	wait_buffer(dev)
 
 	local ver = exchange(dev, build_header(CMD_GET_VER, nil))
 	if #ver > 8 then
@@ -194,17 +211,6 @@ local function ensure_init(dev)
 	exchange(dev, build_header(CMD_STOP_CLOCK, { 0 }))
 	clear_overlay(dev)
 	initialized = true
-end
-
--- ref: core.rs wait_buffer(threshold = 2). Stops early when the device does not answer.
-local function wait_buffer(dev)
-	for _ = 1, MAX_BUFFER_POLLS do
-		local level = buffer_level(exchange(dev, build_header(CMD_QUERY_BLOCK, nil)))
-		if level == nil or level <= READY_LEVEL then
-			return
-		end
-		zrgb.sleep(POLL_INTERVAL_MS)
-	end
 end
 
 -- ref: core.rs send_frame(): 512-byte header (command 0x65, payload size as u32 big endian at
@@ -438,8 +444,19 @@ function M.set_display_brightness(dev, display_id, percent)
 	exchange(dev, build_header(CMD_BRIGHTNESS, { value }))
 end
 
--- Nothing is sent: the ring keeps its last frame and the screen keeps showing the last frame at its current brightness. Upstream's
--- own shutdown (StopPlay + brightness 0) is an explicit "turn the screen off" and is not done.
-function M.shutdown(dev) end
+-- The ring keeps its last frame. Upstream's own shutdown (StopPlay + brightness 0) is an explicit
+-- "turn the screen off"; the brightness part is not done.
+-- A running H.264 stream and the overlay layer are stopped and removed so the next start finds a
+-- quiet device (the last background picture stays on screen).
+function M.shutdown(dev)
+	if not initialized then
+		return
+	end
+	stop_h264_if_active(dev)
+	if overlay_active then
+		clear_overlay(dev)
+		overlay_active = false
+	end
+end
 
 return M

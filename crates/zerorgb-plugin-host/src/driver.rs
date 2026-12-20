@@ -1221,6 +1221,10 @@ impl DeviceDriver for PluginDriver {
         )
     }
 
+    fn take_io_timing(&mut self) -> Option<zerorgb_core::IoTiming> {
+        crate::vm::take_io_timing(&self.dev)
+    }
+
     fn display_overlay_png(&mut self, display: &str, png: &[u8]) -> Result<()> {
         let info = self
             .info

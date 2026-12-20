@@ -659,6 +659,9 @@ fn pump_displays(
             let png = run.pending_overlay.take().expect("checked Some");
             let sent_at = Instant::now();
             let res = guarded(|| ctx.driver.display_overlay_png(screen, &png));
+            if let Some(t) = ctx.driver.take_io_timing() {
+                run.stats.add_io(t);
+            }
             match res {
                 Ok(()) => {
                     run.layers_active = true;
@@ -1154,11 +1157,18 @@ struct SendStats {
     max: Duration,
     h264_chunks: u32,
     bg_fps: u8,
+    io: zerorgb_core::IoTiming,
 }
 
 const SEND_STATS_WINDOW: Duration = Duration::from_secs(10);
 
 impl SendStats {
+    fn add_io(&mut self, t: zerorgb_core::IoTiming) {
+        self.io.write += t.write;
+        self.io.read += t.read;
+        self.io.flush += t.flush;
+    }
+
     fn record_h264_chunk(&mut self, bg_fps: u8) {
         self.since.get_or_insert_with(Instant::now);
         self.h264_chunks += 1;
@@ -1179,7 +1189,7 @@ impl SendStats {
                 return;
             }
             tracing::info!(
-                "{device}: display {screen}: {} frames in {:.1}s = {:.1} fps, send avg {:.1} ms max {:.1} ms, avg {} KiB (h264 chunks {}, bg_fps {})",
+                "{device}: display {screen}: {} frames in {:.1}s = {:.1} fps, send avg {:.1} ms max {:.1} ms, avg {} KiB (h264 chunks {}, bg_fps {}; per send: write {:.1} ms, reply {:.1} ms, flush {:.1} ms)",
                 self.frames,
                 window.as_secs_f64(),
                 f64::from(self.frames) / window.as_secs_f64(),
@@ -1188,6 +1198,9 @@ impl SendStats {
                 self.bytes / u64::from(self.frames) / 1024,
                 self.h264_chunks,
                 self.bg_fps,
+                self.io.write.as_secs_f64() * 1000.0 / f64::from(self.frames),
+                self.io.read.as_secs_f64() * 1000.0 / f64::from(self.frames),
+                self.io.flush.as_secs_f64() * 1000.0 / f64::from(self.frames),
             );
             *self = Self::default();
         }
