@@ -1,5 +1,5 @@
 {
-  "description": "The frame acknowledgement reports buffer level 5 (> 3) and every QueryBlock reply stays at 5: the plugin polls 8 times and goes on.",
+  "description": "The frame acknowledgement reports buffer level 5 (> 3) and every QueryBlock reply stays at 5: the plugin polls 8 times after the frame and 8 times while taking over the device at init, and goes on.",
   "endpoints": [
     {
       "transport": "usb",
@@ -43,6 +43,7 @@
     }
   ],
   "golden": {
+    "init_polls": 8,
     "steps": [
       {
         "image": "tests/data/small64.jpg",

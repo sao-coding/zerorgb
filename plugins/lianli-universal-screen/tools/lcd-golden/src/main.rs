@@ -87,7 +87,7 @@ fn gen(fixture: &str) -> Vec<String> {
     let dir = plugin_dir(fixture);
     let mut out = Vec::new();
     let mut b = PacketBuilder::new(0);
-    let mut emit = |b: &mut PacketBuilder, step: &str, packets: &[Vec<u8>], payload: Option<&[u8]>, out: &mut Vec<String>| {
+    let emit = |b: &mut PacketBuilder, step: &str, packets: &[Vec<u8>], payload: Option<&[u8]>, out: &mut Vec<String>| {
         let built = std::mem::take(&mut b.log);
         assert_eq!(built.len(), packets.len());
         for (bt, p) in built.iter().zip(packets) {
@@ -104,7 +104,17 @@ fn gen(fixture: &str) -> Vec<String> {
         }
     };
     // The plugin initialises the screen in `init`, right after opening, as upstream does.
-    let p = init_packets(&mut b);
+    // Takeover (ensure_init): StopPlay, then QueryBlock polls until the buffer is drained, then the
+    // upstream init. `golden.init_polls` (default 1) is how many polls the scripted replies force.
+    let init_polls = v["golden"].get("init_polls").and_then(Value::as_u64).unwrap_or(1);
+    let mut p = vec![b.stop_play_header_winusb()];
+    for _ in 0..init_polls {
+        p.push(poll_packet(&mut b));
+    }
+    p.push(b.get_ver_header_winusb());
+    p.push(b.frame_rate_header_winusb(120));
+    p.push(b.get_h264_block_header_winusb());
+    p.push(b.stop_clock_header_winusb());
     emit(&mut b, "init", &p, None, &mut out);
     // ref: core.rs clear_layers(): transparent PNG (command 0x66) right after the init sequence.
     let png = std::fs::read(dir.join("tests/data/clear480x1920.png")).unwrap();
