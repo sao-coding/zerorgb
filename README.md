@@ -1,6 +1,5 @@
 <div align="center">
-  <img src="apps/zerorgb/logo.svg" alt="zerorgb logo" width="84" height="84" />
-  <h1>zerorgb</h1>
+  <img src="docs/images/hero.png" alt="zerorgb" width="100%" />
   <p><strong>Lightweight Windows RGB lighting control, with fan and LCD support on some devices. Hardware support is written as sandboxed Luau plugins.</strong></p>
   <p><strong>English</strong> | <a href="README.zh-TW.md">繁體中文</a> | <a href="README.zh-CN.md">简体中文</a></p>
   <p>
@@ -15,14 +14,6 @@ zerorgb is lighting-first. Which devices it controls depends on the plugins; the
 
 > [!NOTE]
 > v0.3, under active development.
-
-<table>
-  <tr>
-    <td align="center" width="33%"><img src="docs/images/ui-lighting.png" alt="Lighting" /><br /><sub>Lighting</sub></td>
-    <td align="center" width="33%"><img src="docs/images/ui-displays.png" alt="LCD displays" /><br /><sub>LCD displays</sub></td>
-    <td align="center" width="33%"><img src="docs/images/ui-fans.png" alt="Fans" /><br /><sub>Fans</sub></td>
-  </tr>
-</table>
 
 ## Install
 

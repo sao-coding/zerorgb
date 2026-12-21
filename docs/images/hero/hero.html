@@ -1,0 +1,31 @@
+<!doctype html>
+<!-- README hero: lighting.png is the app window (1296x839) on the test PC, cropped to the window frame here.
+     Render: msedge --headless --hide-scrollbars --screenshot=..\hero.png --window-size=1280,640 --force-device-scale-factor=2 hero.html -->
+<html><head><meta charset="utf-8"><style>
+*{margin:0;box-sizing:border-box}
+html,body{width:1280px;height:640px;overflow:hidden}
+body{background:#0e0f13;color:#e8e9ee;font-family:"Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;display:flex;align-items:center;padding:0 0 0 72px;position:relative}
+.text{width:400px;flex:none}
+.brand{display:flex;align-items:center;gap:14px;margin-bottom:28px}
+.brand img{width:52px;height:52px}
+.brand span{font-size:40px;font-weight:650;letter-spacing:-.5px}
+h1{font-size:30px;line-height:1.25;font-weight:600;letter-spacing:-.3px;margin-bottom:26px}
+ul{list-style:none;padding:0;display:grid;gap:12px}
+li{font-size:16.5px;color:#a6a8b3;display:flex;gap:10px;align-items:baseline}
+li b{color:#e8e9ee;font-weight:600}
+li::before{content:"";flex:none;width:6px;height:6px;border-radius:2px;background:#5a5d6b;transform:translateY(-2px)}
+.shot{position:absolute;left:520px;top:50px;width:860px;height:554px;border-radius:10px;overflow:hidden;border:1px solid #2a2c35;box-shadow:0 24px 60px rgba(0,0,0,.55)}
+.shot img{display:block;width:866px;margin:-1px 0 0 -1px}
+</style></head><body>
+<div class="text">
+  <div class="brand"><img src="../../../apps/zerorgb/logo.svg" alt=""><span>zerorgb</span></div>
+  <h1>Lightweight RGB lighting control for Windows</h1>
+  <ul>
+    <li><span><b>~5 MB</b> tray process once the window is closed</span></li>
+    <li><span><b>No admin</b> for USB, HID and GPU devices</span></li>
+    <li><span><b>55 effects</b>, music-reactive and screen sync</span></li>
+    <li><span>Hardware support as <b>Luau plugins</b> from a signed store</span></li>
+  </ul>
+</div>
+<div class="shot"><img src="lighting.png" alt=""></div>
+</body></html>

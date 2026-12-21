@@ -1,6 +1,5 @@
 <div align="center">
-  <img src="apps/zerorgb/logo.svg" alt="zerorgb logo" width="84" height="84" />
-  <h1>zerorgb</h1>
+  <img src="docs/images/hero.png" alt="zerorgb" width="100%" />
   <p><strong>轻量的 Windows RGB 灯光控制工具，部分设备也支持风扇与 LCD，硬件支持以沙箱化的 Luau 插件编写。</strong></p>
   <p><a href="README.md">English</a> | <a href="README.zh-TW.md">繁體中文</a> | <strong>简体中文</strong></p>
   <p>
@@ -15,14 +14,6 @@ zerorgb 以灯光为主，支持哪些设备由插件决定，目前支持的列
 
 > [!NOTE]
 > v0.3，积极开发中。
-
-<table>
-  <tr>
-    <td align="center" width="33%"><img src="docs/images/ui-lighting.png" alt="灯效" /><br /><sub>灯效</sub></td>
-    <td align="center" width="33%"><img src="docs/images/ui-displays.png" alt="LCD 屏幕" /><br /><sub>LCD 屏幕</sub></td>
-    <td align="center" width="33%"><img src="docs/images/ui-fans.png" alt="风扇" /><br /><sub>风扇</sub></td>
-  </tr>
-</table>
 
 ## 安装
 
