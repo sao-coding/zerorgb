@@ -1,45 +1,27 @@
 <!doctype html>
-<!-- README hero. lighting.png: the app window (English UI) captured on the test PC. In the 1296x839 capture the
-     window's own 1px border runs x 7..1287, y 0..831 with 8px rounded corners; .win shows only the inside
-     (x 8..1286, y 1..830) and draws its own border, so the edges line up.
+<!-- README hero. *.png are app windows (1282x832, English UI) captured with `sight shot --hwnd` on the test PC.
      Render: msedge --headless --hide-scrollbars --screenshot=..\hero.png --window-size=1280,640 --force-device-scale-factor=2 hero.html -->
 <html><head><meta charset="utf-8"><style>
-:root{--m:56px;--s:.5775}
 *{margin:0;box-sizing:border-box}
 html,body{width:1280px;height:640px;overflow:hidden}
-body{background:#0a0b0f;color:#eceef4;font-family:"Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;position:relative}
-/* The light behind the window, like an ambient strip behind a monitor: the logo's colours. */
-.light{position:absolute;left:452px;top:58px;width:800px;height:524px;border-radius:40px;filter:blur(60px);opacity:.7;
-  background:conic-gradient(from 200deg at 50% 50%,#ff3d71,#7c5cff,#18d1ff,#36e2a0,#ffb13d,#ff3d71)}
-.vignette{position:absolute;inset:0;background:radial-gradient(75% 95% at 66% 50%,transparent 45%,#0a0b0f 85%)}
-.grain{position:absolute;inset:0;opacity:.08;mix-blend-mode:overlay;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
-/* The app window as acrylic: blurred light shows through its dark surfaces. */
-.win{position:absolute;right:var(--m);top:50%;transform:translateY(-50%);
-  width:calc(1279px*var(--s));height:calc(830px*var(--s));border-radius:8px;overflow:hidden;
-  backdrop-filter:blur(40px) saturate(160%);background:rgba(22,23,30,.35);
-  box-shadow:0 0 0 1px rgba(255,255,255,.14),0 30px 60px -10px rgba(0,0,0,.6),0 10px 20px rgba(0,0,0,.35)}
-.win img{display:block;width:calc(1296px*var(--s));margin:calc(-1px*var(--s)) 0 0 calc(-8px*var(--s));opacity:.84}
-.win::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
-  background:linear-gradient(180deg,rgba(255,255,255,.07),transparent 30%)}
-.text{position:absolute;left:var(--m);top:50%;transform:translateY(-50%);width:372px}
-.brand{display:flex;align-items:center;gap:12px;margin-bottom:30px}
-.brand img{width:40px;height:40px}
-.brand span{font-size:26px;font-weight:650;letter-spacing:-.3px}
-h1{font-size:38px;line-height:1.12;font-weight:650;letter-spacing:-.9px;margin-bottom:28px;text-wrap:balance}
-ul{list-style:none;padding:0;display:grid;gap:11px}
-li{font-size:15.5px;line-height:1.4;text-wrap:pretty;color:rgba(236,238,244,.62)}
-li b{color:#eceef4;font-weight:600}
+body{background:#e8e6e1;color:#17181c;font-family:"Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;position:relative}
+.text{position:absolute;left:64px;top:62px;width:330px}
+.brand{display:flex;align-items:center;gap:10px;margin-bottom:22px}
+.brand img{width:30px;height:30px}
+.brand span{font-size:20px;font-weight:650;letter-spacing:-.2px}
+h1{font-size:34px;line-height:1.14;font-weight:600;letter-spacing:-.8px;margin-bottom:16px;text-wrap:balance}
+p{font-size:16px;line-height:1.5;color:#55575f;text-wrap:pretty}
+.foot{position:absolute;left:64px;bottom:58px;font-size:13px;color:#7a7c84;line-height:1.6}
+/* window: 1282x832 capture at .62 */
+.win{position:absolute;right:64px;top:50%;transform:translateY(-50%);width:795px;height:516px;border-radius:8px;overflow:hidden;
+  box-shadow:0 0 0 1px rgba(0,0,0,.28),0 2px 4px rgba(0,0,0,.08),0 22px 48px -12px rgba(30,25,15,.35)}
+.win img{display:block;width:100%}
 </style></head><body>
-<div class="light"></div><div class="vignette"></div><div class="grain"></div>
 <div class="text">
   <div class="brand"><img src="../../../apps/zerorgb/logo.svg" alt=""><span>zerorgb</span></div>
-  <h1>Lightweight RGB lighting control for Windows</h1>
-  <ul>
-    <li><b>~5 MB</b> tray process once the window is closed</li>
-    <li><b>No admin</b> for USB, HID and GPU devices</li>
-    <li><b>55 effects</b>, music-reactive and screen sync</li>
-    <li>Hardware support as <b>Luau plugins</b> from a signed store</li>
-  </ul>
+  <h1>RGB lighting, fans and LCD screens on Windows</h1>
+  <p>One app for every brand. Close the window and a ~5 MB tray process keeps it all running.</p>
 </div>
+<div class="foot">ASUS · Gigabyte · MSI · Lian Li · Logitech<br>Keychron · Skydimo · DDR4/DDR5 RAM</div>
 <div class="win"><img src="lighting.png" alt=""></div>
 </body></html>

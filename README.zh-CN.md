@@ -12,6 +12,13 @@
 
 zerorgb 以灯光为主，支持哪些设备由插件决定，目前支持的列在下方。关闭窗口后 WebView 会被释放，只留下约 5 MB 的托盘进程，继续维持灯效、风扇曲线和 LCD 仪表，并在睡眠唤醒后自动恢复。
 
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/ui-displays.png" alt="LCD 画面设计" /><br /><sub>LCD 画面设计</sub></td>
+    <td width="50%"><img src="docs/images/ui-store.png" alt="插件商店" /><br /><sub>插件商店</sub></td>
+  </tr>
+</table>
+
 ## 安装
 
 到 [Releases](https://github.com/sao-coding/zerorgb/releases) 下载：
