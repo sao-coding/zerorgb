@@ -41,7 +41,18 @@ local state = {
 	powered_off = false, -- true after the host asked for brightness 0 with brightness_zero_powers_off
 	preamble_sent = false, -- used when resend_controls_each_frame = false
 	last_controls = -math.huge, -- zrgb.clock() of the last control sequence
+	shown = false, -- a frame has been sent since init: the screen is ours to keep alive
+	last_frame = nil, -- copy of the last frame, re-sent from tick() while the host sends none
+	last_frame_at = -math.huge, -- zrgb.clock() of the last frame upload
 }
+
+-- How InfoHub (the vendor app) drives the panel, observed in its binary (timing facts only):
+-- its LCD worker wakes every ~12 ms and uploads the current frame whenever no command is queued,
+-- also for a still image; control commands (power / brightness / screen type) are sent only when the user changes
+-- them, each followed by a 100 ms pause, and never re-sent periodically. The firmware falls back to
+-- its built-in screen when the frame stream stops, so the plugin keeps frames flowing instead.
+local RETRY_PAUSE_MS = 100 -- InfoHub: a failed frame report is retried once after 100 ms
+local TICK_RESEND_MS = 500 -- tick() re-sends the last frame after this long without one
 
 local function choice(settings, key, default, allowed)
 	local v = settings[key]
@@ -80,9 +91,9 @@ local function read_config(settings)
 	cfg.resend = bool_setting(settings, "resend_controls_each_frame", false)
 	cfg.brightness_scale = choice(settings, "brightness_scale", "percent", { "percent", "byte" })
 	cfg.zero_powers_off = bool_setting(settings, "brightness_zero_powers_off", false)
-	cfg.delay_ms = int_setting(settings, "control_delay_ms", 0, 0, 120)
-	cfg.keepalive_ms = int_setting(settings, "keepalive_ms", 1000, 0, 60000)
-	cfg.refresh_ms = int_setting(settings, "control_refresh_ms", 1000, 0, 10000)
+	cfg.delay_ms = int_setting(settings, "control_delay_ms", 100, 0, 120)
+	cfg.keepalive_ms = int_setting(settings, "keepalive_ms", 100, 0, 60000)
+	cfg.refresh_ms = int_setting(settings, "control_refresh_ms", 0, 0, 10000)
 	cfg.refresh_what = choice(settings, "control_refresh_commands", "all", { "all", "screen_type" })
 end
 
@@ -149,7 +160,10 @@ local function write_packets(image, len, count)
 		buffer.writeu8(data_buf, 3, 0x00) -- flags low byte
 		buffer.writeu8(data_buf, 4, (i == 0) and 0x80 or 0x00) -- flags high byte (0x8000 = first)
 		buffer.copy(data_buf, 1 + DATA_HEADER, image, off, n)
-		data_dev:write(data_buf)
+		if not pcall(data_dev.write, data_dev, data_buf) then
+			zrgb.sleep(RETRY_PAUSE_MS)
+			data_dev:write(data_buf) -- second failure aborts the frame (below)
+		end
 	end
 end
 
@@ -160,6 +174,29 @@ local function write_packets_guarded(image, len, count)
 		pcall(send_abort)
 		error(err, 0)
 	end
+end
+
+-- Keep a private copy of the frame for tick(): the host may reuse the buffer.
+local function remember_frame(image, len, now)
+	if state.last_frame == nil or buffer.len(state.last_frame) ~= len then
+		state.last_frame = buffer.create(len)
+	end
+	buffer.copy(state.last_frame, 0, image, 0, len)
+	state.last_frame_at = now
+end
+
+-- Periodic control refresh (see display()). Returns true when it sent something.
+local function refresh_controls(now)
+	if cfg.refresh_ms <= 0 or now - state.last_controls < cfg.refresh_ms then
+		return false
+	end
+	if cfg.refresh_what == "screen_type" then
+		send_screen_type()
+	else
+		send_preamble()
+	end
+	state.last_controls = now
+	return true
 end
 
 function M.probe(dev, companions, settings)
@@ -220,16 +257,16 @@ function M.probe(dev, companions, settings)
 			  description = "When the host sets brightness 0 (screen 'off'), also send the power-off command. Off by default (polarity of the power command is uncertain).",
 			  type = "bool", default = false },
 			{ key = "control_delay_ms", name = "Delay after each control command (ms)",
-			  description = "The spec does not establish whether delays are needed (its tools used 50-120 ms, production code none).",
-			  type = "int", min = 0, max = 120, default = 0 },
+			  description = "Pause after each control command. Default 100, as the vendor app (InfoHub) does.",
+			  type = "int", min = 0, max = 120, default = 100 },
 			{ key = "keepalive_ms", name = "Re-send the frame every N ms (0 = off)",
-			  description = "Re-send still images / solid colours so the control refresh below keeps running. 0 disables; otherwise 100..60000.",
-			  type = "int", min = 0, max = 60000, default = 1000 },
+			  description = "Re-send still images / solid colours so the panel keeps receiving frames; it falls back to its built-in screen when they stop. Default 100, as InfoHub. 0 disables; otherwise 100..60000.",
+			  type = "int", min = 0, max = 60000, default = 100 },
 			{ key = "control_refresh_ms", name = "Refresh control commands every N ms (0 = off)",
-			  description = "The panel returns to its built-in screen after about 5 s without control commands. Default 1000 (as asus-hub).",
-			  type = "int", min = 0, max = 10000, default = 1000 },
+			  description = "Re-send control commands right before a frame at most every N ms. Off by default: InfoHub never re-sends them, and sending them without a frame right after can show the built-in screen.",
+			  type = "int", min = 0, max = 10000, default = 0 },
 			{ key = "control_refresh_commands", name = "Commands sent on refresh",
-			  description = "All: power, brightness and screen type (as asus-hub). Screen type: only the screen-type command.",
+			  description = "All: power, brightness and screen type. Screen type: only the screen-type command.",
 			  type = "choice", default = "all",
 			  options = { { value = "all", name = "Power, brightness, screen type" }, { value = "screen_type", name = "Screen type only" } } },
 		},
@@ -244,6 +281,9 @@ function M.init(dev, companions, settings)
 	state.powered_off = false
 	state.preamble_sent = false
 	state.last_controls = -math.huge
+	state.shown = false
+	state.last_frame = nil
+	state.last_frame_at = -math.huge
 	-- Nothing is sent here: a screen the user never configured is left alone.
 end
 
@@ -267,25 +307,22 @@ function M.display(dev, display_id, image)
 		return
 	end
 
-	-- The firmware falls back to its built-in screen after ~5 s unless it keeps receiving control
-	-- commands (frame data alone is not enough; seen on hardware 2026-12-07, and asus-hub re-sends
-	-- the full sequence every second). Refresh them every `control_refresh_ms`.
+	-- Controls go out once (before the first frame), then only when the host changes something.
+	-- The optional periodic refresh (`control_refresh_ms`, off by default) is only ever sent right
+	-- before frame data, never on its own: a control burst without a frame right behind it is what
+	-- made the panel flash its built-in screen in 0.1.1.
 	local now = zrgb.clock()
-	local refresh_due = cfg.refresh_ms > 0 and now - state.last_controls >= cfg.refresh_ms
 	local controls = cfg.resend or not state.preamble_sent
 	if controls then
 		send_preamble()
 		state.preamble_sent = true
 		state.last_controls = now
-	elseif refresh_due then
-		if cfg.refresh_what == "screen_type" then
-			send_screen_type()
-		else
-			send_preamble()
-		end
-		state.last_controls = now
+	else
+		refresh_controls(now)
 	end
 	write_packets_guarded(image, len, count)
+	state.shown = true
+	remember_frame(image, len, zrgb.clock())
 	if controls and (cfg.screen_type_timing == "after" or cfg.screen_type_timing == "both") then
 		send_screen_type()
 	end
@@ -308,6 +345,23 @@ function M.set_display_brightness(dev, display_id, percent)
 		state.powered_off = false
 	end
 	send_control(OP_BRIGHTNESS, level)
+end
+
+-- Called by the host about once a second, also while no frames arrive. The host sends no frames
+-- while it prepares new content (decoding a GIF / video / design background can take seconds),
+-- and the panel falls back to its built-in screen when the frame stream stops. Re-send the last
+-- frame (frame data only, never control commands) once the host has been silent for TICK_RESEND_MS.
+function M.tick(dev)
+	if not state.shown or state.powered_off or state.last_frame == nil then
+		return
+	end
+	local now = zrgb.clock()
+	if now - state.last_frame_at < TICK_RESEND_MS then
+		return
+	end
+	local len = buffer.len(state.last_frame)
+	write_packets_guarded(state.last_frame, len, (len + DATA_CHUNK - 1) // DATA_CHUNK)
+	state.last_frame_at = now
 end
 
 -- shutdown: intentionally nothing. The spec documents no "release" command, and the commands

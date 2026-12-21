@@ -11,7 +11,9 @@ This plugin was originally implemented (history, no license consequence) **solel
 written by a separate person. The implementer did not read, fetch or search any other
 implementation of this device, the vendor software, or the source repositories the spec was
 derived from. Where the spec was silent or inconsistent, the plugin takes the conservative choice
-and exposes it as a setting (below). The manifest says
+and exposes it as a setting (below). Exception (0.1.2): the frame and control *timing* (frame
+stream instead of control refresh, 100 ms pause after control commands, one retry of a failed
+report) comes from inspecting the vendor app InfoHub's binary; no code from it was used. The manifest says
 `protocol_provenance = "cleanroom-spec:docs/protocols/asus-tuf-lc3-lcd.md"`.
 
 ## Hardware model
@@ -34,15 +36,23 @@ id comes from the HID serial.
   How the pump head is mounted differs per machine (the spec's author: 180; the reference machine:
   turned 90 degrees left, which needs 270), so set it with the screen's rotation in the zerorgb UI
   (or `...:cover:<deg>` with `plugin_run`).
-* Control refresh: the panel returns to its built-in screen about 5 s after the last control
-  command, even while frames keep arriving (hardware, 2026-12-07). The plugin re-sends the control
-  sequence at most every `control_refresh_ms` (default 1000) before a frame, and still images are
-  re-sent every `keepalive_ms` (default 1000) so the refresh keeps running.
+* Keeping the screen: the panel falls back to its built-in screen when the frame stream pauses.
+  The vendor app InfoHub never re-sends control commands; its LCD worker wakes every ~12 ms and
+  uploads the current frame whenever no command is queued, also for a still image. Control commands
+  (power / brightness / screen type) go out only when a setting changes, each followed by a 100 ms
+  pause. The plugin now does the same within the host's limits: still images are re-sent every
+  `keepalive_ms` (default 100, the host's minimum), and the host's once-a-second `tick` re-sends
+  the last frame (frame data only) after 500 ms without one, covering the time the host spends
+  preparing new content. 0.1.1 re-sent the control sequence every second, also from `tick` with
+  no frame behind it, and the panel flashed its built-in screen now and then. Periodic control
+  refresh is now off by default (`control_refresh_ms`); when enabled it is only sent right before
+  a frame.
 * `display`: sends the pre-frame control sequence on interface 0 (`10 01 00 80 <power on>`,
   `12 01 00 80 <brightness>`, `1f 01 00 80 <screen type>`), then the frame on interface 1 as
   1020-byte chunks in 1024-byte reports: `08 <count|index> <flags LE: 00 80 on packet 0, 00 00
-  otherwise> <data>`. Last chunk zero padded. No delays unless `control_delay_ms` is set. A write
-  error sends the abort report `ff 01` and re-raises the error.
+  otherwise> <data>`. Last chunk zero padded. Each control report is followed by a
+  `control_delay_ms` pause (default 100, as InfoHub). A failed frame report is retried once after
+  100 ms (as InfoHub); a second failure sends the abort report `ff 01` and re-raises the error.
 * `set_display_brightness`: sends only `12 01 00 80 <level>` (0..100 % mapped per
   `brightness_scale`). Until the host sets one, frames use the spec's default argument 100.
 * A screen the user never configured is left alone: `init` sends nothing.
@@ -60,11 +70,13 @@ raw RGB565 frames, any other opcode.
 | `screen_type` | `1` | argument of `1f`: 1 (final code path) or 2 (vendor analysis) |
 | `screen_type_timing` | `before` | `before` / `after` / `both` / `never`: where `1f` goes relative to the frame data |
 | `power_on_value` | `0` | argument of `10` that means "on" (0 per code and tests; 1 per one probe sequence); off is the opposite |
-| `resend_controls_each_frame` | `true` | `false` sends the control sequence only before the first frame after start |
+| `resend_controls_each_frame` | `false` | `false` sends the control sequence only before the first frame after start |
 | `brightness_scale` | `percent` | `percent`: argument 0..100; `byte`: 0..255 (the spec's assumed range) |
 | `brightness_zero_powers_off` | `false` | host brightness 0 additionally sends power off (and the next brightness > 0 power on); while "off", frames are sent without controls |
-| `control_delay_ms` | `0` | sleep after each control report (0..120 ms) |
-| `keepalive_ms` | `0` (off) | re-send the current frame every N ms (100..60000); resets per driver start |
+| `control_delay_ms` | `100` | sleep after each control report (0..120 ms) |
+| `keepalive_ms` | `100` | re-send the current frame every N ms (100..60000, 0 = off); resets per driver start |
+| `control_refresh_ms` | `0` (off) | re-send the control commands before a frame at most every N ms (0..10000) |
+| `control_refresh_commands` | `all` | `all`: power, brightness, screen type; `screen_type`: only `1f` |
 
 Out-of-range or unknown values fall back to the defaults.
 
@@ -75,7 +87,7 @@ Out-of-range or unknown values fall back to the defaults.
 3. Brightness range (0..100 vs 0..255) and whether 0 turns the panel off.
 4. Whether the control sequence is needed per frame, and whether delays are needed.
 5. Whether the panel holds the last frame or reverts to its built-in animation when the host stops
-   sending (hence `keepalive_ms`, off by default).
+   sending. Seen on hardware: it reverts when the frame stream stops, hence `keepalive_ms` = 100.
 6. Frame sizes above 255 packets are rejected rather than tried.
 7. Whether the host-side JPEG (quality, any chroma subsampling choice) is accepted for every
    frame; the spec only reports quality 95 / 80, 4:4:4, baseline, non-optimized Huffman.
