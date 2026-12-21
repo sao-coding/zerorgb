@@ -98,3 +98,6 @@ if ($prev) {
 }
 
 ($notes -join "`n") | Out-File -FilePath $Out -Encoding utf8
+# The PR lookups above may leave a non-zero $LASTEXITCODE (a PR that is gone, no token);
+# the GitHub pwsh step would turn that into a failed step. The notes are written, so succeed.
+exit 0
