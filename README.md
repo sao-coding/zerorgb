@@ -1,6 +1,5 @@
 <div align="center">
-  <img src="apps/zerorgb/logo.svg" alt="zerorgb logo" width="84" height="84" />
-  <h1>zerorgb</h1>
+  <img src="docs/images/hero.png" alt="zerorgb" width="100%" />
   <p><strong>Lightweight Windows RGB lighting control, with fan and LCD support on some devices. Hardware support is written as sandboxed Luau plugins.</strong></p>
   <p><strong>English</strong> | <a href="README.zh-TW.md">繁體中文</a> | <a href="README.zh-CN.md">简体中文</a></p>
   <p>
@@ -13,16 +12,51 @@
 
 zerorgb is lighting-first. Which devices it controls depends on the plugins; the ones available today are listed below. When you close the window the WebView is destroyed and only a ~5 MB tray process remains, which keeps lighting, fan curves and LCD gauges running and restores them after sleep.
 
-> [!NOTE]
-> v0.3, under active development.
+<p align="center"><img src="docs/images/demo.gif" alt="Switching effects, per-device settings and the LCD designer" width="100%" /></p>
 
-<table>
-  <tr>
-    <td align="center" width="33%"><img src="docs/images/ui-lighting.png" alt="Lighting" /><br /><sub>Lighting</sub></td>
-    <td align="center" width="33%"><img src="docs/images/ui-displays.png" alt="LCD displays" /><br /><sub>LCD displays</sub></td>
-    <td align="center" width="33%"><img src="docs/images/ui-fans.png" alt="Fans" /><br /><sub>Fans</sub></td>
-  </tr>
-</table>
+## Features
+
+### LCD screen designer
+
+Lay out gauges, text, images and HTML widgets on fan, cooler and case screens.
+
+<img src="docs/images/ui-displays.png" alt="LCD screen designer" width="100%" />
+
+### Per-key keyboard lighting
+
+Paint individual keys on supported keyboards.
+
+<img src="docs/images/ui-perkey.png" alt="Per-key keyboard lighting" width="100%" />
+
+### Plugin store
+
+Install hardware and effect plugins from inside the app; it recommends the ones for detected devices.
+
+<img src="docs/images/ui-store.png" alt="Plugin store" width="100%" />
+
+### Home Assistant and MQTT
+
+A built-in MQTT broker for ESP32, Tasmota and WLED, discovery of MQTT lights, and a Home Assistant integration in [`integrations/home-assistant`](integrations/home-assistant). See [docs/mqtt.md](docs/mqtt.md).
+
+<img src="docs/images/ui-mqtt.png" alt="Home Assistant and MQTT" width="100%" />
+
+### HTTP API
+
+HTTP and WebSocket API for scripts and other apps, with a token, local only unless LAN access is on. An OpenRGB SDK compatible server is also available. See [docs/api.md](docs/api.md) and [docs/openrgb.md](docs/openrgb.md).
+
+<img src="docs/images/ui-api.png" alt="HTTP API" width="100%" />
+
+### Automation
+
+Switch profiles when an app is in the foreground, and turn lighting off when the display sleeps.
+
+<img src="docs/images/ui-automation.png" alt="Automation" width="100%" />
+
+### CLI
+
+`zerorgb.exe` controls the running app: lighting, fans, screens, sensors. See [CLI](#cli).
+
+<img src="docs/images/ui-cli.png" alt="CLI" width="100%" />
 
 ## Install
 
@@ -31,7 +65,7 @@ Download from [Releases](https://github.com/sao-coding/zerorgb/releases):
 | File | What it is |
 |---|---|
 | `zerorgb-*-setup.exe` | Installer |
-| `zerorgb-*-windows-x64-portable.zip` | `zerorgb-app.exe` (GUI) + `zerorgb.exe` (CLI) + `plugins/` |
+| `zerorgb-*-windows-x64-portable.zip` | `zerorgb-app.exe` (GUI) + `zerorgb.exe` (CLI) |
 | `zerorgb-*-windows-x64-cli.zip` | CLI only |
 
 No admin rights or drivers are needed, except for RAM RGB, the CPU temperature and motherboard fan speeds, which need PawnIO and admin. See [docs/pawnio-and-ram.md](docs/pawnio-and-ram.md). For custom LCD screens, HTML widgets and sharing designs, see [docs/widgets.md](docs/widgets.md) ([繁體中文](docs/widgets.zh-TW.md)) and [docs/widgets-contributing.md](docs/widgets-contributing.md).

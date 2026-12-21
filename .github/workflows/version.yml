@@ -96,7 +96,8 @@ jobs:
           elif [ -n "${{ inputs.prerelease_label }}" ]; then
             args+=(--prerelease-label "${{ inputs.prerelease_label }}")
           fi
-          knope prepare-release "${args[@]}"
+          # Knope reads GITHUB_TOKEN to look up each changeset's PR and author (change_templates).
+          GITHUB_TOKEN="$GH_TOKEN" knope prepare-release "${args[@]}"
           cargo update --workspace
           # knope rewrites package.json without its trailing newline; oxfmt --check rejects that.
           for f in apps/zerorgb/package.json apps/zerorgb/src-tauri/tauri.conf.json; do

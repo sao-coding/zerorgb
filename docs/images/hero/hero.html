@@ -1,0 +1,30 @@
+<!doctype html>
+<!-- README hero. lighting.png is the app window (1282x832, English UI) captured with `sight shot --hwnd` on the test PC.
+     The LED row is the app's own per-device LED preview, scaled up: 72 LEDs in the Rainbow Wave colours.
+     Render: msedge --headless --hide-scrollbars --screenshot=..\hero.png --window-size=1280,640 --force-device-scale-factor=2 hero.html -->
+<html><head><meta charset="utf-8"><style>
+*{margin:0;box-sizing:border-box}
+html,body{width:1280px;height:640px;overflow:hidden}
+body{background:#0e0f12;color:#eef0f4;font-family:"Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;position:relative;text-align:center}
+.brand{position:absolute;top:44px;left:0;right:0;display:flex;justify-content:center;align-items:center;gap:9px}
+.brand img{width:24px;height:24px}
+.brand span{font-size:16px;font-weight:600;letter-spacing:.1px}
+h1{position:absolute;top:92px;left:0;right:0;font-size:44px;line-height:1.1;font-weight:650;letter-spacing:-1.3px}
+p{position:absolute;top:152px;left:0;right:0;font-size:17px;color:#8e919c}
+.leds{position:absolute;top:212px;left:120px;right:120px;display:flex;justify-content:space-between;
+  -webkit-mask:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent)}
+.leds i{width:7px;height:7px;border-radius:2px}
+.win{position:absolute;left:120px;top:252px;width:1040px;height:675px;border-radius:9px;overflow:hidden;
+  box-shadow:0 0 0 1px rgba(255,255,255,.12),0 -10px 40px rgba(0,0,0,.5)}
+.win img{display:block;width:100%}
+</style></head><body>
+<div class="brand"><img src="../../../apps/zerorgb/logo.svg" alt=""><span>zerorgb</span></div>
+<h1>RGB lighting, fans and LCD screens on Windows</h1>
+<p>Every brand in one app. Close the window and a ~5 MB tray process keeps it all running.</p>
+<div class="leds" id="leds"></div>
+<div class="win"><img src="lighting.png" alt=""></div>
+<script>
+const n=72,el=document.getElementById("leds");
+for(let i=0;i<n;i++){const d=document.createElement("i");d.style.background=`hsl(${(i/n*360+200)%360} 85% 60%)`;el.appendChild(d)}
+</script>
+</body></html>

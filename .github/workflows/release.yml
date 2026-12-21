@@ -137,10 +137,10 @@ jobs:
           if (-not (Test-Path $sig)) { throw "updater signature $sig not found: is bundle.createUpdaterArtifacts on and TAURI_SIGNING_PRIVATE_KEY set?" }
           Copy-Item $sig "dist/$base-setup.exe.sig"
 
-          Get-ChildItem dist/* -Include *.exe, *.zip -File | ForEach-Object {
-            $h = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
-            "$h  $($_.Name)" | Out-File "$($_.FullName).sha256" -Encoding ascii
-          }
+          # One SHA256SUMS for every download (sha256sum -c format).
+          Get-ChildItem dist/* -Include *.exe, *.zip -File | Sort-Object Name | ForEach-Object {
+            "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)"
+          } | Out-File "dist/SHA256SUMS" -Encoding ascii
           Get-ChildItem dist | Format-Table Name, Length
       - uses: actions/upload-artifact@v4
         with:
@@ -156,6 +156,7 @@ jobs:
       TAG: v${{ inputs.version }}
     permissions:
       contents: write
+      pull-requests: read
       id-token: write
       attestations: write
       artifact-metadata: write
@@ -202,7 +203,7 @@ jobs:
         run: |
           args=()
           case "$TAG" in *-*) args+=(--prerelease) ;; esac
-          gh release create "$TAG" dist/*.exe dist/*.zip dist/*.sha256 dist/*.sig dist/*.minisig dist/latest.json \
+          gh release create "$TAG" dist/*.exe dist/*.zip dist/SHA256SUMS dist/*.sig dist/*.minisig dist/latest.json \
             --verify-tag --title "$TAG" --notes-file notes.md "${args[@]}"
 
   notice:

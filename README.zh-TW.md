@@ -1,6 +1,5 @@
 <div align="center">
-  <img src="apps/zerorgb/logo.svg" alt="zerorgb logo" width="84" height="84" />
-  <h1>zerorgb</h1>
+  <img src="docs/images/hero.png" alt="zerorgb" width="100%" />
   <p><strong>輕量的 Windows RGB 燈光控制工具，部分裝置也支援風扇與 LCD，硬體支援以沙箱化的 Luau 外掛撰寫。</strong></p>
   <p><a href="README.md">English</a> | <strong>繁體中文</strong> | <a href="README.zh-CN.md">简体中文</a></p>
   <p>
@@ -13,16 +12,51 @@
 
 zerorgb 以燈光為主，支援哪些裝置由外掛決定，目前支援的列在下方。關閉視窗後 WebView 會被釋放，只留下約 5 MB 的系統匣程序，繼續維持燈效、風扇曲線和 LCD 儀表，並在睡眠喚醒後自動恢復。
 
-> [!NOTE]
-> v0.3，積極開發中。
+<p align="center"><img src="docs/images/demo.gif" alt="切換燈效、單一裝置設定與 LCD 畫面設計" width="100%" /></p>
 
-<table>
-  <tr>
-    <td align="center" width="33%"><img src="docs/images/ui-lighting.png" alt="燈效" /><br /><sub>燈效</sub></td>
-    <td align="center" width="33%"><img src="docs/images/ui-displays.png" alt="LCD 螢幕" /><br /><sub>LCD 螢幕</sub></td>
-    <td align="center" width="33%"><img src="docs/images/ui-fans.png" alt="風扇" /><br /><sub>風扇</sub></td>
-  </tr>
-</table>
+## 功能
+
+### LCD 螢幕設計
+
+在風扇、水冷和機殼螢幕上排版儀表、文字、圖片與 HTML 小工具。
+
+<img src="docs/images/ui-displays.png" alt="LCD 螢幕設計" width="100%" />
+
+### 鍵盤逐鍵燈光
+
+在支援的鍵盤上逐鍵設定顏色。
+
+<img src="docs/images/ui-perkey.png" alt="鍵盤逐鍵燈光" width="100%" />
+
+### 外掛商店
+
+在 App 內安裝硬體與燈效外掛，會推薦偵測到的裝置需要的外掛。
+
+<img src="docs/images/ui-store.png" alt="外掛商店" width="100%" />
+
+### Home Assistant 與 MQTT
+
+內建 MQTT broker，可讓 ESP32、Tasmota、WLED 直接連線，也能探索 MQTT 燈具；Home Assistant 整合在 [`integrations/home-assistant`](integrations/home-assistant)。詳見 [docs/mqtt.md](docs/mqtt.md)。
+
+<img src="docs/images/ui-mqtt.png" alt="Home Assistant 與 MQTT" width="100%" />
+
+### HTTP API
+
+給腳本和其他程式用的 HTTP 與 WebSocket API，需要 token，預設只監聽本機。另有相容 OpenRGB SDK 的伺服器。詳見 [docs/api.md](docs/api.md)、[docs/openrgb.md](docs/openrgb.md)。
+
+<img src="docs/images/ui-api.png" alt="HTTP API" width="100%" />
+
+### 自動化
+
+指定程式在前景時自動切換設定檔，螢幕休眠時關燈。
+
+<img src="docs/images/ui-automation.png" alt="自動化" width="100%" />
+
+### CLI
+
+`zerorgb.exe` 可控制執行中的 App：燈光、風扇、螢幕、感測器。見 [CLI](#cli)。
+
+<img src="docs/images/ui-cli.png" alt="CLI" width="100%" />
 
 ## 安裝
 
@@ -31,7 +65,7 @@ zerorgb 以燈光為主，支援哪些裝置由外掛決定，目前支援的列
 | 檔案 | 內容 |
 |---|---|
 | `zerorgb-*-setup.exe` | 安裝程式 |
-| `zerorgb-*-windows-x64-portable.zip` | `zerorgb-app.exe`（GUI）+ `zerorgb.exe`（CLI）+ `plugins/` |
+| `zerorgb-*-windows-x64-portable.zip` | `zerorgb-app.exe`（GUI）+ `zerorgb.exe`（CLI）|
 | `zerorgb-*-windows-x64-cli.zip` | 只有 CLI |
 
 不需要系統管理員權限或驅動程式。例外是記憶體 RGB、CPU 溫度和主機板風扇轉速，需要 PawnIO 和系統管理員權限，見 [docs/pawnio-and-ram.md](docs/pawnio-and-ram.md)。自訂 LCD 螢幕與 HTML 小工具請看 [docs/widgets.zh-TW.md](docs/widgets.zh-TW.md)（[English](docs/widgets.md)），投稿請看 [docs/widgets-contributing.zh-TW.md](docs/widgets-contributing.zh-TW.md)。

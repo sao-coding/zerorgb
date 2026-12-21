@@ -13,8 +13,8 @@ and both private keys live only in GitHub secrets:
 | **index key** (minisign, Ed25519) | `index.json` (which names every package by sha256) | `plugin-index keygen` | `INDEX_PUBKEY` in `crates/zerorgb-store/src/lib.rs` | `ZERORGB_INDEX_SIGNING_KEY`, `ZERORGB_INDEX_SIGNING_KEY_PASSWORD` |
 | **updater key** (Tauri, minisign format) | the NSIS installer of an app release | `npx tauri signer generate` | `plugins.updater.pubkey` in `apps/zerorgb/src-tauri/tauri.conf.json` | `TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` |
 
-Until the public keys are replaced (both are placeholders in the repository) the store and the
-updater report "not configured" in the UI instead of failing, and CI refuses to publish an
+Both public keys are set in the repository. If one is ever reset to a placeholder, the store and
+the updater report "not configured" in the UI instead of failing, and CI refuses to publish an
 index the app could not verify.
 
 ## What the owner must set up
@@ -107,7 +107,7 @@ the new index with the previously published one (`plugin-index check`) and fails
   packages and the index, version rule. Nothing is published.
 * push to `main` (same paths) and manual runs: additionally sign (`plugin-index sign`, secrets
   above), verify the signature with the key embedded in the app (`plugin-index verify`, fails
-  while `INDEX_PUBKEY` is the placeholder or the wrong key), and upload to the rolling release
+  if `INDEX_PUBKEY` does not match the signing key), and upload to the rolling release
   `plugins-index` (`gh release upload --clobber`): zips first, then `index.json` and
   `index.json.minisig`; zips of old versions are deleted. The release is created as a prerelease
   with `--latest=false` so it never becomes `releases/latest` (the app updater reads
