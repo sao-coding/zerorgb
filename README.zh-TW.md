@@ -14,13 +14,49 @@ zerorgb 以燈光為主，支援哪些裝置由外掛決定，目前支援的列
 
 <p align="center"><img src="docs/images/demo.gif" alt="切換燈效、單一裝置設定與 LCD 畫面設計" width="100%" /></p>
 
-<table>
-  <tr>
-    <td width="33%"><img src="docs/images/ui-displays.png" alt="LCD 畫面設計" /><br /><sub>LCD 畫面設計</sub></td>
-    <td width="33%"><img src="docs/images/ui-perkey.png" alt="鍵盤逐鍵編輯" /><br /><sub>鍵盤逐鍵編輯</sub></td>
-    <td width="33%"><img src="docs/images/ui-store.png" alt="外掛商店" /><br /><sub>外掛商店</sub></td>
-  </tr>
-</table>
+## 功能
+
+### LCD 螢幕設計
+
+在風扇、水冷和機殼螢幕上排版儀表、文字、圖片與 HTML 小工具。
+
+<img src="docs/images/ui-displays.png" alt="LCD 螢幕設計" width="100%" />
+
+### 鍵盤逐鍵燈光
+
+在支援的鍵盤上逐鍵設定顏色。
+
+<img src="docs/images/ui-perkey.png" alt="鍵盤逐鍵燈光" width="100%" />
+
+### 外掛商店
+
+在 App 內安裝硬體與燈效外掛，會推薦偵測到的裝置需要的外掛。
+
+<img src="docs/images/ui-store.png" alt="外掛商店" width="100%" />
+
+### Home Assistant 與 MQTT
+
+內建 MQTT broker，可讓 ESP32、Tasmota、WLED 直接連線，也能探索 MQTT 燈具；Home Assistant 整合在 [`integrations/home-assistant`](integrations/home-assistant)。詳見 [docs/mqtt.md](docs/mqtt.md)。
+
+<img src="docs/images/ui-mqtt.png" alt="Home Assistant 與 MQTT" width="100%" />
+
+### HTTP API
+
+給腳本和其他程式用的 HTTP 與 WebSocket API，需要 token，預設只監聽本機。另有相容 OpenRGB SDK 的伺服器。詳見 [docs/api.md](docs/api.md)、[docs/openrgb.md](docs/openrgb.md)。
+
+<img src="docs/images/ui-api.png" alt="HTTP API" width="100%" />
+
+### 自動化
+
+指定程式在前景時自動切換設定檔，螢幕休眠時關燈。
+
+<img src="docs/images/ui-automation.png" alt="自動化" width="100%" />
+
+### CLI
+
+`zerorgb.exe` 可控制執行中的 App：燈光、風扇、螢幕、感測器。見 [CLI](#cli)。
+
+<img src="docs/images/ui-cli.png" alt="CLI" width="100%" />
 
 ## 安裝
 

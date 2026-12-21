@@ -1,0 +1,40 @@
+<!doctype html>
+<!-- CLI feature image: real zerorgb.exe output from the test PC, in the same frame as shot.html.
+     Render: msedge --headless --hide-scrollbars --screenshot=..\ui-cli.png --window-size=1200,807 --force-device-scale-factor=2 cli.html -->
+<html><head><meta charset="utf-8"><style>
+*{margin:0;box-sizing:border-box}
+html,body{width:1200px;height:807px;overflow:hidden;background:#101114}
+.win{position:absolute;left:40px;top:40px;width:1120px;height:727px;border-radius:8px;overflow:hidden;background:#0c0c0c;
+  box-shadow:0 0 0 1px rgba(255,255,255,.11),0 24px 60px -16px rgba(0,0,0,.8)}
+.bar{height:32px;background:#1c1c1c;display:flex;align-items:center;padding:0 14px;font:12px "Segoe UI";color:#cfcfcf;gap:8px}
+.bar b{font-weight:400;background:#0c0c0c;padding:7px 14px;border-radius:6px 6px 0 0;margin-top:6px}
+pre{padding:18px 22px;font:15px/1.5 "Cascadia Mono",Consolas,monospace;color:#cccccc;white-space:pre}
+.p{color:#6a9fd8}.c{color:#f2f2f2}.d{color:#8a8a8a}.o{color:#16c60c}
+</style></head><body>
+<div class="win"><div class="bar"><b>PowerShell</b></div><pre>
+<span class="p">PS D:\zerorgb&gt;</span> <span class="c">zerorgb status</span>
+version   0.3.1
+uptime    3632s
+devices   9
+plugins   7
+
+<span class="p">PS D:\zerorgb&gt;</span> <span class="c">zerorgb light set all --effect fx.Comet --speed 70</span>
+<span class="o">ok</span>
+
+<span class="p">PS D:\zerorgb&gt;</span> <span class="c">zerorgb sensors</span>
+<span class="d">KEY                 LABEL              VALUE       SOURCE</span>
+gpu0:load           GPU 0 load         4.0 %       nvml
+gpu0:power          GPU 0 power        20.4 W      nvml
+gpu0:temp           GPU 0 temperature  32.0 °C     nvml
+mobo:fan1.rpm       Motherboard fan 1  736.0 RPM   mobo
+system:cpu.load     CPU load           1.5 %       system
+system:cpu.temp     CPU temperature    51.4 °C     cpu
+system:ram.load     RAM load           44.0 %      system
+
+<span class="p">PS D:\zerorgb&gt;</span> <span class="c">zerorgb fan set &lt;DEVICE&gt; g-b8c85d6232e1 --percent 60</span>
+<span class="o">ok</span>
+
+<span class="p">PS D:\zerorgb&gt;</span> <span class="c">zerorgb display &lt;TARGET&gt; gauge --sensor gpu0:temp --style ring --label GPU</span>
+<span class="o">ok</span>
+</pre></div>
+</body></html>

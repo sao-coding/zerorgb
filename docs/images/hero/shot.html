@@ -1,13 +1,26 @@
 <!doctype html>
-<!-- One framed app window for the README gallery, same background and frame as hero.html.
-     Render: msedge --headless --hide-scrollbars --screenshot=..\ui-<name>.png --window-size=1200,807 --force-device-scale-factor=2 "shot.html?<name>" -->
+<!-- One framed app window for the README feature images, same background and frame as hero.html.
+     Render: msedge --headless --hide-scrollbars --screenshot=..\ui-<name>.png --window-size=1200,807 --force-device-scale-factor=2 "shot.html?<name>"
+     Optional: "shot.html?<name>&mask=x,y,w,h" paints over a secret field (source pixel coords) with masked dots. -->
 <html><head><meta charset="utf-8"><style>
 *{margin:0;box-sizing:border-box}
 html,body{width:1200px;height:807px;overflow:hidden;background:#101114}
 .win{position:absolute;left:40px;top:40px;width:1120px;height:727px;border-radius:8px;overflow:hidden;
   box-shadow:0 0 0 1px rgba(255,255,255,.11),0 24px 60px -16px rgba(0,0,0,.8)}
-.win img{display:block;width:100%}
+.win canvas{display:block;width:100%}
 </style></head><body>
-<div class="win"><img id="i" alt=""></div>
-<script>document.getElementById("i").src=location.search.slice(1)+".png"</script>
+<div class="win"><canvas id="c"></canvas></div>
+<script>
+const p=new URLSearchParams(location.search), name=location.search.slice(1).split("&")[0];
+const img=new Image(); img.onload=()=>{
+  const c=document.getElementById("c"); c.width=img.width; c.height=img.height;
+  const g=c.getContext("2d"); g.drawImage(img,0,0);
+  const m=p.get("mask"); if(m){
+    const [x,y,w,h]=m.split(",").map(Number), d=g.getImageData(x,y,1,1).data;
+    g.fillStyle=`rgb(${d[0]},${d[1]},${d[2]})`; g.fillRect(x,y,w,h);
+    g.fillStyle="#d4d4d8"; g.font="14px Segoe UI"; g.textBaseline="middle";
+    g.fillText("\u2022".repeat(20),x+2,y+h/2);
+  }
+}; img.src=name+".png";
+</script>
 </body></html>

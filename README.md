@@ -14,13 +14,49 @@ zerorgb is lighting-first. Which devices it controls depends on the plugins; the
 
 <p align="center"><img src="docs/images/demo.gif" alt="Switching effects, per-device settings and the LCD designer" width="100%" /></p>
 
-<table>
-  <tr>
-    <td width="33%"><img src="docs/images/ui-displays.png" alt="LCD screen designer" /><br /><sub>LCD screen designer</sub></td>
-    <td width="33%"><img src="docs/images/ui-perkey.png" alt="Per-key keyboard editor" /><br /><sub>Per-key keyboard editor</sub></td>
-    <td width="33%"><img src="docs/images/ui-store.png" alt="Plugin store" /><br /><sub>Plugin store</sub></td>
-  </tr>
-</table>
+## Features
+
+### LCD screen designer
+
+Lay out gauges, text, images and HTML widgets on fan, cooler and case screens.
+
+<img src="docs/images/ui-displays.png" alt="LCD screen designer" width="100%" />
+
+### Per-key keyboard lighting
+
+Paint individual keys on supported keyboards.
+
+<img src="docs/images/ui-perkey.png" alt="Per-key keyboard lighting" width="100%" />
+
+### Plugin store
+
+Install hardware and effect plugins from inside the app; it recommends the ones for detected devices.
+
+<img src="docs/images/ui-store.png" alt="Plugin store" width="100%" />
+
+### Home Assistant and MQTT
+
+A built-in MQTT broker for ESP32, Tasmota and WLED, discovery of MQTT lights, and a Home Assistant integration in [`integrations/home-assistant`](integrations/home-assistant). See [docs/mqtt.md](docs/mqtt.md).
+
+<img src="docs/images/ui-mqtt.png" alt="Home Assistant and MQTT" width="100%" />
+
+### HTTP API
+
+HTTP and WebSocket API for scripts and other apps, with a token, local only unless LAN access is on. An OpenRGB SDK compatible server is also available. See [docs/api.md](docs/api.md) and [docs/openrgb.md](docs/openrgb.md).
+
+<img src="docs/images/ui-api.png" alt="HTTP API" width="100%" />
+
+### Automation
+
+Switch profiles when an app is in the foreground, and turn lighting off when the display sleeps.
+
+<img src="docs/images/ui-automation.png" alt="Automation" width="100%" />
+
+### CLI
+
+`zerorgb.exe` controls the running app: lighting, fans, screens, sensors. See [CLI](#cli).
+
+<img src="docs/images/ui-cli.png" alt="CLI" width="100%" />
 
 ## Install
 
