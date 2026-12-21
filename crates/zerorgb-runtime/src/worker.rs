@@ -147,9 +147,9 @@ struct FanChan {
 struct H264StreamState {
     clip: H264Clip,
     chunk_bytes: usize,
+    poll_interval: Duration,
     offset: usize,
-    waiting_buffer: bool,
-    polls: u32,
+    wait_started: Option<Instant>,
     next_at: Instant,
 }
 
@@ -554,12 +554,9 @@ fn pump_displays(
     engine: &DisplayEngine,
     runs: &mut HashMap<String, DisplayRun>,
 ) -> Result<()> {
-    const DEFAULT_H264_CHUNK_BYTES: usize = 202_752;
-    const H264_BUSY_LEVEL: u8 = 3;
-    const H264_READY_LEVEL: u8 = 2;
-    const H264_POLL_MS: u64 = 50;
-    // Allow up to 10s for the panel's H.264 ring buffer to drain when short clips queue fast.
-    const H264_MAX_POLLS: u32 = 200;
+    const DEFAULT_H264_POLL_MS: u32 = 50;
+    // Allow up to 10s for a display's H.264 buffer to drain when short clips queue fast.
+    const H264_BUFFER_TIMEOUT: Duration = Duration::from_secs(10);
 
     for (screen, slot) in engine.slots() {
         let run = runs.entry(screen.clone()).or_default();
@@ -618,25 +615,44 @@ fn pump_displays(
                     }
                 }
                 BackgroundOutput::H264(clip) => {
+                    let layers_cap = ctx
+                        .info
+                        .displays
+                        .iter()
+                        .find(|d| d.id == *screen)
+                        .and_then(|d| d.layers.as_ref());
+                    let Some(chunk_bytes) = layers_cap
+                        .and_then(|l| l.h264_chunk_bytes)
+                        .filter(|&v| v > 0)
+                        .map(|v| v as usize)
+                    else {
+                        fallback_to_single_layer(
+                            ctx,
+                            engine,
+                            screen,
+                            run,
+                            Error::InvalidArgument(
+                                "display h264 layer missing h264_chunk_bytes".into(),
+                            ),
+                        );
+                        continue;
+                    };
+                    let poll_interval = Duration::from_millis(u64::from(
+                        layers_cap
+                            .and_then(|l| l.h264_poll_ms)
+                            .unwrap_or(DEFAULT_H264_POLL_MS),
+                    ));
                     let res = guarded(|| ctx.driver.start_display_h264(screen, clip.fps));
                     match res {
                         Ok(()) => {
-                            let chunk_bytes = ctx
-                                .info
-                                .displays
-                                .iter()
-                                .find(|d| d.id == *screen)
-                                .and_then(|d| d.layers.as_ref())
-                                .and_then(|l| l.h264_chunk_bytes)
-                                .map_or(DEFAULT_H264_CHUNK_BYTES, |v| v as usize);
                             run.layers_active = true;
                             run.failing = false;
                             run.h264 = Some(H264StreamState {
                                 clip,
                                 chunk_bytes,
+                                poll_interval,
                                 offset: 0,
-                                waiting_buffer: false,
-                                polls: 0,
+                                wait_started: None,
                                 next_at: Instant::now(),
                             });
                         }
@@ -693,27 +709,23 @@ fn pump_displays(
         let now = Instant::now();
         if let Some(h) = run.h264.as_mut() {
             if now >= h.next_at {
-                if h.waiting_buffer {
+                if let Some(started) = h.wait_started {
                     match guarded(|| ctx.driver.query_display_h264_buffer(screen)) {
-                        Ok(level) => {
-                            if level <= H264_READY_LEVEL {
-                                h.waiting_buffer = false;
-                                h.polls = 0;
-                                h.next_at = Instant::now();
+                        Ok(true) => {
+                            h.wait_started = None;
+                            h.next_at = Instant::now();
+                        }
+                        Ok(false) => {
+                            if started.elapsed() >= H264_BUFFER_TIMEOUT {
+                                fallback_to_single_layer(
+                                    ctx,
+                                    engine,
+                                    screen,
+                                    run,
+                                    Error::Other("H.264 buffer stalled".into()),
+                                );
                             } else {
-                                h.polls += 1;
-                                if h.polls >= H264_MAX_POLLS {
-                                    fallback_to_single_layer(
-                                        ctx,
-                                        engine,
-                                        screen,
-                                        run,
-                                        Error::Other("H.264 buffer stalled".into()),
-                                    );
-                                } else {
-                                    h.next_at =
-                                        Instant::now() + Duration::from_millis(H264_POLL_MS);
-                                }
+                                h.next_at = Instant::now() + h.poll_interval;
                             }
                         }
                         Err(Error::Disconnected) => return Err(Error::Disconnected),
@@ -726,21 +738,18 @@ fn pump_displays(
                     let is_last = end == h.clip.data.len();
                     let chunk = &h.clip.data[h.offset..end];
                     let bg_fps = h.clip.fps;
-                    match guarded(|| {
-                        ctx.driver
-                            .push_display_h264_chunk(screen, chunk, is_last, 1, 0)
-                    }) {
-                        Ok(level) => {
+                    match guarded(|| ctx.driver.push_display_h264_chunk(screen, chunk, is_last)) {
+                        Ok(ready) => {
                             h.offset = if is_last { 0 } else { end };
                             run.stats.record_h264_chunk(bg_fps);
-                            if level > H264_BUSY_LEVEL {
-                                h.waiting_buffer = true;
-                                h.polls = 0;
-                                h.next_at = Instant::now() + Duration::from_millis(H264_POLL_MS);
-                            } else {
+                            if ready {
                                 let gap = Duration::from_secs_f64(1.0 / f64::from(bg_fps.max(1)))
                                     .clamp(Duration::from_millis(30), Duration::from_millis(100));
                                 h.next_at = Instant::now() + gap;
+                            } else {
+                                let now = Instant::now();
+                                h.wait_started = Some(now);
+                                h.next_at = now + h.poll_interval;
                             }
                         }
                         Err(Error::Disconnected) => return Err(Error::Disconnected),

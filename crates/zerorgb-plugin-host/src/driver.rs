@@ -148,6 +148,8 @@ struct DisplayLayersDesc {
     h264: bool,
     #[serde(default)]
     h264_chunk_bytes: Option<u32>,
+    #[serde(default)]
+    h264_poll_ms: Option<u32>,
     #[serde(default = "default_layers_enabled")]
     default_enabled: bool,
 }
@@ -185,6 +187,9 @@ const DISPLAY_BUDGET: Duration = Duration::from_millis(1000);
 const MAX_DISPLAY_EDGE: u32 = 4096;
 const MAX_DISPLAY_FPS: u32 = 60;
 const MAX_LEDS_PER_ZONE: u32 = 65_536;
+const MAX_H264_CHUNK_BYTES: u32 = 16 * 1024 * 1024;
+const MIN_H264_POLL_MS: u32 = 10;
+const MAX_H264_POLL_MS: u32 = 5_000;
 
 fn bad(plugin: &str, msg: impl Into<String>) -> Error {
     Error::Plugin {
@@ -302,11 +307,41 @@ fn build_displays(plugin: &str, descs: Vec<DisplayDesc>) -> Result<Vec<DisplayIn
                         ),
                     ));
                 }
-                if l.h264_chunk_bytes == Some(0) {
+                if l.h264 {
+                    let Some(chunk_bytes) = l.h264_chunk_bytes else {
+                        return Err(bad(
+                            plugin,
+                            format!(
+                                "probe: display {:?} h264 layers require h264_chunk_bytes",
+                                d.id
+                            ),
+                        ));
+                    };
+                    if !(1..=MAX_H264_CHUNK_BYTES).contains(&chunk_bytes) {
+                        return Err(bad(
+                            plugin,
+                            format!(
+                                "probe: display {:?} h264_chunk_bytes out of range 1..={MAX_H264_CHUNK_BYTES}",
+                                d.id
+                            ),
+                        ));
+                    }
+                    if l.h264_poll_ms
+                        .is_some_and(|ms| !(MIN_H264_POLL_MS..=MAX_H264_POLL_MS).contains(&ms))
+                    {
+                        return Err(bad(
+                            plugin,
+                            format!(
+                                "probe: display {:?} h264_poll_ms out of range {MIN_H264_POLL_MS}..={MAX_H264_POLL_MS}",
+                                d.id
+                            ),
+                        ));
+                    }
+                } else if l.h264_chunk_bytes.is_some() || l.h264_poll_ms.is_some() {
                     return Err(bad(
                         plugin,
                         format!(
-                            "probe: display {:?} h264_chunk_bytes must be positive",
+                            "probe: display {:?} declares h264_chunk_bytes or h264_poll_ms without h264 = true",
                             d.id
                         ),
                     ));
@@ -316,6 +351,7 @@ fn build_displays(plugin: &str, descs: Vec<DisplayDesc>) -> Result<Vec<DisplayIn
                     overlay_max_bytes: l.overlay_max_bytes,
                     h264: l.h264,
                     h264_chunk_bytes: l.h264_chunk_bytes,
+                    h264_poll_ms: l.h264_poll_ms,
                     default_enabled: l.default_enabled,
                 })
             }
@@ -1287,17 +1323,25 @@ impl DeviceDriver for PluginDriver {
         display: &str,
         chunk: &[u8],
         is_last: bool,
-        play_count: u8,
-        play_tick: u32,
-    ) -> Result<u8> {
+    ) -> Result<bool> {
         let info = self
             .info
             .displays
             .iter()
             .find(|d| d.id == display)
             .ok_or_else(|| Error::NotFound(format!("display {display:?}")))?;
-        if !info.layers.as_ref().is_some_and(|l| l.h264) {
+        let Some(cap) = info.layers.as_ref().filter(|l| l.h264) else {
             return Err(Error::Unsupported("display h264".into()));
+        };
+        if cap
+            .h264_chunk_bytes
+            .is_some_and(|max| chunk.len() > max as usize)
+        {
+            return Err(Error::InvalidArgument(format!(
+                "h264 chunk is {} bytes, exceeds limit {}",
+                chunk.len(),
+                cap.h264_chunk_bytes.unwrap_or(0)
+            )));
         }
         let Some(f) = self.push_h264_chunk_fn.clone() else {
             return Err(Error::Unsupported("display h264".into()));
@@ -1307,16 +1351,25 @@ impl DeviceDriver for PluginDriver {
             .lua
             .create_buffer(chunk)
             .map_err(|e| self.lua_err("push_h264_chunk", e))?;
-        let level: Option<i64> = self.vm.call(
+        let ret: Value = self.vm.call(
             "push_h264_chunk",
             self.display_budget,
             &f,
-            (&self.dev, display, buf, is_last, play_count, play_tick),
+            (&self.dev, display, buf, is_last),
         )?;
-        Ok(level.unwrap_or(0).clamp(0, 255) as u8)
+        match ret {
+            Value::Boolean(ready) => Ok(ready),
+            other => Err(bad(
+                &self.vm.plugin,
+                format!(
+                    "push_h264_chunk must return a boolean, got {}",
+                    other.type_name()
+                ),
+            )),
+        }
     }
 
-    fn query_display_h264_buffer(&mut self, display: &str) -> Result<u8> {
+    fn query_display_h264_buffer(&mut self, display: &str) -> Result<bool> {
         let info = self
             .info
             .displays
@@ -1329,13 +1382,22 @@ impl DeviceDriver for PluginDriver {
         let Some(f) = self.query_h264_buffer_fn.clone() else {
             return Err(Error::Unsupported("display h264".into()));
         };
-        let level: Option<i64> = self.vm.call(
+        let ret: Value = self.vm.call(
             "query_h264_buffer",
             self.display_budget,
             &f,
             (&self.dev, display),
         )?;
-        Ok(level.unwrap_or(0).clamp(0, 255) as u8)
+        match ret {
+            Value::Boolean(ready) => Ok(ready),
+            other => Err(bad(
+                &self.vm.plugin,
+                format!(
+                    "query_h264_buffer must return a boolean, got {}",
+                    other.type_name()
+                ),
+            )),
+        }
     }
 
     fn stop_display_h264(&mut self, display: &str) -> Result<()> {

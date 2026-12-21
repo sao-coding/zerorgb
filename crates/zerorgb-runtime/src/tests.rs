@@ -3458,8 +3458,8 @@ mod two_layer_tests {
         h264_stops: usize,
         fail_overlay: bool,
         fail_h264_chunk: bool,
-        chunk_levels: VecDeque<u8>,
-        query_levels: VecDeque<u8>,
+        chunk_ready: VecDeque<bool>,
+        query_ready: VecDeque<bool>,
     }
 
     struct LayerDriver {
@@ -3510,9 +3510,7 @@ mod two_layer_tests {
             _display: &str,
             chunk: &[u8],
             is_last: bool,
-            _play_count: u8,
-            _play_tick: u32,
-        ) -> zerorgb_core::Result<u8> {
+        ) -> zerorgb_core::Result<bool> {
             let mut log = self.log.lock();
             if log.fail_h264_chunk {
                 return Err(Error::Plugin {
@@ -3521,12 +3519,12 @@ mod two_layer_tests {
                 });
             }
             log.h264_chunks.push((chunk.to_vec(), is_last));
-            Ok(log.chunk_levels.pop_front().unwrap_or(1))
+            Ok(log.chunk_ready.pop_front().unwrap_or(true))
         }
-        fn query_display_h264_buffer(&mut self, _display: &str) -> zerorgb_core::Result<u8> {
+        fn query_display_h264_buffer(&mut self, _display: &str) -> zerorgb_core::Result<bool> {
             let mut log = self.log.lock();
             log.h264_queries += 1;
-            Ok(log.query_levels.pop_front().unwrap_or(1))
+            Ok(log.query_ready.pop_front().unwrap_or(true))
         }
         fn stop_display_h264(&mut self, _display: &str) -> zerorgb_core::Result<()> {
             self.log.lock().h264_stops += 1;
@@ -3591,7 +3589,8 @@ mod two_layer_tests {
                             overlay_max_fps: self.overlay_max_fps,
                             overlay_max_bytes: Some(1_048_576),
                             h264: true,
-                            h264_chunk_bytes: Some(202_752),
+                            h264_chunk_bytes: Some(65_536),
+                            h264_poll_ms: Some(50),
                             default_enabled: true,
                         }),
                     }],
@@ -3828,8 +3827,8 @@ mod two_layer_tests {
         }
         {
             let mut l = log.lock();
-            l.chunk_levels = VecDeque::from([4, 1]);
-            l.query_levels = VecDeque::from([4, 1]);
+            l.chunk_ready = VecDeque::from([false, true]);
+            l.query_ready = VecDeque::from([false, true]);
         }
 
         let dev = DeviceId::new("test.layers", "s1");

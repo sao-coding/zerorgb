@@ -110,20 +110,21 @@ pub trait DeviceDriver: Send {
         Err(crate::Error::Unsupported("display h264".into()))
     }
 
-    /// Push one H.264 Annex-B chunk, returning the device buffer level (`> 3` = wait).
+    /// Push one H.264 Annex-B chunk, returning `Ok(true)` if the device is ready to accept the
+    /// next chunk immediately or `Ok(false)` if the runtime should wait and poll before pushing
+    /// more.
     fn push_display_h264_chunk(
         &mut self,
         _display: &str,
         _chunk: &[u8],
         _is_last: bool,
-        _play_count: u8,
-        _play_tick: u32,
-    ) -> Result<u8> {
+    ) -> Result<bool> {
         Err(crate::Error::Unsupported("display h264".into()))
     }
 
-    /// Query the H.264 buffer level for flow control.
-    fn query_display_h264_buffer(&mut self, _display: &str) -> Result<u8> {
+    /// Poll whether the display's H.264 buffer is ready to accept another chunk (`Ok(true)` =
+    /// ready, `Ok(false)` = still busy).
+    fn query_display_h264_buffer(&mut self, _display: &str) -> Result<bool> {
         Err(crate::Error::Unsupported("display h264".into()))
     }
 

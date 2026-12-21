@@ -59,6 +59,9 @@ pub struct DisplayLayersCapability {
     /// Maximum H.264 stream chunk size in bytes when `h264` is true.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub h264_chunk_bytes: Option<u32>,
+    /// Suggested poll interval in milliseconds when waiting for the device's H.264 buffer to drain.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub h264_poll_ms: Option<u32>,
     /// Default value for per-screen `hardware_layers` when the user has not toggled it.
     #[serde(default = "default_layers_enabled")]
     pub default_enabled: bool,
