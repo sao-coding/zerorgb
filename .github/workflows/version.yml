@@ -149,6 +149,7 @@ jobs:
       attestations: write
       artifact-metadata: write
       issues: write
+      pull-requests: read
     uses: ./.github/workflows/release.yml
     secrets: inherit
     with:
