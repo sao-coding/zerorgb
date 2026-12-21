@@ -179,6 +179,7 @@ jobs:
         shell: pwsh
         env:
           GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
         run: ./scripts/ci/release-notes.ps1 -Version $env:TAG -Out notes.md
       - name: updater manifest (latest.json)
         # Tauri static updater manifest: https://v2.tauri.app/plugin/updater/#static-json-file
