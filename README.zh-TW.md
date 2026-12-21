@@ -201,6 +201,10 @@ npx tauri build --no-bundle   # 產出 target\release\zerorgb-app.exe
 
 更多：[CONTRIBUTING.md](CONTRIBUTING.md) · [HTTP/WS API](docs/api.md) · [OpenRGB 伺服器](docs/openrgb.md) · [MQTT](docs/mqtt.md) · [Home Assistant](integrations/home-assistant/README.md) · [感測器與螢幕](docs/sensors-and-displays.md) · [燈效外掛](docs/effect-plugins.md) · [訊號](docs/signals.md) · [外掛商店](docs/plugin-store.md)
 
+## 致謝
+
+感謝 [LinuxDo](https://linux.do/) 社群的支持。
+
 ## 授權
 
 整個 repo，包含 `plugins/` 裡的每個外掛，都採用 [AGPL-3.0-or-later](LICENSE)。

@@ -201,6 +201,10 @@ Copy `plugins/` next to the exe, or set `ZERORGB_PLUGIN_DIRS`.
 
 More: [CONTRIBUTING.md](CONTRIBUTING.md) · [HTTP/WS API](docs/api.md) · [OpenRGB server](docs/openrgb.md) · [MQTT](docs/mqtt.md) · [Home Assistant](integrations/home-assistant/README.md) · [Sensors and displays](docs/sensors-and-displays.md) · [Effect plugins](docs/effect-plugins.md) · [Signals](docs/signals.md) · [Plugin store](docs/plugin-store.md)
 
+## Acknowledgements
+
+Thanks to the [LinuxDo](https://linux.do/) community for its support.
+
 ## License
 
 The whole repo, including every plugin in `plugins/`, is [AGPL-3.0-or-later](LICENSE).
