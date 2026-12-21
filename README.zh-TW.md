@@ -15,7 +15,7 @@ zerorgb 以燈光為主，支援哪些裝置由外掛決定，目前支援的列
 <table>
   <tr>
     <td width="50%"><img src="docs/images/ui-displays.png" alt="LCD 畫面設計" /><br /><sub>LCD 畫面設計</sub></td>
-    <td width="50%"><img src="docs/images/ui-store.png" alt="插件商店" /><br /><sub>插件商店</sub></td>
+    <td width="50%"><img src="docs/images/ui-store.png" alt="外掛商店" /><br /><sub>外掛商店</sub></td>
   </tr>
 </table>
 
