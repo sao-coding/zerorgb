@@ -1,41 +1,44 @@
 <!doctype html>
-<!-- README hero: lighting.png is the app window (1296x839, English UI) on the test PC, cropped to the window frame here.
+<!-- README hero. lighting.png: the app window (1296x839, English UI) captured on the test PC; the
+     right and bottom 7 px are resize border showing the desktop and are clipped below.
      Render: msedge --headless --hide-scrollbars --screenshot=..\hero.png --window-size=1280,640 --force-device-scale-factor=2 hero.html -->
 <html><head><meta charset="utf-8"><style>
+:root{--m:56px;--s:.5775}
 *{margin:0;box-sizing:border-box}
 html,body{width:1280px;height:640px;overflow:hidden}
-body{background:#0b0c10;color:#eceef4;font-family:"Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;position:relative}
-/* soft light behind the glass, in the logo's colours */
-.blob{position:absolute;border-radius:50%;filter:blur(90px);opacity:.55}
-.b1{width:520px;height:420px;left:-120px;top:-140px;background:#7c5cff}
-.b2{width:560px;height:460px;left:620px;top:300px;background:#ff3d71;opacity:.35}
-.b3{width:520px;height:420px;left:980px;top:-160px;background:#18d1ff;opacity:.35}
-.grain{position:absolute;inset:0;opacity:.09;mix-blend-mode:overlay;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
-.glass{position:absolute;background:rgba(255,255,255,.055);border:1px solid rgba(255,255,255,.12);backdrop-filter:blur(28px) saturate(140%);box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 30px 70px rgba(0,0,0,.45)}
-.card{left:56px;top:50%;transform:translateY(-50%);width:440px;border-radius:22px;padding:40px 38px}
-.brand{display:flex;align-items:center;gap:14px;margin-bottom:26px}
-.brand img{width:48px;height:48px}
-.brand span{font-size:36px;font-weight:650;letter-spacing:-.5px}
-h1{font-size:28px;line-height:1.25;font-weight:600;letter-spacing:-.3px;margin-bottom:26px}
-ul{list-style:none;padding:0;display:grid;gap:13px}
-li{font-size:16px;color:rgba(236,238,244,.66);display:flex;gap:11px;align-items:baseline}
+body{background:#0a0b0f;color:#eceef4;font-family:"Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;position:relative}
+/* The light behind the window, like an ambient strip behind a monitor: the logo's colours. */
+.light{position:absolute;left:452px;top:58px;width:800px;height:524px;border-radius:40px;filter:blur(60px);opacity:.7;
+  background:conic-gradient(from 200deg at 50% 50%,#ff3d71,#7c5cff,#18d1ff,#36e2a0,#ffb13d,#ff3d71)}
+.vignette{position:absolute;inset:0;background:radial-gradient(75% 95% at 66% 50%,transparent 45%,#0a0b0f 85%)}
+.grain{position:absolute;inset:0;opacity:.08;mix-blend-mode:overlay;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+/* The app window as acrylic: blurred light shows through its dark surfaces. 1289x832 visible px of the capture. */
+.win{position:absolute;right:var(--m);top:50%;transform:translateY(-50%);
+  width:calc(1289px*var(--s));height:calc(832px*var(--s));border-radius:10px;overflow:hidden;
+  backdrop-filter:blur(40px) saturate(160%);background:rgba(22,23,30,.35);
+  box-shadow:0 0 0 1px rgba(255,255,255,.14),0 30px 60px -10px rgba(0,0,0,.6),0 10px 20px rgba(0,0,0,.35)}
+.win img{display:block;width:calc(1296px*var(--s));opacity:.84}
+.win::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  background:linear-gradient(180deg,rgba(255,255,255,.07),transparent 30%)}
+.text{position:absolute;left:var(--m);top:50%;transform:translateY(-50%);width:372px}
+.brand{display:flex;align-items:center;gap:12px;margin-bottom:30px}
+.brand img{width:40px;height:40px}
+.brand span{font-size:26px;font-weight:650;letter-spacing:-.3px}
+h1{font-size:38px;line-height:1.12;font-weight:650;letter-spacing:-.9px;margin-bottom:28px;text-wrap:balance}
+ul{list-style:none;padding:0;display:grid;gap:11px}
+li{font-size:15.5px;line-height:1.4;text-wrap:pretty;color:rgba(236,238,244,.62)}
 li b{color:#eceef4;font-weight:600}
-li::before{content:"";flex:none;width:6px;height:6px;border-radius:2px;background:rgba(255,255,255,.35);transform:translateY(-2px)}
-.frame{left:540px;top:62px;width:800px;height:516px;border-radius:18px;padding:12px}
-.shot{width:100%;height:100%;border-radius:9px;overflow:hidden;border:1px solid rgba(0,0,0,.6)}
-.shot img{display:block;width:782px;margin:-1px 0 0 -1px}
 </style></head><body>
-<div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div>
-<div class="glass frame"><div class="shot"><img src="lighting.png" alt=""></div></div>
-<div class="glass card">
+<div class="light"></div><div class="vignette"></div><div class="grain"></div>
+<div class="text">
   <div class="brand"><img src="../../../apps/zerorgb/logo.svg" alt=""><span>zerorgb</span></div>
   <h1>Lightweight RGB lighting control for Windows</h1>
   <ul>
-    <li><span><b>~5 MB</b> tray process once the window is closed</span></li>
-    <li><span><b>No admin</b> for USB, HID and GPU devices</span></li>
-    <li><span><b>55 effects</b>, music-reactive and screen sync</span></li>
-    <li><span>Hardware support as <b>Luau plugins</b> from a signed store</span></li>
+    <li><b>~5 MB</b> tray process once the window is closed</li>
+    <li><b>No admin</b> for USB, HID and GPU devices</li>
+    <li><b>55 effects</b>, music-reactive and screen sync</li>
+    <li>Hardware support as <b>Luau plugins</b> from a signed store</li>
   </ul>
 </div>
-<div class="grain"></div>
+<div class="win"><img src="lighting.png" alt=""></div>
 </body></html>
