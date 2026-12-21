@@ -203,6 +203,8 @@ More: [CONTRIBUTING.md](CONTRIBUTING.md) · [HTTP/WS API](docs/api.md) · [OpenR
 
 ## Acknowledgements
 
+- [OpenRGB](https://gitlab.com/CalcProgrammer1/OpenRGB): device protocols in several plugins are ported from it
+
 Thanks to the [LinuxDo](https://linux.do/) community for its support.
 
 ## License

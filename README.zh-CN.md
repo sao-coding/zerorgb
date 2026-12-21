@@ -203,6 +203,8 @@ npx tauri build --no-bundle   # 生成 target\release\zerorgb-app.exe
 
 ## 致谢
 
+- [OpenRGB](https://gitlab.com/CalcProgrammer1/OpenRGB)：多个插件的设备协议移植自 OpenRGB
+
 感谢 [LinuxDo](https://linux.do/) 社区的支持。
 
 ## 许可证
