@@ -12,10 +12,13 @@
 
 zerorgb is lighting-first. Which devices it controls depends on the plugins; the ones available today are listed below. When you close the window the WebView is destroyed and only a ~5 MB tray process remains, which keeps lighting, fan curves and LCD gauges running and restores them after sleep.
 
+<p align="center"><img src="docs/images/demo.gif" alt="Switching effects, per-device settings and the LCD designer" width="100%" /></p>
+
 <table>
   <tr>
-    <td width="50%"><img src="docs/images/ui-displays.png" alt="LCD screen designer" /><br /><sub>LCD screen designer</sub></td>
-    <td width="50%"><img src="docs/images/ui-store.png" alt="Plugin store" /><br /><sub>Plugin store</sub></td>
+    <td width="33%"><img src="docs/images/ui-displays.png" alt="LCD screen designer" /><br /><sub>LCD screen designer</sub></td>
+    <td width="33%"><img src="docs/images/ui-perkey.png" alt="Per-key keyboard editor" /><br /><sub>Per-key keyboard editor</sub></td>
+    <td width="33%"><img src="docs/images/ui-store.png" alt="Plugin store" /><br /><sub>Plugin store</sub></td>
   </tr>
 </table>
 

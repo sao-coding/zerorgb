@@ -12,10 +12,13 @@
 
 zerorgb 以燈光為主，支援哪些裝置由外掛決定，目前支援的列在下方。關閉視窗後 WebView 會被釋放，只留下約 5 MB 的系統匣程序，繼續維持燈效、風扇曲線和 LCD 儀表，並在睡眠喚醒後自動恢復。
 
+<p align="center"><img src="docs/images/demo.gif" alt="切換燈效、單一裝置設定與 LCD 畫面設計" width="100%" /></p>
+
 <table>
   <tr>
-    <td width="50%"><img src="docs/images/ui-displays.png" alt="LCD 畫面設計" /><br /><sub>LCD 畫面設計</sub></td>
-    <td width="50%"><img src="docs/images/ui-store.png" alt="外掛商店" /><br /><sub>外掛商店</sub></td>
+    <td width="33%"><img src="docs/images/ui-displays.png" alt="LCD 畫面設計" /><br /><sub>LCD 畫面設計</sub></td>
+    <td width="33%"><img src="docs/images/ui-perkey.png" alt="鍵盤逐鍵編輯" /><br /><sub>鍵盤逐鍵編輯</sub></td>
+    <td width="33%"><img src="docs/images/ui-store.png" alt="外掛商店" /><br /><sub>外掛商店</sub></td>
   </tr>
 </table>
 
