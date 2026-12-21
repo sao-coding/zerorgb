@@ -2129,7 +2129,7 @@ dependencies = [
 
 [[package]]
 name = "gpu-ene-probe"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "clap",
  "serde",
@@ -4373,7 +4373,7 @@ dependencies = [
 
 [[package]]
 name = "plugin-index"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "anyhow",
  "chrono",
@@ -4846,7 +4846,7 @@ dependencies = [
 
 [[package]]
 name = "royuan-capture-decode"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "anyhow",
  "clap",
@@ -4855,7 +4855,7 @@ dependencies = [
 
 [[package]]
 name = "royuan-probe"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "anyhow",
  "clap",
@@ -8129,7 +8129,7 @@ dependencies = [
 
 [[package]]
 name = "zerorgb-api"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -8140,7 +8140,7 @@ dependencies = [
 
 [[package]]
 name = "zerorgb-app"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "base64 0.23.1",
  "directories",
@@ -8177,7 +8177,7 @@ dependencies = [
 
 [[package]]
 name = "zerorgb-cli"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "clap",
  "comfy-table",
@@ -8191,7 +8191,7 @@ dependencies = [
 
 [[package]]
 name = "zerorgb-core"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "palette",
  "serde",
@@ -8201,7 +8201,7 @@ dependencies = [
 
 [[package]]
 name = "zerorgb-display"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "ab_glyph",
  "image",
@@ -8215,7 +8215,7 @@ dependencies = [
 
 [[package]]
 name = "zerorgb-engine"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "parking_lot",
  "realfft",
@@ -8224,7 +8224,7 @@ dependencies = [
 
 [[package]]
 name = "zerorgb-html"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "chrono",
  "image",
@@ -8241,14 +8241,14 @@ dependencies = [
 
 [[package]]
 name = "zerorgb-html-renderer"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "zerorgb-html",
 ]
 
 [[package]]
 name = "zerorgb-http"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -8272,7 +8272,7 @@ dependencies = [
 
 [[package]]
 name = "zerorgb-mqtt"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "hostname",
  "mdns-sd",
@@ -8293,7 +8293,7 @@ dependencies = [
 
 [[package]]
 name = "zerorgb-nvapi-i2c"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "libloading",
  "thiserror 2.0.21",
@@ -8301,7 +8301,7 @@ dependencies = [
 
 [[package]]
 name = "zerorgb-openrgb"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -8313,7 +8313,7 @@ dependencies = [
 
 [[package]]
 name = "zerorgb-pipe"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "parking_lot",
  "serde_json",
@@ -8325,7 +8325,7 @@ dependencies = [
 
 [[package]]
 name = "zerorgb-plugin-host"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "anyhow",
  "cbc",
@@ -8351,7 +8351,7 @@ dependencies = [
 
 [[package]]
 name = "zerorgb-ram"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "crc",
  "tracing",
@@ -8361,7 +8361,7 @@ dependencies = [
 
 [[package]]
 name = "zerorgb-runtime"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "anyhow",
  "chrono",
@@ -8392,7 +8392,7 @@ dependencies = [
 
 [[package]]
 name = "zerorgb-store"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "chrono",
  "directories",
@@ -8414,7 +8414,7 @@ dependencies = [
 
 [[package]]
 name = "zerorgb-transport"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "hidapi",
  "libloading",
