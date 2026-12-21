@@ -1,6 +1,7 @@
 <!doctype html>
-<!-- README hero. lighting.png: the app window (1296x839, English UI) captured on the test PC; the
-     right and bottom 7 px are resize border showing the desktop and are clipped below.
+<!-- README hero. lighting.png: the app window (English UI) captured on the test PC. In the 1296x839 capture the
+     window's own 1px border runs x 7..1287, y 0..831 with 8px rounded corners; .win shows only the inside
+     (x 8..1286, y 1..830) and draws its own border, so the edges line up.
      Render: msedge --headless --hide-scrollbars --screenshot=..\hero.png --window-size=1280,640 --force-device-scale-factor=2 hero.html -->
 <html><head><meta charset="utf-8"><style>
 :root{--m:56px;--s:.5775}
@@ -12,12 +13,12 @@ body{background:#0a0b0f;color:#eceef4;font-family:"Segoe UI Variable Display","S
   background:conic-gradient(from 200deg at 50% 50%,#ff3d71,#7c5cff,#18d1ff,#36e2a0,#ffb13d,#ff3d71)}
 .vignette{position:absolute;inset:0;background:radial-gradient(75% 95% at 66% 50%,transparent 45%,#0a0b0f 85%)}
 .grain{position:absolute;inset:0;opacity:.08;mix-blend-mode:overlay;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
-/* The app window as acrylic: blurred light shows through its dark surfaces. 1289x832 visible px of the capture. */
+/* The app window as acrylic: blurred light shows through its dark surfaces. */
 .win{position:absolute;right:var(--m);top:50%;transform:translateY(-50%);
-  width:calc(1289px*var(--s));height:calc(832px*var(--s));border-radius:10px;overflow:hidden;
+  width:calc(1279px*var(--s));height:calc(830px*var(--s));border-radius:8px;overflow:hidden;
   backdrop-filter:blur(40px) saturate(160%);background:rgba(22,23,30,.35);
   box-shadow:0 0 0 1px rgba(255,255,255,.14),0 30px 60px -10px rgba(0,0,0,.6),0 10px 20px rgba(0,0,0,.35)}
-.win img{display:block;width:calc(1296px*var(--s));opacity:.84}
+.win img{display:block;width:calc(1296px*var(--s));margin:calc(-1px*var(--s)) 0 0 calc(-8px*var(--s));opacity:.84}
 .win::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
   background:linear-gradient(180deg,rgba(255,255,255,.07),transparent 30%)}
 .text{position:absolute;left:var(--m);top:50%;transform:translateY(-50%);width:372px}
