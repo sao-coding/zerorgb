@@ -4,6 +4,10 @@
 #                           changesets and commits "chore(release): <version>".
 #                           .github/workflows/version.yml runs this on `release` and opens a PR.
 # Merging that PR makes version.yml tag v<version> and trigger release.yml.
+[changes]
+# Only changesets go into CHANGELOG.md: each PR title would otherwise appear as a second entry.
+ignore_conventional_commits = true
+
 [package]
 versioned_files = [
   "Cargo.toml",
@@ -27,8 +31,6 @@ name = "prepare-release"
 
 [[workflows.steps]]
 type = "PrepareRelease"
-# Only changesets go into CHANGELOG.md: each PR title would otherwise appear as a second entry.
-ignore_conventional_commits = true
 
 [[workflows.steps]]
 type = "Command"
@@ -43,4 +45,6 @@ name = "release"
 
 [[workflows.steps]]
 type = "PrepareRelease"
-ignore_conventional_commits = true
+
+
+

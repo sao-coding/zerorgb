@@ -2,47 +2,9 @@
 
 Thank you for your interest in contributing to **zerorgb**!
 
-## Development Prerequisites
+## Setup, demo mode and checks
 
-- **OS**: Windows 10 / 11 (x64)
-- **Rust**: Stable toolchain (`rustup`, Rust 1.85+)
-- **Node.js**: 20+ (with `npm`)
-- **WebView2**: Preinstalled on Windows 10/11
-
-## Running Without Hardware (Demo Mode)
-
-You can run the full Tauri desktop app and CLI against virtual demo devices (`examples/plugins`):
-
-```powershell
-$env:ZERORGB_DEMO = "1"
-$env:ZERORGB_PLUGIN_DIRS = "$PWD\plugins;$PWD\examples\plugins"
-cd apps/zerorgb
-npm install
-npx tauri dev
-```
-
-## Checks & Tests
-
-Run these before opening a pull request:
-
-```powershell
-cargo fmt --all --check
-cargo clippy --locked --workspace --all-targets -- -D warnings
-cargo test --workspace --lib --bins
-```
-
-Frontend typecheck & build:
-
-```powershell
-cd apps/zerorgb
-npm run build
-```
-
-Plugin golden packet tests (Git Bash / bash):
-
-```bash
-bash tools/check-plugins.sh
-```
+Prerequisites, running the app (with or without hardware) and the checks CI runs are in the README: [Development](README.md#development). Run [the checks](README.md#4-checks-same-as-ci) before opening a pull request.
 
 ## Versioning & Releasing (Knope + Changesets)
 
@@ -62,4 +24,4 @@ bash tools/check-plugins.sh
    - Bump `Cargo.toml`, `apps/zerorgb/package.json`, and `apps/zerorgb/src-tauri/tauri.conf.json`
    - Update `CHANGELOG.md` and `Cargo.lock`
    - Open or update the `chore(release): <version>` pull request
-3. Merging the release PR tags `v<version>` and triggers `.github/workflows/release.yml` to build and publish the Windows NSIS installer, Portable ZIP, SHA-256 checksums, and GitHub build provenance attestations.
+3. Merging the release PR tags `v<version>` and triggers `.github/workflows/release.yml` to build and publish the Windows NSIS installer, Portable ZIP, CLI ZIP, a `SHA256SUMS` file, and GitHub build provenance attestations.

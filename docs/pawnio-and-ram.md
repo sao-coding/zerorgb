@@ -12,7 +12,7 @@
 1. **Why PawnIO?**  
    On Windows, motherboard SMBus controllers (Intel I801 / Skylake IMC, AMD PIIX4, Nuvoton NCT6793) are only accessible from kernel mode. Older RGB tools relied on `WinRing0`, which is unsigned/vulnerable and blocked by Windows Defender and anti-cheat software. `zerorgb` uses [PawnIO](https://pawnio.eu/) (the same signed bytecode kernel driver adopted by OpenRGB 1.0+), dynamically loading `PawnIOLib.dll` and executing signed `PawnIO.Modules` SMBus bytecode.
 2. **Why Administrator privileges?**  
-   `PawnIO.sys` restricts access to `\Device\PawnIO` to the `Administrators` group. In v0.1, `zerorgb` runs the SMBus backend in-process, so `zerorgb-app.exe` (and `zerorgb.exe` CLI when talking to an elevated instance over `\\.\pipe\zerorgb`) must be launched as Administrator to control RAM lighting.
+   `PawnIO.sys` restricts access to `\Device\PawnIO` to the `Administrators` group. `zerorgb` runs the PawnIO backends in-process, so `zerorgb-app.exe` (and `zerorgb.exe` CLI when talking to an elevated instance over `\\.\pipe\zerorgb`) must run as Administrator for RAM lighting, the CPU temperature and motherboard fan speeds.
 
 > **Note on Elevated GUI Limitations (Windows UIPI):**  
 > When running `zerorgb` as Administrator, Windows blocks dragging files from an unelevated File Explorer window onto the app (use the **Choose file** button for LCD images/GIFs instead).
@@ -21,9 +21,9 @@
 
 ## Setup for RAM RGB
 
-1. Install **PawnIO** from [pawnio.eu](https://pawnio.eu/) (default path: `C:\Program Files\PawnIO\PawnIOLib.dll`).
-2. Right-click `zerorgb-app.exe` → **Run as administrator** (or enable **Run this program as an administrator** under *Properties → Compatibility*).
-3. *(Optional)* **UAC-free autostart at logon**: Standard Windows Startup entries do not auto-elevate. Create a **Task Scheduler** task with **Run with highest privileges** checked, triggered *At log on*, launching `zerorgb-app.exe --minimized`.
+1. Install **PawnIO**. The installer offers it after setup, and **Settings → Sensors → Install PawnIO** downloads the latest signed release from [PawnIO.Setup](https://github.com/namazso/PawnIO.Setup/releases) and checks its checksum and signature. You can also install it yourself from [pawnio.eu](https://pawnio.eu/).
+2. Turn on **Settings → Startup & permissions → Run as administrator**. The app restarts elevated.
+3. *(Optional)* Turn on **Launch at login** on the same page. With Run as administrator on, it uses a Task Scheduler task with highest privileges, so sign-in starts the app elevated without a UAC prompt.
 
 ---
 
@@ -57,9 +57,3 @@ Do **not** run vendor RGB suites (such as **Armoury Crate Lighting Service** or 
 ## Anti-Cheat Compatibility
 
 Some strict kernel-level anti-cheat systems (for example, FACEIT) list `PawnIO.sys` in their blocked driver list even when idle. If you play games protected by those anti-cheats, do not install PawnIO (or uninstall it when not needed); USB/HID/GPU devices in `zerorgb` continue to work normally without PawnIO.
-
----
-
-## Roadmap (v0.2)
-
-We plan to move `PawnioSmbusBackend` into an isolated, opt-in Windows Service / helper (`zerorgb-smbus-helper`) in v0.2 so the main `zerorgb` GUI can always run unprivileged while still controlling RAM RGB.

@@ -31,7 +31,7 @@ zerorgb 以灯光为主，支持哪些设备由插件决定，目前支持的列
 | 文件 | 内容 |
 |---|---|
 | `zerorgb-*-setup.exe` | 安装程序 |
-| `zerorgb-*-windows-x64-portable.zip` | `zerorgb-app.exe`（GUI）+ `zerorgb.exe`（CLI）+ `plugins/` |
+| `zerorgb-*-windows-x64-portable.zip` | `zerorgb-app.exe`（GUI）+ `zerorgb.exe`（CLI）|
 | `zerorgb-*-windows-x64-cli.zip` | 只有 CLI |
 
 不需要管理员权限或驱动程序。例外是内存 RGB、CPU 温度和主板风扇转速，需要 PawnIO 和管理员权限，见 [docs/pawnio-and-ram.md](docs/pawnio-and-ram.md)。自定义 LCD 屏幕与 HTML 小组件请看 [docs/widgets.md](docs/widgets.md)（[繁體中文](docs/widgets.zh-TW.md)），投稿请看 [docs/widgets-contributing.md](docs/widgets-contributing.md)。
