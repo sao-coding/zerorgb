@@ -12,9 +12,6 @@
 
 zerorgb 以燈光為主，支援哪些裝置由外掛決定，目前支援的列在下方。關閉視窗後 WebView 會被釋放，只留下約 5 MB 的系統匣程序，繼續維持燈效、風扇曲線和 LCD 儀表，並在睡眠喚醒後自動恢復。
 
-> [!NOTE]
-> v0.3，積極開發中。
-
 ## 安裝
 
 到 [Releases](https://github.com/sao-coding/zerorgb/releases) 下載：
