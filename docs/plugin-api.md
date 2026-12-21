@@ -297,6 +297,12 @@ function M.set_fan(dev, channel_id, percent) end    -- optional, percent 0..=100
 function M.read_fans(dev) return { fan1 = 1200 } end        -- optional: channel id -> rpm
 function M.read_sensors(dev) return { coolant = 31.5 } end  -- optional: sensor id -> value
 function M.display(dev, display_id, image) end      -- required when probe declared displays
+function M.display_background(dev, display_id, image) end   -- required when display declares `layers`
+function M.display_overlay(dev, display_id, png) end        -- required when display declares `layers`
+function M.start_h264(dev, display_id, fps) end             -- required when `layers.h264 = true`
+function M.push_h264_chunk(dev, display_id, chunk, is_last) return true end -- required when `layers.h264 = true`
+function M.query_h264_buffer(dev, display_id) return true end              -- required when `layers.h264 = true`
+function M.stop_h264(dev, display_id) end                   -- required when `layers.h264 = true`
 function M.set_display_brightness(dev, display_id, percent) end  -- required when a display has brightness
 function M.read_direct(dev, zone_id) return nil end   -- optional, see "Reading colours back"
 function M.tick(dev) end                            -- optional, see "tick"
@@ -374,7 +380,15 @@ displays = {
     max_fps = 20,              -- 1..=60, default 20: the runtime never sends faster
     max_bytes = 60000,         -- optional: largest encoded frame the device takes
     brightness = true,         -- optional: the screen has a backlight you implement below
-    keepalive_ms = 1000 },     -- optional, 100..=60000: re-send the current frame this often
+    keepalive_ms = 1000,       -- optional, 100..=60000: re-send the current frame this often
+    layers = {                 -- optional: hardware two-layer compositor (background + PNG overlay)
+      overlay_max_fps = 10,    -- required, 1..=60: max overlay PNG updates per second
+      overlay_max_bytes = 1048576, -- optional: largest overlay PNG in bytes
+      h264 = true,             -- optional, default false: H.264 Annex-B background streaming
+      h264_chunk_bytes = 202752,   -- required when `h264 = true` (1..=16777216): max chunk size
+      h264_poll_ms = 50,       -- optional, 10..=5000 (default 50): buffer poll interval while busy
+      default_enabled = true,  -- optional, default true: initial `hardware_layers` toggle
+    } },
 },
 ```
 
@@ -389,6 +403,14 @@ displays = {
 * A screen the user never configured is left alone: nothing is sent until they pick something. After
   the driver is recreated (settings change, replug) the persisted screen state is sent again.
 * A plugin that declares displays must define `display`.
+* A display that declares `layers` must define `display_background(dev, display_id, image)` and
+  `display_overlay(dev, display_id, png)`. When `layers.h264 = true`, `h264_chunk_bytes` is required
+  (`1..=16777216`) and the module must define `start_h264(dev, display_id, fps)`,
+  `push_h264_chunk(dev, display_id, chunk, is_last) -> boolean`,
+  `query_h264_buffer(dev, display_id) -> boolean`, and `stop_h264(dev, display_id)`. Both
+  `push_h264_chunk` and `query_h264_buffer` return `true` when the device is ready to accept the
+  next chunk immediately and `false` when the host should wait (`h264_poll_ms`, default 50 ms) and
+  poll `query_h264_buffer` until ready (generic 10 s timeout).
 
 ### Zone hints: `realtime_whole` and `led_info`
 

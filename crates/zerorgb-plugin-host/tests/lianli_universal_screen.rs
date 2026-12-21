@@ -74,6 +74,7 @@ fn universal_screen_declares_two_layer_capability_and_streams_layers() {
     assert_eq!(cap.overlay_max_bytes, Some(1_048_576));
     assert!(cap.h264);
     assert_eq!(cap.h264_chunk_bytes, Some(202_752));
+    assert_eq!(cap.h264_poll_ms, Some(50));
     assert!(cap.default_enabled);
 
     let init_writes = handle.writes(0x01).len();
@@ -104,11 +105,11 @@ fn universal_screen_declares_two_layer_capability_and_streams_layers() {
     // 2. H.264 stream + QueryBlock + fallback to full-frame display_frame.
     let before_h264 = handle.writes(0x01).len();
     driver.start_display_h264("lcd", 24).unwrap();
-    let level = driver
-        .push_display_h264_chunk("lcd", &[0, 0, 0, 1, 0x67], true, 1, 0)
+    let ready = driver
+        .push_display_h264_chunk("lcd", &[0, 0, 0, 1, 0x67], true)
         .unwrap();
-    assert_eq!(level, 2);
-    assert_eq!(driver.query_display_h264_buffer("lcd").unwrap(), 2);
+    assert!(ready);
+    assert!(driver.query_display_h264_buffer("lcd").unwrap());
 
     let writes = handle.writes(0x01);
     let cmds: Vec<u8> = writes[before_h264..]
@@ -117,6 +118,9 @@ fn universal_screen_declares_two_layer_capability_and_streams_layers() {
         .collect();
     assert_eq!(cmds, vec![0x0F, 0x11, 0x79, 0x7A]);
     assert_eq!(decrypt_cmd(&writes[before_h264]).1[0], 24);
+    let (cmd_h264, params_h264) = decrypt_cmd(&writes[before_h264 + 2]);
+    assert_eq!(cmd_h264, 0x79);
+    assert_eq!(&params_h264[..10], &[0, 0, 0, 5, 1, 1, 0, 0, 0, 0]);
 
     // Falling back to full-frame display_frame stops H.264 (0x7B, 0x0F=120), clears overlay (0x66), then pushes JPEG (0x65).
     let before_fb = handle.writes(0x01).len();
@@ -128,14 +132,19 @@ fn universal_screen_declares_two_layer_capability_and_streams_layers() {
         .collect();
     assert_eq!(fb_cmds, vec![0x7B, 0x0F, 0x66, 0x65]);
 
-    // 3. Buffer level > 3 is surfaced by push_display_h264_chunk / query_display_h264_buffer.
+    // 3. Hysteresis: level 3 is still accepted on push (<= BUSY_LEVEL 3) but not yet drained on query (> READY_LEVEL 2).
+    let (mut mid_driver, _) = setup(vec![0, 0, 0, 0, 0, 0, 0, 0, 3]);
+    mid_driver.start_display_h264("lcd", 30).unwrap();
+    assert!(mid_driver
+        .push_display_h264_chunk("lcd", &[0, 0, 0, 1, 0x67], false)
+        .unwrap());
+    assert!(!mid_driver.query_display_h264_buffer("lcd").unwrap());
+
+    // 4. Buffer level > 3 signals busy (false) from both push and query.
     let (mut busy_driver, _) = setup(vec![0, 0, 0, 0, 0, 0, 0, 0, 4]);
     busy_driver.start_display_h264("lcd", 30).unwrap();
-    assert_eq!(
-        busy_driver
-            .push_display_h264_chunk("lcd", &[0, 0, 0, 1, 0x67], false, 1, 0)
-            .unwrap(),
-        4
-    );
-    assert_eq!(busy_driver.query_display_h264_buffer("lcd").unwrap(), 4);
+    assert!(!busy_driver
+        .push_display_h264_chunk("lcd", &[0, 0, 0, 1, 0x67], false)
+        .unwrap());
+    assert!(!busy_driver.query_display_h264_buffer("lcd").unwrap());
 }

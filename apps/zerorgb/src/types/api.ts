@@ -308,6 +308,7 @@ export interface DisplayLayersCapability {
   overlay_max_bytes?: number | null;
   h264?: boolean;
   h264_chunk_bytes?: number | null;
+  h264_poll_ms?: number | null;
   default_enabled?: boolean;
 }
 

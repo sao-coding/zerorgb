@@ -43,6 +43,8 @@ local MAX_PAYLOAD = 512000
 local MAX_OVERLAY_FPS = 10
 local MAX_OVERLAY_BYTES = 1048576
 local H264_CHUNK_BYTES = 202752
+local H264_PLAY_COUNT = 1
+local H264_PLAY_TICK = 0
 local HEADER_SIZE = 512
 local DEVICE_FPS = 120 -- ref: slv3.rs SLV3_FRAME_RATE
 
@@ -288,6 +290,7 @@ function M.probe(dev, companions)
 					overlay_max_bytes = MAX_OVERLAY_BYTES,
 					h264 = true,
 					h264_chunk_bytes = H264_CHUNK_BYTES,
+					h264_poll_ms = POLL_INTERVAL_MS,
 					default_enabled = true,
 				},
 			},
@@ -377,7 +380,7 @@ function M.start_h264(dev, display_id, fps)
 	h264_active = true
 end
 
-function M.push_h264_chunk(dev, display_id, chunk, is_last, play_count, play_tick)
+function M.push_h264_chunk(dev, display_id, chunk, is_last)
 	if display_id ~= DISPLAY_ID then
 		error("unknown display " .. tostring(display_id))
 	end
@@ -389,25 +392,24 @@ function M.push_h264_chunk(dev, display_id, chunk, is_last, play_count, play_tic
 		error("h264 chunk " .. n .. " exceeds limit " .. H264_CHUNK_BYTES)
 	end
 	ensure_init(dev)
-	local tick = math.floor(play_tick or 0)
 	local header = build_header(CMD_PUSH_H264, {
 		bit32.rshift(n, 24) % 256,
 		bit32.rshift(n, 16) % 256,
 		bit32.rshift(n, 8) % 256,
 		n % 256,
 		is_last and 1 or 0,
-		math.max(0, math.min(255, math.floor(play_count or 1))),
-		bit32.rshift(tick, 24) % 256,
-		bit32.rshift(tick, 16) % 256,
-		bit32.rshift(tick, 8) % 256,
-		tick % 256,
+		H264_PLAY_COUNT,
+		bit32.rshift(H264_PLAY_TICK, 24) % 256,
+		bit32.rshift(H264_PLAY_TICK, 16) % 256,
+		bit32.rshift(H264_PLAY_TICK, 8) % 256,
+		H264_PLAY_TICK % 256,
 	})
 	local packet = buffer.create(HEADER_SIZE + n)
 	buffer.copy(packet, 0, header, 0, HEADER_SIZE)
 	buffer.copy(packet, HEADER_SIZE, chunk, 0, n)
 	local level = buffer_level(exchange(dev, packet))
 	h264_active = true
-	return level or 0
+	return level == nil or level <= BUSY_LEVEL
 end
 
 function M.query_h264_buffer(dev, display_id)
@@ -416,7 +418,7 @@ function M.query_h264_buffer(dev, display_id)
 	end
 	ensure_init(dev)
 	local level = buffer_level(exchange(dev, build_header(CMD_QUERY_BLOCK, nil)))
-	return level or 0
+	return level == nil or level <= READY_LEVEL
 end
 
 function M.stop_h264(dev, display_id)

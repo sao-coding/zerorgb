@@ -1,6 +1,6 @@
 id = "community.lianli-universal-screen"
 name = "Lian Li Universal Screen 8.8\""
-version = "0.3.1"
+version = "0.3.2"
 api = "1"
 license = "AGPL-3.0-or-later"
 # Protocol knowledge ported from the MIT-licensed lian-li-linux project, see NOTICE.

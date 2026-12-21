@@ -18,16 +18,23 @@ Close L-Connect (or any other program holding the interfaces) first, WinUSB acce
 
 * Display API (host API 1): `displays = { lcd }`, 480x1920 (the panel's native portrait
   orientation, so the host has to rotate landscape content), shape `rect`, format `jpeg`,
-  `max_fps = 30`, `max_bytes = 512000`, brightness supported.
-* `M.init`: StopPlay, GetVer, device frame rate 120, GetH264Block, StopClock (the upstream
-  init without SyncClock and the layer clearing).
-* `M.display`: one write of header + JPEG, an acknowledgement read, and, when the reply
-  reports a busy buffer (level > 3), up to 8 QueryBlock polls 50 ms apart.
+  `max_fps = 30`, `max_bytes = 512000`, `rotation = 90`, brightness supported, and hardware
+  two-layer `layers` (`overlay_max_fps = 10`, `overlay_max_bytes = 1048576`, `h264 = true`,
+  `h264_chunk_bytes = 202752`, `h264_poll_ms = 50`, `default_enabled = true`).
+* `M.init`: StopPlay (plus QueryBlock buffer-drain polls), GetVer, device frame rate 120,
+  GetH264Block, StopClock, and transparent PNG overlay clear (`0x66`).
+* `M.display` / `M.display_background`: one write of header + JPEG, an acknowledgement read,
+  and, when the reply reports a busy buffer (level > 3), up to 8 QueryBlock polls 50 ms apart.
+* `M.display_overlay`: pushes a full-frame transparent PNG overlay (`0x66`).
+* `M.start_h264` / `M.push_h264_chunk` / `M.query_h264_buffer` / `M.stop_h264`: streams H.264
+  Annex-B background chunks (`0x79`, 202752-byte max chunk, `play_count = 1`, `play_tick = 0`)
+  and maps the firmware buffer level to generic readiness (`push_h264_chunk` returns `true` when
+  level `<= 3`; `query_h264_buffer` returns `true` when level `<= 2`).
 * `M.set_display_brightness`: the percentage as is.
-* `M.shutdown` sends nothing (the screen keeps its last frame and brightness).
+* `M.shutdown`: stops any active H.264 stream, clears any active overlay, and sets brightness to 0.
 
-Never sent: H.264 streaming, PNG layers, startup image upload, desktop-mode switch, reboot,
-clock set. The header is encrypted with the host's `zrgb.des_cbc_encrypt`.
+Never sent: startup image upload, desktop-mode switch, reboot, clock set. The header is
+encrypted with the host's `zrgb.des_cbc_encrypt`.
 
 ## Limitations
 

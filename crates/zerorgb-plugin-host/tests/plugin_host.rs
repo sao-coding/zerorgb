@@ -1741,6 +1741,85 @@ fn bad_display_descriptors_are_rejected() {
 }
 
 #[test]
+fn h264_layer_capability_validation_and_readiness() {
+    for (layers_decl, needle) in [
+        (
+            "{ overlay_max_fps = 10, h264 = true }",
+            "require h264_chunk_bytes",
+        ),
+        (
+            "{ overlay_max_fps = 10, h264 = true, h264_chunk_bytes = 0 }",
+            "h264_chunk_bytes out of range",
+        ),
+        (
+            "{ overlay_max_fps = 10, h264 = true, h264_chunk_bytes = 33554432 }",
+            "h264_chunk_bytes out of range",
+        ),
+        (
+            "{ overlay_max_fps = 10, h264 = true, h264_chunk_bytes = 1024, h264_poll_ms = 5 }",
+            "h264_poll_ms out of range",
+        ),
+        (
+            "{ overlay_max_fps = 10, h264 = true, h264_chunk_bytes = 1024, h264_poll_ms = 6000 }",
+            "h264_poll_ms out of range",
+        ),
+        (
+            "{ overlay_max_fps = 10, h264 = false, h264_chunk_bytes = 1024 }",
+            "without h264 = true",
+        ),
+        (
+            "{ overlay_max_fps = 10, h264_poll_ms = 50 }",
+            "without h264 = true",
+        ),
+    ] {
+        let script = format!(
+            "local M = {{}}\nfunction M.probe(dev) return {{ displays = {{ {{ id = \"a\", width = 10, height = 10, layers = {layers_decl} }} }} }} end\nfunction M.display() end\nfunction M.display_background() end\nfunction M.display_overlay() end\nfunction M.start_h264() end\nfunction M.push_h264_chunk() return true end\nfunction M.query_h264_buffer() return true end\nfunction M.stop_h264() end\nreturn M"
+        );
+        let (_t, res, _f) = driver_for(&script);
+        let msg = plugin_err(
+            res.err()
+                .unwrap_or_else(|| panic!("{layers_decl} should fail")),
+        );
+        assert!(msg.contains(needle), "{layers_decl}: {msg}");
+    }
+
+    let good_script = r#"
+local M = {}
+function M.probe(dev)
+  return {
+    displays = {
+      {
+        id = "a", width = 10, height = 10,
+        layers = { overlay_max_fps = 10, h264 = true, h264_chunk_bytes = 8, h264_poll_ms = 25 },
+      },
+    },
+  }
+end
+function M.display() end
+function M.display_background() end
+function M.display_overlay() end
+function M.start_h264() end
+function M.push_h264_chunk(dev, id, chunk, is_last) return not is_last end
+function M.query_h264_buffer() return "bad" end
+function M.stop_h264() end
+return M
+"#;
+    let (_t, mut drv, _f) = ok_driver(good_script);
+    let cap = drv.info().displays[0].layers.as_ref().unwrap();
+    assert_eq!(cap.h264_chunk_bytes, Some(8));
+    assert_eq!(cap.h264_poll_ms, Some(25));
+
+    assert!(drv.push_display_h264_chunk("a", &[1, 2, 3], false).unwrap());
+    assert!(!drv.push_display_h264_chunk("a", &[1, 2, 3], true).unwrap());
+    assert!(matches!(
+        drv.push_display_h264_chunk("a", &[0; 9], false),
+        Err(Error::InvalidArgument(_))
+    ));
+    let err = drv.query_display_h264_buffer("a").unwrap_err();
+    assert!(plugin_err(err).contains("must return a boolean"));
+}
+
+#[test]
 fn display_budget_is_at_least_one_second() {
     let script = "local M = {}\nfunction M.probe(dev) return { max_fps = 60, displays = { { id = \"a\", width = 2, height = 2 } } } end\nfunction M.display(dev, id, img) zrgb.sleep(600) end\nreturn M";
     let (_t, mut drv, _f) = ok_driver(script);
