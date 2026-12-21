@@ -1,6 +1,13 @@
 # Changelog
 
 All notable changes to `zerorgb` will be documented in this file.
+## 0.3.2 (2026-12-21)
+
+### Fixes
+
+- Move the Lian Li 8.8" screen H.264 flow-control values (chunk size, buffer thresholds) from core into its plugin; core now only waits for a generic ready signal.
+- ASUS TUF GAMING LC III LCD: keep streaming frames so the pump-head screen no longer flashes back to its built-in screen.
+
 ## 0.3.1 (2026-12-20)
 
 ### Fixes
