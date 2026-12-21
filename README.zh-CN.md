@@ -14,6 +14,18 @@ zerorgb 以灯光为主，支持哪些设备由插件决定，目前支持的列
 
 <p align="center"><img src="docs/images/demo.gif" alt="切换灯效、单个设备设置与 LCD 画面设计" width="100%" /></p>
 
+## 安装
+
+到 [Releases](https://github.com/sao-coding/zerorgb/releases) 下载：
+
+| 文件 | 内容 |
+|---|---|
+| `zerorgb-*-setup.exe` | 安装程序 |
+| `zerorgb-*-windows-x64-portable.zip` | `zerorgb-app.exe`（GUI）+ `zerorgb.exe`（CLI）|
+| `zerorgb-*-windows-x64-cli.zip` | 只有 CLI |
+
+不需要管理员权限或驱动程序。例外是内存 RGB、CPU 温度和主板风扇转速，需要 PawnIO 和管理员权限，见 [docs/pawnio-and-ram.md](docs/pawnio-and-ram.md)。自定义 LCD 屏幕与 HTML 小组件请看 [docs/widgets.md](docs/widgets.md)（[繁體中文](docs/widgets.zh-TW.md)），投稿请看 [docs/widgets-contributing.md](docs/widgets-contributing.md)。
+
 ## 功能
 
 ### LCD 屏幕设计
@@ -57,18 +69,6 @@ zerorgb 以灯光为主，支持哪些设备由插件决定，目前支持的列
 `zerorgb.exe` 可控制运行中的 App：灯光、风扇、屏幕、传感器。见 [CLI](#cli)。
 
 <img src="docs/images/ui-cli.png" alt="CLI" width="100%" />
-
-## 安装
-
-到 [Releases](https://github.com/sao-coding/zerorgb/releases) 下载：
-
-| 文件 | 内容 |
-|---|---|
-| `zerorgb-*-setup.exe` | 安装程序 |
-| `zerorgb-*-windows-x64-portable.zip` | `zerorgb-app.exe`（GUI）+ `zerorgb.exe`（CLI）|
-| `zerorgb-*-windows-x64-cli.zip` | 只有 CLI |
-
-不需要管理员权限或驱动程序。例外是内存 RGB、CPU 温度和主板风扇转速，需要 PawnIO 和管理员权限，见 [docs/pawnio-and-ram.md](docs/pawnio-and-ram.md)。自定义 LCD 屏幕与 HTML 小组件请看 [docs/widgets.md](docs/widgets.md)（[繁體中文](docs/widgets.zh-TW.md)），投稿请看 [docs/widgets-contributing.md](docs/widgets-contributing.md)。
 
 ## 灯效
 

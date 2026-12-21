@@ -14,6 +14,18 @@ zerorgb is lighting-first. Which devices it controls depends on the plugins; the
 
 <p align="center"><img src="docs/images/demo.gif" alt="Switching effects, per-device settings and the LCD designer" width="100%" /></p>
 
+## Install
+
+Download from [Releases](https://github.com/sao-coding/zerorgb/releases):
+
+| File | What it is |
+|---|---|
+| `zerorgb-*-setup.exe` | Installer |
+| `zerorgb-*-windows-x64-portable.zip` | `zerorgb-app.exe` (GUI) + `zerorgb.exe` (CLI) |
+| `zerorgb-*-windows-x64-cli.zip` | CLI only |
+
+No admin rights or drivers are needed, except for RAM RGB, the CPU temperature and motherboard fan speeds, which need PawnIO and admin. See [docs/pawnio-and-ram.md](docs/pawnio-and-ram.md). For custom LCD screens, HTML widgets and sharing designs, see [docs/widgets.md](docs/widgets.md) ([繁體中文](docs/widgets.zh-TW.md)) and [docs/widgets-contributing.md](docs/widgets-contributing.md).
+
 ## Features
 
 ### LCD screen designer
@@ -57,18 +69,6 @@ Switch profiles when an app is in the foreground, and turn lighting off when the
 `zerorgb.exe` controls the running app: lighting, fans, screens, sensors. See [CLI](#cli).
 
 <img src="docs/images/ui-cli.png" alt="CLI" width="100%" />
-
-## Install
-
-Download from [Releases](https://github.com/sao-coding/zerorgb/releases):
-
-| File | What it is |
-|---|---|
-| `zerorgb-*-setup.exe` | Installer |
-| `zerorgb-*-windows-x64-portable.zip` | `zerorgb-app.exe` (GUI) + `zerorgb.exe` (CLI) |
-| `zerorgb-*-windows-x64-cli.zip` | CLI only |
-
-No admin rights or drivers are needed, except for RAM RGB, the CPU temperature and motherboard fan speeds, which need PawnIO and admin. See [docs/pawnio-and-ram.md](docs/pawnio-and-ram.md). For custom LCD screens, HTML widgets and sharing designs, see [docs/widgets.md](docs/widgets.md) ([繁體中文](docs/widgets.zh-TW.md)) and [docs/widgets-contributing.md](docs/widgets-contributing.md).
 
 ## Effects
 
