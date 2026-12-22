@@ -1,0 +1,42 @@
+{
+  "meta": {
+    "name": "노이즈 맵",
+    "description": "주파수·진폭·옥타브를 조절할 수 있는 심플렉스 노이즈 필드를 무지개 또는 사용자 지정 그라데이션으로 표현합니다.",
+    "category": "컬러풀"
+  },
+  "params": {
+    "groups": {
+      "animation": "애니메이션",
+      "noise": "노이즈",
+      "color": "색상"
+    },
+    "speed": "속도",
+    "motion": "움직임",
+    "motionSpeed": "움직임 속도",
+    "frequency": "빈도",
+    "amplitude": "진폭",
+    "lacunarity": "간극성 (Lacunarity)",
+    "persistence": "지속성",
+    "octaves": "옥타브",
+    "mode": "모드",
+    "preset": "프리셋",
+    "colors": "그라데이션 색상",
+    "motionOptions": {
+      "up": "위",
+      "down": "아래",
+      "left": "왼쪽",
+      "right": "오른쪽"
+    },
+    "modeOptions": {
+      "rainbow": "무지개",
+      "inverseRainbow": "반전 무지개",
+      "custom": "사용자 지정"
+    },
+    "presetOptions": {
+      "lava": "용암",
+      "borealis": "보레알리스",
+      "ocean": "오션",
+      "chemicals": "케미컬"
+    }
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "meta": {
+    "name": "Onda Gradiente",
+    "description": "Um gradiente de duas cores que varre os LEDs para frente e para trás em movimento senoidal.",
+    "category": "Colorido"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animação",
+      "color": "Cor"
+    },
+    "speed": "Velocidade",
+    "random": "Cores Aleatórias",
+    "colors": "Cores do Gradiente"
+  }
+}

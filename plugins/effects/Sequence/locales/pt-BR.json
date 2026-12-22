@@ -1,0 +1,16 @@
+{
+  "meta": {
+    "name": "Sequência",
+    "description": "Percorre uma lista de cores, mantendo cada uma por um intervalo definido com transição suave entre elas.",
+    "category": "Colorido"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animação",
+      "color": "Cor"
+    },
+    "speed": "Velocidade",
+    "fadeTime": "Tempo de Transição",
+    "colors": "Cores"
+  }
+}

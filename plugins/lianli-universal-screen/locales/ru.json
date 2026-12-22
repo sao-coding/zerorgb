@@ -1,0 +1,14 @@
+{
+  "_meta": {
+    "name": "Русский"
+  },
+  "plugin": {
+    "name": "Lian Li Universal Screen 8.8\""
+  },
+  "zone": {
+    "ring": "Светодиодное кольцо"
+  },
+  "display": {
+    "lcd": "ЖК-экран"
+  }
+}

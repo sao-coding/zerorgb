@@ -1,0 +1,18 @@
+{
+  "meta": {
+    "name": "Iskrzące zanikanie",
+    "description": "Rozjaśnia jednolity kolor, a następnie wygasza go, gdy po strefie rozchodzą się iskry.",
+    "category": "Kolorowe"
+  },
+  "params": {
+    "groups": {
+      "timing": "Czas",
+      "color": "Kolor"
+    },
+    "off_time": "Czas wyłączenia (s)",
+    "fade_in_time": "Czas pojawiania (s)",
+    "fade_out_time": "Czas zanikania (s)",
+    "random": "Losowe kolory",
+    "color": "Kolor"
+  }
+}

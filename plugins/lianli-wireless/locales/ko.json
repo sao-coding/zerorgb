@@ -1,0 +1,74 @@
+{
+  "_meta": {
+    "name": "한국어"
+  },
+  "plugin": {
+    "name": "Lian Li Wireless (TX/RX 동글, LCD 팬 화면)"
+  },
+  "effect": {
+    "hw:rainbow": {
+      "name": "무지개"
+    },
+    "hw:rainbow_morph": {
+      "name": "무지개 모프"
+    },
+    "hw:static": {
+      "name": "단색"
+    },
+    "hw:breathing": {
+      "name": "숨쉬기"
+    },
+    "hw:meteor": {
+      "name": "유성"
+    },
+    "hw:runway": {
+      "name": "런웨이"
+    },
+    "hw:twinkle": {
+      "name": "반짝임"
+    },
+    "hw:color_cycle": {
+      "name": "색상 순환"
+    },
+    "hw:cover_cycle": {
+      "name": "커버 순환"
+    },
+    "hw:wave": {
+      "name": "웨이브"
+    },
+    "hw:meteor_shower": {
+      "name": "유성우"
+    },
+    "hw:disco": {
+      "name": "디스코"
+    },
+    "hw:blow_up": {
+      "name": "블로우 업"
+    },
+    "hw:heartbeat": {
+      "name": "심장 박동"
+    },
+    "hw:warning": {
+      "name": "경고"
+    },
+    "hw:ocean": {
+      "name": "바다"
+    },
+    "hw:ripple": {
+      "name": "물결"
+    },
+    "hw:echo": {
+      "name": "메아리"
+    }
+  },
+  "group": {
+    "g1": "그룹 1",
+    "g2": "그룹 2",
+    "g3": "그룹 3",
+    "g4": "그룹 4",
+    "g5": "그룹 5",
+    "g6": "그룹 6",
+    "g7": "그룹 7",
+    "g8": "그룹 8"
+  }
+}

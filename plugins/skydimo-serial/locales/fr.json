@@ -1,0 +1,11 @@
+{
+  "_meta": {
+    "name": "Français"
+  },
+  "plugin": {
+    "name": "Skydimo (rétroéclairage d'écran USB-série)"
+  },
+  "zone": {
+    "leds": "Rétroéclairage"
+  }
+}

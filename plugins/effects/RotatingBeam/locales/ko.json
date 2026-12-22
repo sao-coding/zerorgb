@@ -1,0 +1,28 @@
+{
+  "meta": {
+    "name": "회전 빔",
+    "description": "시계, 반시계, 진자, 와이퍼, 수평 스윙, 수직 스윙의 6가지 모드 중 하나로 장치를 비추는 단일 빛줄기입니다.",
+    "category": "컬러풀"
+  },
+  "params": {
+    "groups": {
+      "animation": "애니메이션",
+      "appearance": "모양",
+      "color": "색상"
+    },
+    "speed": "속도",
+    "mode": "모드",
+    "glow": "발광",
+    "thickness": "두께",
+    "random_colors": "무작위 색상",
+    "colors": "색상",
+    "modeOptions": {
+      "clockwise": "시계 방향",
+      "counterClockwise": "반시계 방향",
+      "pendulum": "진자",
+      "wipers": "와이퍼",
+      "swingH": "수평 스윙",
+      "swingV": "수직 스윙"
+    }
+  }
+}

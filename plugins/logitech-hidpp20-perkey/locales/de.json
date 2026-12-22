@@ -1,0 +1,22 @@
+{
+  "_meta": {
+    "name": "Deutsch"
+  },
+  "plugin": {
+    "name": "Logitech HID++ 2.0 Einzeltasten-Tastaturen (LIGHTSPEED-Empfänger)"
+  },
+  "zone": {
+    "keys": "Tasten",
+    "extras": "Weitere LEDs"
+  },
+  "setting": {
+    "layout": {
+      "label": "Tastenlayout",
+      "description": "Physisches Layout der Tastatur; die Firmware meldet die Tasten beider Varianten.",
+      "option": {
+        "ansi": "ANSI",
+        "iso": "ISO"
+      }
+    }
+  }
+}

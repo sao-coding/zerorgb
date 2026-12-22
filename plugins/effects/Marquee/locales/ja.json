@@ -1,0 +1,17 @@
+{
+  "meta": {
+    "name": "マーキー",
+    "description": "点灯セグメント間の間隔を設定できる単色スクロールマーキーです。",
+    "category": "カラフル"
+  },
+  "params": {
+    "groups": {
+      "animation": "アニメーション",
+      "color": "カラー"
+    },
+    "speed": "速度",
+    "spacing": "間隔",
+    "random": "ランダムカラー",
+    "color": "カラー"
+  }
+}

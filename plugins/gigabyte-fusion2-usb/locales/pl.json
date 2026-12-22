@@ -1,0 +1,61 @@
+{
+  "_meta": {
+    "name": "Polski"
+  },
+  "plugin": {
+    "name": "Gigabyte RGB Fusion 2 (podświetlenie USB płyty głównej)"
+  },
+  "effect": {
+    "hw:breathing": {
+      "name": "Oddychanie"
+    },
+    "hw:flashing": {
+      "name": "Miganie"
+    },
+    "hw:double_flash": {
+      "name": "Podwójny błysk"
+    },
+    "hw:color_cycle": {
+      "name": "Cykl kolorów"
+    },
+    "hw:random": {
+      "name": "Losowy"
+    }
+  },
+  "zone": {
+    "dled1": "D_LED1 (5V ARGB)",
+    "dled2": "D_LED2 (5V ARGB)"
+  },
+  "setting": {
+    "layout": {
+      "label": "Układ płyty",
+      "description": "Nazwy i liczba wbudowanych diod LED. Modelu płyty nie można odczytać przez USB.",
+      "option": {
+        "generic": "Ogólny IT8297 / IT5702",
+        "x570_aorus_elite": "X570 AORUS ELITE / ELITE WIFI / PRO"
+      }
+    },
+    "dled1_leds": {
+      "label": "Liczba diod LED na D_LED1",
+      "description": "Liczba diod LED podłączonych do D_LED1 (płyta nie może jej wykryć)."
+    },
+    "dled2_leds": {
+      "label": "Liczba diod LED na D_LED2",
+      "description": "Liczba diod LED podłączonych do D_LED2 (płyta nie może jej wykryć)."
+    },
+    "dled1_order": {
+      "label": "Kolejność kolorów D_LED1",
+      "description": "Zmień to tylko wtedy, gdy czerwień i zieleń (lub niebieski) są zamienione.",
+      "option": {
+        "auto": "Auto (z płyty głównej)"
+      }
+    },
+    "dled2_order": {
+      "label": "Kolejność kolorów D_LED2",
+      "description": "Zmień to tylko wtedy, gdy czerwień i zieleń (lub niebieski) są zamienione.",
+      "option": {
+        "auto": "Auto (z płyty głównej)"
+      }
+    }
+  }
+}

@@ -1,0 +1,61 @@
+{
+  "_meta": {
+    "name": "한국어"
+  },
+  "plugin": {
+    "name": "Gigabyte RGB Fusion 2 (USB 메인보드 조명)"
+  },
+  "effect": {
+    "hw:breathing": {
+      "name": "숨쉬기"
+    },
+    "hw:flashing": {
+      "name": "깜빡임"
+    },
+    "hw:double_flash": {
+      "name": "더블 플래시"
+    },
+    "hw:color_cycle": {
+      "name": "색상 순환"
+    },
+    "hw:random": {
+      "name": "무작위"
+    }
+  },
+  "zone": {
+    "dled1": "D_LED1 (5V ARGB)",
+    "dled2": "D_LED2 (5V ARGB)"
+  },
+  "setting": {
+    "layout": {
+      "label": "메인보드 레이아웃",
+      "description": "온보드 LED의 이름과 개수입니다. 메인보드 모델은 USB로 읽을 수 없습니다.",
+      "option": {
+        "generic": "일반 IT8297 / IT5702",
+        "x570_aorus_elite": "X570 AORUS ELITE / ELITE WIFI / PRO"
+      }
+    },
+    "dled1_leds": {
+      "label": "D_LED1 LED 개수",
+      "description": "D_LED1에 연결된 LED 개수입니다(메인보드에서 자동 감지할 수 없습니다)."
+    },
+    "dled2_leds": {
+      "label": "D_LED2 LED 개수",
+      "description": "D_LED2에 연결된 LED 개수입니다(메인보드에서 자동 감지할 수 없습니다)."
+    },
+    "dled1_order": {
+      "label": "D_LED1 색상 순서",
+      "description": "빨강과 초록(또는 파랑)이 서로 바뀌어 출력될 때만 변경하세요.",
+      "option": {
+        "auto": "자동 (메인보드 설정)"
+      }
+    },
+    "dled2_order": {
+      "label": "D_LED2 색상 순서",
+      "description": "빨강과 초록(또는 파랑)이 서로 바뀌어 출력될 때만 변경하세요.",
+      "option": {
+        "auto": "자동 (메인보드 설정)"
+      }
+    }
+  }
+}

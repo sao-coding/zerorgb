@@ -1,0 +1,16 @@
+{
+  "meta": {
+    "name": "スワップ",
+    "description": "境界線が左から右へ移動し、通過するたびに 2 つの色を入れ替えます。",
+    "category": "カラフル"
+  },
+  "params": {
+    "groups": {
+      "animation": "アニメーション",
+      "color": "カラー"
+    },
+    "speed": "速度",
+    "random": "ランダムカラー",
+    "colors": "カラー"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "meta": {
+    "name": "バウンシングボール",
+    "description": "重力と水平速度の物理演算に基づき、LED マトリクス内を跳ね回るボールをシミュレートします。",
+    "category": "カラフル"
+  },
+  "params": {
+    "groups": {
+      "ball": "ボール",
+      "physics": "物理",
+      "color": "カラー"
+    },
+    "radius": "ボールの半径",
+    "gravity": "重力",
+    "horizontalVelocity": "水平速度",
+    "spectrumVelocity": "色変化の速度",
+    "dropHeight": "落下高さ (%)"
+  }
+}

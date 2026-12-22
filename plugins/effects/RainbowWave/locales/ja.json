@@ -1,0 +1,15 @@
+{
+  "meta": {
+    "name": "レインボーウェーブ",
+    "description": "フルレインボーのスペクトルが、設定可能な速度と周波数で LED 上を滑らかに流れ続けます。",
+    "category": "カラフル"
+  },
+  "params": {
+    "groups": {
+      "animation": "アニメーション",
+      "pattern": "パターン"
+    },
+    "speed": "速度",
+    "frequency": "周波数"
+  }
+}

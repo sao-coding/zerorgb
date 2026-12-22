@@ -1,0 +1,16 @@
+{
+  "meta": {
+    "name": "ダブル回転レインボー",
+    "description": "対角線上に配置された 2 つの虹の弧が、デバイスの中心を軸に同期して回転します。",
+    "category": "カラフル"
+  },
+  "params": {
+    "groups": {
+      "animation": "アニメーション",
+      "pattern": "パターン"
+    },
+    "speed": "回転速度",
+    "colorSpeed": "色の変化速度",
+    "frequency": "周波数"
+  }
+}

@@ -1,6 +1,6 @@
 id = "community.keychron-qmk-keyboard"
 name = "Keychron QMK/ZMK Keyboard"
-version = "0.1.0"
+version = "0.1.1"
 api = "1"
 license = "AGPL-3.0-or-later"
 # Protocol: QMK/ZMK VIA + Keychron RGB extension (0xA8), ported from OpenRGB (GPL-2.0-or-later)

@@ -1,0 +1,34 @@
+{
+  "meta": {
+    "name": "フラクタルモーション",
+    "description": "最大 12 層の周波数変調器を重ね合わせた複合正弦波が、調整可能な振幅と背景減衰を伴って LED 上を流れます。",
+    "category": "カラフル"
+  },
+  "params": {
+    "groups": {
+      "appearance": "外観",
+      "animation": "アニメーション",
+      "fractal": "フラクタル",
+      "color": "カラー"
+    },
+    "background": "背景",
+    "thickness": "太さ",
+    "speed": "速度",
+    "amplitude": "振幅",
+    "frequency": "周波数",
+    "freq_m1": "周波数 m1",
+    "freq_m2": "周波数 m2",
+    "freq_m3": "周波数 m3",
+    "freq_m4": "周波数 m4",
+    "freq_m5": "周波数 m5",
+    "freq_m6": "周波数 m6",
+    "freq_m7": "周波数 m7",
+    "freq_m8": "周波数 m8",
+    "freq_m9": "周波数 m9",
+    "freq_m10": "周波数 m10",
+    "freq_m11": "周波数 m11",
+    "freq_m12": "周波数 m12",
+    "random": "ランダムカラー",
+    "color": "カラー"
+  }
+}

@@ -7,6 +7,13 @@ import zhTW from "@/locales/zh-TW.json";
 import en from "@/locales/en.json";
 import zhCN from "@/locales/zh-CN.json";
 import ja from "@/locales/ja.json";
+import ru from "@/locales/ru.json";
+import ko from "@/locales/ko.json";
+import de from "@/locales/de.json";
+import ptBR from "@/locales/pt-BR.json";
+import es from "@/locales/es.json";
+import fr from "@/locales/fr.json";
+import pl from "@/locales/pl.json";
 
 /** Namespace of the application's own strings; plugins use `plugin:<id>`. */
 export const APP_NS = "app";
@@ -23,7 +30,19 @@ interface Catalog {
 }
 
 type Bundle = Record<string, unknown> & { _meta?: { name?: string } };
-const BUILTIN: Record<string, Bundle> = { "zh-TW": zhTW, en, "zh-CN": zhCN, ja };
+const BUILTIN: Record<string, Bundle> = {
+  "zh-TW": zhTW,
+  en,
+  "zh-CN": zhCN,
+  ja,
+  ru,
+  ko,
+  de,
+  "pt-BR": ptBR,
+  es,
+  fr,
+  pl,
+};
 const BUILTIN_LANGUAGES: Language[] = Object.entries(BUILTIN).map(([tag, b]) => ({ tag, name: b._meta?.name ?? tag }));
 const FALLBACK = "en";
 
@@ -82,6 +101,8 @@ export function matchLanguage(preferred: readonly string[], available: readonly 
     if (hit) return hit;
     // Traditional Chinese variants without their own file.
     if (/^zh-(hant|hk|mo)/i.test(lower(p)) && available.includes("zh-TW")) return "zh-TW";
+    // Portuguese variants map to Brazilian Portuguese.
+    if (/^pt(-|$)/i.test(lower(p)) && available.includes("pt-BR")) return "pt-BR";
     const same = available.find((a) => baseOf(a) === baseOf(p));
     if (same) return same;
   }

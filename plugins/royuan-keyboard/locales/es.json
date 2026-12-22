@@ -1,0 +1,103 @@
+{
+  "_meta": {
+    "name": "Español"
+  },
+  "plugin": {
+    "name": "Teclado Royuan (perfil heredado + PK02 por tecla)"
+  },
+  "zone": {
+    "keyboard": "Teclado"
+  },
+  "setting": {
+    "random_colors": {
+      "label": "Colores aleatorios",
+      "description": "Deja que el teclado elija colores aleatorios/arcoíris en los efectos compatibles (ignora el color elegido). Cambiarlo vuelve a aplicar el efecto actual una vez."
+    },
+    "realtime_direct": {
+      "label": "Color en tiempo real (experimental)",
+      "description": "Los efectos de software controlan todo el teclado con el color de la tecla central (modo 21 + 0x0E). Desactivado hasta comprobar que no desgasta la flash."
+    },
+    "model": {
+      "label": "Modelo",
+      "description": "Modelo del teclado. Elige uno para iluminación por tecla; Genérico solo tiene los efectos integrados y un color. El modelo no se puede detectar automáticamente.",
+      "option": {
+        "generic": "Genérico (solo efectos integrados)",
+        "pk02": "POJUN PK02"
+      }
+    }
+  },
+  "effect": {
+    "hw:breathing": {
+      "name": "Respiración"
+    },
+    "hw:spectrum_cycle": {
+      "name": "Ciclo de espectro"
+    },
+    "hw:drift": {
+      "name": "Deriva (derecha)"
+    },
+    "hw:drift_left": {
+      "name": "Deriva (izquierda)"
+    },
+    "hw:drift_down": {
+      "name": "Deriva (abajo)"
+    },
+    "hw:drift_up": {
+      "name": "Deriva (arriba)"
+    },
+    "hw:waves_ripple": {
+      "name": "Ondulación de olas"
+    },
+    "hw:stars_twinkle": {
+      "name": "Estrellas centelleantes"
+    },
+    "hw:steady_stream": {
+      "name": "Flujo constante (zigzag)"
+    },
+    "hw:steady_stream_return": {
+      "name": "Flujo constante (ida y vuelta)"
+    },
+    "hw:reactive": {
+      "name": "Reactivo"
+    },
+    "hw:peaks_rising": {
+      "name": "Picos ascendentes"
+    },
+    "hw:sine_wave": {
+      "name": "Onda sinusoidal"
+    },
+    "hw:caispring_surging": {
+      "name": "Fuente de color (hacia fuera)"
+    },
+    "hw:caispring_surging_in": {
+      "name": "Fuente de color (hacia dentro)"
+    },
+    "hw:flowers_blooming": {
+      "name": "Flores floreciendo (derecha)"
+    },
+    "hw:flowers_blooming_left": {
+      "name": "Flores floreciendo (izquierda)"
+    },
+    "hw:laser": {
+      "name": "Láser"
+    },
+    "hw:peak_turn": {
+      "name": "Giro de pico (antihorario)"
+    },
+    "hw:peak_turn_clockwise": {
+      "name": "Giro de pico (horario)"
+    },
+    "hw:inclined_rain": {
+      "name": "Lluvia inclinada"
+    },
+    "hw:snow": {
+      "name": "Nieve"
+    },
+    "hw:meteor": {
+      "name": "Meteoro"
+    },
+    "hw:through_the_snow": {
+      "name": "A través de la nieve"
+    }
+  }
+}

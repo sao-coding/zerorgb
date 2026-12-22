@@ -1,0 +1,17 @@
+{
+  "meta": {
+    "name": "Ruchomy punkt",
+    "description": "Pojedynczy jasny punkt porusza się tam i z powrotem po diodach LED na tle w wybranym kolorze.",
+    "category": "Kolorowe"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animacja",
+      "color": "Kolor"
+    },
+    "speed": "Prędkość",
+    "random": "Losowy kolor",
+    "color": "Kolor punktu",
+    "background": "Kolor tła"
+  }
+}

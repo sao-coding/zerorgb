@@ -1,0 +1,17 @@
+{
+  "meta": {
+    "name": "Wizjer",
+    "description": "Pasmo światła w stylu wizjera przesuwa się tam i z powrotem, mieszając dwa kolory i zamieniając je przy zawróceniu.",
+    "category": "Kolorowe"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animacja",
+      "color": "Kolor"
+    },
+    "speed": "Prędkość",
+    "width": "Szerokość",
+    "random": "Losowe kolory",
+    "colors": "Kolory"
+  }
+}

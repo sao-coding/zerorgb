@@ -1,0 +1,11 @@
+{
+  "meta": {
+    "name": "Florescimento",
+    "description": "Cada LED percorre o espectro de matiz em seu próprio ritmo aleatório, criando cores que florescem de forma independente.",
+    "category": "Colorido"
+  },
+  "params": {
+    "speed": "Velocidade",
+    "saturation": "Saturação"
+  }
+}

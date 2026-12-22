@@ -1,0 +1,15 @@
+{
+  "meta": {
+    "name": "Tęczowa fala",
+    "description": "Pełne spektrum tęczy płynnie przesuwające się po diodach LED z regulowaną prędkością i częstotliwością.",
+    "category": "Kolorowe"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animacja",
+      "pattern": "Wzór"
+    },
+    "speed": "Prędkość",
+    "frequency": "Częstotliwość"
+  }
+}

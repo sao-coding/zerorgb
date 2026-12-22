@@ -1,0 +1,21 @@
+{
+  "meta": {
+    "name": "スワールサークル",
+    "description": "対角線上の 2 つの円がデバイスの中心を周回し、スクリーン合成で輝きを混ぜ合わせます。",
+    "category": "カラフル"
+  },
+  "params": {
+    "groups": {
+      "animation": "アニメーション",
+      "appearance": "外観",
+      "color": "カラー"
+    },
+    "speed": "速度",
+    "glow": "発光",
+    "radius": "半径",
+    "reverse": "反転",
+    "random": "ランダムカラー",
+    "color1": "色 1",
+    "color2": "色 2"
+  }
+}

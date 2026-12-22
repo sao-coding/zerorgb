@@ -1,0 +1,36 @@
+{
+  "meta": {
+    "name": "Sincronia de Áudio",
+    "description": "Rastreia a frequência dominante do áudio em tempo real, converte-a em matiz e espalha a cor pelo dispositivo em cinco modos.",
+    "category": "Música"
+  },
+  "params": {
+    "groups": {
+      "color": "Cor",
+      "display": "Exibição",
+      "response": "Resposta",
+      "edgeBeat": "Batida nas Bordas"
+    },
+    "hueShift": "Deslocamento de Matiz",
+    "fadeSpeed": "Velocidade de Esmaecimento",
+    "saturationMode": "Modo de Saturação",
+    "satModeNormal": "Normal",
+    "satModeHighAmp": "Saturar Amplitudes Altas",
+    "satModeBW": "Preto e Branco",
+    "rollMode": "Modo de Rolagem",
+    "rollLinear": "Linear Horizontal",
+    "rollNone": "Sem Rolagem",
+    "rollRadial": "Radial",
+    "rollWave": "Onda",
+    "rollVertical": "Linear Vertical",
+    "smoothness": "Suavidade",
+    "bandpassRange": "Filtro Passa-Faixa",
+    "useAlbumArt": "Cores da Capa do Álbum",
+    "silentColor": "Cor Alternativa no Silêncio",
+    "silentColorValue": "Cor no Silêncio",
+    "edgeBeat": "Batida nas Bordas",
+    "edgeBeatHue": "Matiz da Borda",
+    "edgeBeatSaturation": "Saturação da Borda",
+    "edgeBeatSensitivity": "Sensibilidade da Borda"
+  }
+}

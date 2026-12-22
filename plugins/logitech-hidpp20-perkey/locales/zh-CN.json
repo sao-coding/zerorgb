@@ -1,0 +1,22 @@
+{
+  "_meta": {
+    "name": "简体中文"
+  },
+  "plugin": {
+    "name": "罗技 HID++ 2.0 逐键灯光键盘（LIGHTSPEED 接收器）"
+  },
+  "zone": {
+    "keys": "按键",
+    "extras": "其他灯"
+  },
+  "setting": {
+    "layout": {
+      "label": "键盘配列",
+      "description": "键盘的物理配列；固件会同时报告两种配列的按键。",
+      "option": {
+        "ansi": "ANSI（美式）",
+        "iso": "ISO（欧式）"
+      }
+    }
+  }
+}

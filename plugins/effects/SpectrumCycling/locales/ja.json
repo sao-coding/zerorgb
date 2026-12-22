@@ -1,0 +1,15 @@
+{
+  "meta": {
+    "name": "スペクトラムサイクリング",
+    "description": "すべての LED が常に均一な単色を保ったまま、フル色相スペクトルを同時に循環します。",
+    "category": "カラフル"
+  },
+  "params": {
+    "groups": {
+      "animation": "アニメーション",
+      "color": "カラー"
+    },
+    "speed": "速度",
+    "saturation": "彩度"
+  }
+}

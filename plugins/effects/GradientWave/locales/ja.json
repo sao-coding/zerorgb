@@ -1,0 +1,16 @@
+{
+  "meta": {
+    "name": "グラデーションウェーブ",
+    "description": "正弦波の動きで 2 色のグラデーションが LED 上を行き来します。",
+    "category": "カラフル"
+  },
+  "params": {
+    "groups": {
+      "animation": "アニメーション",
+      "color": "カラー"
+    },
+    "speed": "速度",
+    "random": "ランダムカラー",
+    "colors": "グラデーションカラー"
+  }
+}

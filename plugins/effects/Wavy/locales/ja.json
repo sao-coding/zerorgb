@@ -1,0 +1,18 @@
+{
+  "meta": {
+    "name": "ウェイビー",
+    "description": "LED 上をスクロールしながら振幅も振動し、滑らかな波の動きを生み出す 2 色の正弦波です。",
+    "category": "カラフル"
+  },
+  "params": {
+    "groups": {
+      "wave": "ウェーブ",
+      "color": "カラー"
+    },
+    "wave_frequency": "波の周波数",
+    "wave_speed": "波の速度",
+    "oscillation_speed": "振動速度",
+    "random": "ランダムカラー",
+    "colors": "波の色"
+  }
+}

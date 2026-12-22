@@ -1,0 +1,13 @@
+{
+  "meta": {
+    "name": "Cor Única",
+    "description": "Preenche todos os LEDs com uma única cor estática.",
+    "category": "Outros"
+  },
+  "params": {
+    "groups": {
+      "color": "Cor"
+    },
+    "color": "Cor"
+  }
+}

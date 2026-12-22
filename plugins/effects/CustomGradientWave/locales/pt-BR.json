@@ -1,0 +1,42 @@
+{
+  "meta": {
+    "name": "Onda Gradiente Personalizada",
+    "description": "Uma onda gradiente rolante com direção, amplitude e paleta selecionáveis — use uma predefinição ou cores próprias.",
+    "category": "Colorido"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animação",
+      "palette": "Paleta",
+      "geometry": "Geometria"
+    },
+    "speed": "Velocidade",
+    "preset": "Predefinição",
+    "colors": "Cores Personalizadas",
+    "direction": "Direção",
+    "height": "Altura",
+    "width": "Largura",
+    "spread": "Dispersão",
+    "presetOptions": {
+      "unicornVomit": "Vômito de Unicórnio",
+      "borealis": "Borealis",
+      "ocean": "Oceano",
+      "pinkBlue": "Rosa/Azul",
+      "pinkGold": "Rosa/Dourado",
+      "pulse": "Pulso",
+      "purpleOrange": "Roxo/Laranja",
+      "lightBluePurple": "Azul-claro/Roxo",
+      "policeBeacon": "Sirene Policial",
+      "seabed": "Fundo do Mar",
+      "sunset": "Pôr do Sol",
+      "vaporwave": "Vaporwave",
+      "custom": "Personalizado"
+    },
+    "directionOptions": {
+      "horizontal": "Horizontal",
+      "vertical": "Vertical",
+      "radialOut": "Radial para fora",
+      "radialIn": "Radial para dentro"
+    }
+  }
+}

@@ -1,4 +1,4 @@
-# plugin community.keychron-qmk-keyboard 0.1.0 (permissions ["hid"])
+# plugin community.keychron-qmk-keyboard 0.1.1 (permissions ["hid"])
 # enumerated 1 endpoint(s)
 # candidate [match] hid path=virtual:k3pro 3434:0230 usage_page=0xff60 usage=97 interface=1 serial=Some("") product=Some("Keychron K3 Pro")
 # plan: main=virtual:k3pro

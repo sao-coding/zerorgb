@@ -1,0 +1,35 @@
+{
+  "meta": {
+    "name": "스크린 미러",
+    "description": "화면을 실시간으로 캡처해 LED 영역에 색상을 매핑하며, 밝기·채도·감마 및 검은 여백 감지 설정을 제공합니다.",
+    "category": "화면 동기화"
+  },
+  "params": {
+    "groups": {
+      "image": "이미지",
+      "processing": "이미지 처리",
+      "colorCalibration": "색상 보정",
+      "blackBars": "검은 여백 감지"
+    },
+    "smoothness": "부드러움",
+    "brightness": "밝기 게인",
+    "saturation": "채도 게인",
+    "gamma": "감마",
+    "colorTemperature": "색온도 (K)",
+    "redCalibration": "빨강 밝기",
+    "greenCalibration": "초록 밝기",
+    "blueCalibration": "파랑 밝기",
+    "blur": "블러",
+    "autoCrop": "검은 여백 자르기",
+    "bbThreshold": "임계값 (%)",
+    "bbMode": "감지 모드",
+    "mode_default": "기본값",
+    "mode_classic": "클래식",
+    "mode_osd": "OSD",
+    "mode_letterbox": "레터박스",
+    "bbBorderFrameCnt": "안정 전환 프레임",
+    "bbUnknownFrameCnt": "알 수 없는 전환 프레임",
+    "bbMaxInconsistentCnt": "최대 불일치 프레임",
+    "bbBlurRemoveCnt": "블러 안전 테두리"
+  }
+}

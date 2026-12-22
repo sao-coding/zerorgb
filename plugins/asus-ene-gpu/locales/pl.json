@@ -1,0 +1,43 @@
+{
+  "_meta": {
+    "name": "Polski"
+  },
+  "plugin": {
+    "name": "Podświetlenie GPU ASUS (ENE przez NVIDIA I2C)"
+  },
+  "effect": {
+    "hw:breathing": {
+      "name": "Oddychanie"
+    },
+    "hw:breathing_random": {
+      "name": "Oddychanie (losowe kolory)"
+    },
+    "hw:flashing": {
+      "name": "Miganie"
+    },
+    "hw:spectrum": {
+      "name": "Cykl spektrum"
+    },
+    "hw:rainbow": {
+      "name": "Tęcza"
+    },
+    "hw:chase_fade": {
+      "name": "Zanikający pościg"
+    },
+    "hw:chase_fade_random": {
+      "name": "Zanikający pościg (losowe kolory)"
+    },
+    "hw:chase": {
+      "name": "Pościg"
+    },
+    "hw:chase_random": {
+      "name": "Pościg (losowe kolory)"
+    },
+    "hw:random_flicker": {
+      "name": "Losowe migotanie"
+    }
+  },
+  "zone": {
+    "gpu": "GPU"
+  }
+}

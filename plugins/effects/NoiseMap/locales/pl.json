@@ -1,0 +1,42 @@
+{
+  "meta": {
+    "name": "Mapa szumu",
+    "description": "Animowane pole szumu simplex z regulowaną częstotliwością, amplitudą i oktawami w tęczy lub własnym gradiencie.",
+    "category": "Kolorowe"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animacja",
+      "noise": "Szum",
+      "color": "Kolor"
+    },
+    "speed": "Prędkość",
+    "motion": "Ruch",
+    "motionSpeed": "Prędkość ruchu",
+    "frequency": "Częstotliwość",
+    "amplitude": "Amplituda",
+    "lacunarity": "Lakunarity",
+    "persistence": "Trwałość",
+    "octaves": "Oktawy",
+    "mode": "Tryb",
+    "preset": "Preset",
+    "colors": "Kolory gradientu",
+    "motionOptions": {
+      "up": "Góra",
+      "down": "Dół",
+      "left": "Lewo",
+      "right": "Prawo"
+    },
+    "modeOptions": {
+      "rainbow": "Tęcza",
+      "inverseRainbow": "Odwrócona tęcza",
+      "custom": "Własny"
+    },
+    "presetOptions": {
+      "lava": "Lawa",
+      "borealis": "Borealis",
+      "ocean": "Ocean",
+      "chemicals": "Chemikalia"
+    }
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "meta": {
+    "name": "モーションポイント",
+    "description": "設定可能な背景色の上を、1 つの明るい点が LED に沿って往復します。",
+    "category": "カラフル"
+  },
+  "params": {
+    "groups": {
+      "animation": "アニメーション",
+      "color": "カラー"
+    },
+    "speed": "速度",
+    "random": "ランダムカラー",
+    "color": "点の色",
+    "background": "背景色"
+  }
+}

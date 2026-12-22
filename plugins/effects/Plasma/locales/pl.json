@@ -1,0 +1,13 @@
+{
+  "meta": {
+    "name": "Hipnotyczna plazma",
+    "description": "Gładkie pole nakładających się fal kolorów płynące przez całą strefę.",
+    "category": "Plazma"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animacja"
+    },
+    "speed": "Prędkość"
+  }
+}

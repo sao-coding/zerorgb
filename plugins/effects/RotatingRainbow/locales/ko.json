@@ -1,0 +1,15 @@
+{
+  "meta": {
+    "name": "회전 무지개",
+    "description": "장치 중심을 기준으로 회전하는 무지개 호로, 회전 속도와 색상 순환 속도를 각각 조절할 수 있습니다.",
+    "category": "컬러풀"
+  },
+  "params": {
+    "groups": {
+      "animation": "애니메이션"
+    },
+    "speed": "회전 속도",
+    "colorSpeed": "색상 속도",
+    "reverse": "반전"
+  }
+}

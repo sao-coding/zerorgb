@@ -1,0 +1,18 @@
+{
+  "meta": {
+    "name": "물결",
+    "description": "LED 위를 흐르면서 동시에 진폭이 출렁여 부드러운 파동 움직임을 만드는 2색 사인파입니다.",
+    "category": "컬러풀"
+  },
+  "params": {
+    "groups": {
+      "wave": "웨이브",
+      "color": "색상"
+    },
+    "wave_frequency": "파동 주파수",
+    "wave_speed": "파동 속도",
+    "oscillation_speed": "진동 속도",
+    "random": "무작위 색상",
+    "colors": "파동 색상"
+  }
+}

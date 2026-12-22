@@ -1,0 +1,26 @@
+{
+  "meta": {
+    "name": "Spirala",
+    "description": "Rysuje obracającą się spiralę na podstawie kąta i promienia, w trybie tęczy lub jednego koloru z regulacją gęstości.",
+    "category": "Kolorowe"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animacja",
+      "color": "Kolor"
+    },
+    "speed": "Prędkość",
+    "shape": "Kształt spirali",
+    "direction": "Kierunek",
+    "colorMode": "Tryb koloru",
+    "color": "Kolor",
+    "directionOptions": {
+      "counterClockwise": "Przeciwnie do zegara",
+      "clockwise": "Zgodnie z zegarem"
+    },
+    "colorModeOptions": {
+      "rainbow": "Tęcza",
+      "singleColor": "Jeden kolor"
+    }
+  }
+}

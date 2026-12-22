@@ -1,0 +1,20 @@
+{
+  "meta": {
+    "name": "オーディオ VU メーター",
+    "description": "現在の音量レベルに応じて LED を段階的に点灯させます。色相範囲と彩度を設定できます。",
+    "category": "ミュージック"
+  },
+  "params": {
+    "groups": {
+      "response": "レスポンス",
+      "color": "カラー"
+    },
+    "speed": "速度",
+    "smoothness": "スムージング",
+    "colorOffset": "色相オフセット",
+    "colorSpread": "色相の広がり",
+    "saturation": "彩度",
+    "invertHue": "色相を反転",
+    "useAlbumArt": "アルバムアートの色"
+  }
+}

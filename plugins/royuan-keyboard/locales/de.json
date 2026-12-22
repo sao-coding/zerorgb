@@ -1,0 +1,103 @@
+{
+  "_meta": {
+    "name": "Deutsch"
+  },
+  "plugin": {
+    "name": "Royuan-Tastatur (Legacy-Profil + PK02 Einzeltasten)"
+  },
+  "zone": {
+    "keyboard": "Tastatur"
+  },
+  "setting": {
+    "random_colors": {
+      "label": "Zufällige Farben",
+      "description": "Lässt die Tastatur bei unterstützten Effekten zufällige/Regenbogen-Farben wählen (ignoriert die gewählte Farbe). Eine Änderung wendet den aktuellen Effekt einmal neu an."
+    },
+    "realtime_direct": {
+      "label": "Echtzeitfarbe (experimentell)",
+      "description": "Software-Effekte steuern die gesamte Tastatur mit der Farbe der mittleren Taste (Modus 21 + 0x0E). Aus, bis erwiesen ist, dass der Flash-Speicher nicht abgenutzt wird."
+    },
+    "model": {
+      "label": "Modell",
+      "description": "Tastaturmodell. Für Einzeltasten-Beleuchtung ein Modell wählen; Generisch bietet nur integrierte Effekte und eine Farbe. Das Modell lässt sich nicht automatisch erkennen.",
+      "option": {
+        "generic": "Generisch (nur integrierte Effekte)",
+        "pk02": "POJUN PK02"
+      }
+    }
+  },
+  "effect": {
+    "hw:breathing": {
+      "name": "Atmen"
+    },
+    "hw:spectrum_cycle": {
+      "name": "Spektrumzyklus"
+    },
+    "hw:drift": {
+      "name": "Drift (rechts)"
+    },
+    "hw:drift_left": {
+      "name": "Drift (links)"
+    },
+    "hw:drift_down": {
+      "name": "Drift (unten)"
+    },
+    "hw:drift_up": {
+      "name": "Drift (oben)"
+    },
+    "hw:waves_ripple": {
+      "name": "Wellenkräuseln"
+    },
+    "hw:stars_twinkle": {
+      "name": "Sternfunkeln"
+    },
+    "hw:steady_stream": {
+      "name": "Gleichmäßiger Strom (Zickzack)"
+    },
+    "hw:steady_stream_return": {
+      "name": "Gleichmäßiger Strom (hin und zurück)"
+    },
+    "hw:reactive": {
+      "name": "Reaktiv"
+    },
+    "hw:peaks_rising": {
+      "name": "Steigende Gipfel"
+    },
+    "hw:sine_wave": {
+      "name": "Sinuswelle"
+    },
+    "hw:caispring_surging": {
+      "name": "Farbquelle (nach außen)"
+    },
+    "hw:caispring_surging_in": {
+      "name": "Farbquelle (nach innen)"
+    },
+    "hw:flowers_blooming": {
+      "name": "Blühende Blumen (rechts)"
+    },
+    "hw:flowers_blooming_left": {
+      "name": "Blühende Blumen (links)"
+    },
+    "hw:laser": {
+      "name": "Laser"
+    },
+    "hw:peak_turn": {
+      "name": "Gipfeldrehung (gegen den Uhrzeigersinn)"
+    },
+    "hw:peak_turn_clockwise": {
+      "name": "Gipfeldrehung (im Uhrzeigersinn)"
+    },
+    "hw:inclined_rain": {
+      "name": "Schräger Regen"
+    },
+    "hw:snow": {
+      "name": "Schnee"
+    },
+    "hw:meteor": {
+      "name": "Meteor"
+    },
+    "hw:through_the_snow": {
+      "name": "Durch den Schnee"
+    }
+  }
+}

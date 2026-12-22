@@ -1,0 +1,13 @@
+{
+  "meta": {
+    "name": "단일 색상",
+    "description": "모든 LED를 하나의 고정된 단색으로 채웁니다.",
+    "category": "기타"
+  },
+  "params": {
+    "groups": {
+      "color": "색상"
+    },
+    "color": "색상"
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "meta": {
+    "name": "Wirujące okręgi audio",
+    "description": "Dwa krążące okręgi, których promień i intensywność poświaty reagują w czasie rzeczywistym na głośność dźwięku.",
+    "category": "Muzyka"
+  },
+  "params": {
+    "groups": {
+      "motion": "Ruch",
+      "appearance": "Wygląd",
+      "response": "Reakcja",
+      "color": "Kolor"
+    },
+    "speed": "Prędkość",
+    "glow": "Poświata",
+    "radius": "Promień",
+    "smoothness": "Płynność",
+    "colorMode": "Tryb koloru",
+    "colorModeOptions": {
+      "randomCycle": "Losowy cykl",
+      "custom": "Własny"
+    },
+    "colors": "Para kolorów",
+    "color1": "Kolor 1",
+    "color2": "Kolor 2"
+  }
+}

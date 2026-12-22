@@ -1,0 +1,23 @@
+{
+  "meta": {
+    "name": "Promienista tęcza",
+    "description": "Koncentryczne tęczowe okręgi lub kwadraty rozchodzą się od środka, tworząc efekt głębi tunelu.",
+    "category": "Kolorowe"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animacja",
+      "pattern": "Wzór",
+      "center": "Pozycja środka"
+    },
+    "speed": "Prędkość",
+    "frequency": "Częstotliwość",
+    "shape": "Kształt",
+    "cx": "Pozycja X",
+    "cy": "Pozycja Y",
+    "shapeOptions": {
+      "circles": "Okręgi",
+      "squares": "Kwadraty"
+    }
+  }
+}

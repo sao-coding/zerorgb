@@ -1,0 +1,20 @@
+{
+  "meta": {
+    "name": "Gwiazda audio",
+    "description": "Mapuje każde pasmo częstotliwości na pozycję kątową, tworząc pulsujący w rytm dźwięku wzór gwiazdy.",
+    "category": "Muzyka"
+  },
+  "params": {
+    "groups": {
+      "response": "Reakcja",
+      "edgeBeat": "Bicie krawędzi"
+    },
+    "speed": "Prędkość",
+    "smoothness": "Płynność",
+    "useAlbumArt": "Kolory okładki albumu",
+    "edgeBeat": "Bicie krawędzi",
+    "edgeBeatHue": "Barwa krawędzi",
+    "edgeBeatSaturation": "Nasycenie krawędzi",
+    "edgeBeatSensitivity": "Czułość krawędzi"
+  }
+}

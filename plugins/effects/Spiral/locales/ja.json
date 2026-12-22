@@ -1,0 +1,26 @@
+{
+  "meta": {
+    "name": "スパイラル",
+    "description": "極角と放射距離から回転する螺旋を、レインボーまたは単色モードで描画します。巻き具合も調整可能です。",
+    "category": "カラフル"
+  },
+  "params": {
+    "groups": {
+      "animation": "アニメーション",
+      "color": "カラー"
+    },
+    "speed": "速度",
+    "shape": "螺旋の形状",
+    "direction": "方向",
+    "colorMode": "カラーモード",
+    "color": "カラー",
+    "directionOptions": {
+      "counterClockwise": "反時計回り",
+      "clockwise": "時計回り"
+    },
+    "colorModeOptions": {
+      "rainbow": "レインボー",
+      "singleColor": "単色"
+    }
+  }
+}

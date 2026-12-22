@@ -1,0 +1,22 @@
+{
+  "_meta": {
+    "name": "Español"
+  },
+  "plugin": {
+    "name": "Teclados Logitech HID++ 2.0 por tecla (receptor LIGHTSPEED)"
+  },
+  "zone": {
+    "keys": "Teclas",
+    "extras": "Otros LED"
+  },
+  "setting": {
+    "layout": {
+      "label": "Distribución de teclas",
+      "description": "Distribución física del teclado; el firmware informa las teclas de ambos.",
+      "option": {
+        "ansi": "ANSI",
+        "iso": "ISO"
+      }
+    }
+  }
+}

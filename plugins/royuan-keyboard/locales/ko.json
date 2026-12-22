@@ -1,0 +1,103 @@
+{
+  "_meta": {
+    "name": "한국어"
+  },
+  "plugin": {
+    "name": "Royuan 키보드 (레거시 프로토콜 + PK02 키별 조명)"
+  },
+  "zone": {
+    "keyboard": "키보드"
+  },
+  "setting": {
+    "random_colors": {
+      "label": "무작위 색상",
+      "description": "지원되는 효과에서 키보드가 무작위/무지개 색상을 선택하도록 합니다(선택한 색상은 무시됨). 변경하면 현재 효과가 한 번 다시 적용됩니다."
+    },
+    "realtime_direct": {
+      "label": "실시간 색상 (실험적)",
+      "description": "소프트웨어 효과가 중앙 키의 색상으로 키보드 전체를 구동합니다(모드 21 + 0x0E). 키보드 플래시 마모가 없다는 것이 확인될 때까지 꺼져 있습니다."
+    },
+    "model": {
+      "label": "모델",
+      "description": "키보드 모델입니다. 키별 조명을 사용하려면 모델을 선택하세요. 일반은 내장 효과와 단일 색상만 지원합니다. 모델은 자동 감지되지 않으므로 수동으로 선택합니다.",
+      "option": {
+        "generic": "일반 (내장 효과만)",
+        "pk02": "POJUN PK02"
+      }
+    }
+  },
+  "effect": {
+    "hw:breathing": {
+      "name": "숨쉬기"
+    },
+    "hw:spectrum_cycle": {
+      "name": "스펙트럼 순환"
+    },
+    "hw:drift": {
+      "name": "드리프트 (오른쪽)"
+    },
+    "hw:drift_left": {
+      "name": "드리프트 (왼쪽)"
+    },
+    "hw:drift_down": {
+      "name": "드리프트 (아래)"
+    },
+    "hw:drift_up": {
+      "name": "드리프트 (위)"
+    },
+    "hw:waves_ripple": {
+      "name": "물결 파동"
+    },
+    "hw:stars_twinkle": {
+      "name": "별빛 반짝임"
+    },
+    "hw:steady_stream": {
+      "name": "일정한 흐름 (지그재그)"
+    },
+    "hw:steady_stream_return": {
+      "name": "일정한 흐름 (왕복)"
+    },
+    "hw:reactive": {
+      "name": "반응형"
+    },
+    "hw:peaks_rising": {
+      "name": "피어오르는 봉우리"
+    },
+    "hw:sine_wave": {
+      "name": "사인파"
+    },
+    "hw:caispring_surging": {
+      "name": "색채 샘물 (바깥쪽)"
+    },
+    "hw:caispring_surging_in": {
+      "name": "색채 샘물 (안쪽)"
+    },
+    "hw:flowers_blooming": {
+      "name": "꽃이 피어남 (오른쪽)"
+    },
+    "hw:flowers_blooming_left": {
+      "name": "꽃이 피어남 (왼쪽)"
+    },
+    "hw:laser": {
+      "name": "레이저"
+    },
+    "hw:peak_turn": {
+      "name": "피크 회전 (반시계 방향)"
+    },
+    "hw:peak_turn_clockwise": {
+      "name": "피크 회전 (시계 방향)"
+    },
+    "hw:inclined_rain": {
+      "name": "빗줄기"
+    },
+    "hw:snow": {
+      "name": "눈"
+    },
+    "hw:meteor": {
+      "name": "유성"
+    },
+    "hw:through_the_snow": {
+      "name": "눈을 헤치며"
+    }
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "meta": {
+    "name": "최면 플라즈마",
+    "description": "겹쳐진 색상 파동이 영역 전체를 부드럽게 흐르는 플라즈마 효과입니다.",
+    "category": "플라즈마"
+  },
+  "params": {
+    "groups": {
+      "animation": "애니메이션"
+    },
+    "speed": "속도"
+  }
+}

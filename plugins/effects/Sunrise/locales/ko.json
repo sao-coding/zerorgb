@@ -1,0 +1,22 @@
+{
+  "meta": {
+    "name": "일출",
+    "description": "4단계 방사형 그라데이션이 시간에 따라 퍼지며 밝아져 일출이나 일몰을 재현하며, 반복 또는 1회 실행을 선택할 수 있습니다.",
+    "category": "기타"
+  },
+  "params": {
+    "groups": {
+      "animation": "애니메이션",
+      "effect": "효과",
+      "color": "색상"
+    },
+    "speed": "속도",
+    "intensity": "강도",
+    "intensity_speed": "강도 변화 속도",
+    "radius": "반지름",
+    "grow_speed": "확장 속도",
+    "run_once": "한 번만 실행",
+    "motion": "움직임",
+    "colors": "색상"
+  }
+}

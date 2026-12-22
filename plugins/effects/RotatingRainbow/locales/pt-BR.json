@@ -1,0 +1,15 @@
+{
+  "meta": {
+    "name": "Arco-Íris Giratório",
+    "description": "Um arco de arco-íris que gira ao redor do centro do dispositivo, com velocidades de rotação e ciclo independentes.",
+    "category": "Colorido"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animação"
+    },
+    "speed": "Velocidade de Rotação",
+    "colorSpeed": "Velocidade das Cores",
+    "reverse": "Inverter"
+  }
+}

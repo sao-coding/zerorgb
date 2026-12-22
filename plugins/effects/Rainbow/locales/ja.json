@@ -1,0 +1,23 @@
+{
+  "meta": {
+    "name": "レインボー",
+    "description": "内蔵パレットまたはカスタム色のフルスペクトラムパレットを全 LED 上でスクロールします。",
+    "category": "カラフル"
+  },
+  "params": {
+    "groups": {
+      "animation": "アニメーション",
+      "palette": "パレット"
+    },
+    "speed": "速度",
+    "preset": "パレットプリセット",
+    "colors": "カスタムカラー",
+    "presetOptions": {
+      "custom": "カスタム",
+      "rainbow": "レインボー",
+      "sunset": "サンセット",
+      "ocean": "オーシャン",
+      "synthwave": "シンセウェーブ"
+    }
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "meta": {
+    "name": "Painéis Móveis",
+    "description": "Divide o dispositivo em painéis de cor iguais que deslizam em direções alternadas de forma simétrica.",
+    "category": "Colorido"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animação",
+      "color": "Cor"
+    },
+    "speed": "Velocidade",
+    "divisions": "Divisões",
+    "reverse": "Inverter",
+    "colors": "Cores"
+  }
+}

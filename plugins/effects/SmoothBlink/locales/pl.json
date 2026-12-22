@@ -1,0 +1,28 @@
+{
+  "meta": {
+    "name": "Płynne mruganie",
+    "description": "Generuje sekwencję pulsów oddechu z regulowaną liczbą, czasem trwania i przerwą w trybie pełnym lub okręgu.",
+    "category": "Kolorowe"
+  },
+  "params": {
+    "groups": {
+      "timing": "Czas",
+      "appearance": "Wygląd",
+      "color": "Kolor"
+    },
+    "interval": "Interwał (s)",
+    "pulses": "Impulsy",
+    "pulse_duration": "Czas impulsu (s)",
+    "strength": "Siła (%)",
+    "rendering": "Renderowanie",
+    "renderingOptions": {
+      "solid": "Jednolity",
+      "circle": "Okrąg"
+    },
+    "cx": "Pozycja X",
+    "cy": "Pozycja Y",
+    "random": "Losowe kolory",
+    "color1": "Kolor impulsu",
+    "color2": "Kolor bazowy"
+  }
+}

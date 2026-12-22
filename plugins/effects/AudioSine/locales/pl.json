@@ -1,0 +1,29 @@
+{
+  "meta": {
+    "name": "Audio Sinus",
+    "description": "Przewijana fala sinusoidalna, której amplituda zależy od widma audio, z regulowaną poświatą, grubością i trybami koloru.",
+    "category": "Muzyka"
+  },
+  "params": {
+    "groups": {
+      "wave": "Fala",
+      "response": "Reakcja",
+      "color": "Kolor"
+    },
+    "speed": "Prędkość przewijania",
+    "repeat": "Powtórzenia",
+    "thickness": "Grubość",
+    "glow": "Poświata",
+    "oscillation": "Oscylacja",
+    "smoothness": "Płynność",
+    "colorMode": "Tryb koloru",
+    "colorModeOptions": {
+      "spectrumCycle": "Cykl spektrum",
+      "static": "Stały"
+    },
+    "colorChangeSpeed": "Prędkość cyklu",
+    "useAlbumArt": "Kolory okładki albumu",
+    "backgroundColor": "Tło",
+    "waveColor": "Kolor fali"
+  }
+}

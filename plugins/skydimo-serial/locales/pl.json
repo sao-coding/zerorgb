@@ -1,0 +1,11 @@
+{
+  "_meta": {
+    "name": "Polski"
+  },
+  "plugin": {
+    "name": "Skydimo (podświetlenie monitora USB-szeregowe)"
+  },
+  "zone": {
+    "leds": "Podświetlenie"
+  }
+}

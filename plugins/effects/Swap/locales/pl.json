@@ -1,0 +1,16 @@
+{
+  "meta": {
+    "name": "Zamiana",
+    "description": "Granica przesuwa się od lewej do prawej, zamieniając dwa kolory przy każdym przejściu.",
+    "category": "Kolorowe"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animacja",
+      "color": "Kolor"
+    },
+    "speed": "Prędkość",
+    "random": "Losowe kolory",
+    "colors": "Kolory"
+  }
+}

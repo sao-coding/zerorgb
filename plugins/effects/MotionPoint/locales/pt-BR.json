@@ -1,0 +1,17 @@
+{
+  "meta": {
+    "name": "Ponto em Movimento",
+    "description": "Um único ponto brilhante oscila para frente e para trás pelos LEDs sobre uma cor de fundo configurável.",
+    "category": "Colorido"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animação",
+      "color": "Cor"
+    },
+    "speed": "Velocidade",
+    "random": "Cor Aleatória",
+    "color": "Cor do Ponto",
+    "background": "Cor de Fundo"
+  }
+}

@@ -1,0 +1,76 @@
+{
+  "_meta": {
+    "name": "Русский"
+  },
+  "plugin": {
+    "name": "Клавиатура Keychron QMK/ZMK"
+  },
+  "zone": {
+    "keyboard": "Клавиатура"
+  },
+  "effect": {
+    "hw:breathing": {
+      "name": "Дыхание"
+    },
+    "hw:band_spiral": {
+      "name": "Спиральная лента"
+    },
+    "hw:cycle_all": {
+      "name": "Полный цикл"
+    },
+    "hw:cycle_left_right": {
+      "name": "Цикл слева направо"
+    },
+    "hw:cycle_up_down": {
+      "name": "Цикл сверху вниз"
+    },
+    "hw:rainbow_moving_chevron": {
+      "name": "Движущийся радужный шеврон"
+    },
+    "hw:cycle_out_in": {
+      "name": "Цикл от краёв к центру"
+    },
+    "hw:cycle_out_in_dual": {
+      "name": "Двойной цикл от краёв к центру"
+    },
+    "hw:cycle_pinwheel": {
+      "name": "Цикл-вертушка"
+    },
+    "hw:cycle_spiral": {
+      "name": "Спиральный цикл"
+    },
+    "hw:dual_beacon": {
+      "name": "Двойной маяк"
+    },
+    "hw:rainbow_beacon": {
+      "name": "Радужный маяк"
+    },
+    "hw:jellybean_raindrops": {
+      "name": "Разноцветные капли дождя"
+    },
+    "hw:pixel_rain": {
+      "name": "Пиксельный дождь"
+    },
+    "hw:typing_heatmap": {
+      "name": "Тепловая карта набора"
+    },
+    "hw:digital_rain": {
+      "name": "Цифровой дождь"
+    },
+    "hw:solid_reactive_simple": {
+      "name": "Простой отклик (однотонный)"
+    },
+    "hw:solid_reactive_multiwide": {
+      "name": "Широкий отклик (однотонный)"
+    },
+    "hw:solid_reactive_multinexus": {
+      "name": "Перекрёстный отклик (однотонный)"
+    },
+    "hw:splash": {
+      "name": "Всплеск"
+    },
+    "hw:solid_splash": {
+      "name": "Однотонный всплеск"
+    }
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "meta": {
+    "name": "Losowa markiza",
+    "description": "Przewijana markiza losowo zmieniająca kierunek, prędkość i odstępy między odcinkami w każdym cyklu.",
+    "category": "Kolorowe"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animacja",
+      "color": "Kolor"
+    },
+    "speed": "Prędkość",
+    "random": "Losowe kolory",
+    "color": "Kolor"
+  }
+}

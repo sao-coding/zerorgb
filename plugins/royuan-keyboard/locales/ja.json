@@ -1,0 +1,103 @@
+{
+  "_meta": {
+    "name": "日本語"
+  },
+  "plugin": {
+    "name": "Royuan キーボード（レガシープロトコル + PK02 キー別）"
+  },
+  "zone": {
+    "keyboard": "キーボード"
+  },
+  "setting": {
+    "random_colors": {
+      "label": "ランダムカラー",
+      "description": "対応するエフェクトでキーボードにランダム／レインボー色を自動選択させます（選択した色は無視されます）。変更すると現在のエフェクトを一度再適用します。"
+    },
+    "realtime_direct": {
+      "label": "リアルタイムカラー（実験的）",
+      "description": "ソフトウェアエフェクトが中央キーの色でキーボード全体を駆動します（モード 21 + 0x0E）。キーボードのフラッシュを摩耗させないことが確認されるまでオフになっています。"
+    },
+    "model": {
+      "label": "モデル",
+      "description": "キーボードのモデルです。キー別ライティングを使うにはモデルを選択してください。汎用は内蔵エフェクトと単色のみ対応します。自動検出できないため手動で選択します。",
+      "option": {
+        "generic": "汎用（内蔵エフェクトのみ）",
+        "pk02": "POJUN PK02"
+      }
+    }
+  },
+  "effect": {
+    "hw:breathing": {
+      "name": "ブリージング"
+    },
+    "hw:spectrum_cycle": {
+      "name": "スペクトラムサイクル"
+    },
+    "hw:drift": {
+      "name": "ドリフト（右）"
+    },
+    "hw:drift_left": {
+      "name": "ドリフト（左）"
+    },
+    "hw:drift_down": {
+      "name": "ドリフト（下）"
+    },
+    "hw:drift_up": {
+      "name": "ドリフト（上）"
+    },
+    "hw:waves_ripple": {
+      "name": "ウェーブリップル"
+    },
+    "hw:stars_twinkle": {
+      "name": "スターズトゥインクル"
+    },
+    "hw:steady_stream": {
+      "name": "ステディストリーム（ジグザグ）"
+    },
+    "hw:steady_stream_return": {
+      "name": "ステディストリーム（往復）"
+    },
+    "hw:reactive": {
+      "name": "リアクティブ"
+    },
+    "hw:peaks_rising": {
+      "name": "ピークスライジング"
+    },
+    "hw:sine_wave": {
+      "name": "サインウェーブ"
+    },
+    "hw:caispring_surging": {
+      "name": "カイスプリング（外向き）"
+    },
+    "hw:caispring_surging_in": {
+      "name": "カイスプリング（内向き）"
+    },
+    "hw:flowers_blooming": {
+      "name": "フラワーズブルーミング（右）"
+    },
+    "hw:flowers_blooming_left": {
+      "name": "フラワーズブルーミング（左）"
+    },
+    "hw:laser": {
+      "name": "レーザー"
+    },
+    "hw:peak_turn": {
+      "name": "ピークターン（反時計回り）"
+    },
+    "hw:peak_turn_clockwise": {
+      "name": "ピークターン（時計回り）"
+    },
+    "hw:inclined_rain": {
+      "name": "斜め雨"
+    },
+    "hw:snow": {
+      "name": "雪"
+    },
+    "hw:meteor": {
+      "name": "メテオ"
+    },
+    "hw:through_the_snow": {
+      "name": "雪の中を駆ける"
+    }
+  }
+}

@@ -1,0 +1,61 @@
+{
+  "_meta": {
+    "name": "简体中文"
+  },
+  "plugin": {
+    "name": "技嘉 RGB Fusion 2（USB 主板灯光）"
+  },
+  "effect": {
+    "hw:breathing": {
+      "name": "呼吸"
+    },
+    "hw:flashing": {
+      "name": "闪烁"
+    },
+    "hw:double_flash": {
+      "name": "双闪"
+    },
+    "hw:color_cycle": {
+      "name": "色彩循环"
+    },
+    "hw:random": {
+      "name": "随机"
+    }
+  },
+  "zone": {
+    "dled1": "D_LED1（5V ARGB）",
+    "dled2": "D_LED2（5V ARGB）"
+  },
+  "setting": {
+    "layout": {
+      "label": "主板布局",
+      "description": "板载灯珠的名称与数量。主板型号无法通过 USB 读取。",
+      "option": {
+        "generic": "通用 IT8297 / IT5702",
+        "x570_aorus_elite": "X570 AORUS ELITE / ELITE WIFI / PRO"
+      }
+    },
+    "dled1_leds": {
+      "label": "D_LED1 灯珠数量",
+      "description": "接在 D_LED1 上的灯珠数量（主板无法自动检测）。"
+    },
+    "dled2_leds": {
+      "label": "D_LED2 灯珠数量",
+      "description": "接在 D_LED2 上的灯珠数量（主板无法自动检测）。"
+    },
+    "dled1_order": {
+      "label": "D_LED1 色彩顺序",
+      "description": "仅当红绿（或蓝）颜色对调时才需要更改。",
+      "option": {
+        "auto": "自动（根据主板设置）"
+      }
+    },
+    "dled2_order": {
+      "label": "D_LED2 色彩顺序",
+      "description": "仅当红绿（或蓝）颜色对调时才需要更改。",
+      "option": {
+        "auto": "自动（根据主板设置）"
+      }
+    }
+  }
+}

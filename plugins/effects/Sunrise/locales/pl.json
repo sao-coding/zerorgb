@@ -1,0 +1,22 @@
+{
+  "meta": {
+    "name": "Wschód słońca",
+    "description": "Czterostopniowy gradient promienisty rozszerzający się i rozjaśniający w czasie, symulujący wschód lub zachód słońca.",
+    "category": "Inne"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animacja",
+      "effect": "Efekt",
+      "color": "Kolor"
+    },
+    "speed": "Prędkość",
+    "intensity": "Intensywność",
+    "intensity_speed": "Prędkość intensywności",
+    "radius": "Promień",
+    "grow_speed": "Prędkość wzrostu",
+    "run_once": "Uruchom tylko raz",
+    "motion": "Ruch",
+    "colors": "Kolory"
+  }
+}

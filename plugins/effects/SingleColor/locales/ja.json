@@ -1,0 +1,13 @@
+{
+  "meta": {
+    "name": "単色",
+    "description": "すべての LED を単一の固定色で点灯させます。",
+    "category": "その他"
+  },
+  "params": {
+    "groups": {
+      "color": "カラー"
+    },
+    "color": "カラー"
+  }
+}

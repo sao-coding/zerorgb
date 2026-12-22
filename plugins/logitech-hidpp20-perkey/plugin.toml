@@ -1,6 +1,6 @@
 id = "community.logitech-hidpp20-perkey"
 name = "Logitech HID++ 2.0 per-key keyboards (LIGHTSPEED receiver)"
-version = "0.1.0"
+version = "0.1.1"
 api = "1"
 license = "AGPL-3.0-or-later"
 # Protocol knowledge: OpenRGB (GPL-2.0-or-later, compatible with AGPL-3.0-or-later), reimplemented

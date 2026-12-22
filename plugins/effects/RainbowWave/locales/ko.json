@@ -1,0 +1,15 @@
+{
+  "meta": {
+    "name": "무지개 웨이브",
+    "description": "전체 무지개 스펙트럼이 설정한 속도와 주기로 LED 위를 끊임없이 흐릅니다.",
+    "category": "컬러풀"
+  },
+  "params": {
+    "groups": {
+      "animation": "애니메이션",
+      "pattern": "패턴"
+    },
+    "speed": "속도",
+    "frequency": "빈도"
+  }
+}

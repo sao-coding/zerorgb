@@ -1,0 +1,28 @@
+{
+  "meta": {
+    "name": "Obracająca się wiązka",
+    "description": "Pojedyncza wiązka światła omiatająca urządzenie w jednym z sześciu trybów: w prawo, w lewo, wahadło, wycieraczki, ruch poziomy lub pionowy.",
+    "category": "Kolorowe"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animacja",
+      "appearance": "Wygląd",
+      "color": "Kolor"
+    },
+    "speed": "Prędkość",
+    "mode": "Tryb",
+    "glow": "Poświata",
+    "thickness": "Grubość",
+    "random_colors": "Losowe kolory",
+    "colors": "Kolory",
+    "modeOptions": {
+      "clockwise": "Zgodnie z zegarem",
+      "counterClockwise": "Przeciwnie do zegara",
+      "pendulum": "Wahadło",
+      "wipers": "Wycieraczki",
+      "swingH": "Wahanie poziome",
+      "swingV": "Wahanie pionowe"
+    }
+  }
+}

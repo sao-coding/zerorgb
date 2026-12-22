@@ -1,0 +1,37 @@
+{
+  "meta": {
+    "name": "ヒプノトード",
+    "description": "虹色またはカスタム色の同心円リングが回転し続けます。目が離せなくなる催眠エフェクトです。",
+    "category": "カラフル"
+  },
+  "params": {
+    "groups": {
+      "animation": "アニメーション",
+      "color": "カラー",
+      "geometry": "ジオメトリ"
+    },
+    "speed": "速度",
+    "colorMode": "カラーモード",
+    "colors": "カラー",
+    "colorRotationSpeed": "回転速度",
+    "colorRotationDirection": "回転方向",
+    "animationSpeed": "アニメーション速度",
+    "animationDirection": "アニメーション方向",
+    "spacing": "間隔",
+    "thickness": "太さ",
+    "centerX": "X 位置",
+    "centerY": "Y 位置",
+    "colorModeOptions": {
+      "rainbow": "レインボー",
+      "custom": "カスタム"
+    },
+    "colorRotationDirectionOptions": {
+      "clockwise": "時計回り",
+      "counterClockwise": "反時計回り"
+    },
+    "animationDirectionOptions": {
+      "inside": "内側へ",
+      "outside": "外側へ"
+    }
+  }
+}

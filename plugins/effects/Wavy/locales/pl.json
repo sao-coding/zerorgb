@@ -1,0 +1,18 @@
+{
+  "meta": {
+    "name": "Falowanie",
+    "description": "Dwukolorowa fala sinusoidalna jednocześnie przesuwająca się po diodach i zmieniająca amplitudę.",
+    "category": "Kolorowe"
+  },
+  "params": {
+    "groups": {
+      "wave": "Fala",
+      "color": "Kolor"
+    },
+    "wave_frequency": "Częstotliwość fali",
+    "wave_speed": "Prędkość fali",
+    "oscillation_speed": "Prędkość oscylacji",
+    "random": "Losowe kolory",
+    "colors": "Kolory fali"
+  }
+}

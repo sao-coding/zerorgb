@@ -1,0 +1,20 @@
+{
+  "meta": {
+    "name": "Estrela de Áudio",
+    "description": "Mapeia cada faixa de frequência de áudio para um ângulo, exibindo um padrão estelar que pulsa com o som.",
+    "category": "Música"
+  },
+  "params": {
+    "groups": {
+      "response": "Resposta",
+      "edgeBeat": "Batida nas Bordas"
+    },
+    "speed": "Velocidade",
+    "smoothness": "Suavidade",
+    "useAlbumArt": "Cores da Capa do Álbum",
+    "edgeBeat": "Batida nas Bordas",
+    "edgeBeatHue": "Matiz da Borda",
+    "edgeBeatSaturation": "Saturação da Borda",
+    "edgeBeatSensitivity": "Sensibilidade da Borda"
+  }
+}

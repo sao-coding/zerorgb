@@ -1,0 +1,103 @@
+{
+  "_meta": {
+    "name": "Polski"
+  },
+  "plugin": {
+    "name": "Klawiatura Royuan (starszy profil + PK02 na klawisz)"
+  },
+  "zone": {
+    "keyboard": "Klawiatura"
+  },
+  "setting": {
+    "random_colors": {
+      "label": "Losowe kolory",
+      "description": "Pozwala klawiaturze wybierać losowe/tęczowe kolory w obsługiwanych efektach (ignoruje wybrany kolor). Zmiana ponownie stosuje bieżący efekt."
+    },
+    "realtime_direct": {
+      "label": "Kolor w czasie rzeczywistym (eksperymentalne)",
+      "description": "Efekty programowe sterują całą klawiaturą kolorem środkowego klawisza (tryb 21 + 0x0E). Wyłączone, dopóki nie zostanie potwierdzone, że nie zużywa pamięci flash."
+    },
+    "model": {
+      "label": "Model",
+      "description": "Model klawiatury. Wybierz model dla podświetlenia poszczególnych klawiszy; Ogólny ma tylko wbudowane efekty i jeden kolor. Model nie jest wykrywany automatycznie.",
+      "option": {
+        "generic": "Ogólny (tylko wbudowane efekty)",
+        "pk02": "POJUN PK02"
+      }
+    }
+  },
+  "effect": {
+    "hw:breathing": {
+      "name": "Oddychanie"
+    },
+    "hw:spectrum_cycle": {
+      "name": "Cykl spektrum"
+    },
+    "hw:drift": {
+      "name": "Dryf (w prawo)"
+    },
+    "hw:drift_left": {
+      "name": "Dryf (w lewo)"
+    },
+    "hw:drift_down": {
+      "name": "Dryf (w dół)"
+    },
+    "hw:drift_up": {
+      "name": "Dryf (w górę)"
+    },
+    "hw:waves_ripple": {
+      "name": "Falujące zmarszczki"
+    },
+    "hw:stars_twinkle": {
+      "name": "Migotanie gwiazd"
+    },
+    "hw:steady_stream": {
+      "name": "Stały strumień (zygzak)"
+    },
+    "hw:steady_stream_return": {
+      "name": "Stały strumień (tam i z powrotem)"
+    },
+    "hw:reactive": {
+      "name": "Reaktywny"
+    },
+    "hw:peaks_rising": {
+      "name": "Wznoszące się szczyty"
+    },
+    "hw:sine_wave": {
+      "name": "Fala sinusoidalna"
+    },
+    "hw:caispring_surging": {
+      "name": "Kolorowe źródło (na zewnątrz)"
+    },
+    "hw:caispring_surging_in": {
+      "name": "Kolorowe źródło (do wewnątrz)"
+    },
+    "hw:flowers_blooming": {
+      "name": "Rozkwitające kwiaty (w prawo)"
+    },
+    "hw:flowers_blooming_left": {
+      "name": "Rozkwitające kwiaty (w lewo)"
+    },
+    "hw:laser": {
+      "name": "Laser"
+    },
+    "hw:peak_turn": {
+      "name": "Obrót szczytu (przeciwnie do wskazówek zegara)"
+    },
+    "hw:peak_turn_clockwise": {
+      "name": "Obrót szczytu (zgodnie ze wskazówkami zegara)"
+    },
+    "hw:inclined_rain": {
+      "name": "Ukośny deszcz"
+    },
+    "hw:snow": {
+      "name": "Śnieg"
+    },
+    "hw:meteor": {
+      "name": "Meteor"
+    },
+    "hw:through_the_snow": {
+      "name": "Przez śnieg"
+    }
+  }
+}

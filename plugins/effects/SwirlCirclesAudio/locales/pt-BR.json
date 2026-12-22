@@ -1,0 +1,27 @@
+{
+  "meta": {
+    "name": "Círculos Giratórios Áudio",
+    "description": "Dois círculos em órbita cujo raio e intensidade de brilho respondem em tempo real ao volume do áudio.",
+    "category": "Música"
+  },
+  "params": {
+    "groups": {
+      "motion": "Movimento",
+      "appearance": "Aparência",
+      "response": "Resposta",
+      "color": "Cor"
+    },
+    "speed": "Velocidade",
+    "glow": "Brilho",
+    "radius": "Raio",
+    "smoothness": "Suavidade",
+    "colorMode": "Modo de Cor",
+    "colorModeOptions": {
+      "randomCycle": "Ciclo Aleatório",
+      "custom": "Personalizado"
+    },
+    "colors": "Par de Cores",
+    "color1": "Cor 1",
+    "color2": "Cor 2"
+  }
+}

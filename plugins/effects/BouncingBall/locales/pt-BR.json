@@ -1,0 +1,19 @@
+{
+  "meta": {
+    "name": "Bola Quicando",
+    "description": "Simula uma bola quicando pela matriz de LEDs com física de gravidade e velocidade horizontal.",
+    "category": "Colorido"
+  },
+  "params": {
+    "groups": {
+      "ball": "Bola",
+      "physics": "Física",
+      "color": "Cor"
+    },
+    "radius": "Raio da Bola",
+    "gravity": "Gravidade",
+    "horizontalVelocity": "Velocidade Horizontal",
+    "spectrumVelocity": "Velocidade do Espectro",
+    "dropHeight": "Altura da Queda %"
+  }
+}

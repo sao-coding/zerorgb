@@ -1,0 +1,92 @@
+{
+  "_meta": {
+    "name": "Deutsch"
+  },
+  "plugin": {
+    "name": "MSI Mystic Light (USB-Mainboard-Beleuchtung)"
+  },
+  "effect": {
+    "hw:breathing": {
+      "name": "Atmen"
+    },
+    "hw:flashing": {
+      "name": "Blinken"
+    },
+    "hw:double_flashing": {
+      "name": "Doppelblinken"
+    },
+    "hw:lightning": {
+      "name": "Blitz"
+    },
+    "hw:meteor": {
+      "name": "Meteor"
+    },
+    "hw:color_ring": {
+      "name": "Farbring"
+    },
+    "hw:planetary": {
+      "name": "Planetarisch"
+    },
+    "hw:double_meteor": {
+      "name": "Doppelmeteor"
+    },
+    "hw:energy": {
+      "name": "Energie"
+    },
+    "hw:blink": {
+      "name": "Aufblinken"
+    },
+    "hw:clock": {
+      "name": "Uhr"
+    },
+    "hw:color_pulse": {
+      "name": "Farbpuls"
+    },
+    "hw:color_shift": {
+      "name": "Farbwechsel"
+    },
+    "hw:color_wave": {
+      "name": "Farbwelle"
+    },
+    "hw:marquee": {
+      "name": "Lauflicht"
+    },
+    "hw:rainbow_wave": {
+      "name": "Regenbogenwelle"
+    },
+    "hw:visor": {
+      "name": "Visier"
+    },
+    "hw:rainbow_flashing": {
+      "name": "Regenbogen-Blinken"
+    },
+    "hw:color_ring_double_flashing": {
+      "name": "Farbring-Doppelblinken"
+    },
+    "hw:stack": {
+      "name": "Stapeln"
+    },
+    "hw:fire": {
+      "name": "Feuer"
+    }
+  },
+  "zone": {
+    "jrgb1": "JRGB1 (12V RGB)",
+    "jrainbow1": "JRAINBOW1 (5V ARGB)",
+    "jrainbow2": "JRAINBOW2 (5V ARGB)"
+  },
+  "setting": {
+    "jrainbow1_leds": {
+      "label": "LED-Anzahl für JRAINBOW1",
+      "description": "Anzahl der LEDs an JRAINBOW1. 1 = ganzer Header als eine Farbe (nur Hardware-Modi); 2 oder mehr aktiviert Einzel-LED-Streaming (max. 40)."
+    },
+    "jrainbow2_leds": {
+      "label": "LED-Anzahl für JRAINBOW2",
+      "description": "Anzahl der LEDs an JRAINBOW2. 1 = ganzer Header als eine Farbe (nur Hardware-Modi); 2 oder mehr aktiviert Einzel-LED-Streaming (max. 40)."
+    },
+    "save_on_shutdown": {
+      "label": "Beim Beenden im Flash speichern",
+      "description": "Schreibt beim Schließen von zerorgb den letzten Hardware-Modus in den Flash-Speicher des Controllers, sodass er einen Neustart überdauert. Standardmäßig aus: im Normalbetrieb wird nie in den Flash geschrieben."
+    }
+  }
+}

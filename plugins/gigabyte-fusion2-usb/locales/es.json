@@ -1,0 +1,61 @@
+{
+  "_meta": {
+    "name": "Español"
+  },
+  "plugin": {
+    "name": "Gigabyte RGB Fusion 2 (iluminación USB de placa base)"
+  },
+  "effect": {
+    "hw:breathing": {
+      "name": "Respiración"
+    },
+    "hw:flashing": {
+      "name": "Parpadeo"
+    },
+    "hw:double_flash": {
+      "name": "Doble destello"
+    },
+    "hw:color_cycle": {
+      "name": "Ciclo de color"
+    },
+    "hw:random": {
+      "name": "Aleatorio"
+    }
+  },
+  "zone": {
+    "dled1": "D_LED1 (5V ARGB)",
+    "dled2": "D_LED2 (5V ARGB)"
+  },
+  "setting": {
+    "layout": {
+      "label": "Diseño de la placa",
+      "description": "Nombres y cantidad de los LED integrados. El modelo de placa no se puede leer por USB.",
+      "option": {
+        "generic": "Genérico IT8297 / IT5702",
+        "x570_aorus_elite": "X570 AORUS ELITE / ELITE WIFI / PRO"
+      }
+    },
+    "dled1_leds": {
+      "label": "Cantidad de LED en D_LED1",
+      "description": "Número de LED conectados a D_LED1 (la placa base no puede detectarlo)."
+    },
+    "dled2_leds": {
+      "label": "Cantidad de LED en D_LED2",
+      "description": "Número de LED conectados a D_LED2 (la placa base no puede detectarlo)."
+    },
+    "dled1_order": {
+      "label": "Orden de color de D_LED1",
+      "description": "Cámbialo solo si el rojo y el verde (o el azul) aparecen intercambiados.",
+      "option": {
+        "auto": "Automático (de la placa)"
+      }
+    },
+    "dled2_order": {
+      "label": "Orden de color de D_LED2",
+      "description": "Cámbialo solo si el rojo y el verde (o el azul) aparecen intercambiados.",
+      "option": {
+        "auto": "Automático (de la placa)"
+      }
+    }
+  }
+}

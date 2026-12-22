@@ -1,0 +1,23 @@
+{
+  "meta": {
+    "name": "Impreza audio",
+    "description": "Dzieli widmo audio na trzy strefy: niskie częstotliwości napędzają falę, średnie przesuwają barwę, a wysokie wyzwalają losowe błyski.",
+    "category": "Muzyka"
+  },
+  "params": {
+    "groups": {
+      "motion": "Ruch",
+      "wave": "Fala",
+      "zones": "Strefy",
+      "color": "Kolor"
+    },
+    "speed": "Prędkość",
+    "colorSpeed": "Prędkość kolorów",
+    "divisions": "Podziały",
+    "smoothness": "Płynność",
+    "effectThreshold": "Próg efektu",
+    "motionZoneEnd": "Koniec strefy ruchu",
+    "colorZoneEnd": "Koniec strefy koloru",
+    "useAlbumArt": "Kolory okładki albumu"
+  }
+}

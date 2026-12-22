@@ -1,0 +1,23 @@
+{
+  "meta": {
+    "name": "방사형 무지개",
+    "description": "중심점에서 무지개 동심원 또는 사각형이 바깥쪽으로 퍼져 터널 같은 깊이감을 만듭니다.",
+    "category": "컬러풀"
+  },
+  "params": {
+    "groups": {
+      "animation": "애니메이션",
+      "pattern": "패턴",
+      "center": "중심 위치"
+    },
+    "speed": "속도",
+    "frequency": "빈도",
+    "shape": "모양",
+    "cx": "X 위치",
+    "cy": "Y 위치",
+    "shapeOptions": {
+      "circles": "원형",
+      "squares": "사각형"
+    }
+  }
+}

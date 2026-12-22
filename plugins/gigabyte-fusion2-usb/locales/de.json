@@ -1,0 +1,61 @@
+{
+  "_meta": {
+    "name": "Deutsch"
+  },
+  "plugin": {
+    "name": "Gigabyte RGB Fusion 2 (USB-Mainboard-Beleuchtung)"
+  },
+  "effect": {
+    "hw:breathing": {
+      "name": "Atmen"
+    },
+    "hw:flashing": {
+      "name": "Blinken"
+    },
+    "hw:double_flash": {
+      "name": "Doppelblitz"
+    },
+    "hw:color_cycle": {
+      "name": "Farbzyklus"
+    },
+    "hw:random": {
+      "name": "Zufällig"
+    }
+  },
+  "zone": {
+    "dled1": "D_LED1 (5V ARGB)",
+    "dled2": "D_LED2 (5V ARGB)"
+  },
+  "setting": {
+    "layout": {
+      "label": "Mainboard-Layout",
+      "description": "Namen und Anzahl der Onboard-LEDs. Das Mainboard-Modell lässt sich nicht über USB auslesen.",
+      "option": {
+        "generic": "Generisch IT8297 / IT5702",
+        "x570_aorus_elite": "X570 AORUS ELITE / ELITE WIFI / PRO"
+      }
+    },
+    "dled1_leds": {
+      "label": "LED-Anzahl für D_LED1",
+      "description": "Anzahl der an D_LED1 angeschlossenen LEDs (das Mainboard kann dies nicht erkennen)."
+    },
+    "dled2_leds": {
+      "label": "LED-Anzahl für D_LED2",
+      "description": "Anzahl der an D_LED2 angeschlossenen LEDs (das Mainboard kann dies nicht erkennen)."
+    },
+    "dled1_order": {
+      "label": "Farbreihenfolge für D_LED1",
+      "description": "Nur ändern, wenn Rot und Grün (oder Blau) vertauscht erscheinen.",
+      "option": {
+        "auto": "Auto (vom Mainboard)"
+      }
+    },
+    "dled2_order": {
+      "label": "Farbreihenfolge für D_LED2",
+      "description": "Nur ändern, wenn Rot und Grün (oder Blau) vertauscht erscheinen.",
+      "option": {
+        "auto": "Auto (vom Mainboard)"
+      }
+    }
+  }
+}

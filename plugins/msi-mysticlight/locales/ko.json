@@ -1,0 +1,92 @@
+{
+  "_meta": {
+    "name": "한국어"
+  },
+  "plugin": {
+    "name": "MSI Mystic Light (USB 메인보드 조명)"
+  },
+  "effect": {
+    "hw:breathing": {
+      "name": "숨쉬기"
+    },
+    "hw:flashing": {
+      "name": "깜빡임"
+    },
+    "hw:double_flashing": {
+      "name": "더블 깜빡임"
+    },
+    "hw:lightning": {
+      "name": "번개"
+    },
+    "hw:meteor": {
+      "name": "유성"
+    },
+    "hw:color_ring": {
+      "name": "컬러 링"
+    },
+    "hw:planetary": {
+      "name": "플래니터리"
+    },
+    "hw:double_meteor": {
+      "name": "더블 메테오"
+    },
+    "hw:energy": {
+      "name": "에너지"
+    },
+    "hw:blink": {
+      "name": "깜빡임"
+    },
+    "hw:clock": {
+      "name": "시계"
+    },
+    "hw:color_pulse": {
+      "name": "컬러 펄스"
+    },
+    "hw:color_shift": {
+      "name": "색상 전환"
+    },
+    "hw:color_wave": {
+      "name": "컬러 웨이브"
+    },
+    "hw:marquee": {
+      "name": "마키"
+    },
+    "hw:rainbow_wave": {
+      "name": "무지개 웨이브"
+    },
+    "hw:visor": {
+      "name": "바이저"
+    },
+    "hw:rainbow_flashing": {
+      "name": "무지개 깜빡임"
+    },
+    "hw:color_ring_double_flashing": {
+      "name": "컬러 링 더블 플래시"
+    },
+    "hw:stack": {
+      "name": "스택"
+    },
+    "hw:fire": {
+      "name": "불꽃"
+    }
+  },
+  "zone": {
+    "jrgb1": "JRGB1 (12V RGB)",
+    "jrainbow1": "JRAINBOW1 (5V ARGB)",
+    "jrainbow2": "JRAINBOW2 (5V ARGB)"
+  },
+  "setting": {
+    "jrainbow1_leds": {
+      "label": "JRAINBOW1 LED 개수",
+      "description": "JRAINBOW1의 LED 개수입니다. 1 = 헤더 전체를 단일 색상으로 제어(하드웨어 모드 전용), 2 이상이면 LED별 스트리밍이 활성화됩니다(최대 40)."
+    },
+    "jrainbow2_leds": {
+      "label": "JRAINBOW2 LED 개수",
+      "description": "JRAINBOW2의 LED 개수입니다. 1 = 헤더 전체를 단일 색상으로 제어(하드웨어 모드 전용), 2 이상이면 LED별 스트리밍이 활성화됩니다(최대 40)."
+    },
+    "save_on_shutdown": {
+      "label": "종료 시 플래시 메모리에 저장",
+      "description": "zerorgb를 닫을 때 마지막 하드웨어 모드를 컨트롤러의 플래시에 기록하여 전원을 껐다 켜도 유지되게 합니다. 기본값은 꺼짐이며, 일반 작동 중에는 플래시에 쓰지 않습니다."
+    }
+  }
+}

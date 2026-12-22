@@ -1,0 +1,93 @@
+{
+  "_meta": {
+    "name": "Français"
+  },
+  "plugin": {
+    "name": "ASUS Aura (éclairage USB de carte mère)"
+  },
+  "effect": {
+    "hw:breathing": {
+      "name": "Respiration"
+    },
+    "hw:flashing": {
+      "name": "Clignotement"
+    },
+    "hw:spectrum_cycle": {
+      "name": "Cycle du spectre"
+    },
+    "hw:rainbow": {
+      "name": "Arc-en-ciel"
+    },
+    "hw:spectrum_breathing": {
+      "name": "Respiration spectrale"
+    },
+    "hw:chase_fade": {
+      "name": "Poursuite en fondu"
+    },
+    "hw:spectrum_chase_fade": {
+      "name": "Poursuite spectrale en fondu"
+    },
+    "hw:chase": {
+      "name": "Poursuite"
+    },
+    "hw:spectrum_chase": {
+      "name": "Poursuite spectrale"
+    },
+    "hw:spectrum_wave": {
+      "name": "Vague spectrale"
+    },
+    "hw:chase_rainbow_pulse": {
+      "name": "Impulsion arc-en-ciel en poursuite"
+    },
+    "hw:random_flicker": {
+      "name": "Scintillement aléatoire"
+    },
+    "hw:gentle_transition": {
+      "name": "Transition douce"
+    },
+    "hw:wave_propagation": {
+      "name": "Propagation d'onde"
+    },
+    "hw:wave_propagation_pause": {
+      "name": "Propagation d'onde (pause)"
+    },
+    "hw:red_pulse": {
+      "name": "Impulsion rouge"
+    }
+  },
+  "zone": {
+    "mainboard": "Carte mère",
+    "argb0": "Connecteur ARGB 1",
+    "argb1": "Connecteur ARGB 2",
+    "argb2": "Connecteur ARGB 3",
+    "argb3": "Connecteur ARGB 4",
+    "argb4": "Connecteur ARGB 5",
+    "argb5": "Connecteur ARGB 6"
+  },
+  "setting": {
+    "argb0_leds": {
+      "label": "Nombre de LED du connecteur ARGB 1",
+      "description": "Nombre de LED branchés sur le connecteur ARGB 1 (la carte mère ne peut pas le détecter)."
+    },
+    "argb1_leds": {
+      "label": "Nombre de LED du connecteur ARGB 2",
+      "description": "Nombre de LED branchés sur le connecteur ARGB 2 (la carte mère ne peut pas le détecter)."
+    },
+    "argb2_leds": {
+      "label": "Nombre de LED du connecteur ARGB 3",
+      "description": "Nombre de LED branchés sur le connecteur ARGB 3 (la carte mère ne peut pas le détecter)."
+    },
+    "argb3_leds": {
+      "label": "Nombre de LED du connecteur ARGB 4",
+      "description": "Nombre de LED branchés sur le connecteur ARGB 4 (la carte mère ne peut pas le détecter)."
+    },
+    "argb4_leds": {
+      "label": "Nombre de LED du connecteur ARGB 5",
+      "description": "Nombre de LED branchés sur le connecteur ARGB 5 (la carte mère ne peut pas le détecter)."
+    },
+    "argb5_leds": {
+      "label": "Nombre de LED du connecteur ARGB 6",
+      "description": "Nombre de LED branchés sur le connecteur ARGB 6 (la carte mère ne peut pas le détecter)."
+    }
+  }
+}

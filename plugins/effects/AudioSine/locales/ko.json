@@ -1,0 +1,29 @@
+{
+  "meta": {
+    "name": "오디오 사인파",
+    "description": "오디오 스펙트럼에 따라 진폭이 변하며 흐르는 사인파로, 발광·두께·색상 모드를 조절할 수 있습니다.",
+    "category": "음악"
+  },
+  "params": {
+    "groups": {
+      "wave": "웨이브",
+      "response": "반응",
+      "color": "색상"
+    },
+    "speed": "스크롤 속도",
+    "repeat": "반복",
+    "thickness": "두께",
+    "glow": "발광",
+    "oscillation": "진동",
+    "smoothness": "부드러움",
+    "colorMode": "색상 모드",
+    "colorModeOptions": {
+      "spectrumCycle": "스펙트럼 순환",
+      "static": "단색"
+    },
+    "colorChangeSpeed": "순환 속도",
+    "useAlbumArt": "앨범 아트 색상",
+    "backgroundColor": "배경",
+    "waveColor": "파동 색상"
+  }
+}

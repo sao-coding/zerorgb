@@ -1,0 +1,21 @@
+{
+  "meta": {
+    "name": "Cometa",
+    "description": "Um cometa com cauda de desvanecimento exponencial percorre os LEDs em arco-íris ou cor personalizada.",
+    "category": "Colorido"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animação",
+      "color": "Cor"
+    },
+    "speed": "Velocidade",
+    "comet_size": "Tamanho do Cometa",
+    "color_mode": "Modo de Cor",
+    "color": "Cor do Cometa",
+    "colorModeOptions": {
+      "rainbow": "Arco-Íris",
+      "custom": "Personalizado"
+    }
+  }
+}

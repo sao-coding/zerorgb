@@ -1,0 +1,23 @@
+{
+  "meta": {
+    "name": "교차 빔",
+    "description": "가로와 세로로 각각 독립적으로 장치를 가로지르는 두 줄기 빛의 빔입니다.",
+    "category": "컬러풀"
+  },
+  "params": {
+    "groups": {
+      "animation": "애니메이션",
+      "appearance": "모양",
+      "color": "색상",
+      "axisMotion": "축 움직임",
+      "glowTuning": "발광 미세 조정"
+    },
+    "speed": "속도",
+    "h_speed": "수평 속도",
+    "v_speed": "수직 속도",
+    "glow": "발광",
+    "thickness": "두께",
+    "random_colors": "무작위 색상",
+    "colors": "빔 색상"
+  }
+}

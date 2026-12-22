@@ -1,0 +1,13 @@
+{
+  "meta": {
+    "name": "Plasma hypnotique",
+    "description": "Un champ fluide de vagues colorées superposées qui ondule sur toute la zone.",
+    "category": "Plasma"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animation"
+    },
+    "speed": "Vitesse"
+  }
+}

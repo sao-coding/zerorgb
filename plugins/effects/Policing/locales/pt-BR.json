@@ -1,0 +1,17 @@
+{
+  "meta": {
+    "name": "Patrulha",
+    "description": "Um feixe de luz varre de um lado a outro, piscando toda a zona ao final de cada passagem antes de inverter.",
+    "category": "Colorido"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animação",
+      "color": "Cor"
+    },
+    "speed": "Velocidade",
+    "width": "Largura",
+    "random": "Cores Aleatórias",
+    "color": "Cor"
+  }
+}

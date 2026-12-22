@@ -1,0 +1,18 @@
+{
+  "meta": {
+    "name": "Mozaika",
+    "description": "Losowo tworzy kolorowe kafelki na urządzeniu, które na chwilę rozbłyskują i gasną.",
+    "category": "Kolorowe"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animacja",
+      "pattern": "Wzór",
+      "color": "Kolor"
+    },
+    "speed": "Prędkość",
+    "rarity": "Rzadkość",
+    "random": "Losowe kolory",
+    "colors": "Kolory kafelków"
+  }
+}

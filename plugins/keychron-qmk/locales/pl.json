@@ -1,0 +1,76 @@
+{
+  "_meta": {
+    "name": "Polski"
+  },
+  "plugin": {
+    "name": "Klawiatura Keychron QMK/ZMK"
+  },
+  "zone": {
+    "keyboard": "Klawiatura"
+  },
+  "effect": {
+    "hw:breathing": {
+      "name": "Oddychanie"
+    },
+    "hw:band_spiral": {
+      "name": "Spirala pasmowa"
+    },
+    "hw:cycle_all": {
+      "name": "Pełny cykl"
+    },
+    "hw:cycle_left_right": {
+      "name": "Cykl lewo-prawo"
+    },
+    "hw:cycle_up_down": {
+      "name": "Cykl góra-dół"
+    },
+    "hw:rainbow_moving_chevron": {
+      "name": "Ruchomy tęczowy szewron"
+    },
+    "hw:cycle_out_in": {
+      "name": "Cykl z zewnątrz do środka"
+    },
+    "hw:cycle_out_in_dual": {
+      "name": "Podwójny cykl z zewnątrz do środka"
+    },
+    "hw:cycle_pinwheel": {
+      "name": "Cykl wiatraczka"
+    },
+    "hw:cycle_spiral": {
+      "name": "Cykl spiralny"
+    },
+    "hw:dual_beacon": {
+      "name": "Podwójna latarnia"
+    },
+    "hw:rainbow_beacon": {
+      "name": "Tęczowa latarnia"
+    },
+    "hw:jellybean_raindrops": {
+      "name": "Kolorowe krople deszczu"
+    },
+    "hw:pixel_rain": {
+      "name": "Pikselowy deszcz"
+    },
+    "hw:typing_heatmap": {
+      "name": "Mapa cieplna pisania"
+    },
+    "hw:digital_rain": {
+      "name": "Cyfrowy deszcz"
+    },
+    "hw:solid_reactive_simple": {
+      "name": "Prosta reakcja (jednolity kolor)"
+    },
+    "hw:solid_reactive_multiwide": {
+      "name": "Szeroka reakcja (jednolity kolor)"
+    },
+    "hw:solid_reactive_multinexus": {
+      "name": "Krzyżowa reakcja (jednolity kolor)"
+    },
+    "hw:splash": {
+      "name": "Rozbłysk"
+    },
+    "hw:solid_splash": {
+      "name": "Jednolity rozbłysk"
+    }
+  }
+}

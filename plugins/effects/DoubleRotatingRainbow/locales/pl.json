@@ -1,0 +1,16 @@
+{
+  "meta": {
+    "name": "Podwójna obracająca się tęcza",
+    "description": "Dwa przeciwległe tęczowe łuki obracające się synchronicznie wokół środka urządzenia.",
+    "category": "Kolorowe"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animacja",
+      "pattern": "Wzór"
+    },
+    "speed": "Prędkość obrotu",
+    "colorSpeed": "Prędkość kolorów",
+    "frequency": "Częstotliwość"
+  }
+}

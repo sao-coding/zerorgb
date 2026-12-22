@@ -1,0 +1,19 @@
+{
+  "meta": {
+    "name": "Chuva",
+    "description": "Simula chuva caindo em colunas aleatórias, cada gota com ponta brilhante e cauda que desaparece aos poucos.",
+    "category": "Colorido"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animação",
+      "color": "Cor"
+    },
+    "speed": "Velocidade",
+    "drops": "Gotas",
+    "drop_size": "Tamanho da Gota",
+    "random": "Cores Aleatórias",
+    "only_first": "Apenas a Primeira Cor",
+    "colors": "Cores do Usuário"
+  }
+}

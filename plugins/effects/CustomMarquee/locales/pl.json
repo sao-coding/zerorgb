@@ -1,0 +1,15 @@
+{
+  "meta": {
+    "name": "Własna markiza",
+    "description": "Przewijana markiza zmieniająca kolory zdefiniowane przez użytkownika w odcinkach o regulowanej długości.",
+    "category": "Kolorowe"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animacja",
+      "color": "Kolor"
+    },
+    "speed": "Prędkość",
+    "colors": "Kolory"
+  }
+}

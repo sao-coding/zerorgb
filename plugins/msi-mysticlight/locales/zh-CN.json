@@ -1,0 +1,92 @@
+{
+  "_meta": {
+    "name": "简体中文"
+  },
+  "plugin": {
+    "name": "MSI Mystic Light（USB 主板灯光）"
+  },
+  "effect": {
+    "hw:breathing": {
+      "name": "呼吸"
+    },
+    "hw:flashing": {
+      "name": "闪烁"
+    },
+    "hw:double_flashing": {
+      "name": "双闪"
+    },
+    "hw:lightning": {
+      "name": "闪电"
+    },
+    "hw:meteor": {
+      "name": "流星"
+    },
+    "hw:color_ring": {
+      "name": "彩环"
+    },
+    "hw:planetary": {
+      "name": "行星"
+    },
+    "hw:double_meteor": {
+      "name": "双流星"
+    },
+    "hw:energy": {
+      "name": "能量"
+    },
+    "hw:blink": {
+      "name": "眨眼"
+    },
+    "hw:clock": {
+      "name": "时钟"
+    },
+    "hw:color_pulse": {
+      "name": "色彩脉冲"
+    },
+    "hw:color_shift": {
+      "name": "色彩渐变"
+    },
+    "hw:color_wave": {
+      "name": "色彩波浪"
+    },
+    "hw:marquee": {
+      "name": "跑马灯"
+    },
+    "hw:rainbow_wave": {
+      "name": "彩虹波浪"
+    },
+    "hw:visor": {
+      "name": "扫描"
+    },
+    "hw:rainbow_flashing": {
+      "name": "彩虹闪烁"
+    },
+    "hw:color_ring_double_flashing": {
+      "name": "彩环双闪"
+    },
+    "hw:stack": {
+      "name": "堆叠"
+    },
+    "hw:fire": {
+      "name": "火焰"
+    }
+  },
+  "zone": {
+    "jrgb1": "JRGB1（12V RGB）",
+    "jrainbow1": "JRAINBOW1（5V ARGB）",
+    "jrainbow2": "JRAINBOW2（5V ARGB）"
+  },
+  "setting": {
+    "jrainbow1_leds": {
+      "label": "JRAINBOW1 灯珠数量",
+      "description": "JRAINBOW1 上的灯珠数量。1 = 整个接口单一颜色（仅硬件灯效）；2 以上启用逐颗灯珠流式传输（最多 40）。"
+    },
+    "jrainbow2_leds": {
+      "label": "JRAINBOW2 灯珠数量",
+      "description": "JRAINBOW2 上的灯珠数量。1 = 整个接口单一颜色（仅硬件灯效）；2 以上启用逐颗灯珠流式传输（最多 40）。"
+    },
+    "save_on_shutdown": {
+      "label": "退出时写入闪存",
+      "description": "zerorgb 关闭时，将最后的硬件灯效写入控制器闪存，断电后仍会保留。默认关闭：正常运行时绝不写入闪存。"
+    }
+  }
+}

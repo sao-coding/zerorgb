@@ -1,0 +1,21 @@
+{
+  "meta": {
+    "name": "Empilhar",
+    "description": "Um ponto de luz varre o dispositivo, empilhando uma cor sólida de uma ponta até preencher a zona e depois reinicia.",
+    "category": "Colorido"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animação",
+      "color": "Cor"
+    },
+    "speed": "Velocidade",
+    "direction": "Direção da Matriz",
+    "directionOptions": {
+      "horizontal": "Horizontal",
+      "vertical": "Vertical"
+    },
+    "random": "Cores Aleatórias",
+    "color": "Cor"
+  }
+}

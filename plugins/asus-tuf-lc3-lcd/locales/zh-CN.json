@@ -1,0 +1,66 @@
+{
+  "_meta": {
+    "name": "简体中文"
+  },
+  "plugin": {
+    "name": "ASUS TUF GAMING LC III 360 ARGB LCD（冷头屏幕）"
+  },
+  "device": {
+    "TUF GAMING LC III 360 ARGB LCD": "TUF GAMING LC III 360 ARGB LCD 冷头屏幕"
+  },
+  "display": {
+    "lcd": "LCD"
+  },
+  "setting": {
+    "screen_type": {
+      "label": "屏幕类型值",
+      "description": "用于选择“显示已上传图片”的屏幕类型命令参数。规格内容不一致：1（最终代码）或 2（厂商分析）。",
+      "option": {
+        "1": "1（最终代码路径）",
+        "2": "2（厂商分析）"
+      }
+    },
+    "screen_type_timing": {
+      "label": "屏幕类型命令时机",
+      "description": "屏幕类型命令要在帧数据之前（默认）、之后、前后都发送，还是从不发送。",
+      "option": {
+        "before": "帧之前",
+        "after": "帧之后",
+        "both": "前后都发送",
+        "never": "不发送"
+      }
+    },
+    "power_on_value": {
+      "label": "开启电源参数",
+      "description": "用于开启面板的显示电源命令参数。规格代码使用 0（开）/ 1（关）；某个探测序列则以 1 代表开。",
+      "option": {
+        "0": "0 = 开，1 = 关",
+        "1": "1 = 开，0 = 关"
+      }
+    },
+    "resend_controls_each_frame": {
+      "label": "每帧都重发控制命令",
+      "description": "开启：每帧之前都会先发送电源、亮度与屏幕类型（参考实现的行为；在实机上会让动画闪烁）。关闭（默认，2026-12-06 已验证）：仅在启动后的第一帧前发送一次。"
+    },
+    "brightness_scale": {
+      "label": "亮度范围",
+      "description": "0–100 % 的发送方式。“百分比”：直接发送 0..100（规格默认 100）。“字节”：0..255（规格假设的范围）。",
+      "option": {
+        "percent": "0..100",
+        "byte": "0..255"
+      }
+    },
+    "brightness_zero_powers_off": {
+      "label": "亮度为 0 时同时关闭面板电源",
+      "description": "主机将亮度设为 0（屏幕“关闭”）时，一并发送关闭电源命令。默认关闭（电源命令的极性尚不确定）。"
+    },
+    "control_delay_ms": {
+      "label": "每个控制命令后的延迟（毫秒）",
+      "description": "规格未说明是否需要延迟（其工具使用 50–120 毫秒，正式代码则无延迟）。"
+    },
+    "keepalive_ms": {
+      "label": "每 N 毫秒重发帧（0 = 关闭）",
+      "description": "尚不清楚面板是否需要刷新。0 为禁用；否则范围为 100..60000（规格的辅助工具使用 1000）。"
+    }
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "_meta": {
+    "name": "Français"
+  },
+  "plugin": {
+    "name": "Claviers Logitech HID++ 2.0 touche par touche (récepteur LIGHTSPEED)"
+  },
+  "zone": {
+    "keys": "Touches",
+    "extras": "Autres LED"
+  },
+  "setting": {
+    "layout": {
+      "label": "Disposition des touches",
+      "description": "Disposition physique du clavier ; le firmware signale les touches des deux.",
+      "option": {
+        "ansi": "ANSI",
+        "iso": "ISO"
+      }
+    }
+  }
+}

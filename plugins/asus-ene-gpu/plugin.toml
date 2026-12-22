@@ -1,6 +1,6 @@
 id = "community.asus-ene-gpu"
 name = "ASUS GPU lighting (ENE over NVIDIA I2C)"
-version = "0.1.0"
+version = "0.1.1"
 api = "1"
 license = "AGPL-3.0-or-later"
 # Protocol: docs/protocols/ene-smbus-gpu.md; card table and version strings from OpenRGB (GPL-2.0-or-later), see NOTICE.

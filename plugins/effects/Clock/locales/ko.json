@@ -1,0 +1,21 @@
+{
+  "meta": {
+    "name": "시계",
+    "description": "현재 시각을 LED 위치에 매핑해 시·분·초 표시를 스트립 위에 각각 독립적으로 밝힙니다.",
+    "category": "기타"
+  },
+  "params": {
+    "groups": {
+      "clock": "시계",
+      "colors": "색상"
+    },
+    "clockMode": "시계 모드",
+    "clockModeOptions": {
+      "12hour": "12시간제",
+      "24hour": "24시간제"
+    },
+    "hourColor": "시 색상",
+    "minuteColor": "분 색상",
+    "secondColor": "초 색상"
+  }
+}

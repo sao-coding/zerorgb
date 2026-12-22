@@ -1,0 +1,18 @@
+{
+  "meta": {
+    "name": "モザイク",
+    "description": "デバイス上にカラフルなタイルをランダムに出現させ、一瞬点灯してからフェードアウトさせます。",
+    "category": "カラフル"
+  },
+  "params": {
+    "groups": {
+      "animation": "アニメーション",
+      "pattern": "パターン",
+      "color": "カラー"
+    },
+    "speed": "速度",
+    "rarity": "出現頻度",
+    "random": "ランダムカラー",
+    "colors": "タイルの色"
+  }
+}

@@ -1,0 +1,92 @@
+{
+  "_meta": {
+    "name": "日本語"
+  },
+  "plugin": {
+    "name": "MSI Mystic Light（USB マザーボード ライティング）"
+  },
+  "effect": {
+    "hw:breathing": {
+      "name": "ブリージング"
+    },
+    "hw:flashing": {
+      "name": "フラッシュ"
+    },
+    "hw:double_flashing": {
+      "name": "ダブルフラッシュ"
+    },
+    "hw:lightning": {
+      "name": "ライトニング"
+    },
+    "hw:meteor": {
+      "name": "メテオ"
+    },
+    "hw:color_ring": {
+      "name": "カラーリング"
+    },
+    "hw:planetary": {
+      "name": "プラネタリー"
+    },
+    "hw:double_meteor": {
+      "name": "ダブルメテオ"
+    },
+    "hw:energy": {
+      "name": "エナジー"
+    },
+    "hw:blink": {
+      "name": "ブリンク"
+    },
+    "hw:clock": {
+      "name": "クロック"
+    },
+    "hw:color_pulse": {
+      "name": "カラーパルス"
+    },
+    "hw:color_shift": {
+      "name": "カラーシフト"
+    },
+    "hw:color_wave": {
+      "name": "カラーウェーブ"
+    },
+    "hw:marquee": {
+      "name": "マーキー"
+    },
+    "hw:rainbow_wave": {
+      "name": "レインボーウェーブ"
+    },
+    "hw:visor": {
+      "name": "バイザー"
+    },
+    "hw:rainbow_flashing": {
+      "name": "レインボーフラッシュ"
+    },
+    "hw:color_ring_double_flashing": {
+      "name": "カラーリングダブルフラッシュ"
+    },
+    "hw:stack": {
+      "name": "スタック"
+    },
+    "hw:fire": {
+      "name": "ファイア"
+    }
+  },
+  "zone": {
+    "jrgb1": "JRGB1 (12V RGB)",
+    "jrainbow1": "JRAINBOW1 (5V ARGB)",
+    "jrainbow2": "JRAINBOW2 (5V ARGB)"
+  },
+  "setting": {
+    "jrainbow1_leds": {
+      "label": "JRAINBOW1 の LED 数",
+      "description": "JRAINBOW1 上の LED 数です。1 = ヘッダー全体を単色で制御（ハードウェアモードのみ）、2 以上で LED ごとのストリーミングを有効化（最大 40）。"
+    },
+    "jrainbow2_leds": {
+      "label": "JRAINBOW2 の LED 数",
+      "description": "JRAINBOW2 上の LED 数です。1 = ヘッダー全体を単色で制御（ハードウェアモードのみ）、2 以上で LED ごとのストリーミングを有効化（最大 40）。"
+    },
+    "save_on_shutdown": {
+      "label": "終了時にフラッシュへ保存",
+      "description": "zerorgb の終了時に最後のハードウェアモードをコントローラーのフラッシュに書き込み、電源オフ後も維持します。既定ではオフ：通常動作ではフラッシュに書き込みません。"
+    }
+  }
+}

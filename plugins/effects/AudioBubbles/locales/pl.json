@@ -1,0 +1,43 @@
+{
+  "meta": {
+    "name": "Bąbelki audio",
+    "description": "Pierścienie bąbelków rozszerzające się od punktów pojawienia pod wpływem głośności dźwięku, renderowane z gradientowymi kolorami.",
+    "category": "Muzyka"
+  },
+  "params": {
+    "groups": {
+      "color": "Kolor",
+      "response": "Reakcja",
+      "bubbles": "Bąbelki"
+    },
+    "preset": "Preset",
+    "presetOptions": {
+      "unicornVomit": "Rzygi jednorożca",
+      "borealis": "Borealis",
+      "ocean": "Ocean",
+      "pinkBlue": "Różowy/Niebieski",
+      "pinkGold": "Różowy/Złoty",
+      "pulse": "Puls",
+      "purpleOrange": "Fioletowy/Pomarańczowy",
+      "lightBluePurple": "Jasnoniebieski/Fioletowy",
+      "policeBeacon": "Kogut policyjny",
+      "seabed": "Dno morskie",
+      "sunset": "Zachód słońca",
+      "vaporwave": "Vaporwave"
+    },
+    "colors": "Kolory gradientu",
+    "spawnMode": "Pojawianie się bąbelków",
+    "spawnModes": {
+      "randomXY": "Losowe XY",
+      "randomX": "Losowe X",
+      "randomY": "Losowe Y",
+      "center": "Środek"
+    },
+    "trigger": "Próg głośności",
+    "max_bubbles": "Maks. bąbelków",
+    "max_expansion": "Maks. rozszerzenie",
+    "bubbles_thickness": "Grubość bąbelków",
+    "speed": "Prędkość",
+    "smoothness": "Płynność"
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "meta": {
+    "name": "ライトニング",
+    "description": "素早く減衰する明るい閃光をランダムに発生させ、ストリップ全体または LED 単位で稲妻を再現します。",
+    "category": "カラフル"
+  },
+  "params": {
+    "groups": {
+      "animation": "アニメーション",
+      "color": "カラー"
+    },
+    "speed": "速度",
+    "decay": "減衰",
+    "mode": "モード",
+    "random": "ランダムカラー",
+    "color": "カラー",
+    "modeOptions": {
+      "wholeStrip": "ストリップ全体",
+      "perLed": "LED ごと"
+    }
+  }
+}

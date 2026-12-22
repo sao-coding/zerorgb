@@ -1,0 +1,15 @@
+{
+  "meta": {
+    "name": "Ciclo de Espectro",
+    "description": "Todos os LEDs percorrem juntos todo o espectro de matiz, mantendo sempre uma cor sólida uniforme na zona.",
+    "category": "Colorido"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animação",
+      "color": "Cor"
+    },
+    "speed": "Velocidade",
+    "saturation": "Saturação"
+  }
+}

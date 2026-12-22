@@ -1,0 +1,93 @@
+{
+  "_meta": {
+    "name": "Deutsch"
+  },
+  "plugin": {
+    "name": "ASUS Aura (USB-Mainboard-Beleuchtung)"
+  },
+  "effect": {
+    "hw:breathing": {
+      "name": "Atmen"
+    },
+    "hw:flashing": {
+      "name": "Blinken"
+    },
+    "hw:spectrum_cycle": {
+      "name": "Spektrumzyklus"
+    },
+    "hw:rainbow": {
+      "name": "Regenbogen"
+    },
+    "hw:spectrum_breathing": {
+      "name": "Spektrum-Atmen"
+    },
+    "hw:chase_fade": {
+      "name": "Verblassende Verfolgung"
+    },
+    "hw:spectrum_chase_fade": {
+      "name": "Spektrum-Verfolgung (verblassend)"
+    },
+    "hw:chase": {
+      "name": "Verfolgung"
+    },
+    "hw:spectrum_chase": {
+      "name": "Spektrum-Verfolgung"
+    },
+    "hw:spectrum_wave": {
+      "name": "Spektrumwelle"
+    },
+    "hw:chase_rainbow_pulse": {
+      "name": "Regenbogen-Pulsverfolgung"
+    },
+    "hw:random_flicker": {
+      "name": "Zufälliges Flackern"
+    },
+    "hw:gentle_transition": {
+      "name": "Sanfter Übergang"
+    },
+    "hw:wave_propagation": {
+      "name": "Wellenausbreitung"
+    },
+    "hw:wave_propagation_pause": {
+      "name": "Wellenausbreitung (Pause)"
+    },
+    "hw:red_pulse": {
+      "name": "Roter Puls"
+    }
+  },
+  "zone": {
+    "mainboard": "Mainboard",
+    "argb0": "ARGB-Header 1",
+    "argb1": "ARGB-Header 2",
+    "argb2": "ARGB-Header 3",
+    "argb3": "ARGB-Header 4",
+    "argb4": "ARGB-Header 5",
+    "argb5": "ARGB-Header 6"
+  },
+  "setting": {
+    "argb0_leds": {
+      "label": "LED-Anzahl an ARGB-Header 1",
+      "description": "Anzahl der an ARGB-Header 1 angeschlossenen LEDs (das Mainboard kann dies nicht erkennen)."
+    },
+    "argb1_leds": {
+      "label": "LED-Anzahl an ARGB-Header 2",
+      "description": "Anzahl der an ARGB-Header 2 angeschlossenen LEDs (das Mainboard kann dies nicht erkennen)."
+    },
+    "argb2_leds": {
+      "label": "LED-Anzahl an ARGB-Header 3",
+      "description": "Anzahl der an ARGB-Header 3 angeschlossenen LEDs (das Mainboard kann dies nicht erkennen)."
+    },
+    "argb3_leds": {
+      "label": "LED-Anzahl an ARGB-Header 4",
+      "description": "Anzahl der an ARGB-Header 4 angeschlossenen LEDs (das Mainboard kann dies nicht erkennen)."
+    },
+    "argb4_leds": {
+      "label": "LED-Anzahl an ARGB-Header 5",
+      "description": "Anzahl der an ARGB-Header 5 angeschlossenen LEDs (das Mainboard kann dies nicht erkennen)."
+    },
+    "argb5_leds": {
+      "label": "LED-Anzahl an ARGB-Header 6",
+      "description": "Anzahl der an ARGB-Header 6 angeschlossenen LEDs (das Mainboard kann dies nicht erkennen)."
+    }
+  }
+}

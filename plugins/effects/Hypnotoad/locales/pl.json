@@ -1,0 +1,37 @@
+{
+  "meta": {
+    "name": "Hypnotoad",
+    "description": "Koncentryczne obracające się pierścienie w tęczy lub własnych kolorach — nie oderwiesz wzroku.",
+    "category": "Kolorowe"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animacja",
+      "color": "Kolor",
+      "geometry": "Geometria"
+    },
+    "speed": "Prędkość",
+    "colorMode": "Tryb koloru",
+    "colors": "Kolory",
+    "colorRotationSpeed": "Prędkość obrotu",
+    "colorRotationDirection": "Kierunek obrotu",
+    "animationSpeed": "Prędkość animacji",
+    "animationDirection": "Kierunek animacji",
+    "spacing": "Odstęp",
+    "thickness": "Grubość",
+    "centerX": "Pozycja X",
+    "centerY": "Pozycja Y",
+    "colorModeOptions": {
+      "rainbow": "Tęcza",
+      "custom": "Własny"
+    },
+    "colorRotationDirectionOptions": {
+      "clockwise": "Zgodnie z zegarem",
+      "counterClockwise": "Przeciwnie do zegara"
+    },
+    "animationDirectionOptions": {
+      "inside": "Do wewnątrz",
+      "outside": "Na zewnątrz"
+    }
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "_meta": {
+    "name": "Polski"
+  },
+  "plugin": {
+    "name": "Lian Li Universal Screen 8.8\""
+  },
+  "zone": {
+    "ring": "Pierścień LED"
+  },
+  "display": {
+    "lcd": "LCD"
+  }
+}

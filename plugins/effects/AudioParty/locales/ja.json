@@ -1,0 +1,23 @@
+{
+  "meta": {
+    "name": "オーディオパーティー",
+    "description": "音声スペクトルを3つの帯域に分割し、低音で波の揺れ、中音で色相シフト、高音でランダムなフラッシュを発生させます。",
+    "category": "ミュージック"
+  },
+  "params": {
+    "groups": {
+      "motion": "モーション",
+      "wave": "ウェーブ",
+      "zones": "ゾーン",
+      "color": "カラー"
+    },
+    "speed": "速度",
+    "colorSpeed": "色の変化速度",
+    "divisions": "分割数",
+    "smoothness": "スムージング",
+    "effectThreshold": "エフェクトしきい値",
+    "motionZoneEnd": "モーション帯域の上限",
+    "colorZoneEnd": "カラー帯域の上限",
+    "useAlbumArt": "アルバムアートの色"
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "meta": {
+    "name": "ノイズマップ",
+    "description": "周波数・振幅・オクターブを調整できるシンプレックスノイズのアニメーションを、虹色またはカスタムグラデーションで描画します。",
+    "category": "カラフル"
+  },
+  "params": {
+    "groups": {
+      "animation": "アニメーション",
+      "noise": "ノイズ",
+      "color": "カラー"
+    },
+    "speed": "速度",
+    "motion": "モーション",
+    "motionSpeed": "動きの速度",
+    "frequency": "周波数",
+    "amplitude": "振幅",
+    "lacunarity": "ラクナリティ",
+    "persistence": "持続性",
+    "octaves": "オクターブ",
+    "mode": "モード",
+    "preset": "プリセット",
+    "colors": "グラデーションカラー",
+    "motionOptions": {
+      "up": "上",
+      "down": "下",
+      "left": "左",
+      "right": "右"
+    },
+    "modeOptions": {
+      "rainbow": "レインボー",
+      "inverseRainbow": "反転レインボー",
+      "custom": "カスタム"
+    },
+    "presetOptions": {
+      "lava": "ラバ",
+      "borealis": "ボレアリス",
+      "ocean": "オーシャン",
+      "chemicals": "ケミカル"
+    }
+  }
+}

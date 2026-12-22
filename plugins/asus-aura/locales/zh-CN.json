@@ -1,0 +1,93 @@
+{
+  "_meta": {
+    "name": "简体中文"
+  },
+  "plugin": {
+    "name": "ASUS Aura（USB 主板灯光）"
+  },
+  "effect": {
+    "hw:breathing": {
+      "name": "呼吸"
+    },
+    "hw:flashing": {
+      "name": "闪烁"
+    },
+    "hw:spectrum_cycle": {
+      "name": "光谱循环"
+    },
+    "hw:rainbow": {
+      "name": "彩虹"
+    },
+    "hw:spectrum_breathing": {
+      "name": "光谱呼吸"
+    },
+    "hw:chase_fade": {
+      "name": "追逐淡出"
+    },
+    "hw:spectrum_chase_fade": {
+      "name": "光谱追逐淡出"
+    },
+    "hw:chase": {
+      "name": "追逐"
+    },
+    "hw:spectrum_chase": {
+      "name": "光谱追逐"
+    },
+    "hw:spectrum_wave": {
+      "name": "光谱波浪"
+    },
+    "hw:chase_rainbow_pulse": {
+      "name": "追逐彩虹脉冲"
+    },
+    "hw:random_flicker": {
+      "name": "随机闪烁"
+    },
+    "hw:gentle_transition": {
+      "name": "柔和渐变"
+    },
+    "hw:wave_propagation": {
+      "name": "波浪扩散"
+    },
+    "hw:wave_propagation_pause": {
+      "name": "波浪扩散（暂停）"
+    },
+    "hw:red_pulse": {
+      "name": "红色脉冲"
+    }
+  },
+  "zone": {
+    "mainboard": "主板",
+    "argb0": "ARGB 接口 1",
+    "argb1": "ARGB 接口 2",
+    "argb2": "ARGB 接口 3",
+    "argb3": "ARGB 接口 4",
+    "argb4": "ARGB 接口 5",
+    "argb5": "ARGB 接口 6"
+  },
+  "setting": {
+    "argb0_leds": {
+      "label": "ARGB 接口 1 灯珠数量",
+      "description": "接在 ARGB 接口 1 上的灯珠数量（主板无法自动检测）。"
+    },
+    "argb1_leds": {
+      "label": "ARGB 接口 2 灯珠数量",
+      "description": "接在 ARGB 接口 2 上的灯珠数量（主板无法自动检测）。"
+    },
+    "argb2_leds": {
+      "label": "ARGB 接口 3 灯珠数量",
+      "description": "接在 ARGB 接口 3 上的灯珠数量（主板无法自动检测）。"
+    },
+    "argb3_leds": {
+      "label": "ARGB 接口 4 灯珠数量",
+      "description": "接在 ARGB 接口 4 上的灯珠数量（主板无法自动检测）。"
+    },
+    "argb4_leds": {
+      "label": "ARGB 接口 5 灯珠数量",
+      "description": "接在 ARGB 接口 5 上的灯珠数量（主板无法自动检测）。"
+    },
+    "argb5_leds": {
+      "label": "ARGB 接口 6 灯珠数量",
+      "description": "接在 ARGB 接口 6 上的灯珠数量（主板无法自动检测）。"
+    }
+  }
+}
