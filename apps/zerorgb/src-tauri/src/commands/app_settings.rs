@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
 
 use crate::error::{internal_key, Result};
-use crate::profiles::types::AutoProfileRule;
+use crate::profiles::types::{AutoProfileRule, Onboarding};
 use crate::state::AppState;
 
 /// Wire shape of the app preferences stored in `config.json`.
@@ -78,6 +78,33 @@ pub fn open_config_dir() -> Result<()> {
             .with_param("detail", e.to_string())
         })?;
     Ok(())
+}
+
+/// Managed state: this process was started with `--minimized`.
+pub struct LaunchedMinimized(pub bool);
+
+#[derive(Serialize)]
+pub struct OnboardingView {
+    #[serde(flatten)]
+    pub state: Onboarding,
+    /// The guide is never opened on its own after a minimized start.
+    pub minimized: bool,
+}
+
+#[tauri::command]
+pub fn get_onboarding(
+    state: State<'_, AppState>,
+    minimized: State<'_, LaunchedMinimized>,
+) -> OnboardingView {
+    OnboardingView {
+        state: state.profiles.onboarding(),
+        minimized: minimized.0,
+    }
+}
+
+#[tauri::command]
+pub fn set_onboarding(state: State<'_, AppState>, onboarding: Onboarding) -> Result<()> {
+    state.profiles.set_onboarding(onboarding)
 }
 
 /// Auto-profile rules and display-off lighting configuration.

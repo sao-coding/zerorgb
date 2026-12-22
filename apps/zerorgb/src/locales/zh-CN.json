@@ -1074,5 +1074,54 @@
       "engineVerifyFailed": "HTML 渲染引擎数字签名校验失败。",
       "engineInstallFailed": "安装 HTML 渲染引擎失败。"
     }
+  },
+  "onboarding": {
+    "title": "设置向导",
+    "settingsHint": "检测设备、安装对应插件并点亮灯效。",
+    "runAgain": "重新运行设置向导",
+    "skip": "跳过",
+    "back": "上一步",
+    "next": "继续",
+    "later": "以后再说",
+    "rescan": "重新扫描",
+    "openStore": "前往商店",
+    "noDevices": "未找到支持的设备",
+    "vendorTip": "关闭其他灯效软件（Armoury Crate、iCUE、L-Connect…）后重新扫描。",
+    "steps": {
+      "detect": "检测设备",
+      "plugins": "安装插件",
+      "finish": "点亮灯光"
+    },
+    "detect": {
+      "title": "找到的设备",
+      "hint": "需要插件的设备，名称来自插件商店。",
+      "scanning": "正在查找设备…",
+      "ready": "可使用",
+      "needsPlugin": "需要插件"
+    },
+    "plugins": {
+      "hint": "安装驱动这些设备的插件。",
+      "include": "包含 {{name}}",
+      "installAll_other": "安装 {{count}} 个插件",
+      "progress": "正在安装第 {{current}} 个，共 {{total}} 个…",
+      "nothing": "你的设备没有需要安装的插件",
+      "offlineHint": "请检查网络连接，或先继续，以后再安装插件。"
+    },
+    "finish": {
+      "title": "点亮灯光",
+      "hint": "选一个颜色，应用到所有支持灯效的设备。",
+      "color": "颜色",
+      "apply": "应用颜色",
+      "noLights": "目前还没有可控制灯效的设备。",
+      "question": "灯亮了吗？",
+      "yes": "亮了",
+      "no": "没有"
+    },
+    "tips": {
+      "title": "如果灯没有亮",
+      "pawnio": "如果是内存灯效，请到设置中确认 PawnIO。",
+      "store": "到商店查找适用于你设备的插件。",
+      "openSettings": "打开设置"
+    }
   }
 }

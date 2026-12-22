@@ -6,7 +6,8 @@ use std::sync::{Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::types::{
-    AutoProfileRule, ConfigFile, DeviceProfile, Profile, ProfileMeta, PROFILE_FORMAT, VERSION,
+    AutoProfileRule, ConfigFile, DeviceProfile, Onboarding, Profile, ProfileMeta, PROFILE_FORMAT,
+    VERSION,
 };
 use crate::error::{internal_key, invalid_key, not_found_key, Result};
 
@@ -130,7 +131,15 @@ impl ProfileStore {
     pub fn load(path: Option<PathBuf>) -> Self {
         let existed = path.as_deref().is_some_and(Path::exists);
         let mut cfg = path.as_deref().and_then(read_cfg).unwrap_or_default();
-        let (_created_default, changed) = ensure_default(&mut cfg);
+        let (_created_default, mut changed) = ensure_default(&mut cfg);
+        // A config file written before the guide existed belongs to an upgrading user.
+        if cfg.onboarding.is_none() {
+            cfg.onboarding = Some(Onboarding {
+                completed: existed,
+                ..Onboarding::default()
+            });
+            changed = true;
+        }
         let needs_seed = cfg.profiles_autosave != Some(PROFILES_AUTOSAVE_VERSION);
         let store = Self {
             path,
@@ -244,6 +253,14 @@ impl ProfileStore {
     pub fn set_locale(&self, locale: Option<String>) -> Result<()> {
         let mut c = self.lock();
         c.locale = locale;
+        self.persist(&c)
+    }
+    pub fn onboarding(&self) -> Onboarding {
+        self.lock().onboarding.unwrap_or_default()
+    }
+    pub fn set_onboarding(&self, onboarding: Onboarding) -> Result<()> {
+        let mut c = self.lock();
+        c.onboarding = Some(onboarding);
         self.persist(&c)
     }
     pub fn run_as_admin(&self) -> bool {
@@ -602,6 +619,7 @@ pub fn parse_profile(bytes: &[u8]) -> Result<Profile> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::profiles::types::OnboardingStep;
 
     fn sample() -> Profile {
         Profile {
@@ -682,6 +700,56 @@ mod tests {
             Some("zh-TW")
         );
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn onboarding_is_pending_on_fresh_install_and_resumes() {
+        let dir = std::env::temp_dir().join(format!("zerorgb-onboard-new-{}", now_ms()));
+        let path = dir.join("config.json");
+        let store = ProfileStore::load(Some(path.clone()));
+        assert_eq!(store.onboarding(), Onboarding::default());
+        assert!(!store.onboarding().completed);
+        // Loading alone never creates the file, so an untouched install stays fresh.
+        assert!(!path.exists());
+        store
+            .set_onboarding(Onboarding {
+                completed: false,
+                step: OnboardingStep::Plugins,
+            })
+            .unwrap();
+        let again = ProfileStore::load(Some(path));
+        assert_eq!(again.onboarding().step, OnboardingStep::Plugins);
+        assert!(!again.onboarding().completed);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn onboarding_is_completed_for_upgrading_users() {
+        let dir = std::env::temp_dir().join(format!("zerorgb-onboard-up-{}", now_ms()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("config.json");
+        std::fs::write(&path, r#"{"format":"zerorgb.config","version":1}"#).unwrap();
+        assert!(
+            ProfileStore::load(Some(path.clone()))
+                .onboarding()
+                .completed
+        );
+        // The marker is written back.
+        let saved: ConfigFile = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        assert!(saved.onboarding.is_some_and(|o| o.completed));
+        // A broken file is not a fresh install either.
+        std::fs::write(&path, "{").unwrap();
+        assert!(ProfileStore::load(Some(path)).onboarding().completed);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn onboarding_fields_default_when_absent() {
+        let o: Onboarding = serde_json::from_str("{}").unwrap();
+        assert_eq!(o, Onboarding::default());
+        let cfg: ConfigFile =
+            serde_json::from_str(r#"{"format":"zerorgb.config","version":1}"#).unwrap();
+        assert_eq!(cfg.onboarding, None);
     }
 
     #[test]

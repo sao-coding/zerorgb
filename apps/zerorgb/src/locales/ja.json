@@ -918,5 +918,54 @@
       "engineVerifyFailed": "HTML 描画エンジンの署名検証に失敗しました。",
       "engineInstallFailed": "HTML 描画エンジンのインストールに失敗しました。"
     }
+  },
+  "onboarding": {
+    "title": "セットアップガイド",
+    "settingsHint": "デバイスを検出し、プラグインを入れてライトを点灯します。",
+    "runAgain": "セットアップガイドを再実行",
+    "skip": "スキップ",
+    "back": "戻る",
+    "next": "次へ",
+    "later": "あとで",
+    "rescan": "再スキャン",
+    "openStore": "ストアを開く",
+    "noDevices": "対応デバイスが見つかりません",
+    "vendorTip": "他のライティングソフト（Armoury Crate、iCUE、L-Connect など）を終了してから再スキャンしてください。",
+    "steps": {
+      "detect": "デバイスの検出",
+      "plugins": "プラグインの導入",
+      "finish": "ライトの点灯"
+    },
+    "detect": {
+      "title": "見つかったデバイス",
+      "hint": "プラグインが必要なデバイスの名前はプラグインストアの情報です。",
+      "scanning": "デバイスを検索中…",
+      "ready": "使用可能",
+      "needsPlugin": "プラグインが必要"
+    },
+    "plugins": {
+      "hint": "デバイスを制御するプラグインをインストールします。",
+      "include": "{{name}} を含める",
+      "installAll_other": "{{count}} 件のプラグインをインストール",
+      "progress": "{{total}} 件中 {{current}} 件目をインストール中…",
+      "nothing": "お使いのデバイスに追加で必要なプラグインはありません",
+      "offlineHint": "ネットワーク接続を確認するか、このまま進んで後でインストールしてください。"
+    },
+    "finish": {
+      "title": "ライトの点灯",
+      "hint": "色を選び、ライティング対応の全デバイスに適用します。",
+      "color": "色",
+      "apply": "色を適用",
+      "noLights": "制御できるライティングデバイスがまだありません。",
+      "question": "ライトは点灯しましたか？",
+      "yes": "点灯した",
+      "no": "点灯しない"
+    },
+    "tips": {
+      "title": "点灯しない場合",
+      "pawnio": "メモリの RGB は、設定で PawnIO を確認してください。",
+      "store": "ストアでお使いのデバイス用のプラグインを探してください。",
+      "openSettings": "設定を開く"
+    }
   }
 }

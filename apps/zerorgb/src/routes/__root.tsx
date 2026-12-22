@@ -1,4 +1,4 @@
-import { Outlet, createRootRoute } from "@tanstack/react-router";
+import { Outlet, createRootRoute, useRouter, useRouterState } from "@tanstack/react-router";
 import { ThemeProvider } from "next-themes";
 import { TriangleAlert } from "lucide-react";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -15,22 +15,26 @@ export const Route = createRootRoute({ component: RootLayout });
 function RootLayout() {
   const { t } = useTranslation();
   const startupError = useAppStore((s) => s.startupError);
+  const router = useRouter();
+  const inSetup = useRouterState({ select: (s) => s.location.pathname === "/onboarding" });
   // Results of the background startup checks (plugin index, app version).
   useEffect(() => {
     const unlisten = [
       onStoreEvent((p) => {
         if (p.updates > 0) notify.info(t("plugins.store.toastUpdates", { count: p.updates }));
-        else if (p.recommendations > 0) notify.info(t("plugins.store.toastRecommended", { count: p.recommendations }));
+        // The setup guide lists the recommendations itself.
+        else if (p.recommendations > 0 && router.state.location.pathname !== "/onboarding")
+          notify.info(t("plugins.store.toastRecommended", { count: p.recommendations }));
       }),
       onAppUpdateAvailable((u) => notify.info(t("settings.appUpdate.toastAvailable", { version: u.version }))),
     ];
     return () => unlisten.forEach((u) => void u.then((f) => f()));
-  }, [t]);
+  }, [t, router]);
   return (
     <ThemeProvider attribute="class" defaultTheme="dark" enableSystem disableTransitionOnChange>
       <TooltipProvider>
         <div className="flex h-screen w-screen overflow-hidden bg-background text-foreground">
-          <AppSidebar />
+          {!inSetup && <AppSidebar />}
           <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
             {startupError && (
               <div

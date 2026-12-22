@@ -22,6 +22,8 @@ import type {
   FitMode,
   MqttConfig,
   MqttStatus,
+  Onboarding,
+  OnboardingView,
   OpenRgbClient,
   OpenRgbConfig,
   OpenRgbInfo,
@@ -263,6 +265,8 @@ export interface AppSettings {
   recent_colors: string[];
   [extra: string]: unknown;
 }
+export const getOnboarding = () => invoke<OnboardingView>("get_onboarding");
+export const setOnboarding = (onboarding: Onboarding) => invoke<void>("set_onboarding", { onboarding });
 export const getAppSettings = () => invoke<AppSettings>("get_app_settings");
 export const updateAppSettings = (settings: AppSettings) => invoke<AppSettings>("update_app_settings", { settings });
 export const getAutoProfileConfig = () => invoke<AutoProfileConfig>("get_auto_profile_config");

@@ -1,10 +1,10 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { Link, createFileRoute } from "@tanstack/react-router";
 import { useTheme } from "next-themes";
 import { useEffect, useState } from "react";
-import { FileDown, FileUp, FolderOpen, Palette } from "lucide-react";
+import { FileDown, FileUp, FolderOpen, Palette, Wand2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { SectionCard } from "@/components/section-card";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { configDirPath, errorMessage, getLogDir, openConfigDir, openLogDir } from "@/lib/api";
@@ -91,6 +91,16 @@ function GeneralSettings() {
           </div>
         </div>
       </SectionCard>
+
+      <SectionCard
+        title={t("onboarding.title")}
+        description={t("onboarding.settingsHint")}
+        actions={
+          <Link to="/onboarding" className={buttonVariants({ variant: "outline", size: "sm" })}>
+            <Wand2 /> {t("onboarding.runAgain")}
+          </Link>
+        }
+      />
 
       <SectionCard title={t("settings.groups.data")} description={t("settings.configFileDescription")}>
         <div className="flex flex-col gap-4">

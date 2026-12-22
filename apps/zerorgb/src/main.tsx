@@ -5,6 +5,8 @@ import "./styles/index.css";
 import { routeTree } from "./routeTree.gen";
 import { initRuntimeSync } from "./store/runtime-sync";
 import { initI18n } from "./lib/i18n";
+import { getOnboarding } from "./lib/api";
+import { shouldAutoShow } from "./lib/onboarding";
 import { RegionPicker } from "./components/region-picker";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
@@ -26,6 +28,16 @@ if (!isPicker) initRuntimeSync();
 const root = document.querySelector("#root");
 if (!root) throw new Error("missing #root element");
 
-void initI18n().finally(() => {
+/** Open the setup guide before the first paint, so the normal pages never flash. */
+async function openSetupGuide() {
+  if (isPicker) return;
+  try {
+    if (shouldAutoShow(await getOnboarding())) router.history.replace("/onboarding");
+  } catch {
+    /* start on the normal pages */
+  }
+}
+
+void Promise.allSettled([initI18n(), openSetupGuide()]).then(() => {
   createRoot(root).render(<StrictMode>{isPicker ? <RegionPicker /> : <RouterProvider router={router} />}</StrictMode>);
 });
