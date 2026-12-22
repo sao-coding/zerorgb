@@ -46,5 +46,11 @@ name = "release"
 [[workflows.steps]]
 type = "PrepareRelease"
 
-
-
+# changesets/changelog-github style: PR and commit links, then thanks to the author. Knope tries
+# the templates top to bottom and uses the first whose variables all exist for the change.
+[release_notes]
+change_templates = [
+  "- [#$pr_number](https://github.com/sao-coding/zerorgb/pull/$pr_number) [`$commit_hash`](https://github.com/sao-coding/zerorgb/commit/$commit_hash) Thanks [@$pr_author_login](https://github.com/$pr_author_login)! - $summary",
+  "- [`$commit_hash`](https://github.com/sao-coding/zerorgb/commit/$commit_hash) Thanks $commit_author_name! - $summary",
+  "- $summary",
+]
