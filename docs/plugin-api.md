@@ -13,6 +13,8 @@ destabilise memory power. Their drivers (ENE, Corsair, Kingston) are therefore b
 fixed order with shared address claims, SPD and PMIC addresses are never written, and the bus is
 accessed through PawnIO.
 
+To contribute a plugin to this repo (and the store), see [plugin-contributing.md](plugin-contributing.md).
+
 Working examples are in `examples/plugins/`: `zerorgb-demo-strip` (HID; also shows per-device
 settings and two screens) and `zerorgb-demo-usb` (USB bulk, a TX/RX companion pair, hardware
 effects).

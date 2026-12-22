@@ -6,6 +6,10 @@ Thank you for your interest in contributing to **zerorgb**!
 
 Prerequisites, running the app (with or without hardware) and the checks CI runs are in the README: [Development](README.md#development). Run [the checks](README.md#4-checks-same-as-ci) before opening a pull request.
 
+## Device plugins
+
+zerorgb does not take hardware support requests: devices are supported through plugins that anyone can write. How to start one, what a plugin pull request needs and the review checklist are in [docs/plugin-contributing.md](docs/plugin-contributing.md) ([繁體中文](docs/plugin-contributing.zh-TW.md)); the API reference is [docs/plugin-api.md](docs/plugin-api.md). Widgets and screen designs: [docs/widgets-contributing.md](docs/widgets-contributing.md).
+
 ## Versioning & Releasing (Knope + Changesets)
 
 `zerorgb` uses [Knope](https://knope.tech/) with `.changeset/` files:
