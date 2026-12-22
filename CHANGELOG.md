@@ -5,8 +5,8 @@ All notable changes to `zerorgb` will be documented in this file.
 
 ### Fixes
 
-- Move the Lian Li 8.8" screen H.264 flow-control values (chunk size, buffer thresholds) from core into its plugin; core now only waits for a generic ready signal.
-- ASUS TUF GAMING LC III LCD: keep streaming frames so the pump-head screen no longer flashes back to its built-in screen.
+- [#37](https://github.com/sao-coding/zerorgb/pull/37) [`dc73349`](https://github.com/sao-coding/zerorgb/commit/dc73349) Thanks [@sao-coding](https://github.com/sao-coding)! - Move the Lian Li 8.8" screen H.264 flow-control values (chunk size, buffer thresholds) from core into its plugin; core now only waits for a generic ready signal.
+- [#36](https://github.com/sao-coding/zerorgb/pull/36) [`5dc96ea`](https://github.com/sao-coding/zerorgb/commit/5dc96ea) Thanks [@sao-coding](https://github.com/sao-coding)! - ASUS TUF GAMING LC III LCD: keep streaming frames so the pump-head screen no longer flashes back to its built-in screen.
 
 ## 0.3.1 (2026-12-20)
 
