@@ -1,0 +1,23 @@
+{
+  "meta": {
+    "name": "Arco-Íris Radial",
+    "description": "Anéis ou quadrados concêntricos em arco-íris irradiam do centro para fora, criando um efeito de túnel.",
+    "category": "Colorido"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animação",
+      "pattern": "Padrão",
+      "center": "Posição Central"
+    },
+    "speed": "Velocidade",
+    "frequency": "Frequência",
+    "shape": "Forma",
+    "cx": "Posição X",
+    "cy": "Posição Y",
+    "shapeOptions": {
+      "circles": "Círculos",
+      "squares": "Quadrados"
+    }
+  }
+}

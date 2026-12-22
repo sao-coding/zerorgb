@@ -1,0 +1,15 @@
+{
+  "meta": {
+    "name": "Onda Arco-Íris",
+    "description": "Um espectro arco-íris completo que desliza continuamente pelos LEDs com velocidade e frequência ajustáveis.",
+    "category": "Colorido"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animação",
+      "pattern": "Padrão"
+    },
+    "speed": "Velocidade",
+    "frequency": "Frequência"
+  }
+}

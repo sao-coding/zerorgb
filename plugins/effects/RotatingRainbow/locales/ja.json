@@ -1,0 +1,15 @@
+{
+  "meta": {
+    "name": "回転レインボー",
+    "description": "デバイスの中心を軸に回転する虹の弧です。回転速度と色変化速度を個別に調整できます。",
+    "category": "カラフル"
+  },
+  "params": {
+    "groups": {
+      "animation": "アニメーション"
+    },
+    "speed": "回転速度",
+    "colorSpeed": "色の変化速度",
+    "reverse": "反転"
+  }
+}

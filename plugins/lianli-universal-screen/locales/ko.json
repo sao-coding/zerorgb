@@ -1,0 +1,14 @@
+{
+  "_meta": {
+    "name": "한국어"
+  },
+  "plugin": {
+    "name": "Lian Li Universal Screen 8.8\""
+  },
+  "zone": {
+    "ring": "LED 링"
+  },
+  "display": {
+    "lcd": "LCD"
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "meta": {
+    "name": "オーディオスター",
+    "description": "各周波数ビンを角度に割り当て、音楽に合わせて脈打つ星形の光のパターンを描画します。",
+    "category": "ミュージック"
+  },
+  "params": {
+    "groups": {
+      "response": "レスポンス",
+      "edgeBeat": "エッジビート"
+    },
+    "speed": "速度",
+    "smoothness": "スムージング",
+    "useAlbumArt": "アルバムアートの色",
+    "edgeBeat": "エッジビート",
+    "edgeBeatHue": "エッジの色相",
+    "edgeBeatSaturation": "エッジの彩度",
+    "edgeBeatSensitivity": "エッジの感度"
+  }
+}

@@ -1,0 +1,76 @@
+{
+  "_meta": {
+    "name": "日本語"
+  },
+  "plugin": {
+    "name": "Keychron QMK/ZMK キーボード"
+  },
+  "zone": {
+    "keyboard": "キーボード"
+  },
+  "effect": {
+    "hw:breathing": {
+      "name": "ブリージング"
+    },
+    "hw:band_spiral": {
+      "name": "バンドスパイラル"
+    },
+    "hw:cycle_all": {
+      "name": "全体サイクル"
+    },
+    "hw:cycle_left_right": {
+      "name": "左右サイクル"
+    },
+    "hw:cycle_up_down": {
+      "name": "上下サイクル"
+    },
+    "hw:rainbow_moving_chevron": {
+      "name": "レインボーシェブロン"
+    },
+    "hw:cycle_out_in": {
+      "name": "アウトインサイクル"
+    },
+    "hw:cycle_out_in_dual": {
+      "name": "デュアルアウトインサイクル"
+    },
+    "hw:cycle_pinwheel": {
+      "name": "風車サイクル"
+    },
+    "hw:cycle_spiral": {
+      "name": "スパイラルサイクル"
+    },
+    "hw:dual_beacon": {
+      "name": "デュアルビーコン"
+    },
+    "hw:rainbow_beacon": {
+      "name": "レインボービーコン"
+    },
+    "hw:jellybean_raindrops": {
+      "name": "カラフルレインドロップ"
+    },
+    "hw:pixel_rain": {
+      "name": "ピクセルレイン"
+    },
+    "hw:typing_heatmap": {
+      "name": "タイピングヒートマップ"
+    },
+    "hw:digital_rain": {
+      "name": "デジタルレイン"
+    },
+    "hw:solid_reactive_simple": {
+      "name": "単一キー反応"
+    },
+    "hw:solid_reactive_multiwide": {
+      "name": "ワイドキー反応"
+    },
+    "hw:solid_reactive_multinexus": {
+      "name": "クロスキー反応"
+    },
+    "hw:splash": {
+      "name": "スプラッシュ"
+    },
+    "hw:solid_splash": {
+      "name": "ソリッドスプラッシュ"
+    }
+  }
+}

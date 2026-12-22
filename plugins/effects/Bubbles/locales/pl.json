@@ -1,0 +1,21 @@
+{
+  "meta": {
+    "name": "Bąbelki",
+    "description": "Losowo tworzy kolorowe pierścienie bąbelków, które rozszerzają się i zanikają z poświatą.",
+    "category": "Kolorowe"
+  },
+  "params": {
+    "groups": {
+      "appearance": "Wygląd",
+      "animation": "Animacja",
+      "density": "Gęstość"
+    },
+    "background": "Tło",
+    "colors": "Kolory bąbelków",
+    "max_bubbles": "Maks. bąbelków",
+    "rarity": "Rzadkość",
+    "max_expansion": "Maks. rozszerzenie",
+    "thickness": "Grubość",
+    "speed": "Prędkość"
+  }
+}

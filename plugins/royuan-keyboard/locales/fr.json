@@ -1,0 +1,103 @@
+{
+  "_meta": {
+    "name": "Français"
+  },
+  "plugin": {
+    "name": "Clavier Royuan (profil hérité + PK02 touche par touche)"
+  },
+  "zone": {
+    "keyboard": "Clavier"
+  },
+  "setting": {
+    "random_colors": {
+      "label": "Couleurs aléatoires",
+      "description": "Laisse le clavier choisir des couleurs aléatoires/arc-en-ciel dans les effets compatibles (ignore la couleur choisie). La modification réapplique l'effet actuel une fois."
+    },
+    "realtime_direct": {
+      "label": "Couleur temps réel (expérimental)",
+      "description": "Les effets logiciels pilotent tout le clavier avec la couleur de sa touche centrale (mode 21 + 0x0E). Désactivé jusqu'à preuve qu'il n'use pas la flash du clavier."
+    },
+    "model": {
+      "label": "Modèle",
+      "description": "Modèle de clavier. Choisissez-en un pour l'éclairage par touche ; Générique n'a que les effets intégrés et une couleur. Le modèle n'est pas détectable automatiquement.",
+      "option": {
+        "generic": "Générique (effets intégrés uniquement)",
+        "pk02": "POJUN PK02"
+      }
+    }
+  },
+  "effect": {
+    "hw:breathing": {
+      "name": "Respiration"
+    },
+    "hw:spectrum_cycle": {
+      "name": "Cycle du spectre"
+    },
+    "hw:drift": {
+      "name": "Dérive (droite)"
+    },
+    "hw:drift_left": {
+      "name": "Dérive (gauche)"
+    },
+    "hw:drift_down": {
+      "name": "Dérive (bas)"
+    },
+    "hw:drift_up": {
+      "name": "Dérive (haut)"
+    },
+    "hw:waves_ripple": {
+      "name": "Ondulation des vagues"
+    },
+    "hw:stars_twinkle": {
+      "name": "Scintillement d'étoiles"
+    },
+    "hw:steady_stream": {
+      "name": "Flux régulier (zigzag)"
+    },
+    "hw:steady_stream_return": {
+      "name": "Flux régulier (aller-retour)"
+    },
+    "hw:reactive": {
+      "name": "Réactif"
+    },
+    "hw:peaks_rising": {
+      "name": "Sommets montants"
+    },
+    "hw:sine_wave": {
+      "name": "Onde sinusoïdale"
+    },
+    "hw:caispring_surging": {
+      "name": "Source colorée (vers l'extérieur)"
+    },
+    "hw:caispring_surging_in": {
+      "name": "Source colorée (vers l'intérieur)"
+    },
+    "hw:flowers_blooming": {
+      "name": "Éclosion de fleurs (droite)"
+    },
+    "hw:flowers_blooming_left": {
+      "name": "Éclosion de fleurs (gauche)"
+    },
+    "hw:laser": {
+      "name": "Laser"
+    },
+    "hw:peak_turn": {
+      "name": "Virage de crête (antihoraire)"
+    },
+    "hw:peak_turn_clockwise": {
+      "name": "Virage de crête (horaire)"
+    },
+    "hw:inclined_rain": {
+      "name": "Pluie inclinée"
+    },
+    "hw:snow": {
+      "name": "Neige"
+    },
+    "hw:meteor": {
+      "name": "Météore"
+    },
+    "hw:through_the_snow": {
+      "name": "À travers la neige"
+    }
+  }
+}

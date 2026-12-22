@@ -1,0 +1,19 @@
+{
+  "meta": {
+    "name": "Skacząca piłka",
+    "description": "Symuluje odbijającą się w matrycy LED piłkę z fizyczną grawitacją i prędkością poziomą.",
+    "category": "Kolorowe"
+  },
+  "params": {
+    "groups": {
+      "ball": "Piłka",
+      "physics": "Fizyka",
+      "color": "Kolor"
+    },
+    "radius": "Promień piłki",
+    "gravity": "Grawitacja",
+    "horizontalVelocity": "Prędkość pozioma",
+    "spectrumVelocity": "Prędkość spektrum",
+    "dropHeight": "Wysokość zrzutu %"
+  }
+}

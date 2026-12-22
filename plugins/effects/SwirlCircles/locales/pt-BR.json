@@ -1,0 +1,21 @@
+{
+  "meta": {
+    "name": "Círculos Giratórios",
+    "description": "Dois círculos diametralmente opostos orbitam o centro do dispositivo misturando seus brilhos suavemente.",
+    "category": "Colorido"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animação",
+      "appearance": "Aparência",
+      "color": "Cor"
+    },
+    "speed": "Velocidade",
+    "glow": "Brilho",
+    "radius": "Raio",
+    "reverse": "Inverter",
+    "random": "Cores Aleatórias",
+    "color1": "Cor 1",
+    "color2": "Cor 2"
+  }
+}

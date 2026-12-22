@@ -1,0 +1,23 @@
+{
+  "meta": {
+    "name": "クロッシングビーム",
+    "description": "水平方向と垂直方向の 2 本の光線が、それぞれ独立してデバイス上を走査します。",
+    "category": "カラフル"
+  },
+  "params": {
+    "groups": {
+      "animation": "アニメーション",
+      "appearance": "外観",
+      "color": "カラー",
+      "axisMotion": "軸の動き",
+      "glowTuning": "発光の調整"
+    },
+    "speed": "速度",
+    "h_speed": "水平速度",
+    "v_speed": "垂直速度",
+    "glow": "発光",
+    "thickness": "太さ",
+    "random_colors": "ランダムカラー",
+    "colors": "ビームの色"
+  }
+}

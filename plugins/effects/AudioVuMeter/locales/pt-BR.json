@@ -1,0 +1,20 @@
+{
+  "meta": {
+    "name": "Medidor VU de Áudio",
+    "description": "Preenche os LEDs proporcionalmente ao nível de áudio atual, com faixa de matiz e saturação configuráveis.",
+    "category": "Música"
+  },
+  "params": {
+    "groups": {
+      "response": "Resposta",
+      "color": "Cor"
+    },
+    "speed": "Velocidade",
+    "smoothness": "Suavidade",
+    "colorOffset": "Deslocamento de Matiz",
+    "colorSpread": "Amplitude de Matiz",
+    "saturation": "Saturação",
+    "invertHue": "Inverter Matiz",
+    "useAlbumArt": "Cores da Capa do Álbum"
+  }
+}

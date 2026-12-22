@@ -1,0 +1,23 @@
+{
+  "meta": {
+    "name": "오디오 파티",
+    "description": "오디오 스펙트럼을 세 구간으로 나누어 저음은 파동 변위, 중음은 색조 이동, 고음은 무작위 플래시 효과를 구동합니다.",
+    "category": "음악"
+  },
+  "params": {
+    "groups": {
+      "motion": "움직임",
+      "wave": "웨이브",
+      "zones": "영역",
+      "color": "색상"
+    },
+    "speed": "속도",
+    "colorSpeed": "색상 속도",
+    "divisions": "분할 수",
+    "smoothness": "부드러움",
+    "effectThreshold": "효과 임계값",
+    "motionZoneEnd": "움직임 영역 끝",
+    "colorZoneEnd": "색상 영역 끝",
+    "useAlbumArt": "앨범 아트 색상"
+  }
+}

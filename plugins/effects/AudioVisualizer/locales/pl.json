@@ -1,0 +1,68 @@
+{
+  "meta": {
+    "name": "Wizualizator audio",
+    "description": "Renderuje korektor audio w czasie rzeczywistym z wieloma wzorami kolorów tła i pierwszego planu.",
+    "category": "Muzyka"
+  },
+  "params": {
+    "bg_mode": "Tryb tła",
+    "fg_mode": "Tryb pierwszego planu",
+    "single_color_mode": "Tryb jednego koloru",
+    "bg_brightness": "Jasność tła",
+    "anim_speed": "Prędkość animacji",
+    "bg_timeout": "Limit czasu tła",
+    "reactive_bg": "Reaktywne tło",
+    "silent_bg": "Tło przy ciszy",
+    "avg_size": "Płynność",
+    "groups": {
+      "background": "Tło",
+      "foreground": "Pierwszy plan",
+      "single_color": "Jeden kolor",
+      "animation": "Animacja",
+      "audio": "Audio"
+    },
+    "pattern": {
+      "black": "Czarny",
+      "white": "Biały",
+      "red": "Czerwony",
+      "orange": "Pomarańczowy",
+      "yellow": "Żółty",
+      "green": "Zielony",
+      "cyan": "Cyjan",
+      "blue": "Niebieski",
+      "purple": "Fioletowy",
+      "electric_aquamarine": "Elektryczny akwamaryn",
+      "red_blue": "Czerwony / Niebieski",
+      "cyan_orange": "Cyjan / Pomarańczowy",
+      "cyan_purple": "Cyjan / Fioletowy",
+      "cyan_electric_aquamarine": "Cyjan / Elektryczny akwamaryn",
+      "green_yellow_red": "Zielony / Żółty / Czerwony",
+      "green_white_red": "Zielony / Biały / Czerwony",
+      "blue_cyan_white": "Niebieski / Cyjan / Biały",
+      "red_white_blue": "Czerwony / Biały / Niebieski",
+      "rainbow_bars": "Tęczowe słupki",
+      "rainbow_bars_inv": "Odwrócone tęczowe słupki",
+      "original": "Oryginalny",
+      "rainbow": "Tęcza",
+      "color_wheel": "Koło barw",
+      "color_wheel_2": "Koło barw 2",
+      "spectrum_cycle": "Cykl spektrum",
+      "sinusoidal_cycle": "Cykl sinusoidalny"
+    },
+    "sc": {
+      "black": "Czarny",
+      "white": "Biały",
+      "red": "Czerwony",
+      "orange": "Pomarańczowy",
+      "yellow": "Żółty",
+      "green": "Zielony",
+      "cyan": "Cyjan",
+      "blue": "Niebieski",
+      "purple": "Fioletowy",
+      "electric_aquamarine": "Elektryczny akwamaryn",
+      "background": "Tło",
+      "follow_background": "Zgodnie z tłem",
+      "follow_foreground": "Zgodnie z pierwszym planem"
+    }
+  }
+}

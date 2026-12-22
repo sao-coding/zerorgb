@@ -1,0 +1,11 @@
+{
+  "_meta": {
+    "name": "简体中文"
+  },
+  "plugin": {
+    "name": "Skydimo（USB 串口显示器背光）"
+  },
+  "zone": {
+    "leds": "背光"
+  }
+}

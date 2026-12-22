@@ -1,0 +1,21 @@
+{
+  "meta": {
+    "name": "コメット",
+    "description": "指数関数的に減衰する尾を引く彗星が、レインボーまたは指定した色で LED 上を駆け抜けます。",
+    "category": "カラフル"
+  },
+  "params": {
+    "groups": {
+      "animation": "アニメーション",
+      "color": "カラー"
+    },
+    "speed": "速度",
+    "comet_size": "彗星のサイズ",
+    "color_mode": "カラーモード",
+    "color": "彗星の色",
+    "colorModeOptions": {
+      "rainbow": "レインボー",
+      "custom": "カスタム"
+    }
+  }
+}

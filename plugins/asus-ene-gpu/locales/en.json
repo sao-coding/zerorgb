@@ -1,0 +1,43 @@
+{
+  "_meta": {
+    "name": "English"
+  },
+  "plugin": {
+    "name": "ASUS GPU lighting (ENE over NVIDIA I2C)"
+  },
+  "effect": {
+    "hw:breathing": {
+      "name": "Breathing"
+    },
+    "hw:breathing_random": {
+      "name": "Breathing (random colours)"
+    },
+    "hw:flashing": {
+      "name": "Flashing"
+    },
+    "hw:spectrum": {
+      "name": "Spectrum cycle"
+    },
+    "hw:rainbow": {
+      "name": "Rainbow"
+    },
+    "hw:chase_fade": {
+      "name": "Chase fade"
+    },
+    "hw:chase_fade_random": {
+      "name": "Chase fade (random colours)"
+    },
+    "hw:chase": {
+      "name": "Chase"
+    },
+    "hw:chase_random": {
+      "name": "Chase (random colours)"
+    },
+    "hw:random_flicker": {
+      "name": "Random flicker"
+    }
+  },
+  "zone": {
+    "gpu": "GPU"
+  }
+}

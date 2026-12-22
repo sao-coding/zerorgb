@@ -1,0 +1,43 @@
+{
+  "_meta": {
+    "name": "日本語"
+  },
+  "plugin": {
+    "name": "ASUS GPU ライティング（NVIDIA I2C 経由 ENE）"
+  },
+  "effect": {
+    "hw:breathing": {
+      "name": "ブリージング"
+    },
+    "hw:breathing_random": {
+      "name": "ブリージング（ランダムカラー）"
+    },
+    "hw:flashing": {
+      "name": "フラッシュ"
+    },
+    "hw:spectrum": {
+      "name": "スペクトラムサイクル"
+    },
+    "hw:rainbow": {
+      "name": "レインボー"
+    },
+    "hw:chase_fade": {
+      "name": "チェイスフェード"
+    },
+    "hw:chase_fade_random": {
+      "name": "チェイスフェード（ランダムカラー）"
+    },
+    "hw:chase": {
+      "name": "チェイス"
+    },
+    "hw:chase_random": {
+      "name": "チェイス（ランダムカラー）"
+    },
+    "hw:random_flicker": {
+      "name": "ランダムフリッカー"
+    }
+  },
+  "zone": {
+    "gpu": "GPU"
+  }
+}

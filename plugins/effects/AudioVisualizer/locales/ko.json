@@ -1,0 +1,68 @@
+{
+  "meta": {
+    "name": "오디오 비주얼라이저",
+    "description": "다양한 전경 및 배경 색상 패턴을 지원하는 실시간 오디오 이퀄라이저를 장치에 표시합니다.",
+    "category": "음악"
+  },
+  "params": {
+    "bg_mode": "배경 모드",
+    "fg_mode": "전경 모드",
+    "single_color_mode": "단일 색상 모드",
+    "bg_brightness": "배경 밝기",
+    "anim_speed": "애니메이션 속도",
+    "bg_timeout": "배경 시간 초과",
+    "reactive_bg": "반응형 배경",
+    "silent_bg": "무음 시 배경",
+    "avg_size": "부드러움",
+    "groups": {
+      "background": "배경",
+      "foreground": "전경",
+      "single_color": "단일 색상",
+      "animation": "애니메이션",
+      "audio": "오디오"
+    },
+    "pattern": {
+      "black": "검정",
+      "white": "흰색",
+      "red": "빨강",
+      "orange": "주황",
+      "yellow": "노랑",
+      "green": "초록",
+      "cyan": "시안",
+      "blue": "파랑",
+      "purple": "보라",
+      "electric_aquamarine": "일렉트릭 아쿠아마린",
+      "red_blue": "빨강 / 파랑",
+      "cyan_orange": "시안 / 주황",
+      "cyan_purple": "시안 / 보라",
+      "cyan_electric_aquamarine": "시안 / 일렉트릭 아쿠아마린",
+      "green_yellow_red": "초록 / 노랑 / 빨강",
+      "green_white_red": "초록 / 흰색 / 빨강",
+      "blue_cyan_white": "파랑 / 시안 / 흰색",
+      "red_white_blue": "빨강 / 흰색 / 파랑",
+      "rainbow_bars": "무지개 막대",
+      "rainbow_bars_inv": "무지개 막대 (반전)",
+      "original": "원본",
+      "rainbow": "무지개",
+      "color_wheel": "컬러 휠",
+      "color_wheel_2": "컬러 휠 2",
+      "spectrum_cycle": "스펙트럼 순환",
+      "sinusoidal_cycle": "사인파 순환"
+    },
+    "sc": {
+      "black": "검정",
+      "white": "흰색",
+      "red": "빨강",
+      "orange": "주황",
+      "yellow": "노랑",
+      "green": "초록",
+      "cyan": "시안",
+      "blue": "파랑",
+      "purple": "보라",
+      "electric_aquamarine": "일렉트릭 아쿠아마린",
+      "background": "배경",
+      "follow_background": "배경 따르기",
+      "follow_foreground": "전경 따르기"
+    }
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "meta": {
+    "name": "Mosaico",
+    "description": "Gera ladrilhos coloridos aleatoriamente pelo dispositivo que acendem brevemente e depois apagam.",
+    "category": "Colorido"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animação",
+      "pattern": "Padrão",
+      "color": "Cor"
+    },
+    "speed": "Velocidade",
+    "rarity": "Raridade",
+    "random": "Cores Aleatórias",
+    "colors": "Cores dos Ladrilhos"
+  }
+}

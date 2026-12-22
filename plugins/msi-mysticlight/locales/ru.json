@@ -1,0 +1,92 @@
+{
+  "_meta": {
+    "name": "Русский"
+  },
+  "plugin": {
+    "name": "MSI Mystic Light (USB-подсветка материнской платы)"
+  },
+  "effect": {
+    "hw:breathing": {
+      "name": "Дыхание"
+    },
+    "hw:flashing": {
+      "name": "Мерцание"
+    },
+    "hw:double_flashing": {
+      "name": "Двойное мерцание"
+    },
+    "hw:lightning": {
+      "name": "Молния"
+    },
+    "hw:meteor": {
+      "name": "Метеор"
+    },
+    "hw:color_ring": {
+      "name": "Цветное кольцо"
+    },
+    "hw:planetary": {
+      "name": "Планетарный"
+    },
+    "hw:double_meteor": {
+      "name": "Двойной метеор"
+    },
+    "hw:energy": {
+      "name": "Энергия"
+    },
+    "hw:blink": {
+      "name": "Мигание"
+    },
+    "hw:clock": {
+      "name": "Часы"
+    },
+    "hw:color_pulse": {
+      "name": "Цветовой импульс"
+    },
+    "hw:color_shift": {
+      "name": "Сдвиг цвета"
+    },
+    "hw:color_wave": {
+      "name": "Цветовая волна"
+    },
+    "hw:marquee": {
+      "name": "Бегущая строка"
+    },
+    "hw:rainbow_wave": {
+      "name": "Радужная волна"
+    },
+    "hw:visor": {
+      "name": "Визор"
+    },
+    "hw:rainbow_flashing": {
+      "name": "Радужное мерцание"
+    },
+    "hw:color_ring_double_flashing": {
+      "name": "Двойное мерцание цветного кольца"
+    },
+    "hw:stack": {
+      "name": "Накопление"
+    },
+    "hw:fire": {
+      "name": "Огонь"
+    }
+  },
+  "zone": {
+    "jrgb1": "JRGB1 (12V RGB)",
+    "jrainbow1": "JRAINBOW1 (5V ARGB)",
+    "jrainbow2": "JRAINBOW2 (5V ARGB)"
+  },
+  "setting": {
+    "jrainbow1_leds": {
+      "label": "Количество LED на JRAINBOW1",
+      "description": "Количество светодиодов на JRAINBOW1. 1 = весь разъём одним цветом (только аппаратные режимы); 2 и более включают попиксельную потоковую передачу (макс. 40)."
+    },
+    "jrainbow2_leds": {
+      "label": "Количество LED на JRAINBOW2",
+      "description": "Количество светодиодов на JRAINBOW2. 1 = весь разъём одним цветом (только аппаратные режимы); 2 и более включают попиксельную потоковую передачу (макс. 40)."
+    },
+    "save_on_shutdown": {
+      "label": "Сохранять во флеш-память при выходе",
+      "description": "Записывать последний аппаратный режим во флеш-память контроллера при закрытии zerorgb, чтобы он сохранялся после отключения питания. По умолчанию выключено: при обычной работе флеш не перезаписывается."
+    }
+  }
+}

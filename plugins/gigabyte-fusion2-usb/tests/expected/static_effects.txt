@@ -1,4 +1,4 @@
-# plugin community.gigabyte-fusion2-usb 0.1.0 (permissions ["hid"])
+# plugin community.gigabyte-fusion2-usb 0.1.1 (permissions ["hid"])
 # enumerated 1 endpoint(s)
 # candidate [match] hid path=virtual:fusion2 048d:8297 usage_page=0xff89 usage=204 interface=0 serial=Some("GBFUSION2TEST") product=Some("IT8297BX-GBX570")
 # plan: main=virtual:fusion2

@@ -1,0 +1,74 @@
+{
+  "_meta": {
+    "name": "Português (Brasil)"
+  },
+  "plugin": {
+    "name": "Lian Li Wireless (dongle TX/RX, telas LCD das ventoinhas)"
+  },
+  "effect": {
+    "hw:rainbow": {
+      "name": "Arc-íris"
+    },
+    "hw:rainbow_morph": {
+      "name": "Transição arco-íris"
+    },
+    "hw:static": {
+      "name": "Estático"
+    },
+    "hw:breathing": {
+      "name": "Respiração"
+    },
+    "hw:meteor": {
+      "name": "Meteoro"
+    },
+    "hw:runway": {
+      "name": "Pista"
+    },
+    "hw:twinkle": {
+      "name": "Cintilar"
+    },
+    "hw:color_cycle": {
+      "name": "Ciclo de cores"
+    },
+    "hw:cover_cycle": {
+      "name": "Ciclo de cobertura"
+    },
+    "hw:wave": {
+      "name": "Onda"
+    },
+    "hw:meteor_shower": {
+      "name": "Chuva de meteoros"
+    },
+    "hw:disco": {
+      "name": "Disco"
+    },
+    "hw:blow_up": {
+      "name": "Explosão"
+    },
+    "hw:heartbeat": {
+      "name": "Batimento cardíaco"
+    },
+    "hw:warning": {
+      "name": "Alerta"
+    },
+    "hw:ocean": {
+      "name": "Oceano"
+    },
+    "hw:ripple": {
+      "name": "Ondulação"
+    },
+    "hw:echo": {
+      "name": "Eco"
+    }
+  },
+  "group": {
+    "g1": "Grupo 1",
+    "g2": "Grupo 2",
+    "g3": "Grupo 3",
+    "g4": "Grupo 4",
+    "g5": "Grupo 5",
+    "g6": "Grupo 6",
+    "g7": "Grupo 7",
+    "g8": "Grupo 8"
+  }
+}

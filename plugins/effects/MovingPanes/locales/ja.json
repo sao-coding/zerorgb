@@ -1,0 +1,17 @@
+{
+  "meta": {
+    "name": "ムービングペイン",
+    "description": "デバイスを均等なカラーペインに分割し、交互の方向にスライドさせて対称的で同期した動きを作ります。",
+    "category": "カラフル"
+  },
+  "params": {
+    "groups": {
+      "animation": "アニメーション",
+      "color": "カラー"
+    },
+    "speed": "速度",
+    "divisions": "分割数",
+    "reverse": "反転",
+    "colors": "カラー"
+  }
+}

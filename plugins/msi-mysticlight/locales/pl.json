@@ -1,0 +1,92 @@
+{
+  "_meta": {
+    "name": "Polski"
+  },
+  "plugin": {
+    "name": "MSI Mystic Light (podświetlenie USB płyty głównej)"
+  },
+  "effect": {
+    "hw:breathing": {
+      "name": "Oddychanie"
+    },
+    "hw:flashing": {
+      "name": "Miganie"
+    },
+    "hw:double_flashing": {
+      "name": "Podwójne miganie"
+    },
+    "hw:lightning": {
+      "name": "Błyskawica"
+    },
+    "hw:meteor": {
+      "name": "Meteor"
+    },
+    "hw:color_ring": {
+      "name": "Kolorowy pierścień"
+    },
+    "hw:planetary": {
+      "name": "Planetarny"
+    },
+    "hw:double_meteor": {
+      "name": "Podwójny meteor"
+    },
+    "hw:energy": {
+      "name": "Energia"
+    },
+    "hw:blink": {
+      "name": "Mrugnięcie"
+    },
+    "hw:clock": {
+      "name": "Zegar"
+    },
+    "hw:color_pulse": {
+      "name": "Puls kolorów"
+    },
+    "hw:color_shift": {
+      "name": "Przejście kolorów"
+    },
+    "hw:color_wave": {
+      "name": "Fala kolorów"
+    },
+    "hw:marquee": {
+      "name": "Markiza"
+    },
+    "hw:rainbow_wave": {
+      "name": "Tęczowa fala"
+    },
+    "hw:visor": {
+      "name": "Wizjer"
+    },
+    "hw:rainbow_flashing": {
+      "name": "Tęczowe miganie"
+    },
+    "hw:color_ring_double_flashing": {
+      "name": "Kolorowy pierścień podwójny błysk"
+    },
+    "hw:stack": {
+      "name": "Stos"
+    },
+    "hw:fire": {
+      "name": "Ogień"
+    }
+  },
+  "zone": {
+    "jrgb1": "JRGB1 (12V RGB)",
+    "jrainbow1": "JRAINBOW1 (5V ARGB)",
+    "jrainbow2": "JRAINBOW2 (5V ARGB)"
+  },
+  "setting": {
+    "jrainbow1_leds": {
+      "label": "Liczba diod LED na JRAINBOW1",
+      "description": "Liczba diod LED na JRAINBOW1. 1 = całe złącze jako jeden kolor (tylko tryby sprzętowe); 2 lub więcej włącza strumieniowanie na każdą diodę (maks. 40)."
+    },
+    "jrainbow2_leds": {
+      "label": "Liczba diod LED na JRAINBOW2",
+      "description": "Liczba diod LED na JRAINBOW2. 1 = całe złącze jako jeden kolor (tylko tryby sprzętowe); 2 lub więcej włącza strumieniowanie na każdą diodę (maks. 40)."
+    },
+    "save_on_shutdown": {
+      "label": "Zapisz w pamięci flash przy wyjściu",
+      "description": "Zapisuje ostatni tryb sprzętowy w pamięci flash kontrolera przy zamykaniu zerorgb, dzięki czemu przetrwa wyłączenie zasilania. Domyślnie wyłączone: normalna praca nigdy nie zapisuje do flash."
+    }
+  }
+}

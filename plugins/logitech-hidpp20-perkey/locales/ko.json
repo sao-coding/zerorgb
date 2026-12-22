@@ -1,0 +1,22 @@
+{
+  "_meta": {
+    "name": "한국어"
+  },
+  "plugin": {
+    "name": "로지텍 HID++ 2.0 키별 조명 키보드 (LIGHTSPEED 수신기)"
+  },
+  "zone": {
+    "keys": "키",
+    "extras": "기타 LED"
+  },
+  "setting": {
+    "layout": {
+      "label": "키 배열",
+      "description": "키보드의 물리적 배열입니다. 펌웨어는 두 배열의 키를 모두 보고합니다.",
+      "option": {
+        "ansi": "ANSI",
+        "iso": "ISO"
+      }
+    }
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "meta": {
+    "name": "ブリージングサークル",
+    "description": "呼吸のリズムのように滑らかに拡大・縮小する円形リングです。",
+    "category": "カラフル"
+  },
+  "params": {
+    "groups": {
+      "animation": "アニメーション",
+      "color": "カラー"
+    },
+    "speed": "速度",
+    "thickness": "太さ",
+    "random": "ランダムカラー",
+    "color": "カラー"
+  }
+}

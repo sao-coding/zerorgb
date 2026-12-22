@@ -1,0 +1,28 @@
+{
+  "meta": {
+    "name": "부드러운 깜빡임",
+    "description": "횟수·지속 시간·간격을 설정할 수 있는 숨쉬기 펄스를 단색 채우기 또는 방사형 원 모드로 생성합니다.",
+    "category": "컬러풀"
+  },
+  "params": {
+    "groups": {
+      "timing": "타이밍",
+      "appearance": "모양",
+      "color": "색상"
+    },
+    "interval": "간격 (초)",
+    "pulses": "펄스 횟수",
+    "pulse_duration": "펄스 지속 시간 (초)",
+    "strength": "강도 (%)",
+    "rendering": "렌더링",
+    "renderingOptions": {
+      "solid": "단색",
+      "circle": "원형"
+    },
+    "cx": "X 위치",
+    "cy": "Y 위치",
+    "random": "무작위 색상",
+    "color1": "펄스 색상",
+    "color2": "기본 색상"
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "_meta": {
+    "name": "日本語"
+  },
+  "plugin": {
+    "name": "ロジクール HID++ 2.0 キー別ライティングキーボード（LIGHTSPEED レシーバー）"
+  },
+  "zone": {
+    "keys": "キー",
+    "extras": "その他の LED"
+  },
+  "setting": {
+    "layout": {
+      "label": "キー配列",
+      "description": "キーボードの物理配列です。ファームウェアは両方の配列のキーを報告します。",
+      "option": {
+        "ansi": "ANSI",
+        "iso": "ISO"
+      }
+    }
+  }
+}

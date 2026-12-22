@@ -1,0 +1,17 @@
+{
+  "meta": {
+    "name": "Letreiro",
+    "description": "Um letreiro rolante de cor única com espaçamento configurável entre os segmentos acesos.",
+    "category": "Colorido"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animação",
+      "color": "Cor"
+    },
+    "speed": "Velocidade",
+    "spacing": "Espaçamento",
+    "random": "Cores Aleatórias",
+    "color": "Cor"
+  }
+}

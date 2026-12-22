@@ -1,0 +1,16 @@
+{
+  "meta": {
+    "name": "이중 회전 무지개",
+    "description": "서로 마주 보는 두 개의 무지개 호가 장치 중심을 기준으로 동기화되어 회전합니다.",
+    "category": "컬러풀"
+  },
+  "params": {
+    "groups": {
+      "animation": "애니메이션",
+      "pattern": "패턴"
+    },
+    "speed": "회전 속도",
+    "colorSpeed": "색상 속도",
+    "frequency": "빈도"
+  }
+}

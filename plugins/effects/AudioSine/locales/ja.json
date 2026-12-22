@@ -1,0 +1,29 @@
+{
+  "meta": {
+    "name": "オーディオサイン",
+    "description": "音声スペクトルに応じて振幅が変化しながらスクロールする正弦波です。発光、太さ、カラーモードを調整できます。",
+    "category": "ミュージック"
+  },
+  "params": {
+    "groups": {
+      "wave": "ウェーブ",
+      "response": "レスポンス",
+      "color": "カラー"
+    },
+    "speed": "スクロール速度",
+    "repeat": "繰り返し",
+    "thickness": "太さ",
+    "glow": "発光",
+    "oscillation": "振動",
+    "smoothness": "スムージング",
+    "colorMode": "カラーモード",
+    "colorModeOptions": {
+      "spectrumCycle": "スペクトラムサイクル",
+      "static": "固定色"
+    },
+    "colorChangeSpeed": "循環速度",
+    "useAlbumArt": "アルバムアートの色",
+    "backgroundColor": "背景",
+    "waveColor": "波の色"
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "meta": {
+    "name": "Zegar",
+    "description": "Odwzorowuje bieżący czas na pozycjach LED, niezależnie podświetlając wskazówki godzin, minut i sekund.",
+    "category": "Inne"
+  },
+  "params": {
+    "groups": {
+      "clock": "Zegar",
+      "colors": "Kolory"
+    },
+    "clockMode": "Tryb zegara",
+    "clockModeOptions": {
+      "12hour": "12-godzinny",
+      "24hour": "24-godzinny"
+    },
+    "hourColor": "Kolor godzin",
+    "minuteColor": "Kolor minut",
+    "secondColor": "Kolor sekund"
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "meta": {
+    "name": "Mapa de Ruído",
+    "description": "Um campo animado de ruído simplex com frequência, amplitude e oitavas configuráveis, em arco-íris ou gradiente.",
+    "category": "Colorido"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animação",
+      "noise": "Ruído",
+      "color": "Cor"
+    },
+    "speed": "Velocidade",
+    "motion": "Movimento",
+    "motionSpeed": "Velocidade do Movimento",
+    "frequency": "Frequência",
+    "amplitude": "Amplitude",
+    "lacunarity": "Lacunaridade",
+    "persistence": "Persistência",
+    "octaves": "Oitavas",
+    "mode": "Modo",
+    "preset": "Predefinição",
+    "colors": "Cores do Gradiente",
+    "motionOptions": {
+      "up": "Cima",
+      "down": "Baixo",
+      "left": "Esquerda",
+      "right": "Direita"
+    },
+    "modeOptions": {
+      "rainbow": "Arco-Íris",
+      "inverseRainbow": "Arco-Íris Invertido",
+      "custom": "Personalizado"
+    },
+    "presetOptions": {
+      "lava": "Lava",
+      "borealis": "Borealis",
+      "ocean": "Oceano",
+      "chemicals": "Químicos"
+    }
+  }
+}

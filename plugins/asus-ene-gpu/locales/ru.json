@@ -1,0 +1,43 @@
+{
+  "_meta": {
+    "name": "Русский"
+  },
+  "plugin": {
+    "name": "Подсветка видеокарт ASUS (ENE через NVIDIA I2C)"
+  },
+  "effect": {
+    "hw:breathing": {
+      "name": "Дыхание"
+    },
+    "hw:breathing_random": {
+      "name": "Дыхание (случайные цвета)"
+    },
+    "hw:flashing": {
+      "name": "Мерцание"
+    },
+    "hw:spectrum": {
+      "name": "Цикл спектра"
+    },
+    "hw:rainbow": {
+      "name": "Радуга"
+    },
+    "hw:chase_fade": {
+      "name": "Затухающая погоня"
+    },
+    "hw:chase_fade_random": {
+      "name": "Затухающая погоня (случайные цвета)"
+    },
+    "hw:chase": {
+      "name": "Погоня"
+    },
+    "hw:chase_random": {
+      "name": "Погоня (случайные цвета)"
+    },
+    "hw:random_flicker": {
+      "name": "Случайное мерцание"
+    }
+  },
+  "zone": {
+    "gpu": "Видеокарта"
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "meta": {
+    "name": "버블",
+    "description": "무작위 위치에 색상 버블 링을 생성해 바깥으로 퍼지며 부드러운 발광과 함께 사라집니다.",
+    "category": "컬러풀"
+  },
+  "params": {
+    "groups": {
+      "appearance": "모양",
+      "animation": "애니메이션",
+      "density": "밀도"
+    },
+    "background": "배경",
+    "colors": "버블 색상",
+    "max_bubbles": "최대 버블 수",
+    "rarity": "희소성",
+    "max_expansion": "최대 확장",
+    "thickness": "두께",
+    "speed": "속도"
+  }
+}

@@ -1,0 +1,74 @@
+{
+  "_meta": {
+    "name": "Deutsch"
+  },
+  "plugin": {
+    "name": "Lian Li Wireless (TX/RX-Dongle, LCD-Lüfterdisplays)"
+  },
+  "effect": {
+    "hw:rainbow": {
+      "name": "Regenbogen"
+    },
+    "hw:rainbow_morph": {
+      "name": "Regenbogen-Morph"
+    },
+    "hw:static": {
+      "name": "Statisch"
+    },
+    "hw:breathing": {
+      "name": "Atmen"
+    },
+    "hw:meteor": {
+      "name": "Meteor"
+    },
+    "hw:runway": {
+      "name": "Startbahn"
+    },
+    "hw:twinkle": {
+      "name": "Funkeln"
+    },
+    "hw:color_cycle": {
+      "name": "Farbzyklus"
+    },
+    "hw:cover_cycle": {
+      "name": "Überlagerungszyklus"
+    },
+    "hw:wave": {
+      "name": "Welle"
+    },
+    "hw:meteor_shower": {
+      "name": "Meteorschauer"
+    },
+    "hw:disco": {
+      "name": "Disco"
+    },
+    "hw:blow_up": {
+      "name": "Explosion"
+    },
+    "hw:heartbeat": {
+      "name": "Herzschlag"
+    },
+    "hw:warning": {
+      "name": "Warnung"
+    },
+    "hw:ocean": {
+      "name": "Ozean"
+    },
+    "hw:ripple": {
+      "name": "Wellenringe"
+    },
+    "hw:echo": {
+      "name": "Echo"
+    }
+  },
+  "group": {
+    "g1": "Gruppe 1",
+    "g2": "Gruppe 2",
+    "g3": "Gruppe 3",
+    "g4": "Gruppe 4",
+    "g5": "Gruppe 5",
+    "g6": "Gruppe 6",
+    "g7": "Gruppe 7",
+    "g8": "Gruppe 8"
+  }
+}

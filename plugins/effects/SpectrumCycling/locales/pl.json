@@ -1,0 +1,15 @@
+{
+  "meta": {
+    "name": "Cykliczne spektrum",
+    "description": "Wszystkie diody LED przechodzą razem przez pełne spektrum barw, utrzymując jednolity kolor w całej strefie.",
+    "category": "Kolorowe"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animacja",
+      "color": "Kolor"
+    },
+    "speed": "Prędkość",
+    "saturation": "Nasycenie"
+  }
+}

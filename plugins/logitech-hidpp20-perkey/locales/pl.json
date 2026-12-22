@@ -1,0 +1,22 @@
+{
+  "_meta": {
+    "name": "Polski"
+  },
+  "plugin": {
+    "name": "Klawiatury Logitech HID++ 2.0 z podświetleniem poszczególnych klawiszy (odbiornik LIGHTSPEED)"
+  },
+  "zone": {
+    "keys": "Klawisze",
+    "extras": "Pozostałe diody LED"
+  },
+  "setting": {
+    "layout": {
+      "label": "Układ klawiszy",
+      "description": "Fizyczny układ klawiatury; oprogramowanie układowe raportuje klawisze obu układów.",
+      "option": {
+        "ansi": "ANSI",
+        "iso": "ISO"
+      }
+    }
+  }
+}

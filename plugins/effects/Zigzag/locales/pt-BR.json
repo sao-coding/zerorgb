@@ -1,0 +1,20 @@
+{
+  "meta": {
+    "name": "Zigue-Zague",
+    "description": "Traça um caminho em zigue-zague coluna por coluna pela matriz de LEDs, com cauda de decaimento suave em arco-íris ou cor própria.",
+    "category": "Colorido"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animação",
+      "color": "Cor"
+    },
+    "speed": "Velocidade",
+    "color_mode": "Modo de Cor",
+    "color": "Cor",
+    "colorModeOptions": {
+      "rainbow": "Arco-Íris",
+      "custom": "Personalizado"
+    }
+  }
+}

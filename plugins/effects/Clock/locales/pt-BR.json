@@ -1,0 +1,21 @@
+{
+  "meta": {
+    "name": "Relógio",
+    "description": "Mapeia a hora atual para posições de LEDs, acendendo separadamente indicadores de hora, minuto e segundo.",
+    "category": "Outros"
+  },
+  "params": {
+    "groups": {
+      "clock": "Relógio",
+      "colors": "Cores"
+    },
+    "clockMode": "Modo do Relógio",
+    "clockModeOptions": {
+      "12hour": "12 horas",
+      "24hour": "24 horas"
+    },
+    "hourColor": "Cor da Hora",
+    "minuteColor": "Cor do Minuto",
+    "secondColor": "Cor do Segundo"
+  }
+}

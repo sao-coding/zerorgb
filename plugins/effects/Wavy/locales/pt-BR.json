@@ -1,0 +1,18 @@
+{
+  "meta": {
+    "name": "Ondulado",
+    "description": "Uma onda senoidal de duas cores que desliza pelos LEDs enquanto oscila em amplitude, criando movimento fluido.",
+    "category": "Colorido"
+  },
+  "params": {
+    "groups": {
+      "wave": "Onda",
+      "color": "Cor"
+    },
+    "wave_frequency": "Frequência da Onda",
+    "wave_speed": "Velocidade da Onda",
+    "oscillation_speed": "Velocidade da Oscilação",
+    "random": "Cores Aleatórias",
+    "colors": "Cores da Onda"
+  }
+}

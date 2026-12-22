@@ -1,0 +1,16 @@
+{
+  "meta": {
+    "name": "Respiração",
+    "description": "Alterna suavemente a intensidade de toda a zona por uma sequência de cores escolhidas.",
+    "category": "Colorido"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animação",
+      "color": "Cor"
+    },
+    "speed": "Velocidade",
+    "random": "Cores Aleatórias",
+    "colors": "Cores"
+  }
+}

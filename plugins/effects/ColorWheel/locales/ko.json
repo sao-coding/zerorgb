@@ -1,0 +1,21 @@
+{
+  "meta": {
+    "name": "컬러 휠",
+    "description": "지정한 중심점에서 방사형으로 뻗어 나가며 회전하는 전체 스펙트럼 컬러 휠을 표현합니다.",
+    "category": "컬러풀"
+  },
+  "params": {
+    "groups": {
+      "animation": "애니메이션",
+      "center": "중심 위치"
+    },
+    "speed": "속도",
+    "cx": "X 위치",
+    "cy": "Y 위치",
+    "direction": "방향",
+    "directionOptions": {
+      "clockwise": "시계 방향",
+      "counterClockwise": "반시계 방향"
+    }
+  }
+}

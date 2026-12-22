@@ -1,0 +1,23 @@
+{
+  "meta": {
+    "name": "Festa de Áudio",
+    "description": "Divide o espectro de áudio em três zonas: graves movem a onda, médios deslocam o matiz e agudos disparam clarões aleatórios.",
+    "category": "Música"
+  },
+  "params": {
+    "groups": {
+      "motion": "Movimento",
+      "wave": "Onda",
+      "zones": "Zonas",
+      "color": "Cor"
+    },
+    "speed": "Velocidade",
+    "colorSpeed": "Velocidade das Cores",
+    "divisions": "Divisões",
+    "smoothness": "Suavidade",
+    "effectThreshold": "Limite do Efeito",
+    "motionZoneEnd": "Fim da Zona de Movimento",
+    "colorZoneEnd": "Fim da Zona de Cor",
+    "useAlbumArt": "Cores da Capa do Álbum"
+  }
+}

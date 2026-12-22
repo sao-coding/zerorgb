@@ -1,0 +1,35 @@
+{
+  "meta": {
+    "name": "Klonowanie ekranu",
+    "description": "Przechwytuje ekran w czasie rzeczywistym i mapuje kolory na strefy LED z regulacją jasności, nasycenia, gammy i wykrywaniem czarnych pasów.",
+    "category": "Synchronizacja z ekranem"
+  },
+  "params": {
+    "groups": {
+      "image": "Obraz",
+      "processing": "Przetwarzanie obrazu",
+      "colorCalibration": "Kalibracja kolorów",
+      "blackBars": "Wykrywanie czarnych pasów"
+    },
+    "smoothness": "Płynność",
+    "brightness": "Wzmocnienie jasności",
+    "saturation": "Wzmocnienie nasycenia",
+    "gamma": "Gamma",
+    "colorTemperature": "Temperatura barwowa (K)",
+    "redCalibration": "Jasność czerwieni",
+    "greenCalibration": "Jasność zieleni",
+    "blueCalibration": "Jasność błękitu",
+    "blur": "Rozmycie",
+    "autoCrop": "Przycinanie czarnych pasów",
+    "bbThreshold": "Próg (%)",
+    "bbMode": "Tryb wykrywania",
+    "mode_default": "Domyślny",
+    "mode_classic": "Klasyczny",
+    "mode_osd": "OSD",
+    "mode_letterbox": "Letterbox",
+    "bbBorderFrameCnt": "Klatki stabilnej zmiany",
+    "bbUnknownFrameCnt": "Nieznane klatki zmiany",
+    "bbMaxInconsistentCnt": "Maks. niespójnych klatek",
+    "bbBlurRemoveCnt": "Bezpieczny margines rozmycia"
+  }
+}

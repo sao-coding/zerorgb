@@ -1,0 +1,14 @@
+{
+  "_meta": {
+    "name": "Português (Brasil)"
+  },
+  "plugin": {
+    "name": "Lian Li Universal Screen 8.8\""
+  },
+  "zone": {
+    "ring": "Anel de LED"
+  },
+  "display": {
+    "lcd": "LCD"
+  }
+}

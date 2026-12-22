@@ -1,0 +1,16 @@
+{
+  "meta": {
+    "name": "Troca",
+    "description": "Uma linha divisória varre da esquerda para a direita, trocando entre duas cores a cada passagem.",
+    "category": "Colorido"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animação",
+      "color": "Cor"
+    },
+    "speed": "Velocidade",
+    "random": "Cores Aleatórias",
+    "colors": "Cores"
+  }
+}

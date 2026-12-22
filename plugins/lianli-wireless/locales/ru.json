@@ -1,0 +1,74 @@
+{
+  "_meta": {
+    "name": "Русский"
+  },
+  "plugin": {
+    "name": "Lian Li Wireless (TX/RX донгл, экраны LCD вентиляторов)"
+  },
+  "effect": {
+    "hw:rainbow": {
+      "name": "Радуга"
+    },
+    "hw:rainbow_morph": {
+      "name": "Радужный морфинг"
+    },
+    "hw:static": {
+      "name": "Статический"
+    },
+    "hw:breathing": {
+      "name": "Дыхание"
+    },
+    "hw:meteor": {
+      "name": "Метеор"
+    },
+    "hw:runway": {
+      "name": "Взлётная полоса"
+    },
+    "hw:twinkle": {
+      "name": "Мерцание звёзд"
+    },
+    "hw:color_cycle": {
+      "name": "Смена цветов"
+    },
+    "hw:cover_cycle": {
+      "name": "Цикл перекрытия"
+    },
+    "hw:wave": {
+      "name": "Волна"
+    },
+    "hw:meteor_shower": {
+      "name": "Метеорный дождь"
+    },
+    "hw:disco": {
+      "name": "Диско"
+    },
+    "hw:blow_up": {
+      "name": "Взрыв"
+    },
+    "hw:heartbeat": {
+      "name": "Сердцебиение"
+    },
+    "hw:warning": {
+      "name": "Предупреждение"
+    },
+    "hw:ocean": {
+      "name": "Океан"
+    },
+    "hw:ripple": {
+      "name": "Рябь"
+    },
+    "hw:echo": {
+      "name": "Эхо"
+    }
+  },
+  "group": {
+    "g1": "Группа 1",
+    "g2": "Группа 2",
+    "g3": "Группа 3",
+    "g4": "Группа 4",
+    "g5": "Группа 5",
+    "g6": "Группа 6",
+    "g7": "Группа 7",
+    "g8": "Группа 8"
+  }
+}

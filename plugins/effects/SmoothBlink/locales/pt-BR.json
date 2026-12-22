@@ -1,0 +1,28 @@
+{
+  "meta": {
+    "name": "Piscar Suave",
+    "description": "Gera uma sequência de pulsos suaves com contagem, duração e intervalo configuráveis, em preenchimento sólido ou círculo.",
+    "category": "Colorido"
+  },
+  "params": {
+    "groups": {
+      "timing": "Temporização",
+      "appearance": "Aparência",
+      "color": "Cor"
+    },
+    "interval": "Intervalo (s)",
+    "pulses": "Pulsos",
+    "pulse_duration": "Duração do Pulso (s)",
+    "strength": "Intensidade (%)",
+    "rendering": "Renderização",
+    "renderingOptions": {
+      "solid": "Sólido",
+      "circle": "Círculo"
+    },
+    "cx": "Posição X",
+    "cy": "Posição Y",
+    "random": "Cores Aleatórias",
+    "color1": "Cor do Pulso",
+    "color2": "Cor Base"
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "meta": {
+    "name": "Hypnotoad",
+    "description": "Anéis concêntricos giratórios em arco-íris ou cores personalizadas — hipnotizante.",
+    "category": "Colorido"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animação",
+      "color": "Cor",
+      "geometry": "Geometria"
+    },
+    "speed": "Velocidade",
+    "colorMode": "Modo de cor",
+    "colors": "Cores",
+    "colorRotationSpeed": "Velocidade de rotação",
+    "colorRotationDirection": "Direção de rotação",
+    "animationSpeed": "Velocidade da animação",
+    "animationDirection": "Direção da animação",
+    "spacing": "Espaçamento",
+    "thickness": "Espessura",
+    "centerX": "Posição X",
+    "centerY": "Posição Y",
+    "colorModeOptions": {
+      "rainbow": "Arco-Íris",
+      "custom": "Personalizado"
+    },
+    "colorRotationDirectionOptions": {
+      "clockwise": "Horário",
+      "counterClockwise": "Anti-horário"
+    },
+    "animationDirectionOptions": {
+      "inside": "Para dentro",
+      "outside": "Para fora"
+    }
+  }
+}

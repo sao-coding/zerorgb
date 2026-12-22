@@ -1,0 +1,23 @@
+{
+  "meta": {
+    "name": "Arco-Íris",
+    "description": "Desliza uma paleta de espectro completo por todos os LEDs, com predefinições integradas ou cores próprias.",
+    "category": "Colorido"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animação",
+      "palette": "Paleta"
+    },
+    "speed": "Velocidade",
+    "preset": "Predefinição de Paleta",
+    "colors": "Cores Personalizadas",
+    "presetOptions": {
+      "custom": "Personalizado",
+      "rainbow": "Arco-Íris",
+      "sunset": "Pôr do Sol",
+      "ocean": "Oceano",
+      "synthwave": "Synthwave"
+    }
+  }
+}

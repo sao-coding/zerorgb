@@ -1,0 +1,76 @@
+{
+  "_meta": {
+    "name": "한국어"
+  },
+  "plugin": {
+    "name": "Keychron QMK/ZMK 키보드"
+  },
+  "zone": {
+    "keyboard": "키보드"
+  },
+  "effect": {
+    "hw:breathing": {
+      "name": "숨쉬기"
+    },
+    "hw:band_spiral": {
+      "name": "밴드 스파이럴"
+    },
+    "hw:cycle_all": {
+      "name": "전체 순환"
+    },
+    "hw:cycle_left_right": {
+      "name": "좌우 순환"
+    },
+    "hw:cycle_up_down": {
+      "name": "상하 순환"
+    },
+    "hw:rainbow_moving_chevron": {
+      "name": "움직이는 무지개 갈매기형"
+    },
+    "hw:cycle_out_in": {
+      "name": "바깥에서 안으로 순환"
+    },
+    "hw:cycle_out_in_dual": {
+      "name": "양방향 바깥에서 안으로 순환"
+    },
+    "hw:cycle_pinwheel": {
+      "name": "바람개비 순환"
+    },
+    "hw:cycle_spiral": {
+      "name": "스파이럴 순환"
+    },
+    "hw:dual_beacon": {
+      "name": "이중 비콘"
+    },
+    "hw:rainbow_beacon": {
+      "name": "무지개 비콘"
+    },
+    "hw:jellybean_raindrops": {
+      "name": "알록달록 빗방울"
+    },
+    "hw:pixel_rain": {
+      "name": "픽셀 비"
+    },
+    "hw:typing_heatmap": {
+      "name": "타이핑 히트맵"
+    },
+    "hw:digital_rain": {
+      "name": "디지털 레인"
+    },
+    "hw:solid_reactive_simple": {
+      "name": "단색 키 반응 (단순)"
+    },
+    "hw:solid_reactive_multiwide": {
+      "name": "단색 키 반응 (광역)"
+    },
+    "hw:solid_reactive_multinexus": {
+      "name": "단색 키 반응 (십자)"
+    },
+    "hw:splash": {
+      "name": "스플래시"
+    },
+    "hw:solid_splash": {
+      "name": "단색 스플래시"
+    }
+  }
+}

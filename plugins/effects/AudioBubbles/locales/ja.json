@@ -1,0 +1,43 @@
+{
+  "meta": {
+    "name": "オーディオバブル",
+    "description": "音量に応じて発生地点から外側へ広がるバブルリングをグラデーションカラーで描画します。",
+    "category": "ミュージック"
+  },
+  "params": {
+    "groups": {
+      "color": "カラー",
+      "response": "レスポンス",
+      "bubbles": "バブル"
+    },
+    "preset": "プリセット",
+    "presetOptions": {
+      "unicornVomit": "ユニコーンカラー",
+      "borealis": "ボレアリス",
+      "ocean": "オーシャン",
+      "pinkBlue": "ピンク／ブルー",
+      "pinkGold": "ピンク／ゴールド",
+      "pulse": "パルス",
+      "purpleOrange": "パープル／オレンジ",
+      "lightBluePurple": "ライトブルー／パープル",
+      "policeBeacon": "パトランプ",
+      "seabed": "海底",
+      "sunset": "サンセット",
+      "vaporwave": "ヴェイパーウェイヴ"
+    },
+    "colors": "グラデーションカラー",
+    "spawnMode": "バブル発生位置",
+    "spawnModes": {
+      "randomXY": "ランダム XY",
+      "randomX": "ランダム X",
+      "randomY": "ランダム Y",
+      "center": "中央"
+    },
+    "trigger": "音量トリガー",
+    "max_bubbles": "最大バブル数",
+    "max_expansion": "最大拡大サイズ",
+    "bubbles_thickness": "バブルの太さ",
+    "speed": "速度",
+    "smoothness": "スムージング"
+  }
+}

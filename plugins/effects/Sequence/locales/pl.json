@@ -1,0 +1,16 @@
+{
+  "meta": {
+    "name": "Sekwencja",
+    "description": "Przechodzi przez listę kolorów, utrzymując każdy przez określony czas z płynnym przejściem między nimi.",
+    "category": "Kolorowe"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animacja",
+      "color": "Kolor"
+    },
+    "speed": "Prędkość",
+    "fadeTime": "Czas przejścia",
+    "colors": "Kolory"
+  }
+}

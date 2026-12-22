@@ -1,0 +1,15 @@
+{
+  "meta": {
+    "name": "Obracająca się tęcza",
+    "description": "Tęczowy łuk obracający się wokół środka urządzenia z niezależną regulacją prędkości obrotu i zmiany kolorów.",
+    "category": "Kolorowe"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animacja"
+    },
+    "speed": "Prędkość obrotu",
+    "colorSpeed": "Prędkość kolorów",
+    "reverse": "Odwróć"
+  }
+}

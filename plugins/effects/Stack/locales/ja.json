@@ -1,0 +1,21 @@
+{
+  "meta": {
+    "name": "スタック",
+    "description": "光の先頭がデバイス上を移動して端から単色を積み上げ、ゾーン全体が埋まるとリセットします。",
+    "category": "カラフル"
+  },
+  "params": {
+    "groups": {
+      "animation": "アニメーション",
+      "color": "カラー"
+    },
+    "speed": "速度",
+    "direction": "マトリクス方向",
+    "directionOptions": {
+      "horizontal": "水平",
+      "vertical": "垂直"
+    },
+    "random": "ランダムカラー",
+    "color": "カラー"
+  }
+}

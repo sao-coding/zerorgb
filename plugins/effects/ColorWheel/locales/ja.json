@@ -1,0 +1,21 @@
+{
+  "meta": {
+    "name": "カラーホイール",
+    "description": "指定した中心点から放射状に広がる回転フルスペクトラムのカラーホイールを描画します。",
+    "category": "カラフル"
+  },
+  "params": {
+    "groups": {
+      "animation": "アニメーション",
+      "center": "中心位置"
+    },
+    "speed": "速度",
+    "cx": "X 位置",
+    "cy": "Y 位置",
+    "direction": "方向",
+    "directionOptions": {
+      "clockwise": "時計回り",
+      "counterClockwise": "反時計回り"
+    }
+  }
+}

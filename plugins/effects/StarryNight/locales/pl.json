@@ -1,0 +1,21 @@
+{
+  "meta": {
+    "name": "Gwieździsta noc",
+    "description": "Losowe diody zapalają się jak gwiazdy — rozjaśniając, świecąc i gasnąc — na tle o regulowanej jasności.",
+    "category": "Kolorowe"
+  },
+  "params": {
+    "groups": {
+      "appearance": "Wygląd",
+      "animation": "Animacja"
+    },
+    "background": "Kolor tła",
+    "bg_brightness": "Jasność tła",
+    "random": "Losowe kolory",
+    "colors": "Kolory gwiazd",
+    "density": "Gęstość gwiazd",
+    "fade_in_speed": "Czas pojawiania",
+    "fade_out_speed": "Czas zanikania",
+    "star_on_time": "Czas świecenia gwiazdy"
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "meta": {
+    "name": "Synchronizacja audio",
+    "description": "Śledzi dominującą częstotliwość dźwięku w czasie rzeczywistym, zamienia ją na barwę i rozprowadza po urządzeniu w jednym z pięciu trybów.",
+    "category": "Muzyka"
+  },
+  "params": {
+    "groups": {
+      "color": "Kolor",
+      "display": "Wyświetlanie",
+      "response": "Reakcja",
+      "edgeBeat": "Bicie krawędzi"
+    },
+    "hueShift": "Przesunięcie barwy",
+    "fadeSpeed": "Prędkość zanikania",
+    "saturationMode": "Tryb nasycenia",
+    "satModeNormal": "Normalny",
+    "satModeHighAmp": "Nasycaj wysokie amplitudy",
+    "satModeBW": "Czarno-biały",
+    "rollMode": "Tryb przesuwu",
+    "rollLinear": "Liniowy poziomy",
+    "rollNone": "Bez przesuwu",
+    "rollRadial": "Promienisty",
+    "rollWave": "Fala",
+    "rollVertical": "Liniowy pionowy",
+    "smoothness": "Płynność",
+    "bandpassRange": "Filtr pasmowoprzepustowy",
+    "useAlbumArt": "Kolory okładki albumu",
+    "silentColor": "Kolor zapasowy przy ciszy",
+    "silentColorValue": "Kolor ciszy",
+    "edgeBeat": "Bicie krawędzi",
+    "edgeBeatHue": "Barwa krawędzi",
+    "edgeBeatSaturation": "Nasycenie krawędzi",
+    "edgeBeatSensitivity": "Czułość krawędzi"
+  }
+}

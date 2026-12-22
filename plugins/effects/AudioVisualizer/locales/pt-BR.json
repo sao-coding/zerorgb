@@ -1,0 +1,68 @@
+{
+  "meta": {
+    "name": "Visualizador de Áudio",
+    "description": "Renderiza um equalizador de áudio em tempo real com diversos padrões de cor de primeiro plano e fundo.",
+    "category": "Música"
+  },
+  "params": {
+    "bg_mode": "Modo de Fundo",
+    "fg_mode": "Modo de Primeiro Plano",
+    "single_color_mode": "Modo de Cor Única",
+    "bg_brightness": "Brilho do Fundo",
+    "anim_speed": "Velocidade da Animação",
+    "bg_timeout": "Tempo Limite do Fundo",
+    "reactive_bg": "Fundo Reativo",
+    "silent_bg": "Fundo no Silêncio",
+    "avg_size": "Suavidade",
+    "groups": {
+      "background": "Fundo",
+      "foreground": "Primeiro Plano",
+      "single_color": "Cor Única",
+      "animation": "Animação",
+      "audio": "Áudio"
+    },
+    "pattern": {
+      "black": "Preto",
+      "white": "Branco",
+      "red": "Vermelho",
+      "orange": "Laranja",
+      "yellow": "Amarelo",
+      "green": "Verde",
+      "cyan": "Ciano",
+      "blue": "Azul",
+      "purple": "Roxo",
+      "electric_aquamarine": "Água-marinha Elétrica",
+      "red_blue": "Vermelho / Azul",
+      "cyan_orange": "Ciano / Laranja",
+      "cyan_purple": "Ciano / Roxo",
+      "cyan_electric_aquamarine": "Ciano / Água-marinha Elétrica",
+      "green_yellow_red": "Verde / Amarelo / Vermelho",
+      "green_white_red": "Verde / Branco / Vermelho",
+      "blue_cyan_white": "Azul / Ciano / Branco",
+      "red_white_blue": "Vermelho / Branco / Azul",
+      "rainbow_bars": "Barras Arco-Íris",
+      "rainbow_bars_inv": "Barras Arco-Íris Invertidas",
+      "original": "Original",
+      "rainbow": "Arco-Íris",
+      "color_wheel": "Roda de Cores",
+      "color_wheel_2": "Roda de Cores 2",
+      "spectrum_cycle": "Ciclo de Espectro",
+      "sinusoidal_cycle": "Ciclo Senoidal"
+    },
+    "sc": {
+      "black": "Preto",
+      "white": "Branco",
+      "red": "Vermelho",
+      "orange": "Laranja",
+      "yellow": "Amarelo",
+      "green": "Verde",
+      "cyan": "Ciano",
+      "blue": "Azul",
+      "purple": "Roxo",
+      "electric_aquamarine": "Água-marinha Elétrica",
+      "background": "Fundo",
+      "follow_background": "Seguir o Fundo",
+      "follow_foreground": "Seguir o Primeiro Plano"
+    }
+  }
+}

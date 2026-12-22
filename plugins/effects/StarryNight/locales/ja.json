@@ -1,0 +1,21 @@
+{
+  "meta": {
+    "name": "星空",
+    "description": "明るさを調整できる背景の上で、ランダムな LED が星のように点灯・保持・消灯を繰り返します。",
+    "category": "カラフル"
+  },
+  "params": {
+    "groups": {
+      "appearance": "外観",
+      "animation": "アニメーション"
+    },
+    "background": "背景色",
+    "bg_brightness": "背景の明るさ",
+    "random": "ランダムカラー",
+    "colors": "星の色",
+    "density": "星の密度",
+    "fade_in_speed": "フェードイン時間",
+    "fade_out_speed": "フェードアウト時間",
+    "star_on_time": "星の点灯時間"
+  }
+}

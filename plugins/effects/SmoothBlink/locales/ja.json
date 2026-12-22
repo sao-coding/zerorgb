@@ -1,0 +1,28 @@
+{
+  "meta": {
+    "name": "スムーズブリンク",
+    "description": "回数・持続時間・間隔を設定できる呼吸パルスを、全体塗りつぶしまたは放射円モードで生成します。",
+    "category": "カラフル"
+  },
+  "params": {
+    "groups": {
+      "timing": "タイミング",
+      "appearance": "外観",
+      "color": "カラー"
+    },
+    "interval": "間隔 (秒)",
+    "pulses": "パルス回数",
+    "pulse_duration": "パルス時間 (秒)",
+    "strength": "強さ (%)",
+    "rendering": "描画",
+    "renderingOptions": {
+      "solid": "単色塗り",
+      "circle": "円形"
+    },
+    "cx": "X 位置",
+    "cy": "Y 位置",
+    "random": "ランダムカラー",
+    "color1": "パルスの色",
+    "color2": "ベースカラー"
+  }
+}

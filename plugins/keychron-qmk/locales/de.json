@@ -1,0 +1,76 @@
+{
+  "_meta": {
+    "name": "Deutsch"
+  },
+  "plugin": {
+    "name": "Keychron QMK/ZMK-Tastatur"
+  },
+  "zone": {
+    "keyboard": "Tastatur"
+  },
+  "effect": {
+    "hw:breathing": {
+      "name": "Atmen"
+    },
+    "hw:band_spiral": {
+      "name": "Band-Spirale"
+    },
+    "hw:cycle_all": {
+      "name": "Alle durchwechseln"
+    },
+    "hw:cycle_left_right": {
+      "name": "Zyklus Links-Rechts"
+    },
+    "hw:cycle_up_down": {
+      "name": "Zyklus Oben-Unten"
+    },
+    "hw:rainbow_moving_chevron": {
+      "name": "Wandernder Regenbogen-Winkel"
+    },
+    "hw:cycle_out_in": {
+      "name": "Zyklus Außen-Innen"
+    },
+    "hw:cycle_out_in_dual": {
+      "name": "Dualer Zyklus Außen-Innen"
+    },
+    "hw:cycle_pinwheel": {
+      "name": "Windrad-Zyklus"
+    },
+    "hw:cycle_spiral": {
+      "name": "Spiralzyklus"
+    },
+    "hw:dual_beacon": {
+      "name": "Doppelleuchtfeuer"
+    },
+    "hw:rainbow_beacon": {
+      "name": "Regenbogen-Leuchtfeuer"
+    },
+    "hw:jellybean_raindrops": {
+      "name": "Bunte Regentropfen"
+    },
+    "hw:pixel_rain": {
+      "name": "Pixelregen"
+    },
+    "hw:typing_heatmap": {
+      "name": "Tipp-Heatmap"
+    },
+    "hw:digital_rain": {
+      "name": "Digitaler Regen"
+    },
+    "hw:solid_reactive_simple": {
+      "name": "Einfache Tastenreaktion (einfarbig)"
+    },
+    "hw:solid_reactive_multiwide": {
+      "name": "Breite Tastenreaktion (einfarbig)"
+    },
+    "hw:solid_reactive_multinexus": {
+      "name": "Kreuz-Tastenreaktion (einfarbig)"
+    },
+    "hw:splash": {
+      "name": "Spritzer"
+    },
+    "hw:solid_splash": {
+      "name": "Einfarbiger Spritzer"
+    }
+  }
+}

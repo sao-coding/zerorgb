@@ -1,0 +1,93 @@
+{
+  "_meta": {
+    "name": "Español"
+  },
+  "plugin": {
+    "name": "ASUS Aura (iluminación USB de placa base)"
+  },
+  "effect": {
+    "hw:breathing": {
+      "name": "Respiración"
+    },
+    "hw:flashing": {
+      "name": "Parpadeo"
+    },
+    "hw:spectrum_cycle": {
+      "name": "Ciclo de espectro"
+    },
+    "hw:rainbow": {
+      "name": "Arcoíris"
+    },
+    "hw:spectrum_breathing": {
+      "name": "Respiración de espectro"
+    },
+    "hw:chase_fade": {
+      "name": "Persecución con desvanecimiento"
+    },
+    "hw:spectrum_chase_fade": {
+      "name": "Persecución de espectro con desvanecimiento"
+    },
+    "hw:chase": {
+      "name": "Persecución"
+    },
+    "hw:spectrum_chase": {
+      "name": "Persecución de espectro"
+    },
+    "hw:spectrum_wave": {
+      "name": "Onda de espectro"
+    },
+    "hw:chase_rainbow_pulse": {
+      "name": "Pulso arcoíris en persecución"
+    },
+    "hw:random_flicker": {
+      "name": "Parpadeo aleatorio"
+    },
+    "hw:gentle_transition": {
+      "name": "Transición suave"
+    },
+    "hw:wave_propagation": {
+      "name": "Propagación de onda"
+    },
+    "hw:wave_propagation_pause": {
+      "name": "Propagación de onda (pausa)"
+    },
+    "hw:red_pulse": {
+      "name": "Pulso rojo"
+    }
+  },
+  "zone": {
+    "mainboard": "Placa base",
+    "argb0": "Conector ARGB 1",
+    "argb1": "Conector ARGB 2",
+    "argb2": "Conector ARGB 3",
+    "argb3": "Conector ARGB 4",
+    "argb4": "Conector ARGB 5",
+    "argb5": "Conector ARGB 6"
+  },
+  "setting": {
+    "argb0_leds": {
+      "label": "Cantidad de LED del conector ARGB 1",
+      "description": "Número de LED conectados al conector ARGB 1 (la placa base no puede detectarlo)."
+    },
+    "argb1_leds": {
+      "label": "Cantidad de LED del conector ARGB 2",
+      "description": "Número de LED conectados al conector ARGB 2 (la placa base no puede detectarlo)."
+    },
+    "argb2_leds": {
+      "label": "Cantidad de LED del conector ARGB 3",
+      "description": "Número de LED conectados al conector ARGB 3 (la placa base no puede detectarlo)."
+    },
+    "argb3_leds": {
+      "label": "Cantidad de LED del conector ARGB 4",
+      "description": "Número de LED conectados al conector ARGB 4 (la placa base no puede detectarlo)."
+    },
+    "argb4_leds": {
+      "label": "Cantidad de LED del conector ARGB 5",
+      "description": "Número de LED conectados al conector ARGB 5 (la placa base no puede detectarlo)."
+    },
+    "argb5_leds": {
+      "label": "Cantidad de LED del conector ARGB 6",
+      "description": "Número de LED conectados al conector ARGB 6 (la placa base no puede detectarlo)."
+    }
+  }
+}

@@ -1,4 +1,4 @@
-# plugin community.asus-aura 0.1.1 (permissions ["hid"])
+# plugin community.asus-aura 0.1.2 (permissions ["hid"])
 # enumerated 1 endpoint(s)
 # candidate [match] hid path=virtual:aura 0b05:19af usage_page=0xff72 usage=161 interface=2 serial=Some("9876543210") product=Some("AURA LED Controller")
 # plan: main=virtual:aura

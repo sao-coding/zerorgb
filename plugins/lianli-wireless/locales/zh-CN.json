@@ -1,0 +1,74 @@
+{
+  "_meta": {
+    "name": "简体中文"
+  },
+  "plugin": {
+    "name": "联力无线（TX/RX 接收器、LCD 风扇屏幕）"
+  },
+  "effect": {
+    "hw:rainbow": {
+      "name": "彩虹"
+    },
+    "hw:rainbow_morph": {
+      "name": "渐变彩虹"
+    },
+    "hw:static": {
+      "name": "单色"
+    },
+    "hw:breathing": {
+      "name": "呼吸"
+    },
+    "hw:meteor": {
+      "name": "流星"
+    },
+    "hw:runway": {
+      "name": "跑道"
+    },
+    "hw:twinkle": {
+      "name": "星空"
+    },
+    "hw:color_cycle": {
+      "name": "色彩循环"
+    },
+    "hw:cover_cycle": {
+      "name": "覆盖循环"
+    },
+    "hw:wave": {
+      "name": "波浪"
+    },
+    "hw:meteor_shower": {
+      "name": "流星雨"
+    },
+    "hw:disco": {
+      "name": "迪斯科"
+    },
+    "hw:blow_up": {
+      "name": "爆破"
+    },
+    "hw:heartbeat": {
+      "name": "心跳"
+    },
+    "hw:warning": {
+      "name": "警示"
+    },
+    "hw:ocean": {
+      "name": "海洋"
+    },
+    "hw:ripple": {
+      "name": "涟漪"
+    },
+    "hw:echo": {
+      "name": "回音"
+    }
+  },
+  "group": {
+    "g1": "组 1",
+    "g2": "组 2",
+    "g3": "组 3",
+    "g4": "组 4",
+    "g5": "组 5",
+    "g6": "组 6",
+    "g7": "组 7",
+    "g8": "组 8"
+  }
+}

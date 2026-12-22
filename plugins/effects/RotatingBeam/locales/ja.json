@@ -1,0 +1,28 @@
+{
+  "meta": {
+    "name": "回転ビーム",
+    "description": "時計回り・反時計回り・振り子・ワイパー・水平スイング・垂直スイングの 6 モードでデバイスを照らす 1 本の光線です。",
+    "category": "カラフル"
+  },
+  "params": {
+    "groups": {
+      "animation": "アニメーション",
+      "appearance": "外観",
+      "color": "カラー"
+    },
+    "speed": "速度",
+    "mode": "モード",
+    "glow": "発光",
+    "thickness": "太さ",
+    "random_colors": "ランダムカラー",
+    "colors": "カラー",
+    "modeOptions": {
+      "clockwise": "時計回り",
+      "counterClockwise": "反時計回り",
+      "pendulum": "振り子",
+      "wipers": "ワイパー",
+      "swingH": "水平スイング",
+      "swingV": "垂直スイング"
+    }
+  }
+}

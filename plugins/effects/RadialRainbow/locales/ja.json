@@ -1,0 +1,23 @@
+{
+  "meta": {
+    "name": "放射レインボー",
+    "description": "中心点から同心円または四角の虹色が外向きに広がり、トンネルのような奥行きを作ります。",
+    "category": "カラフル"
+  },
+  "params": {
+    "groups": {
+      "animation": "アニメーション",
+      "pattern": "パターン",
+      "center": "中心位置"
+    },
+    "speed": "速度",
+    "frequency": "周波数",
+    "shape": "形状",
+    "cx": "X 位置",
+    "cy": "Y 位置",
+    "shapeOptions": {
+      "circles": "円形",
+      "squares": "四角形"
+    }
+  }
+}

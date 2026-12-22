@@ -1,0 +1,35 @@
+{
+  "meta": {
+    "name": "Espelho de Tela",
+    "description": "Captura a tela em tempo real e mapeia as cores para os LEDs, com controles de brilho, saturação, gama e detecção de barras pretas.",
+    "category": "Sincronia de Tela"
+  },
+  "params": {
+    "groups": {
+      "image": "Imagem",
+      "processing": "Processamento de Imagem",
+      "colorCalibration": "Calibração de Cores",
+      "blackBars": "Detecção de Barras Pretas"
+    },
+    "smoothness": "Suavidade",
+    "brightness": "Ganho de Brilho",
+    "saturation": "Ganho de Saturação",
+    "gamma": "Gama",
+    "colorTemperature": "Temperatura de Cor (K)",
+    "redCalibration": "Brilho do Vermelho",
+    "greenCalibration": "Brilho do Verde",
+    "blueCalibration": "Brilho do Azul",
+    "blur": "Desfoque",
+    "autoCrop": "Recorte de Barras Pretas",
+    "bbThreshold": "Limite (%)",
+    "bbMode": "Modo de Detecção",
+    "mode_default": "Padrão",
+    "mode_classic": "Clássico",
+    "mode_osd": "OSD",
+    "mode_letterbox": "Letterbox",
+    "bbBorderFrameCnt": "Quadros de Troca Estável",
+    "bbUnknownFrameCnt": "Quadros de Troca Desconhecida",
+    "bbMaxInconsistentCnt": "Máx. de Quadros Inconsistentes",
+    "bbBlurRemoveCnt": "Margem de Segurança do Desfoque"
+  }
+}

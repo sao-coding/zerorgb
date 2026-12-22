@@ -1,0 +1,76 @@
+{
+  "_meta": {
+    "name": "Português (Brasil)"
+  },
+  "plugin": {
+    "name": "Teclado Keychron QMK/ZMK"
+  },
+  "zone": {
+    "keyboard": "Teclado"
+  },
+  "effect": {
+    "hw:breathing": {
+      "name": "Respiração"
+    },
+    "hw:band_spiral": {
+      "name": "Espiral em faixa"
+    },
+    "hw:cycle_all": {
+      "name": "Ciclo geral"
+    },
+    "hw:cycle_left_right": {
+      "name": "Ciclo esquerda-direita"
+    },
+    "hw:cycle_up_down": {
+      "name": "Ciclo cima-baixo"
+    },
+    "hw:rainbow_moving_chevron": {
+      "name": "Chevron arco-íris em movimento"
+    },
+    "hw:cycle_out_in": {
+      "name": "Ciclo fora-dentro"
+    },
+    "hw:cycle_out_in_dual": {
+      "name": "Ciclo duplo fora-dentro"
+    },
+    "hw:cycle_pinwheel": {
+      "name": "Ciclo cata-vento"
+    },
+    "hw:cycle_spiral": {
+      "name": "Ciclo espiral"
+    },
+    "hw:dual_beacon": {
+      "name": "Farol duplo"
+    },
+    "hw:rainbow_beacon": {
+      "name": "Farol arco-íris"
+    },
+    "hw:jellybean_raindrops": {
+      "name": "Gotas coloridas"
+    },
+    "hw:pixel_rain": {
+      "name": "Chuva de pixels"
+    },
+    "hw:typing_heatmap": {
+      "name": "Mapa de calor de digitação"
+    },
+    "hw:digital_rain": {
+      "name": "Chuva digital"
+    },
+    "hw:solid_reactive_simple": {
+      "name": "Reativo simples (cor sólida)"
+    },
+    "hw:solid_reactive_multiwide": {
+      "name": "Reativo amplo (cor sólida)"
+    },
+    "hw:solid_reactive_multinexus": {
+      "name": "Reativo em cruz (cor sólida)"
+    },
+    "hw:splash": {
+      "name": "Respingo"
+    },
+    "hw:solid_splash": {
+      "name": "Respingo sólido"
+    }
+  }
+}

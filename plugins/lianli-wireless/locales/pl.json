@@ -1,0 +1,74 @@
+{
+  "_meta": {
+    "name": "Polski"
+  },
+  "plugin": {
+    "name": "Lian Li Wireless (odbiornik TX/RX, ekrany LCD wentylatorów)"
+  },
+  "effect": {
+    "hw:rainbow": {
+      "name": "Tęcza"
+    },
+    "hw:rainbow_morph": {
+      "name": "Tęczowa przemiana"
+    },
+    "hw:static": {
+      "name": "Stały"
+    },
+    "hw:breathing": {
+      "name": "Oddychanie"
+    },
+    "hw:meteor": {
+      "name": "Meteor"
+    },
+    "hw:runway": {
+      "name": "Pas startowy"
+    },
+    "hw:twinkle": {
+      "name": "Migotanie"
+    },
+    "hw:color_cycle": {
+      "name": "Cykl kolorów"
+    },
+    "hw:cover_cycle": {
+      "name": "Cykl nakładania"
+    },
+    "hw:wave": {
+      "name": "Fala"
+    },
+    "hw:meteor_shower": {
+      "name": "Deszcz meteorów"
+    },
+    "hw:disco": {
+      "name": "Dyskoteka"
+    },
+    "hw:blow_up": {
+      "name": "Eksplozja"
+    },
+    "hw:heartbeat": {
+      "name": "Bicie serca"
+    },
+    "hw:warning": {
+      "name": "Ostrzeżenie"
+    },
+    "hw:ocean": {
+      "name": "Ocean"
+    },
+    "hw:ripple": {
+      "name": "Zmarszczki"
+    },
+    "hw:echo": {
+      "name": "Echo"
+    }
+  },
+  "group": {
+    "g1": "Grupa 1",
+    "g2": "Grupa 2",
+    "g3": "Grupa 3",
+    "g4": "Grupa 4",
+    "g5": "Grupa 5",
+    "g6": "Grupa 6",
+    "g7": "Grupa 7",
+    "g8": "Grupa 8"
+  }
+}

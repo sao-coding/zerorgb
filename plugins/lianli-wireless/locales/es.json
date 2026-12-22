@@ -1,0 +1,74 @@
+{
+  "_meta": {
+    "name": "Español"
+  },
+  "plugin": {
+    "name": "Lian Li Wireless (adaptador TX/RX, pantallas LCD de ventiladores)"
+  },
+  "effect": {
+    "hw:rainbow": {
+      "name": "Arcoíris"
+    },
+    "hw:rainbow_morph": {
+      "name": "Transformación arcoíris"
+    },
+    "hw:static": {
+      "name": "Estático"
+    },
+    "hw:breathing": {
+      "name": "Respiración"
+    },
+    "hw:meteor": {
+      "name": "Meteoro"
+    },
+    "hw:runway": {
+      "name": "Pista"
+    },
+    "hw:twinkle": {
+      "name": "Centelleo"
+    },
+    "hw:color_cycle": {
+      "name": "Ciclo de color"
+    },
+    "hw:cover_cycle": {
+      "name": "Ciclo de cobertura"
+    },
+    "hw:wave": {
+      "name": "Onda"
+    },
+    "hw:meteor_shower": {
+      "name": "Lluvia de meteoros"
+    },
+    "hw:disco": {
+      "name": "Disco"
+    },
+    "hw:blow_up": {
+      "name": "Explosión"
+    },
+    "hw:heartbeat": {
+      "name": "Latido"
+    },
+    "hw:warning": {
+      "name": "Advertencia"
+    },
+    "hw:ocean": {
+      "name": "Océano"
+    },
+    "hw:ripple": {
+      "name": "Ondas"
+    },
+    "hw:echo": {
+      "name": "Eco"
+    }
+  },
+  "group": {
+    "g1": "Grupo 1",
+    "g2": "Grupo 2",
+    "g3": "Grupo 3",
+    "g4": "Grupo 4",
+    "g5": "Grupo 5",
+    "g6": "Grupo 6",
+    "g7": "Grupo 7",
+    "g8": "Grupo 8"
+  }
+}

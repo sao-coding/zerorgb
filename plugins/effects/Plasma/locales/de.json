@@ -1,0 +1,13 @@
+{
+  "meta": {
+    "name": "Hypnotisches Plasma",
+    "description": "Ein sanftes Feld aus überlappenden Farbwellen, das über die gesamte Zone fließt.",
+    "category": "Plasma"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animation"
+    },
+    "speed": "Geschwindigkeit"
+  }
+}

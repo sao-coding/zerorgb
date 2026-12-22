@@ -1,0 +1,22 @@
+{
+  "meta": {
+    "name": "サンライズ",
+    "description": "4 段階の放射グラデーションが時間とともに広がり明るくなり、日の出・日の入りを再現します。ループと1回再生を選択できます。",
+    "category": "その他"
+  },
+  "params": {
+    "groups": {
+      "animation": "アニメーション",
+      "effect": "エフェクト",
+      "color": "カラー"
+    },
+    "speed": "速度",
+    "intensity": "強度",
+    "intensity_speed": "強度変化速度",
+    "radius": "半径",
+    "grow_speed": "拡大速度",
+    "run_once": "1回のみ実行",
+    "motion": "モーション",
+    "colors": "カラー"
+  }
+}

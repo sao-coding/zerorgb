@@ -1,0 +1,21 @@
+{
+  "meta": {
+    "name": "Stos",
+    "description": "Ruchomy punkt światła przesuwa się po urządzeniu, układając jednolity kolor od końca aż do zapełnienia strefy, po czym się resetuje.",
+    "category": "Kolorowe"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animacja",
+      "color": "Kolor"
+    },
+    "speed": "Prędkość",
+    "direction": "Kierunek matrycy",
+    "directionOptions": {
+      "horizontal": "Poziomo",
+      "vertical": "Pionowo"
+    },
+    "random": "Losowe kolory",
+    "color": "Kolor"
+  }
+}

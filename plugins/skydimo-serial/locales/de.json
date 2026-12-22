@@ -1,0 +1,11 @@
+{
+  "_meta": {
+    "name": "Deutsch"
+  },
+  "plugin": {
+    "name": "Skydimo (USB-Serielle Monitor-Hintergrundbeleuchtung)"
+  },
+  "zone": {
+    "leds": "Hintergrundbeleuchtung"
+  }
+}

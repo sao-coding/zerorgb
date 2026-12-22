@@ -1,0 +1,61 @@
+{
+  "_meta": {
+    "name": "日本語"
+  },
+  "plugin": {
+    "name": "Gigabyte RGB Fusion 2（USB マザーボード ライティング）"
+  },
+  "effect": {
+    "hw:breathing": {
+      "name": "ブリージング"
+    },
+    "hw:flashing": {
+      "name": "フラッシュ"
+    },
+    "hw:double_flash": {
+      "name": "ダブルフラッシュ"
+    },
+    "hw:color_cycle": {
+      "name": "カラーサイクル"
+    },
+    "hw:random": {
+      "name": "ランダム"
+    }
+  },
+  "zone": {
+    "dled1": "D_LED1 (5V ARGB)",
+    "dled2": "D_LED2 (5V ARGB)"
+  },
+  "setting": {
+    "layout": {
+      "label": "マザーボードレイアウト",
+      "description": "オンボード LED の名前と数です。マザーボードの型番は USB 経由で読み取れません。",
+      "option": {
+        "generic": "汎用 IT8297 / IT5702",
+        "x570_aorus_elite": "X570 AORUS ELITE / ELITE WIFI / PRO"
+      }
+    },
+    "dled1_leds": {
+      "label": "D_LED1 の LED 数",
+      "description": "D_LED1 に接続されている LED の数（マザーボードでは自動検出できません）。"
+    },
+    "dled2_leds": {
+      "label": "D_LED2 の LED 数",
+      "description": "D_LED2 に接続されている LED の数（マザーボードでは自動検出できません）。"
+    },
+    "dled1_order": {
+      "label": "D_LED1 の色順",
+      "description": "赤と緑（または青）が入れ替わって表示される場合のみ変更してください。",
+      "option": {
+        "auto": "自動（マザーボードから取得）"
+      }
+    },
+    "dled2_order": {
+      "label": "D_LED2 の色順",
+      "description": "赤と緑（または青）が入れ替わって表示される場合のみ変更してください。",
+      "option": {
+        "auto": "自動（マザーボードから取得）"
+      }
+    }
+  }
+}

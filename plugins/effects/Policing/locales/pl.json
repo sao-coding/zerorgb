@@ -1,0 +1,17 @@
+{
+  "meta": {
+    "name": "Policyjny",
+    "description": "Wiązka światła przesuwa się tam i z powrotem, błyskając całą strefą przy każdym zawróceniu.",
+    "category": "Kolorowe"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animacja",
+      "color": "Kolor"
+    },
+    "speed": "Prędkość",
+    "width": "Szerokość",
+    "random": "Losowe kolory",
+    "color": "Kolor"
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "meta": {
+    "name": "クロック",
+    "description": "現在時刻を LED の位置に対応させ、時・分・秒のインジケーターをそれぞれ独立して点灯させます。",
+    "category": "その他"
+  },
+  "params": {
+    "groups": {
+      "clock": "クロック",
+      "colors": "カラー"
+    },
+    "clockMode": "時計モード",
+    "clockModeOptions": {
+      "12hour": "12時間制",
+      "24hour": "24時間制"
+    },
+    "hourColor": "時の色",
+    "minuteColor": "分の色",
+    "secondColor": "秒の色"
+  }
+}

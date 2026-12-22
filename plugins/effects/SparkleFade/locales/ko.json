@@ -1,0 +1,18 @@
+{
+  "meta": {
+    "name": "스파클 페이드",
+    "description": "단색으로 서서히 켜진 뒤 반짝임이 영역 전체로 퍼지며 사라집니다.",
+    "category": "컬러풀"
+  },
+  "params": {
+    "groups": {
+      "timing": "타이밍",
+      "color": "색상"
+    },
+    "off_time": "꺼짐 시간 (초)",
+    "fade_in_time": "페이드 인 시간 (초)",
+    "fade_out_time": "페이드 아웃 시간 (초)",
+    "random": "무작위 색상",
+    "color": "색상"
+  }
+}

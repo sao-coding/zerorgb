@@ -1,0 +1,20 @@
+{
+  "meta": {
+    "name": "Miernik VU audio",
+    "description": "Wypełnia diody LED proporcjonalnie do aktualnego poziomu dźwięku, z regulowanym zakresem barwy i nasyceniem.",
+    "category": "Muzyka"
+  },
+  "params": {
+    "groups": {
+      "response": "Reakcja",
+      "color": "Kolor"
+    },
+    "speed": "Prędkość",
+    "smoothness": "Płynność",
+    "colorOffset": "Przesunięcie barwy",
+    "colorSpread": "Rozpiętość barwy",
+    "saturation": "Nasycenie",
+    "invertHue": "Odwróć barwę",
+    "useAlbumArt": "Kolory okładki albumu"
+  }
+}

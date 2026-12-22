@@ -1,0 +1,16 @@
+{
+  "meta": {
+    "name": "Oddychanie",
+    "description": "Płynnie rozjaśnia i przyciemnia całą strefę przez sekwencję wybranych przez użytkownika kolorów.",
+    "category": "Kolorowe"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animacja",
+      "color": "Kolor"
+    },
+    "speed": "Prędkość",
+    "random": "Losowe kolory",
+    "colors": "Kolory"
+  }
+}

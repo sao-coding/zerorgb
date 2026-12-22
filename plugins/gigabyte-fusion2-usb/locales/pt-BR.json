@@ -1,0 +1,61 @@
+{
+  "_meta": {
+    "name": "Português (Brasil)"
+  },
+  "plugin": {
+    "name": "Gigabyte RGB Fusion 2 (iluminação USB da placa-mãe)"
+  },
+  "effect": {
+    "hw:breathing": {
+      "name": "Respiração"
+    },
+    "hw:flashing": {
+      "name": "Piscando"
+    },
+    "hw:double_flash": {
+      "name": "Flash duplo"
+    },
+    "hw:color_cycle": {
+      "name": "Ciclo de cores"
+    },
+    "hw:random": {
+      "name": "Aleatório"
+    }
+  },
+  "zone": {
+    "dled1": "D_LED1 (5V ARGB)",
+    "dled2": "D_LED2 (5V ARGB)"
+  },
+  "setting": {
+    "layout": {
+      "label": "Layout da placa",
+      "description": "Nomes e quantidade dos LEDs integrados. O modelo da placa não pode ser lido via USB.",
+      "option": {
+        "generic": "Genérico IT8297 / IT5702",
+        "x570_aorus_elite": "X570 AORUS ELITE / ELITE WIFI / PRO"
+      }
+    },
+    "dled1_leds": {
+      "label": "Quantidade de LEDs em D_LED1",
+      "description": "Número de LEDs conectados em D_LED1 (a placa-mãe não consegue detectar automaticamente)."
+    },
+    "dled2_leds": {
+      "label": "Quantidade de LEDs em D_LED2",
+      "description": "Número de LEDs conectados em D_LED2 (a placa-mãe não consegue detectar automaticamente)."
+    },
+    "dled1_order": {
+      "label": "Ordem de cores de D_LED1",
+      "description": "Altere apenas se vermelho e verde (ou azul) saírem trocados.",
+      "option": {
+        "auto": "Automático (da placa)"
+      }
+    },
+    "dled2_order": {
+      "label": "Ordem de cores de D_LED2",
+      "description": "Altere apenas se vermelho e verde (ou azul) saírem trocados.",
+      "option": {
+        "auto": "Automático (da placa)"
+      }
+    }
+  }
+}

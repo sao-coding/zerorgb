@@ -1,0 +1,21 @@
+{
+  "meta": {
+    "name": "Roda de Cores",
+    "description": "Renderiza uma roda de cores de espectro completo girando a partir de um centro configurável.",
+    "category": "Colorido"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animação",
+      "center": "Posição Central"
+    },
+    "speed": "Velocidade",
+    "cx": "Posição X",
+    "cy": "Posição Y",
+    "direction": "Direção",
+    "directionOptions": {
+      "clockwise": "Horário",
+      "counterClockwise": "Anti-horário"
+    }
+  }
+}

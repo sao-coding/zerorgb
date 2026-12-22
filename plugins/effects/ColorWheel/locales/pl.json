@@ -1,0 +1,21 @@
+{
+  "meta": {
+    "name": "Koło barw",
+    "description": "Renderuje obracające się pełnospektralne koło barw promieniujące z konfigurowalnego środka.",
+    "category": "Kolorowe"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animacja",
+      "center": "Pozycja środka"
+    },
+    "speed": "Prędkość",
+    "cx": "Pozycja X",
+    "cy": "Pozycja Y",
+    "direction": "Kierunek",
+    "directionOptions": {
+      "clockwise": "Zgodnie z zegarem",
+      "counterClockwise": "Przeciwnie do zegara"
+    }
+  }
+}

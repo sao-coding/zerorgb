@@ -1,0 +1,42 @@
+{
+  "meta": {
+    "name": "カスタムグラデーションウェーブ",
+    "description": "方向・広がり・パレットを選択してスクロールするグラデーションウェーブです。プリセットやカスタム色を使えます。",
+    "category": "カラフル"
+  },
+  "params": {
+    "groups": {
+      "animation": "アニメーション",
+      "palette": "パレット",
+      "geometry": "ジオメトリ"
+    },
+    "speed": "速度",
+    "preset": "プリセット",
+    "colors": "カスタムカラー",
+    "direction": "方向",
+    "height": "高さ",
+    "width": "幅",
+    "spread": "広がり",
+    "presetOptions": {
+      "unicornVomit": "ユニコーンカラー",
+      "borealis": "ボレアリス",
+      "ocean": "オーシャン",
+      "pinkBlue": "ピンク／ブルー",
+      "pinkGold": "ピンク／ゴールド",
+      "pulse": "パルス",
+      "purpleOrange": "パープル／オレンジ",
+      "lightBluePurple": "ライトブルー／パープル",
+      "policeBeacon": "パトランプ",
+      "seabed": "海底",
+      "sunset": "サンセット",
+      "vaporwave": "ヴェイパーウェイヴ",
+      "custom": "カスタム"
+    },
+    "directionOptions": {
+      "horizontal": "水平",
+      "vertical": "垂直",
+      "radialOut": "放射（外向き）",
+      "radialIn": "放射（内向き）"
+    }
+  }
+}

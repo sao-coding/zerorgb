@@ -1,0 +1,68 @@
+{
+  "meta": {
+    "name": "オーディオビジュアライザー",
+    "description": "複数の前景・背景カラーパターンを備えたリアルタイムのオーディオイコライザーを描画します。",
+    "category": "ミュージック"
+  },
+  "params": {
+    "bg_mode": "背景モード",
+    "fg_mode": "前景モード",
+    "single_color_mode": "単色モード",
+    "bg_brightness": "背景の明るさ",
+    "anim_speed": "アニメーション速度",
+    "bg_timeout": "背景タイムアウト",
+    "reactive_bg": "反応する背景",
+    "silent_bg": "無音時の背景",
+    "avg_size": "スムージング",
+    "groups": {
+      "background": "背景",
+      "foreground": "前景",
+      "single_color": "単色",
+      "animation": "アニメーション",
+      "audio": "オーディオ"
+    },
+    "pattern": {
+      "black": "黒",
+      "white": "白",
+      "red": "赤",
+      "orange": "オレンジ",
+      "yellow": "黄",
+      "green": "緑",
+      "cyan": "シアン",
+      "blue": "青",
+      "purple": "紫",
+      "electric_aquamarine": "エレクトリックアクアマリン",
+      "red_blue": "赤 / 青",
+      "cyan_orange": "シアン / オレンジ",
+      "cyan_purple": "シアン / 紫",
+      "cyan_electric_aquamarine": "シアン / エレクトリックアクアマリン",
+      "green_yellow_red": "緑 / 黄 / 赤",
+      "green_white_red": "緑 / 白 / 赤",
+      "blue_cyan_white": "青 / シアン / 白",
+      "red_white_blue": "赤 / 白 / 青",
+      "rainbow_bars": "レインボーバー",
+      "rainbow_bars_inv": "レインボーバー（反転）",
+      "original": "オリジナル",
+      "rainbow": "レインボー",
+      "color_wheel": "カラーホイール",
+      "color_wheel_2": "カラーホイール 2",
+      "spectrum_cycle": "スペクトラムサイクル",
+      "sinusoidal_cycle": "正弦波サイクル"
+    },
+    "sc": {
+      "black": "黒",
+      "white": "白",
+      "red": "赤",
+      "orange": "オレンジ",
+      "yellow": "黄",
+      "green": "緑",
+      "cyan": "シアン",
+      "blue": "青",
+      "purple": "紫",
+      "electric_aquamarine": "エレクトリックアクアマリン",
+      "background": "背景",
+      "follow_background": "背景に合わせる",
+      "follow_foreground": "前景に合わせる"
+    }
+  }
+}

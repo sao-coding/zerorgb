@@ -1,6 +1,6 @@
 id = "community.royuan-keyboard"
 name = "Royuan keyboard (legacy profile + PK02 per-key)"
-version = "0.3.3"
+version = "0.3.4"
 api = "1"
 license = "AGPL-3.0-or-later"
 # Ported from OpenRGB (GPL-2.0-or-later), see NOTICE.

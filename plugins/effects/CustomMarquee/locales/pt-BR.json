@@ -1,0 +1,15 @@
+{
+  "meta": {
+    "name": "Letreiro Personalizado",
+    "description": "Um letreiro rolante que alterna entre cores definidas pelo usuário em segmentos de tamanho configurável.",
+    "category": "Colorido"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animação",
+      "color": "Cor"
+    },
+    "speed": "Velocidade",
+    "colors": "Cores"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "meta": {
+    "name": "Hipnotik Plazma",
+    "description": "Tüm bölge boyunca akan, üst üste binmiş renk dalgalarından oluşan pürüzsüz bir alan.",
+    "category": "Plazma"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animasyon"
+    },
+    "speed": "Hız"
+  }
+}

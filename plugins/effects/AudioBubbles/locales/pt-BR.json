@@ -1,0 +1,43 @@
+{
+  "meta": {
+    "name": "Bolhas de Áudio",
+    "description": "Anéis de bolhas que se expandem a partir de pontos de origem, acionados pelo volume do áudio e renderizados com cores gradientes.",
+    "category": "Música"
+  },
+  "params": {
+    "groups": {
+      "color": "Cor",
+      "response": "Resposta",
+      "bubbles": "Bolhas"
+    },
+    "preset": "Predefinição",
+    "presetOptions": {
+      "unicornVomit": "Vômito de Unicórnio",
+      "borealis": "Borealis",
+      "ocean": "Oceano",
+      "pinkBlue": "Rosa/Azul",
+      "pinkGold": "Rosa/Dourado",
+      "pulse": "Pulso",
+      "purpleOrange": "Roxo/Laranja",
+      "lightBluePurple": "Azul-claro/Roxo",
+      "policeBeacon": "Sirene Policial",
+      "seabed": "Fundo do Mar",
+      "sunset": "Pôr do Sol",
+      "vaporwave": "Vaporwave"
+    },
+    "colors": "Cores do Gradiente",
+    "spawnMode": "Origem das Bolhas",
+    "spawnModes": {
+      "randomXY": "XY Aleatório",
+      "randomX": "X Aleatório",
+      "randomY": "Y Aleatório",
+      "center": "Centro"
+    },
+    "trigger": "Gatilho de Volume",
+    "max_bubbles": "Máximo de Bolhas",
+    "max_expansion": "Expansão Máxima",
+    "bubbles_thickness": "Espessura das Bolhas",
+    "speed": "Velocidade",
+    "smoothness": "Suavidade"
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "meta": {
+    "name": "지그재그",
+    "description": "LED 매트릭스의 열을 따라 지그재그로 이동하며 무지개 또는 지정 색상의 부드럽게 사라지는 꼬리를 남깁니다.",
+    "category": "컬러풀"
+  },
+  "params": {
+    "groups": {
+      "animation": "애니메이션",
+      "color": "색상"
+    },
+    "speed": "속도",
+    "color_mode": "색상 모드",
+    "color": "색상",
+    "colorModeOptions": {
+      "rainbow": "무지개",
+      "custom": "사용자 지정"
+    }
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "meta": {
+    "name": "프랙탈 모션",
+    "description": "최대 12개 주파수 변조기를 겹쳐 만든 복합 사인파가 조절 가능한 진폭과 배경 감쇠와 함께 LED 위를 흐릅니다.",
+    "category": "컬러풀"
+  },
+  "params": {
+    "groups": {
+      "appearance": "모양",
+      "animation": "애니메이션",
+      "fractal": "프랙탈",
+      "color": "색상"
+    },
+    "background": "배경",
+    "thickness": "두께",
+    "speed": "속도",
+    "amplitude": "진폭",
+    "frequency": "빈도",
+    "freq_m1": "주파수 m1",
+    "freq_m2": "주파수 m2",
+    "freq_m3": "주파수 m3",
+    "freq_m4": "주파수 m4",
+    "freq_m5": "주파수 m5",
+    "freq_m6": "주파수 m6",
+    "freq_m7": "주파수 m7",
+    "freq_m8": "주파수 m8",
+    "freq_m9": "주파수 m9",
+    "freq_m10": "주파수 m10",
+    "freq_m11": "주파수 m11",
+    "freq_m12": "주파수 m12",
+    "random": "무작위 색상",
+    "color": "색상"
+  }
+}

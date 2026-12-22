@@ -1,0 +1,16 @@
+{
+  "meta": {
+    "name": "Preenchimento",
+    "description": "Preenche progressivamente o dispositivo de uma ponta à outra com uma cor sólida e depois apaga suavemente antes de repetir.",
+    "category": "Colorido"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animação",
+      "color": "Cor"
+    },
+    "speed": "Velocidade",
+    "random": "Cores Aleatórias",
+    "color": "Cor"
+  }
+}

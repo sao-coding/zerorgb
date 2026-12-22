@@ -1,0 +1,13 @@
+{
+  "meta": {
+    "name": "Plasma Hipnótico",
+    "description": "Um campo suave de ondas de cor sobrepostas que flui por toda a zona.",
+    "category": "Plasma"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animação"
+    },
+    "speed": "Velocidade"
+  }
+}

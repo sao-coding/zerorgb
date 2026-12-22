@@ -1,0 +1,17 @@
+{
+  "meta": {
+    "name": "Visor",
+    "description": "Um feixe estilo visor varre para frente e para trás, misturando duas cores no trajeto e trocando a cor principal ao inverter.",
+    "category": "Colorido"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animação",
+      "color": "Cor"
+    },
+    "speed": "Velocidade",
+    "width": "Largura",
+    "random": "Cores Aleatórias",
+    "colors": "Cores"
+  }
+}

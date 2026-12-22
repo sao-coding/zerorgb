@@ -1,0 +1,21 @@
+{
+  "meta": {
+    "name": "Kometa",
+    "description": "Kometa z wykładniczo zanikającym ogonem przelatuje przez diody LED w tęczy lub wybranym kolorze.",
+    "category": "Kolorowe"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animacja",
+      "color": "Kolor"
+    },
+    "speed": "Prędkość",
+    "comet_size": "Rozmiar komety",
+    "color_mode": "Tryb koloru",
+    "color": "Kolor komety",
+    "colorModeOptions": {
+      "rainbow": "Tęcza",
+      "custom": "Własny"
+    }
+  }
+}

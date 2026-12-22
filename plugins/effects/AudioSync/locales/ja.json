@@ -1,0 +1,36 @@
+{
+  "meta": {
+    "name": "オーディオシンク",
+    "description": "主要な周波数をリアルタイムで追跡して色相へ変換し、5種類のロールモードでデバイス全体に色を広げます。",
+    "category": "ミュージック"
+  },
+  "params": {
+    "groups": {
+      "color": "カラー",
+      "display": "表示",
+      "response": "レスポンス",
+      "edgeBeat": "エッジビート"
+    },
+    "hueShift": "色相シフト",
+    "fadeSpeed": "フェード速度",
+    "saturationMode": "彩度モード",
+    "satModeNormal": "標準",
+    "satModeHighAmp": "高振幅を強調",
+    "satModeBW": "白黒",
+    "rollMode": "ロールモード",
+    "rollLinear": "水平リニア",
+    "rollNone": "ロールなし",
+    "rollRadial": "放射状",
+    "rollWave": "ウェーブ",
+    "rollVertical": "垂直リニア",
+    "smoothness": "スムージング",
+    "bandpassRange": "バンドパスフィルター",
+    "useAlbumArt": "アルバムアートの色",
+    "silentColor": "無音時の代替色を使用",
+    "silentColorValue": "無音時の色",
+    "edgeBeat": "エッジビート",
+    "edgeBeatHue": "エッジの色相",
+    "edgeBeatSaturation": "エッジの彩度",
+    "edgeBeatSensitivity": "エッジの感度"
+  }
+}

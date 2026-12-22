@@ -1,0 +1,43 @@
+{
+  "_meta": {
+    "name": "繁體中文"
+  },
+  "plugin": {
+    "name": "ASUS 顯示卡燈光（透過 NVIDIA I2C 控制 ENE）"
+  },
+  "effect": {
+    "hw:breathing": {
+      "name": "呼吸"
+    },
+    "hw:breathing_random": {
+      "name": "呼吸（隨機色彩）"
+    },
+    "hw:flashing": {
+      "name": "閃爍"
+    },
+    "hw:spectrum": {
+      "name": "光譜循環"
+    },
+    "hw:rainbow": {
+      "name": "彩虹"
+    },
+    "hw:chase_fade": {
+      "name": "追逐淡出"
+    },
+    "hw:chase_fade_random": {
+      "name": "追逐淡出（隨機色彩）"
+    },
+    "hw:chase": {
+      "name": "追逐"
+    },
+    "hw:chase_random": {
+      "name": "追逐（隨機色彩）"
+    },
+    "hw:random_flicker": {
+      "name": "隨機閃爍"
+    }
+  },
+  "zone": {
+    "gpu": "顯示卡"
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "meta": {
+    "name": "ジグザグ",
+    "description": "LED マトリクスの列を 1 列ずつ蛇行しながら進み、レインボーまたは指定色で滑らかに減衰する尾を描きます。",
+    "category": "カラフル"
+  },
+  "params": {
+    "groups": {
+      "animation": "アニメーション",
+      "color": "カラー"
+    },
+    "speed": "速度",
+    "color_mode": "カラーモード",
+    "color": "カラー",
+    "colorModeOptions": {
+      "rainbow": "レインボー",
+      "custom": "カスタム"
+    }
+  }
+}

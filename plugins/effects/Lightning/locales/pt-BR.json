@@ -1,0 +1,22 @@
+{
+  "meta": {
+    "name": "Relâmpago",
+    "description": "Dispara aleatoriamente clarões brilhantes que decaem rápido, simulando raios na faixa inteira ou por LED.",
+    "category": "Colorido"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animação",
+      "color": "Cor"
+    },
+    "speed": "Velocidade",
+    "decay": "Decaimento",
+    "mode": "Modo",
+    "random": "Cores Aleatórias",
+    "color": "Cor",
+    "modeOptions": {
+      "wholeStrip": "Faixa inteira",
+      "perLed": "Por LED"
+    }
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "meta": {
+    "name": "ブリージング",
+    "description": "選択した複数の色を順番に切り替えながら、ゾーン全体をゆっくり明滅させます。",
+    "category": "カラフル"
+  },
+  "params": {
+    "groups": {
+      "animation": "アニメーション",
+      "color": "カラー"
+    },
+    "speed": "速度",
+    "random": "ランダムカラー",
+    "colors": "カラー"
+  }
+}

@@ -1,0 +1,74 @@
+{
+  "_meta": {
+    "name": "日本語"
+  },
+  "plugin": {
+    "name": "Lian Li Wireless（TX/RX ドングル、LCD ファン画面）"
+  },
+  "effect": {
+    "hw:rainbow": {
+      "name": "レインボー"
+    },
+    "hw:rainbow_morph": {
+      "name": "レインボーモーフ"
+    },
+    "hw:static": {
+      "name": "固定色"
+    },
+    "hw:breathing": {
+      "name": "ブリージング"
+    },
+    "hw:meteor": {
+      "name": "メテオ"
+    },
+    "hw:runway": {
+      "name": "ランウェイ"
+    },
+    "hw:twinkle": {
+      "name": "トゥインクル"
+    },
+    "hw:color_cycle": {
+      "name": "カラーサイクル"
+    },
+    "hw:cover_cycle": {
+      "name": "カバーサイクル"
+    },
+    "hw:wave": {
+      "name": "ウェーブ"
+    },
+    "hw:meteor_shower": {
+      "name": "メテオシャワー"
+    },
+    "hw:disco": {
+      "name": "ディスコ"
+    },
+    "hw:blow_up": {
+      "name": "ブロウアップ"
+    },
+    "hw:heartbeat": {
+      "name": "ハートビート"
+    },
+    "hw:warning": {
+      "name": "ワーニング"
+    },
+    "hw:ocean": {
+      "name": "オーシャン"
+    },
+    "hw:ripple": {
+      "name": "リップル"
+    },
+    "hw:echo": {
+      "name": "エコー"
+    }
+  },
+  "group": {
+    "g1": "グループ 1",
+    "g2": "グループ 2",
+    "g3": "グループ 3",
+    "g4": "グループ 4",
+    "g5": "グループ 5",
+    "g6": "グループ 6",
+    "g7": "グループ 7",
+    "g8": "グループ 8"
+  }
+}

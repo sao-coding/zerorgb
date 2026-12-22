@@ -1,0 +1,23 @@
+{
+  "meta": {
+    "name": "Feixes Cruzados",
+    "description": "Dois feixes de luz que varrem o dispositivo de forma independente — um na horizontal e outro na vertical.",
+    "category": "Colorido"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animação",
+      "appearance": "Aparência",
+      "color": "Cor",
+      "axisMotion": "Movimento dos Eixos",
+      "glowTuning": "Ajuste de Brilho"
+    },
+    "speed": "Velocidade",
+    "h_speed": "Velocidade Horizontal",
+    "v_speed": "Velocidade Vertical",
+    "glow": "Brilho",
+    "thickness": "Espessura",
+    "random_colors": "Cores Aleatórias",
+    "colors": "Cores dos Feixes"
+  }
+}

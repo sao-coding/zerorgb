@@ -1,0 +1,42 @@
+{
+  "meta": {
+    "name": "Własna fala gradientowa",
+    "description": "Przewijana fala gradientowa z wyborem kierunku, rozpiętości i palety — użyj presetu lub własnych kolorów.",
+    "category": "Kolorowe"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animacja",
+      "palette": "Paleta",
+      "geometry": "Geometria"
+    },
+    "speed": "Prędkość",
+    "preset": "Preset",
+    "colors": "Własne kolory",
+    "direction": "Kierunek",
+    "height": "Wysokość",
+    "width": "Szerokość",
+    "spread": "Rozpiętość",
+    "presetOptions": {
+      "unicornVomit": "Rzygi jednorożca",
+      "borealis": "Borealis",
+      "ocean": "Ocean",
+      "pinkBlue": "Różowy/Niebieski",
+      "pinkGold": "Różowy/Złoty",
+      "pulse": "Puls",
+      "purpleOrange": "Fioletowy/Pomarańczowy",
+      "lightBluePurple": "Jasnoniebieski/Fioletowy",
+      "policeBeacon": "Kogut policyjny",
+      "seabed": "Dno morskie",
+      "sunset": "Zachód słońca",
+      "vaporwave": "Vaporwave",
+      "custom": "Własny"
+    },
+    "directionOptions": {
+      "horizontal": "Poziomo",
+      "vertical": "Pionowo",
+      "radialOut": "Promieniście na zewnątrz",
+      "radialIn": "Promieniście do środka"
+    }
+  }
+}

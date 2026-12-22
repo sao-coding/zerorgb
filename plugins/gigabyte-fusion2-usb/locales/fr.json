@@ -1,0 +1,61 @@
+{
+  "_meta": {
+    "name": "Français"
+  },
+  "plugin": {
+    "name": "Gigabyte RGB Fusion 2 (éclairage USB de carte mère)"
+  },
+  "effect": {
+    "hw:breathing": {
+      "name": "Respiration"
+    },
+    "hw:flashing": {
+      "name": "Clignotement"
+    },
+    "hw:double_flash": {
+      "name": "Double flash"
+    },
+    "hw:color_cycle": {
+      "name": "Cycle de couleurs"
+    },
+    "hw:random": {
+      "name": "Aléatoire"
+    }
+  },
+  "zone": {
+    "dled1": "D_LED1 (5V ARGB)",
+    "dled2": "D_LED2 (5V ARGB)"
+  },
+  "setting": {
+    "layout": {
+      "label": "Disposition de la carte",
+      "description": "Noms et nombre de LED intégrées. Le modèle de carte mère ne peut pas être lu via USB.",
+      "option": {
+        "generic": "Générique IT8297 / IT5702",
+        "x570_aorus_elite": "X570 AORUS ELITE / ELITE WIFI / PRO"
+      }
+    },
+    "dled1_leds": {
+      "label": "Nombre de LED de D_LED1",
+      "description": "Nombre de LED branchés sur D_LED1 (la carte mère ne peut pas le détecter)."
+    },
+    "dled2_leds": {
+      "label": "Nombre de LED de D_LED2",
+      "description": "Nombre de LED branchés sur D_LED2 (la carte mère ne peut pas le détecter)."
+    },
+    "dled1_order": {
+      "label": "Ordre des couleurs de D_LED1",
+      "description": "Ne modifiez ceci que si le rouge et le vert (ou le bleu) sont inversés.",
+      "option": {
+        "auto": "Auto (depuis la carte)"
+      }
+    },
+    "dled2_order": {
+      "label": "Ordre des couleurs de D_LED2",
+      "description": "Ne modifiez ceci que si le rouge et le vert (ou le bleu) sont inversés.",
+      "option": {
+        "auto": "Auto (depuis la carte)"
+      }
+    }
+  }
+}

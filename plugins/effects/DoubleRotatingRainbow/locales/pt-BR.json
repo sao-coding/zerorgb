@@ -1,0 +1,16 @@
+{
+  "meta": {
+    "name": "Arco-Íris Duplo Giratório",
+    "description": "Dois arcos de arco-íris diametralmente opostos girando em sincronia ao redor do centro do dispositivo.",
+    "category": "Colorido"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animação",
+      "pattern": "Padrão"
+    },
+    "speed": "Velocidade de Rotação",
+    "colorSpeed": "Velocidade das Cores",
+    "frequency": "Frequência"
+  }
+}

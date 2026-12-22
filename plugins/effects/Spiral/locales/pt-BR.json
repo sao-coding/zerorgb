@@ -1,0 +1,26 @@
+{
+  "meta": {
+    "name": "Espiral",
+    "description": "Desenha uma espiral giratória por ângulo polar e distância radial, em arco-íris ou cor única com ajuste de aperto.",
+    "category": "Colorido"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animação",
+      "color": "Cor"
+    },
+    "speed": "Velocidade",
+    "shape": "Formato da espiral",
+    "direction": "Direção",
+    "colorMode": "Modo de cor",
+    "color": "Cor",
+    "directionOptions": {
+      "counterClockwise": "Anti-horário",
+      "clockwise": "Horário"
+    },
+    "colorModeOptions": {
+      "rainbow": "Arco-Íris",
+      "singleColor": "Cor única"
+    }
+  }
+}

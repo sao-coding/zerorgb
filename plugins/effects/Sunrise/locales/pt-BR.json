@@ -1,0 +1,22 @@
+{
+  "meta": {
+    "name": "Nascer do Sol",
+    "description": "Um gradiente radial de quatro paradas que se expande e brilha com o tempo, simulando o nascer ou pôr do sol.",
+    "category": "Outros"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animação",
+      "effect": "Efeito",
+      "color": "Cor"
+    },
+    "speed": "Velocidade",
+    "intensity": "Intensidade",
+    "intensity_speed": "Velocidade da Intensidade",
+    "radius": "Raio",
+    "grow_speed": "Velocidade de Expansão",
+    "run_once": "Executar Apenas Uma Vez",
+    "motion": "Movimento",
+    "colors": "Cores"
+  }
+}

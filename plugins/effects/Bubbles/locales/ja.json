@@ -1,0 +1,21 @@
+{
+  "meta": {
+    "name": "バブル",
+    "description": "ランダムな位置にカラフルなバブルリングを発生させ、外側へ広げながらスクリーン合成で淡く消えます。",
+    "category": "カラフル"
+  },
+  "params": {
+    "groups": {
+      "appearance": "外観",
+      "animation": "アニメーション",
+      "density": "密度"
+    },
+    "background": "背景",
+    "colors": "バブルの色",
+    "max_bubbles": "最大バブル数",
+    "rarity": "出現頻度",
+    "max_expansion": "最大拡大サイズ",
+    "thickness": "太さ",
+    "speed": "速度"
+  }
+}

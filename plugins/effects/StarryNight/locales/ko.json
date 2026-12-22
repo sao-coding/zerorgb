@@ -1,0 +1,21 @@
+{
+  "meta": {
+    "name": "별이 빛나는 밤",
+    "description": "밝기를 조절할 수 있는 배경 위에서 무작위 LED들이 별처럼 서서히 켜졌다 유지되고 꺼집니다.",
+    "category": "컬러풀"
+  },
+  "params": {
+    "groups": {
+      "appearance": "모양",
+      "animation": "애니메이션"
+    },
+    "background": "배경 색상",
+    "bg_brightness": "배경 밝기",
+    "random": "무작위 색상",
+    "colors": "별 색상",
+    "density": "별 밀도",
+    "fade_in_speed": "페이드 인 시간",
+    "fade_out_speed": "페이드 아웃 시간",
+    "star_on_time": "별 유지 시간"
+  }
+}

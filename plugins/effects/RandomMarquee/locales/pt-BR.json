@@ -1,0 +1,16 @@
+{
+  "meta": {
+    "name": "Letreiro Aleatório",
+    "description": "Um letreiro rolante que muda aleatoriamente de direção, velocidade e espaçamento a cada ciclo.",
+    "category": "Colorido"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animação",
+      "color": "Cor"
+    },
+    "speed": "Velocidade",
+    "random": "Cores Aleatórias",
+    "color": "Cor"
+  }
+}

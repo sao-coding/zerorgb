@@ -1,0 +1,27 @@
+{
+  "meta": {
+    "name": "スワールサークルオーディオ",
+    "description": "全体の音量に応じて発光の半径と強さがリアルタイムに変化する、周回する 2 つの円です。",
+    "category": "ミュージック"
+  },
+  "params": {
+    "groups": {
+      "motion": "モーション",
+      "appearance": "外観",
+      "response": "レスポンス",
+      "color": "カラー"
+    },
+    "speed": "速度",
+    "glow": "発光",
+    "radius": "半径",
+    "smoothness": "スムージング",
+    "colorMode": "カラーモード",
+    "colorModeOptions": {
+      "randomCycle": "ランダムサイクル",
+      "custom": "カスタム"
+    },
+    "colors": "カラーペア",
+    "color1": "色 1",
+    "color2": "色 2"
+  }
+}

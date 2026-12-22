@@ -1,0 +1,43 @@
+{
+  "meta": {
+    "name": "오디오 버블",
+    "description": "오디오 볼륨에 반응해 생성 지점에서 바깥쪽으로 퍼져 나가는 버블 링을 그라데이션 색상으로 표현합니다.",
+    "category": "음악"
+  },
+  "params": {
+    "groups": {
+      "color": "색상",
+      "response": "반응",
+      "bubbles": "버블"
+    },
+    "preset": "프리셋",
+    "presetOptions": {
+      "unicornVomit": "유니콘 보밋",
+      "borealis": "보레알리스",
+      "ocean": "오션",
+      "pinkBlue": "핑크/블루",
+      "pinkGold": "핑크/골드",
+      "pulse": "펄스",
+      "purpleOrange": "퍼플/오렌지",
+      "lightBluePurple": "라이트블루/퍼플",
+      "policeBeacon": "경찰 경광등",
+      "seabed": "해저",
+      "sunset": "노을",
+      "vaporwave": "베이퍼웨이브"
+    },
+    "colors": "그라데이션 색상",
+    "spawnMode": "버블 생성 위치",
+    "spawnModes": {
+      "randomXY": "무작위 XY",
+      "randomX": "무작위 X",
+      "randomY": "무작위 Y",
+      "center": "중앙"
+    },
+    "trigger": "볼륨 트리거",
+    "max_bubbles": "최대 버블 수",
+    "max_expansion": "최대 확장",
+    "bubbles_thickness": "버블 두께",
+    "speed": "속도",
+    "smoothness": "부드러움"
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "meta": {
+    "name": "오디오 싱크",
+    "description": "주요 오디오 주파수를 실시간으로 추적해 색조로 변환하고, 다섯 가지 롤 모드로 장치 전체에 색상을 퍼뜨립니다.",
+    "category": "음악"
+  },
+  "params": {
+    "groups": {
+      "color": "색상",
+      "display": "표시",
+      "response": "반응",
+      "edgeBeat": "엣지 비트"
+    },
+    "hueShift": "색조 이동",
+    "fadeSpeed": "페이드 속도",
+    "saturationMode": "채도 모드",
+    "satModeNormal": "보통",
+    "satModeHighAmp": "높은 진폭 강조",
+    "satModeBW": "흑백",
+    "rollMode": "롤 모드",
+    "rollLinear": "수평 직선",
+    "rollNone": "롤 없음",
+    "rollRadial": "방사형",
+    "rollWave": "웨이브",
+    "rollVertical": "수직 직선",
+    "smoothness": "부드러움",
+    "bandpassRange": "대역 통과 필터",
+    "useAlbumArt": "앨범 아트 색상",
+    "silentColor": "무음 시 대체 색상 사용",
+    "silentColorValue": "무음 색상",
+    "edgeBeat": "엣지 비트",
+    "edgeBeatHue": "엣지 색조",
+    "edgeBeatSaturation": "엣지 채도",
+    "edgeBeatSensitivity": "엣지 민감도"
+  }
+}

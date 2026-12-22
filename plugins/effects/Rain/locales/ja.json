@@ -1,0 +1,19 @@
+{
+  "meta": {
+    "name": "レイン",
+    "description": "ランダムな列を落ちる雨粒を再現します。各雫は明るい先端と徐々に消える尾を持ちます。",
+    "category": "カラフル"
+  },
+  "params": {
+    "groups": {
+      "animation": "アニメーション",
+      "color": "カラー"
+    },
+    "speed": "速度",
+    "drops": "雨粒数",
+    "drop_size": "雨粒サイズ",
+    "random": "ランダムカラー",
+    "only_first": "最初の色のみ",
+    "colors": "ユーザーカラー"
+  }
+}

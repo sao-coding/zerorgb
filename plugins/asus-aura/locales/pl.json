@@ -1,0 +1,93 @@
+{
+  "_meta": {
+    "name": "Polski"
+  },
+  "plugin": {
+    "name": "ASUS Aura (podświetlenie USB płyty głównej)"
+  },
+  "effect": {
+    "hw:breathing": {
+      "name": "Oddychanie"
+    },
+    "hw:flashing": {
+      "name": "Miganie"
+    },
+    "hw:spectrum_cycle": {
+      "name": "Cykl spektrum"
+    },
+    "hw:rainbow": {
+      "name": "Tęcza"
+    },
+    "hw:spectrum_breathing": {
+      "name": "Oddychanie spektrum"
+    },
+    "hw:chase_fade": {
+      "name": "Zanikający pościg"
+    },
+    "hw:spectrum_chase_fade": {
+      "name": "Zanikający pościg spektralny"
+    },
+    "hw:chase": {
+      "name": "Pościg"
+    },
+    "hw:spectrum_chase": {
+      "name": "Pościg spektralny"
+    },
+    "hw:spectrum_wave": {
+      "name": "Fala spektrum"
+    },
+    "hw:chase_rainbow_pulse": {
+      "name": "Tęczowy puls pościgu"
+    },
+    "hw:random_flicker": {
+      "name": "Losowe migotanie"
+    },
+    "hw:gentle_transition": {
+      "name": "Łagodne przejście"
+    },
+    "hw:wave_propagation": {
+      "name": "Propagacja fali"
+    },
+    "hw:wave_propagation_pause": {
+      "name": "Propagacja fali (pauza)"
+    },
+    "hw:red_pulse": {
+      "name": "Czerwony puls"
+    }
+  },
+  "zone": {
+    "mainboard": "Płyta główna",
+    "argb0": "Złącze ARGB 1",
+    "argb1": "Złącze ARGB 2",
+    "argb2": "Złącze ARGB 3",
+    "argb3": "Złącze ARGB 4",
+    "argb4": "Złącze ARGB 5",
+    "argb5": "Złącze ARGB 6"
+  },
+  "setting": {
+    "argb0_leds": {
+      "label": "Liczba diod LED na złączu ARGB 1",
+      "description": "Liczba diod LED podłączonych do złącza ARGB 1 (płyta nie może jej wykryć)."
+    },
+    "argb1_leds": {
+      "label": "Liczba diod LED na złączu ARGB 2",
+      "description": "Liczba diod LED podłączonych do złącza ARGB 2 (płyta nie może jej wykryć)."
+    },
+    "argb2_leds": {
+      "label": "Liczba diod LED na złączu ARGB 3",
+      "description": "Liczba diod LED podłączonych do złącza ARGB 3 (płyta nie może jej wykryć)."
+    },
+    "argb3_leds": {
+      "label": "Liczba diod LED na złączu ARGB 4",
+      "description": "Liczba diod LED podłączonych do złącza ARGB 4 (płyta nie może jej wykryć)."
+    },
+    "argb4_leds": {
+      "label": "Liczba diod LED na złączu ARGB 5",
+      "description": "Liczba diod LED podłączonych do złącza ARGB 5 (płyta nie może jej wykryć)."
+    },
+    "argb5_leds": {
+      "label": "Liczba diod LED na złączu ARGB 6",
+      "description": "Liczba diod LED podłączonych do złącza ARGB 6 (płyta nie może jej wykryć)."
+    }
+  }
+}

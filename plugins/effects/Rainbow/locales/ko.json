@@ -1,0 +1,23 @@
+{
+  "meta": {
+    "name": "무지개",
+    "description": "내장 팔레트 프리셋 또는 사용자 지정 색상의 전체 스펙트럼을 모든 LED에 걸쳐 스크롤합니다.",
+    "category": "컬러풀"
+  },
+  "params": {
+    "groups": {
+      "animation": "애니메이션",
+      "palette": "팔레트"
+    },
+    "speed": "속도",
+    "preset": "팔레트 프리셋",
+    "colors": "사용자 지정 색상",
+    "presetOptions": {
+      "custom": "사용자 지정",
+      "rainbow": "무지개",
+      "sunset": "노을",
+      "ocean": "오션",
+      "synthwave": "신스웨이브"
+    }
+  }
+}

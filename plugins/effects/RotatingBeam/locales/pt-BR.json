@@ -1,0 +1,28 @@
+{
+  "meta": {
+    "name": "Feixe Giratório",
+    "description": "Um único feixe de luz varrendo o dispositivo em seis modos: horário, anti-horário, pêndulo, limpadores, horizontal ou vertical.",
+    "category": "Colorido"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animação",
+      "appearance": "Aparência",
+      "color": "Cor"
+    },
+    "speed": "Velocidade",
+    "mode": "Modo",
+    "glow": "Brilho",
+    "thickness": "Espessura",
+    "random_colors": "Cores Aleatórias",
+    "colors": "Cores",
+    "modeOptions": {
+      "clockwise": "Horário",
+      "counterClockwise": "Anti-horário",
+      "pendulum": "Pêndulo",
+      "wipers": "Limpadores",
+      "swingH": "Balanço H",
+      "swingV": "Balanço V"
+    }
+  }
+}

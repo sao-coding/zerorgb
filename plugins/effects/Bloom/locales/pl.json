@@ -1,0 +1,11 @@
+{
+  "meta": {
+    "name": "Rozkwit",
+    "description": "Każda dioda LED przesuwa się po spektrum barw w własnym losowym tempie, tworząc niezależnie rozkwitające kolory.",
+    "category": "Kolorowe"
+  },
+  "params": {
+    "speed": "Prędkość",
+    "saturation": "Nasycenie"
+  }
+}

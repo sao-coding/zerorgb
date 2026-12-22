@@ -1,0 +1,19 @@
+{
+  "meta": {
+    "name": "바운싱 볼",
+    "description": "물리 기반 중력과 수평 속도를 이용해 LED 매트릭스 위를 튕겨 다니는 공을 시뮬레이션합니다.",
+    "category": "컬러풀"
+  },
+  "params": {
+    "groups": {
+      "ball": "공",
+      "physics": "물리",
+      "color": "색상"
+    },
+    "radius": "공 반지름",
+    "gravity": "중력",
+    "horizontalVelocity": "수평 속도",
+    "spectrumVelocity": "스펙트럼 속도",
+    "dropHeight": "낙하 높이 %"
+  }
+}

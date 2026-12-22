@@ -1,0 +1,21 @@
+{
+  "meta": {
+    "name": "Noite Estrelada",
+    "description": "LEDs aleatórios acendem como estrelas — surgindo, mantendo e apagando — sobre um fundo de brilho ajustável.",
+    "category": "Colorido"
+  },
+  "params": {
+    "groups": {
+      "appearance": "Aparência",
+      "animation": "Animação"
+    },
+    "background": "Cor de Fundo",
+    "bg_brightness": "Brilho do Fundo",
+    "random": "Cores Aleatórias",
+    "colors": "Cores das Estrelas",
+    "density": "Densidade das Estrelas",
+    "fade_in_speed": "Tempo de Entrada",
+    "fade_out_speed": "Tempo de Saída",
+    "star_on_time": "Tempo Acesa da Estrela"
+  }
+}

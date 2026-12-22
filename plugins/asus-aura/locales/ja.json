@@ -1,0 +1,93 @@
+{
+  "_meta": {
+    "name": "日本語"
+  },
+  "plugin": {
+    "name": "ASUS Aura（USB マザーボード ライティング）"
+  },
+  "effect": {
+    "hw:breathing": {
+      "name": "ブリージング"
+    },
+    "hw:flashing": {
+      "name": "フラッシュ"
+    },
+    "hw:spectrum_cycle": {
+      "name": "スペクトラムサイクル"
+    },
+    "hw:rainbow": {
+      "name": "レインボー"
+    },
+    "hw:spectrum_breathing": {
+      "name": "スペクトラムブリージング"
+    },
+    "hw:chase_fade": {
+      "name": "チェイスフェード"
+    },
+    "hw:spectrum_chase_fade": {
+      "name": "スペクトラムチェイスフェード"
+    },
+    "hw:chase": {
+      "name": "チェイス"
+    },
+    "hw:spectrum_chase": {
+      "name": "スペクトラムチェイス"
+    },
+    "hw:spectrum_wave": {
+      "name": "スペクトラムウェーブ"
+    },
+    "hw:chase_rainbow_pulse": {
+      "name": "チェイスレインボーパルス"
+    },
+    "hw:random_flicker": {
+      "name": "ランダムフリッカー"
+    },
+    "hw:gentle_transition": {
+      "name": "ジェントルトランジション"
+    },
+    "hw:wave_propagation": {
+      "name": "ウェーブプロパゲーション"
+    },
+    "hw:wave_propagation_pause": {
+      "name": "ウェーブプロパゲーション（一時停止）"
+    },
+    "hw:red_pulse": {
+      "name": "レッドパルス"
+    }
+  },
+  "zone": {
+    "mainboard": "マザーボード",
+    "argb0": "ARGB ヘッダー 1",
+    "argb1": "ARGB ヘッダー 2",
+    "argb2": "ARGB ヘッダー 3",
+    "argb3": "ARGB ヘッダー 4",
+    "argb4": "ARGB ヘッダー 5",
+    "argb5": "ARGB ヘッダー 6"
+  },
+  "setting": {
+    "argb0_leds": {
+      "label": "ARGB ヘッダー 1 の LED 数",
+      "description": "ARGB ヘッダー 1 に接続されている LED の数（マザーボードでは自動検出できません）。"
+    },
+    "argb1_leds": {
+      "label": "ARGB ヘッダー 2 の LED 数",
+      "description": "ARGB ヘッダー 2 に接続されている LED の数（マザーボードでは自動検出できません）。"
+    },
+    "argb2_leds": {
+      "label": "ARGB ヘッダー 3 の LED 数",
+      "description": "ARGB ヘッダー 3 に接続されている LED の数（マザーボードでは自動検出できません）。"
+    },
+    "argb3_leds": {
+      "label": "ARGB ヘッダー 4 の LED 数",
+      "description": "ARGB ヘッダー 4 に接続されている LED の数（マザーボードでは自動検出できません）。"
+    },
+    "argb4_leds": {
+      "label": "ARGB ヘッダー 5 の LED 数",
+      "description": "ARGB ヘッダー 5 に接続されている LED の数（マザーボードでは自動検出できません）。"
+    },
+    "argb5_leds": {
+      "label": "ARGB ヘッダー 6 の LED 数",
+      "description": "ARGB ヘッダー 6 に接続されている LED の数（マザーボードでは自動検出できません）。"
+    }
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "_meta": {
+    "name": "한국어"
+  },
+  "plugin": {
+    "name": "ASUS GPU 조명 (NVIDIA I2C 기반 ENE)"
+  },
+  "effect": {
+    "hw:breathing": {
+      "name": "숨쉬기"
+    },
+    "hw:breathing_random": {
+      "name": "숨쉬기 (무작위 색상)"
+    },
+    "hw:flashing": {
+      "name": "깜빡임"
+    },
+    "hw:spectrum": {
+      "name": "스펙트럼 순환"
+    },
+    "hw:rainbow": {
+      "name": "무지개"
+    },
+    "hw:chase_fade": {
+      "name": "추적 페이드"
+    },
+    "hw:chase_fade_random": {
+      "name": "추적 페이드 (무작위 색상)"
+    },
+    "hw:chase": {
+      "name": "추적"
+    },
+    "hw:chase_random": {
+      "name": "추적 (무작위 색상)"
+    },
+    "hw:random_flicker": {
+      "name": "무작위 깜빡임"
+    }
+  },
+  "zone": {
+    "gpu": "GPU"
+  }
+}

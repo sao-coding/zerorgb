@@ -1,0 +1,35 @@
+{
+  "meta": {
+    "name": "スクリーンミラー",
+    "description": "画面をリアルタイムでキャプチャして LED ゾーンへ色を割り当てます。明るさ・彩度・ガンマ・黒帯検出を調整可能です。",
+    "category": "画面同期"
+  },
+  "params": {
+    "groups": {
+      "image": "画像",
+      "processing": "画像処理",
+      "colorCalibration": "色調整",
+      "blackBars": "黒帯検出"
+    },
+    "smoothness": "スムージング",
+    "brightness": "明るさゲイン",
+    "saturation": "彩度ゲイン",
+    "gamma": "ガンマ",
+    "colorTemperature": "色温度 (K)",
+    "redCalibration": "赤の明るさ",
+    "greenCalibration": "緑の明るさ",
+    "blueCalibration": "青の明るさ",
+    "blur": "ぼかし",
+    "autoCrop": "黒帯クロップ",
+    "bbThreshold": "しきい値 (%)",
+    "bbMode": "検出モード",
+    "mode_default": "既定",
+    "mode_classic": "クラシック",
+    "mode_osd": "OSD",
+    "mode_letterbox": "レターボックス",
+    "bbBorderFrameCnt": "安定切り替えフレーム数",
+    "bbUnknownFrameCnt": "不明切り替えフレーム数",
+    "bbMaxInconsistentCnt": "最大不一致フレーム数",
+    "bbBlurRemoveCnt": "ぼかし安全余白"
+  }
+}

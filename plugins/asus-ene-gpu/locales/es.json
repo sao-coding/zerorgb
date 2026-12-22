@@ -1,0 +1,43 @@
+{
+  "_meta": {
+    "name": "Español"
+  },
+  "plugin": {
+    "name": "Iluminación de GPU ASUS (ENE por NVIDIA I2C)"
+  },
+  "effect": {
+    "hw:breathing": {
+      "name": "Respiración"
+    },
+    "hw:breathing_random": {
+      "name": "Respiración (colores aleatorios)"
+    },
+    "hw:flashing": {
+      "name": "Parpadeo"
+    },
+    "hw:spectrum": {
+      "name": "Ciclo de espectro"
+    },
+    "hw:rainbow": {
+      "name": "Arcoíris"
+    },
+    "hw:chase_fade": {
+      "name": "Persecución con desvanecimiento"
+    },
+    "hw:chase_fade_random": {
+      "name": "Persecución con desvanecimiento (colores aleatorios)"
+    },
+    "hw:chase": {
+      "name": "Persecución"
+    },
+    "hw:chase_random": {
+      "name": "Persecución (colores aleatorios)"
+    },
+    "hw:random_flicker": {
+      "name": "Parpadeo aleatorio"
+    }
+  },
+  "zone": {
+    "gpu": "GPU"
+  }
+}

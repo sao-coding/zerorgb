@@ -1,0 +1,20 @@
+{
+  "meta": {
+    "name": "오디오 스타",
+    "description": "각 오디오 주파수 대역을 각도 위치에 매핑해 오디오에 맞춰 맥동하는 별 모양 밝기 패턴을 그립니다.",
+    "category": "음악"
+  },
+  "params": {
+    "groups": {
+      "response": "반응",
+      "edgeBeat": "엣지 비트"
+    },
+    "speed": "속도",
+    "smoothness": "부드러움",
+    "useAlbumArt": "앨범 아트 색상",
+    "edgeBeat": "엣지 비트",
+    "edgeBeatHue": "엣지 색조",
+    "edgeBeatSaturation": "엣지 채도",
+    "edgeBeatSensitivity": "엣지 민감도"
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "meta": {
+    "name": "Wirujące okręgi",
+    "description": "Dwa przeciwległe okręgi krążą wokół środka urządzenia, mieszając swoje poświaty w trybie ekranowania.",
+    "category": "Kolorowe"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animacja",
+      "appearance": "Wygląd",
+      "color": "Kolor"
+    },
+    "speed": "Prędkość",
+    "glow": "Poświata",
+    "radius": "Promień",
+    "reverse": "Odwróć",
+    "random": "Losowe kolory",
+    "color1": "Kolor 1",
+    "color2": "Kolor 2"
+  }
+}

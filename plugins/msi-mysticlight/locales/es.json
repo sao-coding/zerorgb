@@ -1,0 +1,92 @@
+{
+  "_meta": {
+    "name": "Español"
+  },
+  "plugin": {
+    "name": "MSI Mystic Light (iluminación USB de placa base)"
+  },
+  "effect": {
+    "hw:breathing": {
+      "name": "Respiración"
+    },
+    "hw:flashing": {
+      "name": "Parpadeo"
+    },
+    "hw:double_flashing": {
+      "name": "Doble parpadeo"
+    },
+    "hw:lightning": {
+      "name": "Relámpago"
+    },
+    "hw:meteor": {
+      "name": "Meteoro"
+    },
+    "hw:color_ring": {
+      "name": "Anillo de color"
+    },
+    "hw:planetary": {
+      "name": "Planetario"
+    },
+    "hw:double_meteor": {
+      "name": "Doble meteoro"
+    },
+    "hw:energy": {
+      "name": "Energía"
+    },
+    "hw:blink": {
+      "name": "Parpadeo breve"
+    },
+    "hw:clock": {
+      "name": "Reloj"
+    },
+    "hw:color_pulse": {
+      "name": "Pulso de color"
+    },
+    "hw:color_shift": {
+      "name": "Cambio de color"
+    },
+    "hw:color_wave": {
+      "name": "Onda de color"
+    },
+    "hw:marquee": {
+      "name": "Marquesina"
+    },
+    "hw:rainbow_wave": {
+      "name": "Onda arcoíris"
+    },
+    "hw:visor": {
+      "name": "Visor"
+    },
+    "hw:rainbow_flashing": {
+      "name": "Parpadeo arcoíris"
+    },
+    "hw:color_ring_double_flashing": {
+      "name": "Anillo de color con doble parpadeo"
+    },
+    "hw:stack": {
+      "name": "Apilar"
+    },
+    "hw:fire": {
+      "name": "Fuego"
+    }
+  },
+  "zone": {
+    "jrgb1": "JRGB1 (12V RGB)",
+    "jrainbow1": "JRAINBOW1 (5V ARGB)",
+    "jrainbow2": "JRAINBOW2 (5V ARGB)"
+  },
+  "setting": {
+    "jrainbow1_leds": {
+      "label": "Cantidad de LED en JRAINBOW1",
+      "description": "Número de LED en JRAINBOW1. 1 = todo el conector de un color (solo modos de hardware); 2 o más activa la transmisión por LED (máx. 40)."
+    },
+    "jrainbow2_leds": {
+      "label": "Cantidad de LED en JRAINBOW2",
+      "description": "Número de LED en JRAINBOW2. 1 = todo el conector de un color (solo modos de hardware); 2 o más activa la transmisión por LED (máx. 40)."
+    },
+    "save_on_shutdown": {
+      "label": "Guardar en memoria flash al salir",
+      "description": "Escribe el último modo de hardware en la memoria flash del controlador al cerrar zerorgb, para que sobreviva a un apagado. Desactivado por defecto: en uso normal nunca escribe en la flash."
+    }
+  }
+}

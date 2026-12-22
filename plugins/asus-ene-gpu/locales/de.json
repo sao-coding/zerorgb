@@ -1,0 +1,43 @@
+{
+  "_meta": {
+    "name": "Deutsch"
+  },
+  "plugin": {
+    "name": "ASUS GPU-Beleuchtung (ENE über NVIDIA I2C)"
+  },
+  "effect": {
+    "hw:breathing": {
+      "name": "Atmen"
+    },
+    "hw:breathing_random": {
+      "name": "Atmen (zufällige Farben)"
+    },
+    "hw:flashing": {
+      "name": "Blinken"
+    },
+    "hw:spectrum": {
+      "name": "Spektrumzyklus"
+    },
+    "hw:rainbow": {
+      "name": "Regenbogen"
+    },
+    "hw:chase_fade": {
+      "name": "Verblassende Verfolgung"
+    },
+    "hw:chase_fade_random": {
+      "name": "Verblassende Verfolgung (zufällige Farben)"
+    },
+    "hw:chase": {
+      "name": "Verfolgung"
+    },
+    "hw:chase_random": {
+      "name": "Verfolgung (zufällige Farben)"
+    },
+    "hw:random_flicker": {
+      "name": "Zufälliges Flackern"
+    }
+  },
+  "zone": {
+    "gpu": "GPU"
+  }
+}

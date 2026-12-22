@@ -1,0 +1,11 @@
+{
+  "_meta": {
+    "name": "한국어"
+  },
+  "plugin": {
+    "name": "Skydimo (USB 직렬 모니터 백라이트)"
+  },
+  "zone": {
+    "leds": "백라이트"
+  }
+}

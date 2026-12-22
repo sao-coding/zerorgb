@@ -1,0 +1,17 @@
+{
+  "meta": {
+    "name": "Círculo Respirando",
+    "description": "Um anel circular que se expande e contrai suavemente, simulando o ritmo da respiração.",
+    "category": "Colorido"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animação",
+      "color": "Cor"
+    },
+    "speed": "Velocidade",
+    "thickness": "Espessura",
+    "random": "Cores Aleatórias",
+    "color": "Cor"
+  }
+}

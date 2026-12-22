@@ -1,0 +1,20 @@
+{
+  "meta": {
+    "name": "오디오 VU 미터",
+    "description": "현재 오디오 레벨에 비례해 LED를 채우며, 색조 범위와 채도를 설정할 수 있습니다.",
+    "category": "음악"
+  },
+  "params": {
+    "groups": {
+      "response": "반응",
+      "color": "색상"
+    },
+    "speed": "속도",
+    "smoothness": "부드러움",
+    "colorOffset": "색조 오프셋",
+    "colorSpread": "색조 범위",
+    "saturation": "채도",
+    "invertHue": "색조 반전",
+    "useAlbumArt": "앨범 아트 색상"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "meta": {
+    "name": "Jeden kolor",
+    "description": "Wypełnia każdą diodę LED jednym stałym kolorem.",
+    "category": "Inne"
+  },
+  "params": {
+    "groups": {
+      "color": "Kolor"
+    },
+    "color": "Kolor"
+  }
+}

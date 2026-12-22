@@ -1,0 +1,23 @@
+{
+  "meta": {
+    "name": "Tęcza",
+    "description": "Przewija pełnospektralną paletę kolorów po wszystkich diodach LED, z wbudowanymi lub własnymi kolorami.",
+    "category": "Kolorowe"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animacja",
+      "palette": "Paleta"
+    },
+    "speed": "Prędkość",
+    "preset": "Preset palety",
+    "colors": "Własne kolory",
+    "presetOptions": {
+      "custom": "Własny",
+      "rainbow": "Tęcza",
+      "sunset": "Zachód słońca",
+      "ocean": "Ocean",
+      "synthwave": "Synthwave"
+    }
+  }
+}

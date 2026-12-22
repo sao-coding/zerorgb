@@ -1,0 +1,23 @@
+{
+  "meta": {
+    "name": "Przecinające się wiązki",
+    "description": "Dwie wiązki światła przesuwające się po urządzeniu niezależnie — jedna poziomo, a druga pionowo.",
+    "category": "Kolorowe"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animacja",
+      "appearance": "Wygląd",
+      "color": "Kolor",
+      "axisMotion": "Ruch osi",
+      "glowTuning": "Regulacja poświaty"
+    },
+    "speed": "Prędkość",
+    "h_speed": "Prędkość pozioma",
+    "v_speed": "Prędkość pionowa",
+    "glow": "Poświata",
+    "thickness": "Grubość",
+    "random_colors": "Losowe kolory",
+    "colors": "Kolory wiązek"
+  }
+}

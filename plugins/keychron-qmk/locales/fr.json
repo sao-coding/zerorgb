@@ -1,0 +1,76 @@
+{
+  "_meta": {
+    "name": "Français"
+  },
+  "plugin": {
+    "name": "Clavier Keychron QMK/ZMK"
+  },
+  "zone": {
+    "keyboard": "Clavier"
+  },
+  "effect": {
+    "hw:breathing": {
+      "name": "Respiration"
+    },
+    "hw:band_spiral": {
+      "name": "Spirale en bande"
+    },
+    "hw:cycle_all": {
+      "name": "Cycle complet"
+    },
+    "hw:cycle_left_right": {
+      "name": "Cycle gauche-droite"
+    },
+    "hw:cycle_up_down": {
+      "name": "Cycle haut-bas"
+    },
+    "hw:rainbow_moving_chevron": {
+      "name": "Chevron arc-en-ciel mobile"
+    },
+    "hw:cycle_out_in": {
+      "name": "Cycle extérieur-intérieur"
+    },
+    "hw:cycle_out_in_dual": {
+      "name": "Double cycle extérieur-intérieur"
+    },
+    "hw:cycle_pinwheel": {
+      "name": "Cycle moulinet"
+    },
+    "hw:cycle_spiral": {
+      "name": "Cycle en spirale"
+    },
+    "hw:dual_beacon": {
+      "name": "Double phare"
+    },
+    "hw:rainbow_beacon": {
+      "name": "Phare arc-en-ciel"
+    },
+    "hw:jellybean_raindrops": {
+      "name": "Gouttes multicolores"
+    },
+    "hw:pixel_rain": {
+      "name": "Pluie de pixels"
+    },
+    "hw:typing_heatmap": {
+      "name": "Carte thermique de frappe"
+    },
+    "hw:digital_rain": {
+      "name": "Pluie numérique"
+    },
+    "hw:solid_reactive_simple": {
+      "name": "Réactif simple (couleur unie)"
+    },
+    "hw:solid_reactive_multiwide": {
+      "name": "Réactif large (couleur unie)"
+    },
+    "hw:solid_reactive_multinexus": {
+      "name": "Réactif en croix (couleur unie)"
+    },
+    "hw:splash": {
+      "name": "Éclaboussure"
+    },
+    "hw:solid_splash": {
+      "name": "Éclaboussure unie"
+    }
+  }
+}

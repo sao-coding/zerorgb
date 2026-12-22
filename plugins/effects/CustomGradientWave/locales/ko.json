@@ -1,0 +1,42 @@
+{
+  "meta": {
+    "name": "사용자 지정 그라데이션 웨이브",
+    "description": "방향, 확산 범위, 팔레트를 선택할 수 있는 그라데이션 웨이브입니다. 프리셋 또는 사용자 지정 색상을 사용하세요.",
+    "category": "컬러풀"
+  },
+  "params": {
+    "groups": {
+      "animation": "애니메이션",
+      "palette": "팔레트",
+      "geometry": "기하학"
+    },
+    "speed": "속도",
+    "preset": "프리셋",
+    "colors": "사용자 지정 색상",
+    "direction": "방향",
+    "height": "높이",
+    "width": "너비",
+    "spread": "확산",
+    "presetOptions": {
+      "unicornVomit": "유니콘 보밋",
+      "borealis": "보레알리스",
+      "ocean": "오션",
+      "pinkBlue": "핑크/블루",
+      "pinkGold": "핑크/골드",
+      "pulse": "펄스",
+      "purpleOrange": "퍼플/오렌지",
+      "lightBluePurple": "라이트블루/퍼플",
+      "policeBeacon": "경찰 경광등",
+      "seabed": "해저",
+      "sunset": "노을",
+      "vaporwave": "베이퍼웨이브",
+      "custom": "사용자 지정"
+    },
+    "directionOptions": {
+      "horizontal": "수평",
+      "vertical": "수직",
+      "radialOut": "방사형 (바깥쪽)",
+      "radialIn": "방사형 (안쪽)"
+    }
+  }
+}

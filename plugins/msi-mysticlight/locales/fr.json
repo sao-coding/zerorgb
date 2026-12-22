@@ -1,0 +1,92 @@
+{
+  "_meta": {
+    "name": "Français"
+  },
+  "plugin": {
+    "name": "MSI Mystic Light (éclairage USB de carte mère)"
+  },
+  "effect": {
+    "hw:breathing": {
+      "name": "Respiration"
+    },
+    "hw:flashing": {
+      "name": "Clignotement"
+    },
+    "hw:double_flashing": {
+      "name": "Double clignotement"
+    },
+    "hw:lightning": {
+      "name": "Éclair"
+    },
+    "hw:meteor": {
+      "name": "Météore"
+    },
+    "hw:color_ring": {
+      "name": "Anneau coloré"
+    },
+    "hw:planetary": {
+      "name": "Planétaire"
+    },
+    "hw:double_meteor": {
+      "name": "Double météore"
+    },
+    "hw:energy": {
+      "name": "Énergie"
+    },
+    "hw:blink": {
+      "name": "Clignement"
+    },
+    "hw:clock": {
+      "name": "Horloge"
+    },
+    "hw:color_pulse": {
+      "name": "Impulsion couleur"
+    },
+    "hw:color_shift": {
+      "name": "Variation de couleur"
+    },
+    "hw:color_wave": {
+      "name": "Vague de couleur"
+    },
+    "hw:marquee": {
+      "name": "Chenillard"
+    },
+    "hw:rainbow_wave": {
+      "name": "Vague arc-en-ciel"
+    },
+    "hw:visor": {
+      "name": "Visière"
+    },
+    "hw:rainbow_flashing": {
+      "name": "Clignotement arc-en-ciel"
+    },
+    "hw:color_ring_double_flashing": {
+      "name": "Anneau coloré double clignotement"
+    },
+    "hw:stack": {
+      "name": "Empilement"
+    },
+    "hw:fire": {
+      "name": "Feu"
+    }
+  },
+  "zone": {
+    "jrgb1": "JRGB1 (12V RGB)",
+    "jrainbow1": "JRAINBOW1 (5V ARGB)",
+    "jrainbow2": "JRAINBOW2 (5V ARGB)"
+  },
+  "setting": {
+    "jrainbow1_leds": {
+      "label": "Nombre de LED de JRAINBOW1",
+      "description": "Nombre de LED sur JRAINBOW1. 1 = connecteur entier d'une seule couleur (modes matériels uniquement) ; 2 ou plus active le flux par LED (max 40)."
+    },
+    "jrainbow2_leds": {
+      "label": "Nombre de LED de JRAINBOW2",
+      "description": "Nombre de LED sur JRAINBOW2. 1 = connecteur entier d'une seule couleur (modes matériels uniquement) ; 2 ou plus active le flux par LED (max 40)."
+    },
+    "save_on_shutdown": {
+      "label": "Enregistrer en mémoire flash en quittant",
+      "description": "Écrit le dernier mode matériel dans la mémoire flash du contrôleur à la fermeture de zerorgb pour qu'il persiste après coupure. Désactivé par défaut : en fonctionnement normal, aucune écriture flash n'a lieu."
+    }
+  }
+}

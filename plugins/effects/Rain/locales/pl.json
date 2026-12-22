@@ -1,0 +1,19 @@
+{
+  "meta": {
+    "name": "Deszcz",
+    "description": "Symuluje padający deszcz z kroplami w losowych kolumnach, z jasnym czubkiem i zanikającym śladem.",
+    "category": "Kolorowe"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animacja",
+      "color": "Kolor"
+    },
+    "speed": "Prędkość",
+    "drops": "Krople",
+    "drop_size": "Rozmiar kropli",
+    "random": "Losowe kolory",
+    "only_first": "Tylko pierwszy kolor",
+    "colors": "Kolory użytkownika"
+  }
+}

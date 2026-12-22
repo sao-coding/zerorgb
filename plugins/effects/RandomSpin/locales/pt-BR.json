@@ -1,0 +1,15 @@
+{
+  "meta": {
+    "name": "Giro Aleatório",
+    "description": "Um gradiente de duas cores que alterna aleatoriamente entre girar em velocidade e direção variadas e pausar brevemente.",
+    "category": "Colorido"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animação",
+      "color": "Cor"
+    },
+    "speed": "Velocidade",
+    "colors": "Cores"
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "meta": {
+    "name": "최면 두꺼비",
+    "description": "무지개 또는 사용자 지정 색상의 동심원 고리가 회전하며 빠져들게 만드는 효과입니다.",
+    "category": "컬러풀"
+  },
+  "params": {
+    "groups": {
+      "animation": "애니메이션",
+      "color": "색상",
+      "geometry": "기하학"
+    },
+    "speed": "속도",
+    "colorMode": "색상 모드",
+    "colors": "색상",
+    "colorRotationSpeed": "회전 속도",
+    "colorRotationDirection": "회전 방향",
+    "animationSpeed": "애니메이션 속도",
+    "animationDirection": "애니메이션 방향",
+    "spacing": "간격",
+    "thickness": "두께",
+    "centerX": "X 위치",
+    "centerY": "Y 위치",
+    "colorModeOptions": {
+      "rainbow": "무지개",
+      "custom": "사용자 지정"
+    },
+    "colorRotationDirectionOptions": {
+      "clockwise": "시계 방향",
+      "counterClockwise": "반시계 방향"
+    },
+    "animationDirectionOptions": {
+      "inside": "안쪽으로",
+      "outside": "바깥쪽으로"
+    }
+  }
+}

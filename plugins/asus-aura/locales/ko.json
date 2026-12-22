@@ -1,0 +1,93 @@
+{
+  "_meta": {
+    "name": "한국어"
+  },
+  "plugin": {
+    "name": "ASUS Aura (USB 메인보드 조명)"
+  },
+  "effect": {
+    "hw:breathing": {
+      "name": "숨쉬기"
+    },
+    "hw:flashing": {
+      "name": "깜빡임"
+    },
+    "hw:spectrum_cycle": {
+      "name": "스펙트럼 순환"
+    },
+    "hw:rainbow": {
+      "name": "무지개"
+    },
+    "hw:spectrum_breathing": {
+      "name": "스펙트럼 숨쉬기"
+    },
+    "hw:chase_fade": {
+      "name": "추적 페이드"
+    },
+    "hw:spectrum_chase_fade": {
+      "name": "스펙트럼 추적 페이드"
+    },
+    "hw:chase": {
+      "name": "추적"
+    },
+    "hw:spectrum_chase": {
+      "name": "스펙트럼 추적"
+    },
+    "hw:spectrum_wave": {
+      "name": "스펙트럼 웨이브"
+    },
+    "hw:chase_rainbow_pulse": {
+      "name": "무지개 펄스 추적"
+    },
+    "hw:random_flicker": {
+      "name": "무작위 깜빡임"
+    },
+    "hw:gentle_transition": {
+      "name": "부드러운 전환"
+    },
+    "hw:wave_propagation": {
+      "name": "파동 확산"
+    },
+    "hw:wave_propagation_pause": {
+      "name": "파동 확산 (일시정지)"
+    },
+    "hw:red_pulse": {
+      "name": "적색 펄스"
+    }
+  },
+  "zone": {
+    "mainboard": "메인보드",
+    "argb0": "ARGB 헤더 1",
+    "argb1": "ARGB 헤더 2",
+    "argb2": "ARGB 헤더 3",
+    "argb3": "ARGB 헤더 4",
+    "argb4": "ARGB 헤더 5",
+    "argb5": "ARGB 헤더 6"
+  },
+  "setting": {
+    "argb0_leds": {
+      "label": "ARGB 헤더 1 LED 개수",
+      "description": "ARGB 헤더 1에 연결된 LED 개수입니다(메인보드에서 자동 감지할 수 없습니다)."
+    },
+    "argb1_leds": {
+      "label": "ARGB 헤더 2 LED 개수",
+      "description": "ARGB 헤더 2에 연결된 LED 개수입니다(메인보드에서 자동 감지할 수 없습니다)."
+    },
+    "argb2_leds": {
+      "label": "ARGB 헤더 3 LED 개수",
+      "description": "ARGB 헤더 3에 연결된 LED 개수입니다(메인보드에서 자동 감지할 수 없습니다)."
+    },
+    "argb3_leds": {
+      "label": "ARGB 헤더 4 LED 개수",
+      "description": "ARGB 헤더 4에 연결된 LED 개수입니다(메인보드에서 자동 감지할 수 없습니다)."
+    },
+    "argb4_leds": {
+      "label": "ARGB 헤더 5 LED 개수",
+      "description": "ARGB 헤더 5에 연결된 LED 개수입니다(메인보드에서 자동 감지할 수 없습니다)."
+    },
+    "argb5_leds": {
+      "label": "ARGB 헤더 6 LED 개수",
+      "description": "ARGB 헤더 6에 연결된 LED 개수입니다(메인보드에서 자동 감지할 수 없습니다)."
+    }
+  }
+}

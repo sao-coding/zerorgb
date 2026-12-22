@@ -1,0 +1,27 @@
+{
+  "meta": {
+    "name": "오디오 소용돌이 원",
+    "description": "전체 오디오 볼륨에 따라 발광 반지름과 강도가 실시간으로 반응하며 공전하는 두 개의 원입니다.",
+    "category": "음악"
+  },
+  "params": {
+    "groups": {
+      "motion": "움직임",
+      "appearance": "모양",
+      "response": "반응",
+      "color": "색상"
+    },
+    "speed": "속도",
+    "glow": "발광",
+    "radius": "반지름",
+    "smoothness": "부드러움",
+    "colorMode": "색상 모드",
+    "colorModeOptions": {
+      "randomCycle": "무작위 순환",
+      "custom": "사용자 지정"
+    },
+    "colors": "색상 쌍",
+    "color1": "색상 1",
+    "color2": "색상 2"
+  }
+}

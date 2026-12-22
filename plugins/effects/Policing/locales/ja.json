@@ -1,0 +1,17 @@
+{
+  "meta": {
+    "name": "ポリシング",
+    "description": "光線が左右に往復し、折り返しごとにゾーン全体を一瞬フラッシュさせます。",
+    "category": "カラフル"
+  },
+  "params": {
+    "groups": {
+      "animation": "アニメーション",
+      "color": "カラー"
+    },
+    "speed": "速度",
+    "width": "幅",
+    "random": "ランダムカラー",
+    "color": "カラー"
+  }
+}

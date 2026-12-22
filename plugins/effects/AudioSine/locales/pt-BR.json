@@ -1,0 +1,29 @@
+{
+  "meta": {
+    "name": "Senoide de Áudio",
+    "description": "Uma onda senoidal em movimento cuja amplitude acompanha o espectro de áudio, com brilho, espessura e modos de cor ajustáveis.",
+    "category": "Música"
+  },
+  "params": {
+    "groups": {
+      "wave": "Onda",
+      "response": "Resposta",
+      "color": "Cor"
+    },
+    "speed": "Velocidade de Rolagem",
+    "repeat": "Repetição",
+    "thickness": "Espessura",
+    "glow": "Brilho",
+    "oscillation": "Oscilação",
+    "smoothness": "Suavidade",
+    "colorMode": "Modo de Cor",
+    "colorModeOptions": {
+      "spectrumCycle": "Ciclo de Espectro",
+      "static": "Estático"
+    },
+    "colorChangeSpeed": "Velocidade do Ciclo",
+    "useAlbumArt": "Cores da Capa do Álbum",
+    "backgroundColor": "Fundo",
+    "waveColor": "Cor da Onda"
+  }
+}

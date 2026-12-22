@@ -1,0 +1,22 @@
+{
+  "meta": {
+    "name": "Błyskawica",
+    "description": "Losowo wyzwala jasne, szybko zanikające błyski symulujące pioruny na całym pasku lub pojedynczych diodach.",
+    "category": "Kolorowe"
+  },
+  "params": {
+    "groups": {
+      "animation": "Animacja",
+      "color": "Kolor"
+    },
+    "speed": "Prędkość",
+    "decay": "Zanikanie",
+    "mode": "Tryb",
+    "random": "Losowe kolory",
+    "color": "Kolor",
+    "modeOptions": {
+      "wholeStrip": "Cały pasek",
+      "perLed": "Na diodę LED"
+    }
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "meta": {
+    "name": "Bolhas",
+    "description": "Gera aleatoriamente anéis de bolhas coloridos que se expandem e desaparecem com brilho suave.",
+    "category": "Colorido"
+  },
+  "params": {
+    "groups": {
+      "appearance": "Aparência",
+      "animation": "Animação",
+      "density": "Densidade"
+    },
+    "background": "Fundo",
+    "colors": "Cores das Bolhas",
+    "max_bubbles": "Máximo de Bolhas",
+    "rarity": "Raridade",
+    "max_expansion": "Expansão Máxima",
+    "thickness": "Espessura",
+    "speed": "Velocidade"
+  }
+}
