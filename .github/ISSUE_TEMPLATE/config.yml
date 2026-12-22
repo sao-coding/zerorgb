@@ -1,5 +1,8 @@
 blank_issues_enabled: true
 contact_links:
+  - name: Want a device supported? Write a plugin
+    url: https://github.com/sao-coding/zerorgb/blob/main/docs/plugin-contributing.md
+    about: Hardware support requests are not accepted. Devices are added through plugins anyone can write.
   - name: Documentation
     url: https://github.com/sao-coding/zerorgb/tree/main/docs
     about: Check the docs (Plugin API, PawnIO & RAM, HTTP/MQTT/OpenRGB) before opening an issue.

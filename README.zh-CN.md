@@ -91,7 +91,7 @@ zerorgb 以灯光为主，支持哪些设备由插件决定，目前支持的列
 | [`skydimo-serial`](plugins/skydimo-serial) | Skydimo USB 串口显示器背光灯条 | 灯效 |
 | 内置 `zerorgb-ram` | DDR4/DDR5 内存（ENE / Kingston / Corsair） | 灯效，需要 PawnIO |
 
-app 本身不附插件，请从插件商店（插件 → 商店）安装，商店会推荐检测到的设备需要的插件。插件装在 `%APPDATA%\zerorgb\plugins`，exe 旁边的 `plugins` 文件夹也会加载，供手动安装。编写插件请看 [docs/plugin-api.md](docs/plugin-api.md)。
+app 本身不附插件，请从插件商店（插件 → 商店）安装，商店会推荐检测到的设备需要的插件。插件装在 `%APPDATA%\zerorgb\plugins`，exe 旁边的 `plugins` 文件夹也会加载，供手动安装。不接受新增硬件的请求；要自己编写插件，请看 [docs/plugin-contributing.md](docs/plugin-contributing.md)（[繁體中文](docs/plugin-contributing.zh-TW.md)）和 [docs/plugin-api.md](docs/plugin-api.md)。
 
 ## CLI
 

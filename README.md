@@ -91,7 +91,7 @@ Switch profiles when an app is in the foreground, and turn lighting off when the
 | [`skydimo-serial`](plugins/skydimo-serial) | Skydimo USB-serial monitor backlight strips | Lighting |
 | built-in `zerorgb-ram` | DDR4/DDR5 RAM (ENE / Kingston / Corsair) | Lighting, needs PawnIO |
 
-The app ships with no plugins: install them from the plugin store (Plugins → Store), which recommends the ones for detected devices. They go to `%APPDATA%\zerorgb\plugins`; a `plugins` folder next to the exe is also loaded, for manual installs. To write one, see [docs/plugin-api.md](docs/plugin-api.md).
+The app ships with no plugins: install them from the plugin store (Plugins → Store), which recommends the ones for detected devices. They go to `%APPDATA%\zerorgb\plugins`; a `plugins` folder next to the exe is also loaded, for manual installs. Devices are not added on request: to write a plugin, see [docs/plugin-contributing.md](docs/plugin-contributing.md) and [docs/plugin-api.md](docs/plugin-api.md).
 
 ## CLI
 

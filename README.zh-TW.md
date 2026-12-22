@@ -91,7 +91,7 @@ zerorgb 以燈光為主，支援哪些裝置由外掛決定，目前支援的列
 | [`skydimo-serial`](plugins/skydimo-serial) | Skydimo USB 序列埠螢幕背光燈條 | 燈效 |
 | 內建 `zerorgb-ram` | DDR4/DDR5 記憶體（ENE / Kingston / Corsair） | 燈效，需要 PawnIO |
 
-app 本身不附外掛，請從外掛商店（外掛 → 商店）安裝，商店會推薦偵測到的裝置需要的外掛。外掛裝在 `%APPDATA%\zerorgb\plugins`，exe 旁邊的 `plugins` 資料夾也會載入，供手動安裝。撰寫外掛請看 [docs/plugin-api.md](docs/plugin-api.md)。
+app 本身不附外掛，請從外掛商店（外掛 → 商店）安裝，商店會推薦偵測到的裝置需要的外掛。外掛裝在 `%APPDATA%\zerorgb\plugins`，exe 旁邊的 `plugins` 資料夾也會載入，供手動安裝。不接受新增硬體的請求；要自己寫外掛，請看 [docs/plugin-contributing.zh-TW.md](docs/plugin-contributing.zh-TW.md) 和 [docs/plugin-api.md](docs/plugin-api.md)。
 
 ## CLI
 
