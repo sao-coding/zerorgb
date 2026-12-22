@@ -1100,6 +1100,7 @@
       "needsPlugin": "需要插件"
     },
     "plugins": {
+      "title": "适用于你设备的插件",
       "hint": "安装驱动这些设备的插件。",
       "include": "包含 {{name}}",
       "installAll_other": "安装 {{count}} 个插件",

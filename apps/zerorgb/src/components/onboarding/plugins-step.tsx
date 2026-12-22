@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { Download, Loader2, RefreshCw, Store, TriangleAlert } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { PluginDetail } from "@/components/plugins/plugin-detail";
 import { StoreCard } from "@/components/plugins/store-card";
@@ -11,6 +11,9 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { installTargets, mergePlan } from "@/lib/onboarding";
 import type { StoreEntry } from "@/types/api";
+
+/** Plugins listed in this session, so installed ones stay visible after leaving the step. */
+const remembered: { ids: string[] } = { ids: [] };
 
 export function PluginsStep({
   store,
@@ -28,12 +31,19 @@ export function PluginsStep({
 }) {
   const { t, i18n } = useTranslation();
   const view = store.view;
-  const [plan, setPlan] = useState<{ view: typeof view; ids: string[] }>({ view: null, ids: [] });
+  const [plan, setPlan] = useState<{ view: typeof view; ids: string[] }>({ view: null, ids: remembered.ids });
   const [unchecked, setUnchecked] = useState<ReadonlySet<string>>(new Set());
   const [batch, setBatch] = useState<{ done: number; total: number } | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
 
-  if (view && view !== plan.view) setPlan({ view, ids: mergePlan(plan.ids, view) });
+  if (view && view !== plan.view) {
+    const ids = mergePlan(plan.ids, view);
+    setPlan({ view, ids });
+  }
+
+  useEffect(() => {
+    remembered.ids = plan.ids;
+  }, [plan.ids]);
 
   const entries = plan.ids.flatMap((id) => view?.entries.find((e) => e.id === id) ?? []);
   const targets = installTargets(entries, unchecked);
@@ -118,7 +128,7 @@ export function PluginsStep({
         </>
       ) : (
         <SectionCard
-          title={t("plugins.store.recommended")}
+          title={t("onboarding.plugins.title")}
           description={t("onboarding.plugins.hint")}
           bodyClassName="gap-3"
         >

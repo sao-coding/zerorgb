@@ -1118,6 +1118,7 @@
       "needsPlugin": "Needs a plugin"
     },
     "plugins": {
+      "title": "Plugins for your devices",
       "hint": "Install the plugins that drive your devices.",
       "include": "Include {{name}}",
       "installAll_one": "Install {{count}} plugin",

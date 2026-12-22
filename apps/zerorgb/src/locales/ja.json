@@ -944,6 +944,7 @@
       "needsPlugin": "プラグインが必要"
     },
     "plugins": {
+      "title": "お使いのデバイス向けプラグイン",
       "hint": "デバイスを制御するプラグインをインストールします。",
       "include": "{{name}} を含める",
       "installAll_other": "{{count}} 件のプラグインをインストール",
