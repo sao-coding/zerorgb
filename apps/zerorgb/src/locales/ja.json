@@ -9,6 +9,7 @@
     "error": "エラー",
     "overridden": "上書き中",
     "loading": "読み込み中…",
+    "close": "閉じる",
     "save": "保存",
     "saving": "保存中…"
   },
@@ -53,6 +54,7 @@
   },
   "profiles": {
     "title": "プロファイル",
+    "count_one": "{{count}} 件のプロファイル",
     "count_other": "{{count}} 件のプロファイル",
     "import": "プロファイルをインポート",
     "saveCurrent": "現在の状態を新しいプロファイルとして保存",
@@ -92,6 +94,7 @@
   },
   "overview": {
     "title": "概要",
+    "deviceCount_one": "{{count}} 台のデバイス",
     "deviceCount_other": "{{count}} 台のデバイス",
     "rescan": "再スキャン",
     "devices": "デバイス",
@@ -99,12 +102,16 @@
     "emptyTitle": "デバイスが見つかりません",
     "emptyHint": "デバイスが接続され、対応するプラグインがインストールされているか確認してください。ハードウェアがない場合は、開発用デモモードを使えます。",
     "emptyRestart": "上記の環境変数を設定してから zerorgb を再起動してください。",
+    "zones_one": "{{count}} 個のライティングゾーン",
     "zones_other": "{{count}} 個のライティングゾーン",
+    "fanChannels_one": "{{count}} 個のファンチャンネル",
     "fanChannels_other": "{{count}} 個のファンチャンネル",
+    "displays_one": "{{count}} 個のディスプレイ",
     "displays_other": "{{count}} 個のディスプレイ"
   },
   "plugins": {
     "title": "プラグイン",
+    "count_one": "{{count}} 件",
     "count_other": "{{count}} 件",
     "reload": "再読み込み",
     "empty": "読み込まれたプラグインはありません。",
@@ -120,6 +127,12 @@
       "bundled": "内蔵",
       "store": "ストア",
       "local": "ローカル"
+    },
+    "permission": {
+      "hid": "HID デバイスと通信（キーボード、コントローラー、USB ライティング）",
+      "usb": "占有したインターフェースへの生の USB bulk / interrupt アクセス",
+      "i2c": "一致したバス上での I2C トランザクション送信（GPU の RGB コントローラーなど）",
+      "serial": "一致するベンダー / 製品 ID の USB シリアル（COM）ポートと通信（モニターバックライトストリップなど）"
     },
     "store": {
       "refresh": "インデックスを更新",
@@ -140,6 +153,8 @@
         "portrait": "縦長"
       },
       "recommended": "プラグインのない検出済みデバイス",
+      "recommendedHint": "これらのデバイスは接続されていますが、動作するプラグインがありません。選択しない限り何もインストールされません。",
+      "detected": "検出済み：{{devices}}",
       "install": "インストール",
       "installing": "インストール中…",
       "uninstalling": "削除中…",
@@ -149,8 +164,23 @@
       "updateTo": "v{{version}} に更新",
       "updateAll": "すべて更新",
       "installedBadge": "インストール済み",
+      "installedVersion": "インストール済み v{{version}}",
+      "matched_one": "{{count}} 台の一致するデバイス",
+      "matched_other": "{{count}} 台の一致するデバイス",
+      "broken": "読み込めません",
       "needsApp": "zerorgb {{version}} 以降が必要です。",
       "apiUnsupported": "このバージョンの zerorgb はプラグイン API {{api}} に対応していません。",
+      "id": "ID",
+      "version": "バージョン",
+      "license": "ライセンス",
+      "api": "プラグイン API",
+      "minApp": "必要な zerorgb",
+      "size": "ダウンロードサイズ",
+      "permissions": "このプラグインが要求する権限",
+      "noPermissions": "特別な権限は不要です。",
+      "devices": "対応デバイス",
+      "matchedList": "現在接続中：{{devices}}",
+      "noDescription": "説明はありません。",
       "installed": "{{name}} をインストールしました",
       "installedDesignWithWidgets": "{{name}} をインストールしました（{{widgets}} もインストール）",
       "usesWidgets": "使用ウィジェット: {{widgets}}",
@@ -160,12 +190,40 @@
       "uninstalled": "{{name}} を削除しました",
       "uninstall": "アンインストール",
       "uninstallTitle": "{{name}} をアンインストールしますか？",
+      "uninstallBody": "ユーザーデータ内のプラグインフォルダーが削除され、デバイスの制御が停止されます。内蔵プラグインは削除されません。",
       "uninstallWidgetBody": "ユーザーデータ内のウィジェットフォルダーを削除します。内蔵ウィジェットは初期状態に戻ります。",
       "uninstallDesignBody": "ユーザーデータ内のデザインフォルダーを削除します。使用されていたウィジェットは残ります。",
+      "bundledHint": "アプリに内蔵されています。ストア版をインストールすると上書きされます。",
       "noUpdates": "すべて最新です。",
+      "noUpdatesHint": "「インデックスを更新」で再確認できます。",
+      "updatesBadge_one": "{{count}} 件の更新",
       "updatesBadge_other": "{{count}} 件の更新",
+      "settings": "ストア設定",
+      "checkOnStartup": "起動時にプラグインの更新を確認する",
+      "indexUrl": "インデックス URL（詳細）",
+      "indexUrlHint": "ミラーを使用する場合のみ変更してください。インデックスは zerorgb の鍵で署名されている必要があります。",
+      "save": "保存",
+      "resetUrl": "既定値を使用",
+      "offline": "オフライン：最後にダウンロードしたインデックスを表示しています。",
       "notConfigured": "このビルドではストアが設定されていません。",
-      "unavailable": "ストアを利用できません。"
+      "unavailable": "ストアを利用できません。",
+      "toastUpdates_one": "{{count}} 件のプラグイン更新があります",
+      "toastUpdates_other": "{{count}} 件のプラグイン更新があります",
+      "toastRecommended_one": "接続中の {{count}} 台のデバイスでストアプラグインを利用できます",
+      "toastRecommended_other": "接続中の {{count}} 台のデバイスでストアプラグインを利用できます",
+      "errors": {
+        "not_configured": "このビルドではプラグインストアが設定されていません。",
+        "network": "プラグインサーバーに接続できませんでした。",
+        "signature": "プラグインインデックスの署名が正しくないため拒否されました。",
+        "index": "プラグインインデックスが無効です。",
+        "package": "プラグインパッケージが拒否されました。",
+        "checksum": "ダウンロード内容が署名済みインデックスと一致しません。",
+        "incompatible": "このプラグインは現在のバージョンと互換性がありません。",
+        "not_found": "見つかりません。",
+        "io": "プラグインファイルを書き込めませんでした。",
+        "runtime": "コアサービスからエラーが報告されました。",
+        "internal": "内部エラーです。"
+      }
     }
   },
   "settings": {
@@ -189,6 +247,23 @@
     "appData": "設定ファイル (config.json)",
     "appDataDescription": "アプリ設定、プロファイル、環境設定はこのフォルダーの config.json に保存されます。",
     "openConfigDir": "フォルダーを開く",
+    "autoProfile": {
+      "title": "自動切り替え",
+      "description": "対応するアプリがフォアグラウンドにあるときにプロファイルを自動で切り替えたり、ディスプレイのスリープ時に消灯したりします。",
+      "offOnDisplaySleep": "ディスプレイのスリープ時に消灯",
+      "offOnDisplaySleepHint": "Windows がディスプレイの電源を切るとすべてのライティングをオフにし、画面復帰時に元に戻します。",
+      "rules": "アプリルール",
+      "noRules": "ルールはまだありません。",
+      "exePlaceholder": "例：cs2.exe",
+      "pickRunning": "実行中のアプリ…",
+      "refreshProcesses": "実行中のアプリを更新",
+      "selectProfile": "プロファイルを選択",
+      "missingProfile": "不明なプロファイル",
+      "add": "ルールを追加",
+      "deleteRule": "ルールを削除",
+      "duplicateExe": "{{exe}} のルールは既に存在します",
+      "saved": "自動切り替え設定を保存しました"
+    },
     "httpApi": {
       "title": "ローカル API",
       "description": "このPCやネットワーク上のスクリプト、Home Assistant などから使える HTTP / WebSocket API です。",
@@ -338,6 +413,58 @@
       "lightEnabled": "有効",
       "saveLights": "ライト設定を保存"
     },
+    "appUpdate": {
+      "title": "アプリのアップデート",
+      "description": "zerorgb の新しいバージョンを確認します。",
+      "current": "現在のバージョン",
+      "install": "インストール形態",
+      "installed": "インストール版（アプリ内更新に対応）",
+      "portable": "ポータブル版",
+      "check": "今すぐ確認",
+      "auto": "起動時にアップデートを確認",
+      "upToDate": "最新の状態です。",
+      "available": "バージョン {{version}} が利用可能です",
+      "download": "ダウンロード",
+      "installRestart": "インストールして再起動",
+      "restartHint": "ダウンロードと検証が完了しました。インストールのため zerorgb を終了し、デバイス状態を復元して再起動します。",
+      "portableHint": "ポータブル版のため自動更新はできません。リリースページから新しいバージョンをダウンロードしてください。",
+      "releasePage": "リリースページを開く",
+      "notConfigured": "このビルドではアップデートが設定されていません。",
+      "toastAvailable": "zerorgb {{version}} が利用可能です（設定 → 一般 → アプリのアップデート）",
+      "errors": {
+        "not_configured": "このビルドではアップデートが設定されていません。",
+        "network": "アップデートサーバーに接続できませんでした。",
+        "updater": "アップデーターを起動できませんでした。",
+        "portable": "ポータブル版は自動更新できません。",
+        "no_update": "先にアップデートを確認してください。",
+        "not_downloaded": "先にアップデートをダウンロードしてください。",
+        "internal": "内部エラーです。"
+      },
+      "autoDescription": "起動後にバックグラウンドで新しいバージョンを確認します。",
+      "noNotes": "リリースノートはありません。",
+      "skipVersion": "このバージョンをスキップ",
+      "skippedNotice": "v{{version}} の更新通知はスキップされています。",
+      "clearSkipped": "解除"
+    },
+    "adminAutostart": {
+      "title": "権限と起動",
+      "description": "管理者権限（CPU 温度とマザーボードのファンセンサー用）および Windows サインイン時の自動起動を設定します。",
+      "statusElevated": "管理者",
+      "statusStandard": "標準",
+      "runAsAdmin": "管理者として実行",
+      "runAsAdminDescription": "ZeroRGB の起動時に UAC で自動的に管理者権限を取得します（PawnIO の CPU・マザーボードセンサーに必要）。",
+      "relaunchHint": "現在 ZeroRGB は管理者権限なしで実行されています。",
+      "relaunchNow": "管理者として再起動",
+      "autostart": "ログイン時に起動",
+      "autostartDescription": "サインイン時にシステムトレイへ最小化して起動し、アクティブなプロファイルを適用します。",
+      "methodRegistry": "レジストリ",
+      "methodTask": "タスク スケジューラ（最上位の特権）",
+      "pawnioMissingHint": "PawnIO ドライバーがインストールされていません。CPU 温度、マザーボードファン、メモリ RGB 機能には PawnIO が必要です。",
+      "installPawnio": "PawnIO をインストール",
+      "installingPawnio": "PawnIO をインストール中…",
+      "pawnioInstalled": "PawnIO をインストールしました。センサー検出が自動的に更新されます。",
+      "pawnioInstalledReboot": "PawnIO をインストールしました。センサーを利用するにはシステムを再起動してください。"
+    },
     "groups": {
       "general": "一般",
       "data": "設定とデータ",
@@ -357,32 +484,6 @@
       "statusMissing": "未インストール",
       "statusNeedsAdmin": "管理者権限が必要",
       "releases": "リリースページ"
-    },
-    "appUpdate": {
-      "autoDescription": "起動後にバックグラウンドで新しいバージョンを確認します。",
-      "noNotes": "リリースノートはありません。",
-      "skipVersion": "このバージョンをスキップ",
-      "skippedNotice": "v{{version}} の更新通知はスキップされています。",
-      "clearSkipped": "解除"
-    },
-    "adminAutostart": {
-      "title": "Permissions & Startup",
-      "description": "Administrator privileges (for CPU temperature & motherboard fan sensors) and automatic launch at Windows sign-in.",
-      "statusElevated": "Administrator",
-      "statusStandard": "Standard",
-      "runAsAdmin": "Run as administrator",
-      "runAsAdminDescription": "Automatically elevate via UAC when starting ZeroRGB (required for PawnIO CPU and motherboard sensors).",
-      "relaunchHint": "ZeroRGB is currently running without administrator privileges.",
-      "relaunchNow": "Restart as administrator",
-      "autostart": "Launch at login",
-      "autostartDescription": "Start minimized to the system tray when signing in and apply the active profile.",
-      "methodRegistry": "Registry",
-      "methodTask": "Task Scheduler (Highest)",
-      "pawnioMissingHint": "PawnIO driver is not installed. CPU temperature, motherboard fan, and RAM RGB features require it.",
-      "installPawnio": "Install PawnIO",
-      "installingPawnio": "Installing PawnIO…",
-      "pawnioInstalled": "PawnIO installed. Sensor detection will refresh automatically.",
-      "pawnioInstalledReboot": "PawnIO installed. A system reboot is required before sensors become available."
     },
     "categories": {
       "general": "一般",
@@ -499,9 +600,11 @@
     "hue": "色相",
     "noEffects": "利用できるエフェクトがありません",
     "noDevices": "ライティング対応デバイスがありません。",
+    "applyAllSubtitle_one": "変更は {{count}} 台のデバイスに適用されます",
     "applyAllSubtitle_other": "変更は {{count}} 台のデバイスに適用されます",
     "wholeDevice": "デバイス全体",
     "targetScope": "適用範囲",
+    "dockTitle_one": "{{count}} 台のデバイスを編集",
     "dockTitle_other": "{{count}} 台のデバイスを編集",
     "offHint": "ライティングはオフです。「固定色」または「エフェクト」を選ぶとオンになります。",
     "color": "色",
@@ -604,10 +707,13 @@
   },
   "fans": {
     "empty": "ファンチャンネルがありません",
+    "channelCount_one": "{{count}} 基のファン",
     "channelCount_other": "{{count}} 基のファン",
+    "applyAllSubtitle_one": "変更は {{count}} 基のファンに適用されます",
     "applyAllSubtitle_other": "変更は {{count}} 基のファンに適用されます",
     "liveStatus": "リアルタイム状態",
     "temperatureSensors": "温度センサー",
+    "dockTitle_one": "{{count}} 基のファンを編集",
     "dockTitle_other": "{{count}} 基のファンを編集",
     "mode": "ファンモード",
     "pump": "ポンプ",
@@ -641,13 +747,16 @@
   },
   "displays": {
     "empty": "ディスプレイがありません",
+    "displayCount_one": "{{count}} 台のディスプレイ",
     "displayCount_other": "{{count}} 台のディスプレイ",
+    "applyAllSubtitle_one": "変更は {{count}} 台のディスプレイに適用されます",
     "applyAllSubtitle_other": "変更は {{count}} 台のディスプレイに適用されます",
     "orientation": "取り付け向き",
     "orientationHint": "実際の取り付け向きに合わせて、ケース内で画面が正立するように調整します。プレビューは回転しません。",
     "hardwareLayers": "ハードウェアレイヤー",
     "hardwareLayersLabel": "ハードウェアレイヤー（背景動画＋ウィジェット重ね合わせ）",
     "hardwareLayersHint": "背景（画像または動画）と透過ウィジェットを別々のハードウェアレイヤーで合成し、値更新時の背景再エンコードを省きます。",
+    "dockTitle_one": "{{count}} 台のディスプレイを編集",
     "dockTitle_other": "{{count}} 台のディスプレイを編集",
     "shapeCircle": "円形",
     "shapeRect": "矩形",
@@ -906,6 +1015,71 @@
     "saving": "保存中…"
   },
   "errors": {
+    "code": {
+      "not_found": "見つかりません：{{detail}}",
+      "invalid_argument": "無効な引数です：{{detail}}",
+      "unsupported": "サポートされていない操作です：{{detail}}",
+      "permission_denied": "権限がありません：{{detail}}",
+      "internal": "内部エラー：{{detail}}"
+    },
+    "admin": {
+      "uacCancelled": "管理者権限への昇格がキャンセルされました。",
+      "relaunchFailed": "管理者としての再起動に失敗しました（{{detail}}）。"
+    },
+    "autostart": {
+      "requiresAdmin": "管理者権限での自動起動を有効にする前に、管理者として再起動してください。",
+      "taskCreateFailed": "自動起動のスケジュールタスクの作成に失敗しました（{{detail}}）。",
+      "taskDeleteFailed": "自動起動のスケジュールタスクの削除に失敗しました（{{detail}}）。",
+      "registryFailed": "スタートアップのレジストリ項目の更新に失敗しました（{{detail}}）。"
+    },
+    "pawnio": {
+      "releaseLookupFailed": "最新の PawnIO リリース確認に失敗しました（{{detail}}）。{{url}} から手動でダウンロードできます。",
+      "downloadFailed": "PawnIO インストーラーのダウンロードに失敗しました（{{detail}}）。{{url}} から手動でダウンロードできます。",
+      "checksumMismatch": "PawnIO インストーラーの SHA256 検証に失敗しました。{{url}} から手動でダウンロードできます。",
+      "signatureInvalid": "PawnIO インストーラーの署名検証に失敗しました（{{detail}}）。{{url}} から手動でダウンロードできます。",
+      "installFailed": "PawnIO のインストールに失敗しました（{{detail}}）。"
+    },
+    "profile": {
+      "notFound": "プロファイルが見つかりません（{{id}}）。",
+      "emptyName": "プロファイル名は空にできません。",
+      "cannotDeleteDefault": "内蔵のデフォルトプロファイルは削除できません。",
+      "invalidFormat": "プロファイルファイルが無効です（{{detail}}）。"
+    },
+    "config": {
+      "invalidFormat": "設定ファイルが無効です（{{detail}}）。",
+      "dirUnavailable": "設定ディレクトリを特定できません。",
+      "ioFailed": "設定ファイルの操作に失敗しました（{{detail}}）。"
+    },
+    "settings": {
+      "logDirUnavailable": "ログディレクトリを特定できません。",
+      "openDirFailed": "フォルダー {{path}} を開けません（{{detail}}）。",
+      "createDirFailed": "フォルダー {{path}} を作成できません（{{detail}}）。",
+      "invalidLanguage": "無効な言語タグです：{{tag}}。",
+      "regionPickerFailed": "領域ピッカーを開けません（{{detail}}）。"
+    },
+    "runtime": {
+      "unavailable": "ランタイムが実行されていません。",
+      "shutDown": "ランタイムは終了しました。",
+      "unexpectedResponse": "ランタイムから予期しない応答が返されました。",
+      "effectRegistryUnavailable": "エフェクトレジストリを利用できません。"
+    },
+    "display": {
+      "notFound": "ディスプレイが見つかりません（{{device}}#{{display}}）。",
+      "renderFailed": "ディスプレイプレビューの描画に失敗しました（{{detail}}）。"
+    },
+    "device": {
+      "notFound": "デバイスが見つかりません（{{id}}）。",
+      "readColorsFailed": "ゾーンの色の読み取りに失敗しました（{{detail}}）。"
+    },
+    "mqtt": {
+      "invalidConfig": "MQTT 設定が無効です（{{detail}}）。"
+    },
+    "http": {
+      "invalidConfig": "HTTP API 設定が無効です（{{detail}}）。"
+    },
+    "openrgb": {
+      "invalidConfig": "OpenRGB サーバー設定が無効です（{{detail}}）。"
+    },
     "html": {
       "configUnavailable": "設定ディレクトリが利用できません。",
       "unsafePath": "安全でないアセットパスが拒否されました。",
