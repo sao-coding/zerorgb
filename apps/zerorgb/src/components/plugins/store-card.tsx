@@ -14,12 +14,15 @@ export function StoreCard({
   error,
   onInstall,
   onOpen,
+  disabled,
 }: {
   entry: StoreEntry;
   busy?: Busy;
   error?: string;
   onInstall: (update: boolean) => void;
   onOpen: () => void;
+  /** Block install / update, e.g. while a batch install is running. */
+  disabled?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const name = entryName(entry, i18n.language);
@@ -38,7 +41,7 @@ export function StoreCard({
     );
   } else if (entry.update_available && !incompatible) {
     action = (
-      <Button size="sm" onClick={() => onInstall(true)}>
+      <Button size="sm" disabled={disabled} onClick={() => onInstall(true)}>
         <RefreshCw /> {t("plugins.store.update")}
       </Button>
     );
@@ -46,7 +49,7 @@ export function StoreCard({
     action = <Badge variant="secondary">{t("plugins.store.installedBadge")}</Badge>;
   } else {
     action = (
-      <Button size="sm" disabled={!!incompatible} onClick={() => onInstall(false)}>
+      <Button size="sm" disabled={disabled || !!incompatible} onClick={() => onInstall(false)}>
         <Download /> {t(error ? "plugins.store.retry" : "plugins.store.install")}
       </Button>
     );

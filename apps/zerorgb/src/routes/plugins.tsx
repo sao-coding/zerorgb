@@ -19,14 +19,18 @@ import { errorMessage, execute } from "@/lib/api";
 import { refreshCatalog } from "@/lib/i18n";
 import { refreshDevices } from "@/store/app-store";
 
-export const Route = createFileRoute("/plugins")({ component: PluginsPage });
-
 type Tab = "installed" | "store" | "widgets" | "designs" | "updates";
+
+export const Route = createFileRoute("/plugins")({
+  component: PluginsPage,
+  validateSearch: (search: Record<string, unknown>): { tab?: "store" } =>
+    search.tab === "store" ? { tab: "store" } : {},
+});
 
 function PluginsPage() {
   const { t } = useTranslation();
   const store = usePluginStore();
-  const [tab, setTab] = useState<Tab>("installed");
+  const [tab, setTab] = useState<Tab>(Route.useSearch().tab ?? "installed");
   const updateCount = store.view?.updates.length ?? 0;
   const recommended = store.view?.recommendations.length ?? 0;
 

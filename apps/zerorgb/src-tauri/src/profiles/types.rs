@@ -99,6 +99,23 @@ pub struct AutoProfileRule {
     pub profile_id: String,
 }
 
+/// The first-run guide: the step to resume at and whether it was finished or skipped.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Onboarding {
+    pub completed: bool,
+    pub step: OnboardingStep,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OnboardingStep {
+    #[default]
+    Detect,
+    Plugins,
+    Finish,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ConfigFile {
     pub format: String,
@@ -143,6 +160,10 @@ pub struct ConfigFile {
     /// One-time migration marker for auto-saving into the active profile.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub profiles_autosave: Option<u32>,
+    /// First-run guide state. Filled on load: pending on a fresh install, completed otherwise.
+    /// Never imported from another config file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub onboarding: Option<Onboarding>,
 }
 
 #[allow(
@@ -172,6 +193,7 @@ impl Default for ConfigFile {
             run_as_admin: false,
             skipped_update_version: None,
             profiles_autosave: None,
+            onboarding: None,
         }
     }
 }

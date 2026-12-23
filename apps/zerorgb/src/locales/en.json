@@ -1092,5 +1092,56 @@
       "engineVerifyFailed": "HTML render engine signature verification failed.",
       "engineInstallFailed": "Failed to install HTML render engine."
     }
+  },
+  "onboarding": {
+    "title": "Setup guide",
+    "settingsHint": "Detect devices, install their plugins and light them up.",
+    "runAgain": "Run setup guide again",
+    "skip": "Skip",
+    "back": "Back",
+    "next": "Continue",
+    "later": "Later",
+    "rescan": "Rescan",
+    "openStore": "Open the store",
+    "noDevices": "No supported devices found",
+    "vendorTip": "Close other lighting software (Armoury Crate, iCUE, L-Connect…), then rescan.",
+    "steps": {
+      "detect": "Detect devices",
+      "plugins": "Install plugins",
+      "finish": "Turn on the lights"
+    },
+    "detect": {
+      "title": "Devices found",
+      "hint": "Devices that need a plugin are named from the plugin store.",
+      "scanning": "Looking for devices…",
+      "ready": "Ready",
+      "needsPlugin": "Needs a plugin"
+    },
+    "plugins": {
+      "title": "Plugins for your devices",
+      "hint": "Install the plugins that drive your devices.",
+      "include": "Include {{name}}",
+      "installAll_one": "Install {{count}} plugin",
+      "installAll_other": "Install {{count}} plugins",
+      "progress": "Installing {{current}} of {{total}}…",
+      "nothing": "Nothing to install for your devices",
+      "offlineHint": "Check your network connection, or continue and install plugins later."
+    },
+    "finish": {
+      "title": "Turn on the lights",
+      "hint": "Pick a colour and apply it to every device with lighting.",
+      "color": "Colour",
+      "apply": "Apply colour",
+      "noLights": "No device with lighting is ready yet.",
+      "question": "Are your lights on?",
+      "yes": "Yes, they are",
+      "no": "No"
+    },
+    "tips": {
+      "title": "If the lights stay off",
+      "pawnio": "For RAM RGB, check PawnIO in Settings.",
+      "store": "Look for your device's plugin in the store.",
+      "openSettings": "Open Settings"
+    }
   }
 }

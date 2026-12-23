@@ -1092,5 +1092,55 @@
       "engineVerifyFailed": "HTML 繪製引擎數位簽章驗證失敗。",
       "engineInstallFailed": "安裝 HTML 繪製引擎失敗。"
     }
+  },
+  "onboarding": {
+    "title": "設定引導",
+    "settingsHint": "偵測裝置、安裝對應外掛並點亮燈效。",
+    "runAgain": "重新執行設定引導",
+    "skip": "略過",
+    "back": "上一步",
+    "next": "繼續",
+    "later": "稍後再說",
+    "rescan": "重新掃描",
+    "openStore": "前往商店",
+    "noDevices": "找不到支援的裝置",
+    "vendorTip": "關閉其他燈效軟體（Armoury Crate、iCUE、L-Connect…）後重新掃描。",
+    "steps": {
+      "detect": "偵測裝置",
+      "plugins": "安裝外掛",
+      "finish": "點亮燈光"
+    },
+    "detect": {
+      "title": "找到的裝置",
+      "hint": "需要外掛的裝置，名稱來自外掛商店。",
+      "scanning": "正在尋找裝置…",
+      "ready": "可使用",
+      "needsPlugin": "需要外掛"
+    },
+    "plugins": {
+      "title": "適用於你裝置的外掛",
+      "hint": "安裝驅動這些裝置的外掛。",
+      "include": "包含 {{name}}",
+      "installAll_other": "安裝 {{count}} 個外掛",
+      "progress": "正在安裝第 {{current}} 個，共 {{total}} 個…",
+      "nothing": "你的裝置沒有需要安裝的外掛",
+      "offlineHint": "請檢查網路連線，或先繼續，之後再安裝外掛。"
+    },
+    "finish": {
+      "title": "點亮燈光",
+      "hint": "選一個顏色，套用到所有支援燈效的裝置。",
+      "color": "顏色",
+      "apply": "套用顏色",
+      "noLights": "目前還沒有可控制燈效的裝置。",
+      "question": "燈有亮嗎？",
+      "yes": "有，亮了",
+      "no": "沒有"
+    },
+    "tips": {
+      "title": "如果燈沒有亮",
+      "pawnio": "若是記憶體燈效，請到設定中確認 PawnIO。",
+      "store": "到商店尋找你的裝置適用的外掛。",
+      "openSettings": "開啟設定"
+    }
   }
 }

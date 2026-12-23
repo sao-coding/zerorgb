@@ -886,3 +886,13 @@ export interface AppUpdateProgress {
   downloaded: number;
   total: number | null;
 }
+
+export type OnboardingStep = "detect" | "plugins" | "finish";
+export interface Onboarding {
+  completed: boolean;
+  step: OnboardingStep;
+}
+export interface OnboardingView extends Onboarding {
+  /** The app was started with `--minimized`. */
+  minimized: boolean;
+}

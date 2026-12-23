@@ -196,6 +196,8 @@ pub fn run() {
             commands::store::store_uninstall_design,
             commands::store::store_get_settings,
             commands::store::store_set_settings,
+            commands::app_settings::get_onboarding,
+            commands::app_settings::set_onboarding,
             commands::app_settings::get_app_settings,
             commands::app_settings::update_app_settings,
             commands::app_settings::get_auto_profile_config,
@@ -230,6 +232,7 @@ pub fn run() {
             commands::html_widgets::html_engine_status,
             commands::html_widgets::html_engine_download,
         ])
+        .manage(commands::app_settings::LaunchedMinimized(minimized))
         .setup(move |app| {
             let (runtime, startup_error) = match Runtime::start(RuntimeConfig::from_env()) {
                 Ok(rt) => (Some(rt), None),

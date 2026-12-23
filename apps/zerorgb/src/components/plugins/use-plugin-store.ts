@@ -27,7 +27,7 @@ import { storeErrorText } from "./store-utils";
 export type Busy = "install" | "update" | "uninstall";
 
 /** State shared by the Installed / Store / Widgets / Designs / Updates tabs of the Store page. */
-export function usePluginStore() {
+export function usePluginStore({ autoLoad = true }: { autoLoad?: boolean } = {}) {
   const { t } = useTranslation();
   const [plugins, setPlugins] = useState<PluginSummary[]>([]);
   const [sources, setSources] = useState<StoreInstalled[]>([]);
@@ -85,13 +85,13 @@ export function usePluginStore() {
   useEffect(() => {
     alive.current = true;
     void loadLocal().catch((e) => notify.error(errorMessage(e)));
-    void loadIndex(false);
+    if (autoLoad) void loadIndex(false);
     const unlisten = onStoreEvent(() => void loadIndex(false));
     return () => {
       alive.current = false;
       void unlisten.then((u) => u());
     };
-  }, [loadLocal, loadIndex]);
+  }, [loadLocal, loadIndex, autoLoad]);
 
   const afterChange = useCallback(async () => {
     await loadLocal().catch(() => {});
