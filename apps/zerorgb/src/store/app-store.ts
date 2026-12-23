@@ -22,6 +22,10 @@ export interface AppState {
   setProfiles: (active: string | null, profiles: ProfileMeta[]) => void;
 }
 
+/** Number of changes that devices reported, and its value at the last one of each device. */
+let changes = 0;
+const changedAt = new Map<string, number>();
+
 export const useAppStore = create<AppState>((set) => ({
   devices: [],
   effects: [],
@@ -34,20 +38,35 @@ export const useAppStore = create<AppState>((set) => ({
   languages: [],
 
   setDevices: (devices) => set({ devices, loaded: true }),
-  upsertDevice: (d) =>
+  upsertDevice: (d) => {
+    changedAt.set(d.info.id, ++changes);
     set((s) =>
       s.devices.some((x) => x.info.id === d.info.id)
         ? { devices: s.devices.map((x) => (x.info.id === d.info.id ? d : x)) }
         : { devices: [...s.devices, d] },
-    ),
+    );
+  },
   setProfiles: (activeProfile, profiles) => set({ activeProfile, profiles }),
 }));
 
 export const selectDevice = (id: string) => (s: AppState) => s.devices.find((d) => d.info.id === id);
 
+/**
+ * The device list from the backend. A device that reported a change while the list was on its way
+ * stays as reported, because the list may be older.
+ */
+async function currentDevices(): Promise<DeviceSnapshot[]> {
+  const asked = changes;
+  const devices = await fetchDevices();
+  const known = useAppStore.getState().devices;
+  return devices.map((d) =>
+    (changedAt.get(d.info.id) ?? 0) > asked ? (known.find((k) => k.info.id === d.info.id) ?? d) : d,
+  );
+}
+
 export async function refreshDevices(): Promise<void> {
   try {
-    useAppStore.getState().setDevices(await fetchDevices());
+    useAppStore.getState().setDevices(await currentDevices());
   } catch {
     useAppStore.setState({ loaded: true });
   }
@@ -64,9 +83,9 @@ export async function refreshEffects(): Promise<void> {
 /** Refetch one device (after a failed write) so the UI reverts to the real state. */
 export async function refreshDevice(id: string): Promise<void> {
   try {
-    const d = (await fetchDevices()).find((x) => x.info.id === id);
+    const d = (await currentDevices()).find((x) => x.info.id === id);
     if (d) useAppStore.getState().upsertDevice(d);
-    else useAppStore.getState().setDevices(await fetchDevices());
+    else useAppStore.getState().setDevices(await currentDevices());
   } catch {
     /* ignore */
   }
