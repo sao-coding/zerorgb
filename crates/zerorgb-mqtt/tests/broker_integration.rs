@@ -134,8 +134,12 @@ fn start_in_process_broker() -> u16 {
     port
 }
 
+/// The built-in broker is one per process, and a manager without it stops it: one test at a time.
+static ONE_AT_A_TIME: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn end_to_end_broker_lights_rate_limit_readback_and_discovery() {
+    let _turn = ONE_AT_A_TIME.lock().await;
     let port = start_in_process_broker();
 
     let base_cfg = MqttConfig {
@@ -359,6 +363,7 @@ const PCDOCK_CONFIG: &str = r#"{"name":"PC Dock Monitor Stand Light","unique_id"
 /// discovers it and commands it (color + the device's own effect) through the same broker.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn builtin_broker_discovers_three_level_device_and_commands_it() {
+    let _turn = ONE_AT_A_TIME.lock().await;
     zerorgb_mqtt::broker::set_launcher(zerorgb_mqtt::broker::Launcher {
         program: env!("CARGO_BIN_EXE_zerorgb-mqtt-broker").into(),
         args: vec![],
