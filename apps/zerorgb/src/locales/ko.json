@@ -1092,5 +1092,56 @@
       "engineVerifyFailed": "HTML 렌더링 엔진 서명 검증에 실패했습니다.",
       "engineInstallFailed": "HTML 렌더링 엔진을 설치하지 못했습니다."
     }
+  },
+  "onboarding": {
+    "title": "설정 가이드",
+    "settingsHint": "장치를 감지하고 플러그인을 설치해 조명을 켭니다.",
+    "runAgain": "설정 가이드 다시 실행",
+    "skip": "건너뛰기",
+    "back": "이전",
+    "next": "계속",
+    "later": "나중에",
+    "rescan": "다시 검색",
+    "openStore": "스토어 열기",
+    "noDevices": "지원되는 장치를 찾지 못했습니다",
+    "vendorTip": "다른 조명 소프트웨어(Armoury Crate, iCUE, L-Connect…)를 종료한 뒤 다시 검색하세요.",
+    "steps": {
+      "detect": "장치 감지",
+      "plugins": "플러그인 설치",
+      "finish": "조명 켜기"
+    },
+    "detect": {
+      "title": "찾은 장치",
+      "hint": "플러그인이 필요한 장치의 이름은 플러그인 스토어에서 가져옵니다.",
+      "scanning": "장치를 찾는 중…",
+      "ready": "준비됨",
+      "needsPlugin": "플러그인 필요"
+    },
+    "plugins": {
+      "title": "내 장치용 플러그인",
+      "hint": "장치를 제어하는 플러그인을 설치하세요.",
+      "include": "{{name}} 포함",
+      "installAll_one": "플러그인 {{count}}개 설치",
+      "installAll_other": "플러그인 {{count}}개 설치",
+      "progress": "{{total}}개 중 {{current}}번째 설치 중…",
+      "nothing": "장치에 설치할 플러그인이 없습니다",
+      "offlineHint": "네트워크 연결을 확인하거나, 계속 진행한 뒤 나중에 플러그인을 설치하세요."
+    },
+    "finish": {
+      "title": "조명 켜기",
+      "hint": "색을 골라 조명이 있는 모든 장치에 적용하세요.",
+      "color": "색상",
+      "apply": "색상 적용",
+      "noLights": "아직 준비된 조명 장치가 없습니다.",
+      "question": "조명이 켜졌나요?",
+      "yes": "네, 켜졌어요",
+      "no": "아니요"
+    },
+    "tips": {
+      "title": "조명이 켜지지 않으면",
+      "pawnio": "RAM RGB라면 설정에서 PawnIO를 확인하세요.",
+      "store": "스토어에서 장치용 플러그인을 찾아보세요.",
+      "openSettings": "설정 열기"
+    }
   }
 }

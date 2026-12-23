@@ -1092,5 +1092,56 @@
       "engineVerifyFailed": "Signaturprüfung der HTML-Render-Engine fehlgeschlagen.",
       "engineInstallFailed": "Installation der HTML-Render-Engine fehlgeschlagen."
     }
+  },
+  "onboarding": {
+    "title": "Einrichtungsassistent",
+    "settingsHint": "Geräte erkennen, passende Plugins installieren und die Beleuchtung einschalten.",
+    "runAgain": "Einrichtungsassistent erneut starten",
+    "skip": "Überspringen",
+    "back": "Zurück",
+    "next": "Weiter",
+    "later": "Später",
+    "rescan": "Erneut suchen",
+    "openStore": "Store öffnen",
+    "noDevices": "Keine unterstützten Geräte gefunden",
+    "vendorTip": "Schließe andere Beleuchtungssoftware (Armoury Crate, iCUE, L-Connect…) und suche erneut.",
+    "steps": {
+      "detect": "Geräte erkennen",
+      "plugins": "Plugins installieren",
+      "finish": "Beleuchtung einschalten"
+    },
+    "detect": {
+      "title": "Gefundene Geräte",
+      "hint": "Geräte, die ein Plugin brauchen, werden nach dem Plugin-Store benannt.",
+      "scanning": "Suche nach Geräten…",
+      "ready": "Bereit",
+      "needsPlugin": "Plugin nötig"
+    },
+    "plugins": {
+      "title": "Plugins für deine Geräte",
+      "hint": "Installiere die Plugins, die deine Geräte ansteuern.",
+      "include": "{{name}} einbeziehen",
+      "installAll_one": "{{count}} Plugin installieren",
+      "installAll_other": "{{count}} Plugins installieren",
+      "progress": "Installiere {{current}} von {{total}}…",
+      "nothing": "Für deine Geräte gibt es nichts zu installieren",
+      "offlineHint": "Prüfe deine Netzwerkverbindung oder fahre fort und installiere Plugins später."
+    },
+    "finish": {
+      "title": "Beleuchtung einschalten",
+      "hint": "Wähle eine Farbe und wende sie auf alle Geräte mit Beleuchtung an.",
+      "color": "Farbe",
+      "apply": "Farbe anwenden",
+      "noLights": "Noch kein Gerät mit Beleuchtung bereit.",
+      "question": "Leuchtet es?",
+      "yes": "Ja",
+      "no": "Nein"
+    },
+    "tips": {
+      "title": "Wenn es dunkel bleibt",
+      "pawnio": "Für RAM-RGB prüfe PawnIO in den Einstellungen.",
+      "store": "Suche im Store nach einem Plugin für dein Gerät.",
+      "openSettings": "Einstellungen öffnen"
+    }
   }
 }

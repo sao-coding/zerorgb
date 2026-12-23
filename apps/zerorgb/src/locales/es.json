@@ -1092,5 +1092,56 @@
       "engineVerifyFailed": "Error al verificar la firma del motor de renderizado HTML.",
       "engineInstallFailed": "No se pudo instalar el motor de renderizado HTML."
     }
+  },
+  "onboarding": {
+    "title": "Asistente de configuración",
+    "settingsHint": "Detecta los dispositivos, instala sus plugins y enciende la iluminación.",
+    "runAgain": "Volver a ejecutar el asistente",
+    "skip": "Omitir",
+    "back": "Atrás",
+    "next": "Continuar",
+    "later": "Más tarde",
+    "rescan": "Volver a buscar",
+    "openStore": "Abrir la tienda",
+    "noDevices": "No se encontraron dispositivos compatibles",
+    "vendorTip": "Cierra otros programas de iluminación (Armoury Crate, iCUE, L-Connect…) y vuelve a buscar.",
+    "steps": {
+      "detect": "Detectar dispositivos",
+      "plugins": "Instalar plugins",
+      "finish": "Encender la iluminación"
+    },
+    "detect": {
+      "title": "Dispositivos encontrados",
+      "hint": "Los nombres de los dispositivos que necesitan un plugin provienen de la tienda de plugins.",
+      "scanning": "Buscando dispositivos…",
+      "ready": "Listo",
+      "needsPlugin": "Necesita un plugin"
+    },
+    "plugins": {
+      "title": "Plugins para tus dispositivos",
+      "hint": "Instala los plugins que controlan tus dispositivos.",
+      "include": "Incluir {{name}}",
+      "installAll_one": "Instalar {{count}} plugin",
+      "installAll_other": "Instalar {{count}} plugins",
+      "progress": "Instalando {{current}} de {{total}}…",
+      "nothing": "No hay nada que instalar para tus dispositivos",
+      "offlineHint": "Comprueba tu conexión de red, o continúa e instala los plugins más tarde."
+    },
+    "finish": {
+      "title": "Encender la iluminación",
+      "hint": "Elige un color y aplícalo a todos los dispositivos con iluminación.",
+      "color": "Color",
+      "apply": "Aplicar color",
+      "noLights": "Todavía no hay ningún dispositivo con iluminación listo.",
+      "question": "¿Se encendieron las luces?",
+      "yes": "Sí",
+      "no": "No"
+    },
+    "tips": {
+      "title": "Si las luces siguen apagadas",
+      "pawnio": "Para la RGB de la RAM, revisa PawnIO en Configuración.",
+      "store": "Busca el plugin de tu dispositivo en la tienda.",
+      "openSettings": "Abrir Configuración"
+    }
   }
 }

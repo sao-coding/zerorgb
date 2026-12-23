@@ -1128,5 +1128,58 @@
       "engineVerifyFailed": "Weryfikacja podpisu silnika renderowania HTML nie powiodła się.",
       "engineInstallFailed": "Nie udało się zainstalować silnika renderowania HTML."
     }
+  },
+  "onboarding": {
+    "title": "Kreator konfiguracji",
+    "settingsHint": "Wykryj urządzenia, zainstaluj dla nich wtyczki i włącz podświetlenie.",
+    "runAgain": "Uruchom kreator ponownie",
+    "skip": "Pomiń",
+    "back": "Wstecz",
+    "next": "Dalej",
+    "later": "Później",
+    "rescan": "Wyszukaj ponownie",
+    "openStore": "Otwórz sklep",
+    "noDevices": "Nie znaleziono obsługiwanych urządzeń",
+    "vendorTip": "Zamknij inne programy do podświetlenia (Armoury Crate, iCUE, L-Connect…) i wyszukaj ponownie.",
+    "steps": {
+      "detect": "Wykrywanie urządzeń",
+      "plugins": "Instalacja wtyczek",
+      "finish": "Włączenie podświetlenia"
+    },
+    "detect": {
+      "title": "Znalezione urządzenia",
+      "hint": "Nazwy urządzeń wymagających wtyczki pochodzą ze sklepu z wtyczkami.",
+      "scanning": "Wyszukiwanie urządzeń…",
+      "ready": "Gotowe",
+      "needsPlugin": "Wymaga wtyczki"
+    },
+    "plugins": {
+      "title": "Wtyczki dla Twoich urządzeń",
+      "hint": "Zainstaluj wtyczki, które sterują Twoimi urządzeniami.",
+      "include": "Uwzględnij {{name}}",
+      "installAll_one": "Zainstaluj {{count}} wtyczkę",
+      "installAll_few": "Zainstaluj {{count}} wtyczki",
+      "installAll_many": "Zainstaluj {{count}} wtyczek",
+      "installAll_other": "Zainstaluj {{count}} wtyczki",
+      "progress": "Instalowanie {{current}} z {{total}}…",
+      "nothing": "Nie ma nic do zainstalowania dla Twoich urządzeń",
+      "offlineHint": "Sprawdź połączenie sieciowe albo kontynuuj i zainstaluj wtyczki później."
+    },
+    "finish": {
+      "title": "Włączenie podświetlenia",
+      "hint": "Wybierz kolor i zastosuj go do wszystkich urządzeń z podświetleniem.",
+      "color": "Kolor",
+      "apply": "Zastosuj kolor",
+      "noLights": "Żadne urządzenie z podświetleniem nie jest jeszcze gotowe.",
+      "question": "Czy podświetlenie się włączyło?",
+      "yes": "Tak",
+      "no": "Nie"
+    },
+    "tips": {
+      "title": "Jeśli podświetlenie się nie włącza",
+      "pawnio": "W przypadku RGB pamięci RAM sprawdź PawnIO w Ustawieniach.",
+      "store": "Poszukaj wtyczki do swojego urządzenia w sklepie.",
+      "openSettings": "Otwórz Ustawienia"
+    }
   }
 }

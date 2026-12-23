@@ -1092,5 +1092,56 @@
       "engineVerifyFailed": "Échec de la vérification de signature du moteur de rendu HTML.",
       "engineInstallFailed": "Échec de l'installation du moteur de rendu HTML."
     }
+  },
+  "onboarding": {
+    "title": "Assistant de configuration",
+    "settingsHint": "Détecter les appareils, installer leurs plugins et allumer l’éclairage.",
+    "runAgain": "Relancer l’assistant de configuration",
+    "skip": "Passer",
+    "back": "Retour",
+    "next": "Continuer",
+    "later": "Plus tard",
+    "rescan": "Relancer la détection",
+    "openStore": "Ouvrir la boutique",
+    "noDevices": "Aucun appareil compatible trouvé",
+    "vendorTip": "Fermez les autres logiciels d’éclairage (Armoury Crate, iCUE, L-Connect…), puis relancez la détection.",
+    "steps": {
+      "detect": "Détecter les appareils",
+      "plugins": "Installer les plugins",
+      "finish": "Allumer l’éclairage"
+    },
+    "detect": {
+      "title": "Appareils trouvés",
+      "hint": "Les appareils qui ont besoin d’un plugin sont nommés d’après la boutique de plugins.",
+      "scanning": "Recherche d’appareils…",
+      "ready": "Prêt",
+      "needsPlugin": "Plugin requis"
+    },
+    "plugins": {
+      "title": "Plugins pour vos appareils",
+      "hint": "Installez les plugins qui pilotent vos appareils.",
+      "include": "Inclure {{name}}",
+      "installAll_one": "Installer {{count}} plugin",
+      "installAll_other": "Installer {{count}} plugins",
+      "progress": "Installation {{current}} sur {{total}}…",
+      "nothing": "Rien à installer pour vos appareils",
+      "offlineHint": "Vérifiez votre connexion réseau, ou continuez et installez les plugins plus tard."
+    },
+    "finish": {
+      "title": "Allumer l’éclairage",
+      "hint": "Choisissez une couleur et appliquez-la à tous les appareils dotés d’un éclairage.",
+      "color": "Couleur",
+      "apply": "Appliquer la couleur",
+      "noLights": "Aucun appareil avec éclairage n’est encore prêt.",
+      "question": "L’éclairage est-il allumé ?",
+      "yes": "Oui",
+      "no": "Non"
+    },
+    "tips": {
+      "title": "Si l’éclairage reste éteint",
+      "pawnio": "Pour la RGB de la RAM, vérifiez PawnIO dans les Paramètres.",
+      "store": "Cherchez le plugin de votre appareil dans la boutique.",
+      "openSettings": "Ouvrir les Paramètres"
+    }
   }
 }
