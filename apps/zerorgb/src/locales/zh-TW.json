@@ -1121,6 +1121,7 @@
       "title": "適用於你裝置的外掛",
       "hint": "安裝驅動這些裝置的外掛。",
       "include": "包含 {{name}}",
+      "installAll_one": "安裝 {{count}} 個外掛",
       "installAll_other": "安裝 {{count}} 個外掛",
       "progress": "正在安裝第 {{current}} 個，共 {{total}} 個…",
       "nothing": "你的裝置沒有需要安裝的外掛",

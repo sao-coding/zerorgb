@@ -1121,6 +1121,7 @@
       "title": "お使いのデバイス向けプラグイン",
       "hint": "デバイスを制御するプラグインをインストールします。",
       "include": "{{name}} を含める",
+      "installAll_one": "{{count}} 件のプラグインをインストール",
       "installAll_other": "{{count}} 件のプラグインをインストール",
       "progress": "{{total}} 件中 {{current}} 件目をインストール中…",
       "nothing": "お使いのデバイスに追加で必要なプラグインはありません",
