@@ -68,6 +68,15 @@ jobs:
             echo plugins=false >> "$GITHUB_OUTPUT"
           fi
 
+  platform-checks:
+    name: platform checks stay in platform files
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: bash tools/check-platform-cfg.sh
+
   frontend:
     name: frontend (oxfmt · oxlint · tsc · vitest · vite)
     needs: changes

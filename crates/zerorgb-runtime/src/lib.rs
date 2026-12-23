@@ -28,6 +28,7 @@ pub mod audio;
 mod display;
 mod h264;
 pub mod html_sidecar;
+mod platform;
 mod screen;
 pub use display::{
     build_html_context, default_widgets_dir, html_overlays, load_widget_pkg, preview_live_jpeg,
@@ -113,7 +114,7 @@ impl RuntimeConfig {
     /// `%APPDATA%\zerorgb\{plugins, state.json}`; virtual demo enabled if env `ZERORGB_DEMO=1`.
     ///
     /// Plugin dirs: `<exe dir>/plugins`, `%APPDATA%\zerorgb\plugins`, then each entry of the
-    /// `;`-separated env var `ZERORGB_PLUGIN_DIRS` (development).
+    /// env var `ZERORGB_PLUGIN_DIRS` (development; separated like `PATH`).
     pub fn from_env() -> Self {
         let data_dir = directories::BaseDirs::new().map_or_else(
             || PathBuf::from("zerorgb-data"),
@@ -127,13 +128,11 @@ impl RuntimeConfig {
             plugin_dirs.push(exe_dir.join("plugins"));
         }
         plugin_dirs.push(data_dir.join("plugins"));
-        if let Ok(extra) = std::env::var("ZERORGB_PLUGIN_DIRS") {
+        if let Some(extra) = std::env::var_os("ZERORGB_PLUGIN_DIRS") {
             plugin_dirs.extend(
-                extra
-                    .split(';')
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty())
-                    .map(PathBuf::from),
+                std::env::split_paths(&extra)
+                    .map(|dir| PathBuf::from(dir.to_string_lossy().trim()))
+                    .filter(|dir| !dir.as_os_str().is_empty()),
             );
         }
         Self {
@@ -409,7 +408,7 @@ impl Runtime {
         let (factories, summaries) = loader();
         let mut i2c_backends: Vec<Arc<dyn I2cBackend>> = Vec::new();
         if config.enable_gpu_i2c {
-            i2c_backends.push(Arc::new(zerorgb_transport::NvapiI2cBackend::new()));
+            i2c_backends.push(zerorgb_transport::default_gpu_i2c_backend());
         }
         let mut serial_backends: Vec<Arc<dyn SerialBackend>> = Vec::new();
         if config.enable_serial {
@@ -417,7 +416,7 @@ impl Runtime {
         }
         let mut smbus_backends: Vec<Arc<dyn SmbusBackend>> = Vec::new();
         if config.enable_smbus_ram {
-            smbus_backends.push(Arc::new(zerorgb_transport::PawnioSmbusBackend::new()));
+            smbus_backends.push(zerorgb_transport::default_smbus_backend());
         }
         Self::start_inner(
             config,
@@ -1422,8 +1421,7 @@ impl Manager {
                         );
                         self.inner.emit(Event::Alert {
                             level: AlertLevel::Warning,
-                            message: "RAM RGB control via PawnIO requires administrator privileges"
-                                .into(),
+                            message: platform::SMBUS_DENIED_ALERT.into(),
                         });
                     }
                 }
@@ -2002,7 +2000,7 @@ impl Manager {
                 tracing::warn!("{plugin}: cannot open {failing} ({err}); retrying every so often");
                 self.inner.emit(Event::Alert {
                     level: AlertLevel::Warning,
-                    message: format!("{plugin}: {failing} is in use by another program ({err})"),
+                    message: platform::device_denied_alert(plugin, failing, err),
                 });
             } else {
                 tracing::debug!(

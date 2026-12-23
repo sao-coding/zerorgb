@@ -1,5 +1,6 @@
 //! On-demand lifecycle and length-prefixed IPC client for `zerorgb-html-renderer`.
 
+use crate::platform;
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -16,16 +17,13 @@ use zerorgb_html::{
     AnimationPlan, Diagnostic, RgbaImage, TemplateContext, UsedVars, WidgetPackage,
 };
 
+pub use crate::platform::RENDERER_EXE_NAME;
+
 /// Stop the idle renderer process 60 s after no HTML widget is active.
 pub const IDLE_TIMEOUT: Duration = Duration::from_secs(60);
 
 const BASE_BACKOFF: Duration = Duration::from_millis(250);
 const MAX_BACKOFF: Duration = Duration::from_secs(30);
-
-#[cfg(windows)]
-const RENDERER_EXE_NAME: &str = "zerorgb-html-renderer.exe";
-#[cfg(not(windows))]
-const RENDERER_EXE_NAME: &str = "zerorgb-html-renderer";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HtmlEngineStatus {
@@ -129,12 +127,7 @@ fn probe_exe_version(path: &Path) -> Option<String> {
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        cmd.creation_flags(CREATE_NO_WINDOW);
-    }
+    platform::without_console(&mut cmd);
     let version = cmd.output().ok().and_then(|out| {
         if !out.status.success() {
             return None;
@@ -175,52 +168,6 @@ pub fn find_renderer_exe() -> Option<PathBuf> {
         }
     }
     local.or(sibling)
-}
-
-#[cfg(windows)]
-mod job {
-    use std::os::windows::io::AsRawHandle;
-    use std::process::Child;
-    use std::sync::OnceLock;
-    use windows::Win32::Foundation::HANDLE;
-    use windows::Win32::System::JobObjects::{
-        AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation,
-        SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
-        JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
-    };
-
-    fn job_handle() -> Option<usize> {
-        static JOB: OnceLock<Option<usize>> = OnceLock::new();
-        *JOB.get_or_init(|| unsafe {
-            let h = CreateJobObjectW(None, None).ok()?;
-            let mut info = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
-            info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-            let ok = SetInformationJobObject(
-                h,
-                JobObjectExtendedLimitInformation,
-                std::ptr::addr_of!(info).cast(),
-                std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
-            )
-            .is_ok();
-            ok.then_some(h.0 as usize)
-        })
-    }
-
-    pub fn assign(child: &Child) -> bool {
-        let Some(h) = job_handle() else {
-            return false;
-        };
-        unsafe {
-            AssignProcessToJobObject(HANDLE(h as *mut _), HANDLE(child.as_raw_handle())).is_ok()
-        }
-    }
-}
-
-#[cfg(not(windows))]
-mod job {
-    pub fn assign(_child: &std::process::Child) -> bool {
-        false
-    }
 }
 
 struct RunningChild {
@@ -408,20 +355,14 @@ impl HtmlSidecar {
             cmd.stdin(Stdio::piped())
                 .stdout(Stdio::piped())
                 .stderr(Stdio::null());
-            #[cfg(windows)]
-            {
-                use std::os::windows::process::CommandExt;
-                const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-                const BELOW_NORMAL_PRIORITY_CLASS: u32 = 0x0000_4000;
-                cmd.creation_flags(CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS);
-            }
+            platform::in_background(&mut cmd);
             let mut child = cmd.spawn().map_err(|e| {
                 st.failures = st.failures.saturating_add(1);
                 st.backoff_until = Some(Instant::now() + backoff_duration(st.failures));
                 SidecarError::Io(format!("spawn {}: {e}", exe_path.display()))
             })?;
-            if !job::assign(&child) {
-                tracing::debug!("html renderer: job object unavailable");
+            if !platform::end_with_this_process(&child) {
+                tracing::debug!("html renderer: cannot tie its lifetime to this process");
             }
             let stdin_raw = child
                 .stdin

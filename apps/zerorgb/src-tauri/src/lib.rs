@@ -4,6 +4,7 @@ mod http_api;
 mod i18n;
 mod mqtt;
 mod openrgb;
+mod platform;
 mod profiles;
 mod state;
 mod system;

@@ -6,16 +6,16 @@ use std::time::{Duration, Instant};
 use zerorgb_core::sensor::{
     keys, SensorReading, SensorSnapshot, SensorSource, SensorUnit, SourceStatus,
 };
-use zerorgb_transport::PawnioCpuTemp;
+use zerorgb_transport::{CpuTempReader, SENSOR_DRIVER};
 
-/// How long to wait before trying to open PawnIO again after a failure.
+/// How long to wait before trying to open the reader again after a failure.
 const RETRY_AFTER: Duration = Duration::from_secs(30);
 /// Consecutive failed reads before the reader is dropped and reopened.
 const MAX_READ_FAILURES: u32 = 5;
 
 #[derive(Default)]
 pub struct CpuTempSource {
-    reader: Option<PawnioCpuTemp>,
+    reader: Option<CpuTempReader>,
     next_open: Option<Instant>,
     failures: u32,
     /// Last reason that was logged, so a permanent failure is reported once.
@@ -32,9 +32,9 @@ impl CpuTempSource {
         if self.reader.is_some() || self.next_open.is_some_and(|t| now < t) {
             return;
         }
-        match PawnioCpuTemp::open() {
+        match CpuTempReader::open() {
             Ok(r) => {
-                tracing::info!("CPU temperature via PawnIO ({})", r.name());
+                tracing::info!("CPU temperature via {SENSOR_DRIVER} ({})", r.name());
                 self.reader = Some(r);
                 self.failures = 0;
                 self.last_error = None;

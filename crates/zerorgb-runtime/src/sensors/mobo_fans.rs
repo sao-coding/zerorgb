@@ -4,16 +4,16 @@
 
 use std::time::{Duration, Instant};
 use zerorgb_core::sensor::{SensorReading, SensorSnapshot, SensorSource, SensorUnit, SourceStatus};
-use zerorgb_transport::PawnioMoboFans;
+use zerorgb_transport::{MoboFansReader, SENSOR_DRIVER};
 
-/// How long to wait before trying to open PawnIO again after a failure.
+/// How long to wait before trying to open the reader again after a failure.
 const RETRY_AFTER: Duration = Duration::from_secs(30);
 /// Consecutive failed reads before the reader is dropped and reopened.
 const MAX_READ_FAILURES: u32 = 5;
 
 #[derive(Default)]
 pub struct MoboFanSource {
-    reader: Option<PawnioMoboFans>,
+    reader: Option<MoboFansReader>,
     next_open: Option<Instant>,
     failures: u32,
     /// Inputs that have reported a non-zero speed since the reader opened. Only these are
@@ -33,9 +33,9 @@ impl MoboFanSource {
         if self.reader.is_some() || self.next_open.is_some_and(|t| now < t) {
             return;
         }
-        match PawnioMoboFans::open() {
+        match MoboFansReader::open() {
             Ok(r) => {
-                tracing::info!("motherboard fans via PawnIO ({})", r.chip_name());
+                tracing::info!("motherboard fans via {SENSOR_DRIVER} ({})", r.chip_name());
                 self.reader = Some(r);
                 self.failures = 0;
                 self.seen.clear();

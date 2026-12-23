@@ -550,14 +550,9 @@ fn dir_is_writable(dir: &std::path::Path) -> bool {
 }
 
 fn pick_engine_install_path() -> Result<PathBuf, ApiError> {
-    #[cfg(windows)]
-    let exe_name = "zerorgb-html-renderer.exe";
-    #[cfg(not(windows))]
-    let exe_name = "zerorgb-html-renderer";
-
     if let Some(sibling) = zerorgb_runtime::html_sidecar::sibling_engine_path() {
         if let Some(parent) = sibling.parent() {
-            if (super::app_update::is_portable() || sibling.is_file()) && dir_is_writable(parent) {
+            if (crate::platform::is_portable() || sibling.is_file()) && dir_is_writable(parent) {
                 return Ok(sibling);
             }
         }
@@ -569,7 +564,7 @@ fn pick_engine_install_path() -> Result<PathBuf, ApiError> {
             "local data directory unavailable",
         )
     })?;
-    Ok(dir.join(exe_name))
+    Ok(dir.join(zerorgb_runtime::html_sidecar::RENDERER_EXE_NAME))
 }
 
 #[tauri::command]

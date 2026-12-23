@@ -3,7 +3,7 @@
 //! * Installed (NSIS) build: check, download with progress, then "install and restart". The
 //!   running services are shut down through the normal shutdown path first, so plugins restore
 //!   their device state before the installer replaces the files.
-//! * Portable build (no `uninstall.exe` beside the executable, see [`is_portable`]): only
+//! * Portable build (no `uninstall.exe` beside the executable, see `platform::is_portable`): only
 //!   reports that a newer version exists, with a link to the release page. Never replaces files.
 //! * Until `plugins.updater.pubkey` in tauri.conf.json is a real key the updater is "not
 //!   configured" and the UI says so instead of failing.
@@ -14,6 +14,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
 use super::store::CmdError;
+use crate::platform;
 
 pub const APP_UPDATE_EVENT: &str = "zerorgb://app-update";
 /// Value of `plugins.updater.pubkey` in tauri.conf.json until the owner generates a key pair.
@@ -24,16 +25,6 @@ const RELEASES_URL: &str = "https://github.com/sao-coding/zerorgb/releases";
 pub struct AppUpdateState {
     found: Mutex<Option<Update>>,
     bytes: Mutex<Option<Vec<u8>>>,
-}
-
-/// Installed with the NSIS installer? That installer puts `uninstall.exe` into the install
-/// folder next to the executable; a portable zip never has it. Documented in
-/// docs/plugin-store.md.
-pub fn is_portable() -> bool {
-    std::env::current_exe()
-        .ok()
-        .and_then(|p| p.parent().map(|d| !d.join("uninstall.exe").is_file()))
-        .unwrap_or(true)
 }
 
 /// Has the owner replaced the placeholder updater key?
@@ -117,7 +108,7 @@ async fn available_async(update: &Update, downloaded: bool) -> AvailableUpdate {
 pub fn app_update_info(app: AppHandle, state: State<'_, crate::state::AppState>) -> AppUpdateInfo {
     AppUpdateInfo {
         current_version: app.package_info().version.to_string(),
-        portable: is_portable(),
+        portable: platform::is_portable(),
         configured: is_configured(&app),
         releases_url: RELEASES_URL.to_owned(),
         skipped_version: state.profiles.skipped_update_version(),
@@ -169,7 +160,7 @@ pub async fn app_update_download(
     app: AppHandle,
     state: State<'_, AppUpdateState>,
 ) -> Result<AvailableUpdate, CmdError> {
-    if is_portable() {
+    if platform::is_portable() {
         return Err(CmdError::new(
             "portable",
             "this is a portable copy: download the new version from the release page",
@@ -204,7 +195,7 @@ pub async fn app_update_install(
     app: AppHandle,
     state: State<'_, AppUpdateState>,
 ) -> Result<(), CmdError> {
-    if is_portable() {
+    if platform::is_portable() {
         return Err(CmdError::new(
             "portable",
             "portable copies are never replaced in place",

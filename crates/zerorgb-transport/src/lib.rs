@@ -6,6 +6,7 @@ pub mod cpu_temp;
 pub mod hid;
 pub mod i2c;
 pub mod pawnio;
+mod platform;
 pub mod serial;
 pub mod smbus;
 pub mod superio;
@@ -18,11 +19,14 @@ pub use composite::{CompositeBackend, CompositeUsbBackend};
 pub use hid::HidApiBackend;
 pub use i2c::{I2cSlave, I2cTransfer, NvapiI2cBackend, VirtualI2cBackend, VirtualI2cHandle};
 pub use pawnio::{PawnioCpuTemp, PawnioMoboFans, PawnioSmbusBackend};
+pub use platform::{
+    default_gpu_i2c_backend, default_smbus_backend, read_smbios_dimms, CpuTempReader,
+    MoboFansReader, SENSOR_DRIVER,
+};
 pub use serial::SerialPortBackend;
 pub use smbus::{
-    check_smbus_addr, parse_smbios_type17, read_smbios_dimms, SmbiosDimmInfo, SmbusBackend,
-    SmbusBus, SmbusBusInfo, SmbusSlave, SmbusTransfer, VirtualSmbusBackend, VirtualSmbusBus,
-    SMBUS_BLOCK_MAX,
+    check_smbus_addr, parse_smbios_type17, SmbiosDimmInfo, SmbusBackend, SmbusBus, SmbusBusInfo,
+    SmbusSlave, SmbusTransfer, VirtualSmbusBackend, VirtualSmbusBus, SMBUS_BLOCK_MAX,
 };
 pub use usb::NusbBackend;
 pub use virtual_dev::{VirtualBackend, VirtualDeviceSpec, VirtualHandle};

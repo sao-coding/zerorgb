@@ -1,6 +1,6 @@
 # Signals
 
-A signal is a live input that effects can read while rendering (today: the audio spectrum and the screen colors; later foreground app, sensors). Code lives in `crates/zerorgb-engine/src/signals.rs`; sources are registered by the runtime (`crates/zerorgb-runtime/src/audio.rs`).
+A signal is a live input that effects can read while rendering (today: the audio spectrum and the screen colors; later foreground app, sensors). Code lives in `crates/zerorgb-engine/src/signals.rs`; sources are registered by the runtime (`crates/zerorgb-runtime/src/audio/`).
 
 Rule: a signal is produced only while something subscribes to it. The first subscriber starts the source (thread, device); dropping the last `Subscription` joins the thread, releases the device and resets the value to zero. With no signal-using effect active, nothing runs.
 
@@ -46,7 +46,7 @@ sRGB average colors of the primary display, row-major, row 0 at the top. All bla
 captures or no source exists (non-Windows). `ScreenGrid::region(x0, y0, x1, y1)` averages a
 normalized screen rectangle, weighting cells by coverage.
 
-Source (`zerorgb-runtime/src/screen.rs`, Windows): DXGI Desktop Duplication of the primary output
+Source (`zerorgb-runtime/src/screen/windows.rs`, Windows): DXGI Desktop Duplication of the primary output
 (the one at the desktop origin). The capture thread runs only while subscribed and at most 60 times
 a second. Full frames never leave the GPU: each frame is copied into a texture with a mip chain, the
 GPU box-filters it to the largest level that still has at least one pixel per cell (120 x 67 on a

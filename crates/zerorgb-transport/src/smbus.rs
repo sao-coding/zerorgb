@@ -150,33 +150,6 @@ impl SmbiosDimmInfo {
     }
 }
 
-/// Read populated DIMM slots from the OS SMBIOS table without issuing any SMBus traffic.
-#[cfg(windows)]
-pub fn read_smbios_dimms() -> Vec<SmbiosDimmInfo> {
-    use windows_sys::Win32::System::SystemInformation::GetSystemFirmwareTable;
-    const RSMB: u32 = u32::from_be_bytes(*b"RSMB");
-
-    let needed = unsafe { GetSystemFirmwareTable(RSMB, 0, std::ptr::null_mut(), 0) };
-    if needed <= 8 {
-        return Vec::new();
-    }
-    let mut buf = vec![0u8; needed as usize];
-    let got = unsafe { GetSystemFirmwareTable(RSMB, 0, buf.as_mut_ptr(), needed) };
-    if got <= 8 {
-        return Vec::new();
-    }
-    buf.truncate(got as usize);
-    // RawSMBIOSData header: Used20CallingMethod(1), Major(1), Minor(1), DmiRevision(1), Length(4)
-    let table_len = u32::from_le_bytes([buf[4], buf[5], buf[6], buf[7]]) as usize;
-    let table = buf.get(8..8 + table_len).unwrap_or(&buf[8..]);
-    parse_smbios_type17(table)
-}
-
-#[cfg(not(windows))]
-pub fn read_smbios_dimms() -> Vec<SmbiosDimmInfo> {
-    Vec::new()
-}
-
 /// Parse SMBIOS Type 17 (Memory Device) entries from a raw SMBIOS table stream.
 pub fn parse_smbios_type17(table: &[u8]) -> Vec<SmbiosDimmInfo> {
     let mut out = Vec::new();

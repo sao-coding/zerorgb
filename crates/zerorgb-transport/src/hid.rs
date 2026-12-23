@@ -109,34 +109,8 @@ fn classify_hid_error(err: &hidapi::HidError) -> Error {
         if error.kind() == std::io::ErrorKind::NotFound {
             return Error::Disconnected;
         }
-        // ERROR_GEN_FAILURE ("a device attached to the system is not functioning"): the device
-        // refused or stalled one request (e.g. a keyboard busy writing its flash). It is still
-        // attached, so this is a failed transfer, not a disconnect.
-        #[cfg(windows)]
-        if error.raw_os_error() == Some(31) {
-            return Error::Transport(err.to_string());
-        }
-        #[cfg(windows)]
-        if matches!(
-            error.raw_os_error(),
-            Some(
-                2      // ERROR_FILE_NOT_FOUND
-                | 433  // ERROR_NO_SUCH_DEVICE
-                | 1167 // ERROR_DEVICE_NOT_CONNECTED
-            )
-        ) {
-            return Error::Disconnected;
-        }
-        #[cfg(any(target_os = "linux", target_os = "macos"))]
-        if matches!(
-            error.raw_os_error(),
-            Some(
-                5    // EIO
-                | 6  // ENXIO
-                | 19 // ENODEV
-            )
-        ) {
-            return Error::Disconnected;
+        if let Some(mapped) = crate::platform::map_hid_io_error(err, error) {
+            return mapped;
         }
     }
     let msg = err.to_string();

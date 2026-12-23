@@ -160,18 +160,15 @@ pub fn relaunch_as_admin(app: AppHandle) -> Result<()> {
 
 #[tauri::command]
 pub async fn install_pawnio() -> Result<InstallPawnioResult> {
-    let code = tauri::async_runtime::spawn_blocking(|| -> Result<u32> {
-        let installer = admin::download_pawnio_installer()?;
-        admin::run_pawnio_installer_elevated(&installer)
-    })
-    .await
-    .map_err(|e| {
-        internal_key(
-            "errors.pawnio.installFailed",
-            format!("PawnIO install task failed: {e}"),
-        )
-        .with_param("detail", e.to_string())
-    })??;
+    let code = tauri::async_runtime::spawn_blocking(admin::install_pawnio)
+        .await
+        .map_err(|e| {
+            internal_key(
+                "errors.pawnio.installFailed",
+                format!("PawnIO install task failed: {e}"),
+            )
+            .with_param("detail", e.to_string())
+        })??;
     Ok(InstallPawnioResult {
         reboot_required: code == 3010,
     })
