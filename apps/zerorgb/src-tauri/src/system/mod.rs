@@ -6,8 +6,9 @@ pub mod tray_i18n;
 
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::webview::NewWindowResponse;
 use tauri::{
-    AppHandle, Manager, Monitor, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow,
+    AppHandle, Manager, Monitor, PhysicalPosition, PhysicalSize, Url, WebviewUrl, WebviewWindow,
     WebviewWindowBuilder, WindowEvent, Wry,
 };
 use tauri_plugin_window_state::{AppHandleExt, StateFlags, WindowExt};
@@ -180,6 +181,25 @@ fn clamp_window_to_monitor(w: &WebviewWindow<Wry>) {
     }
 }
 
+/// Links to websites (`target="_blank"`) ask for a new window, which the webview does not open.
+/// Show them in the user's browser instead.
+fn open_in_browser(url: Url) {
+    if !is_website(&url) {
+        tracing::warn!("not opening {url}: not a website");
+        return;
+    }
+    // Starting the browser can take a while and this is the UI thread.
+    std::thread::spawn(move || {
+        if let Err(e) = open::that_detached(url.as_str()) {
+            tracing::error!("cannot open {url} in the browser: {e}");
+        }
+    });
+}
+
+fn is_website(url: &Url) -> bool {
+    matches!(url.scheme(), "https" | "http")
+}
+
 /// Show the window if it exists, otherwise create it. The window is destroyed on close so the
 /// WebView2 processes (~230 MB) are released while the app idles in the tray.
 pub fn open_window(app: &AppHandle) {
@@ -208,6 +228,10 @@ pub fn open_window(app: &AppHandle) {
         .inner_size(bounds.width, bounds.height)
         .min_inner_size(bounds.min_width, bounds.min_height)
         .position(bounds.x, bounds.y)
+        .on_new_window(|url, _| {
+            open_in_browser(url);
+            NewWindowResponse::Deny
+        })
         .build();
     match built {
         Ok(w) => {
@@ -355,6 +379,16 @@ pub fn init_logging() -> Option<tracing_appender::non_blocking::WorkerGuard> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_websites_go_to_the_browser() {
+        let website = |url| is_website(&Url::parse(url).unwrap());
+        assert!(website("https://github.com/sao-coding/zerorgb"));
+        assert!(website("http://127.0.0.1:8080/docs"));
+        assert!(!website("file:///C:/Windows/System32/calc.exe"));
+        assert!(!website("ms-settings:display"));
+        assert!(!website("about:blank"));
+    }
 
     #[test]
     fn default_window_bounds_uses_1280x800_on_large_display_and_clamps_laptops() {
