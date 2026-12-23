@@ -1,11 +1,11 @@
-//! `system:cpu.load`, `system:ram.load`, `system:ram.used_mb` through Win32 (no-op elsewhere).
+//! `system:cpu.load`, `system:ram.load`, `system:ram.used_mb` through Win32, or procfs on
+//! Linux.
 
 use std::time::Instant;
 use zerorgb_core::sensor::{keys, SensorReading, SensorSnapshot, SensorSource, SensorUnit};
 
 #[derive(Default)]
 pub struct SystemSource {
-    #[cfg_attr(not(windows), allow(dead_code))]
     prev: Option<(u64, u64)>,
 }
 
@@ -16,7 +16,6 @@ impl SystemSource {
 }
 
 /// CPU load in percent from two (idle, total) tick samples.
-#[cfg_attr(not(windows), allow(dead_code))]
 fn cpu_load(prev: (u64, u64), now: (u64, u64)) -> Option<f32> {
     let total = now.1.checked_sub(prev.1)?;
     let idle = now.0.checked_sub(prev.0)?;
@@ -24,6 +23,37 @@ fn cpu_load(prev: (u64, u64), now: (u64, u64)) -> Option<f32> {
         return None;
     }
     Some((total.saturating_sub(idle) as f64 / total as f64 * 100.0).clamp(0.0, 100.0) as f32)
+}
+
+/// (idle, total) ticks of all CPUs from `/proc/stat`.
+#[cfg(any(not(windows), test))]
+fn parse_proc_stat(text: &str) -> Option<(u64, u64)> {
+    // cpu user nice system idle iowait irq softirq steal [guest guest_nice: already in user/nice]
+    let ticks: Vec<u64> = text
+        .lines()
+        .next()?
+        .strip_prefix("cpu ")?
+        .split_whitespace()
+        .take(8)
+        .map_while(|v| v.parse().ok())
+        .collect();
+    let idle = ticks.get(3)? + ticks.get(4).unwrap_or(&0);
+    Some((idle, ticks.iter().sum()))
+}
+
+/// (total, available) memory in KiB from `/proc/meminfo`.
+#[cfg(any(not(windows), test))]
+fn parse_meminfo(text: &str) -> Option<(u64, u64)> {
+    let field = |name: &str| {
+        text.lines().find_map(|l| {
+            l.strip_prefix(name)?
+                .split_whitespace()
+                .next()?
+                .parse()
+                .ok()
+        })
+    };
+    Some((field("MemTotal:")?, field("MemAvailable:")?))
 }
 
 #[cfg(windows)]
@@ -107,21 +137,45 @@ impl SensorSource for SystemSource {
     }
 
     #[cfg(not(windows))]
-    fn poll(&mut self, _out: &mut SensorSnapshot) {
-        let _ = (
-            Instant::now(),
-            SensorReading {
-                value: 0.0,
-                unit: SensorUnit::Percent,
-                at: Instant::now(),
-            },
-        );
+    fn poll(&mut self, out: &mut SensorSnapshot) {
+        let at = Instant::now();
+        let mut put = |k: &str, value: f32, unit| {
+            out.readings
+                .insert(k.to_owned(), SensorReading { value, unit, at });
+        };
+        let read = |path| std::fs::read_to_string(path).unwrap_or_default();
+        if let Some(cur) = parse_proc_stat(&read("/proc/stat")) {
+            if let Some(load) = self.prev.and_then(|p| cpu_load(p, cur)) {
+                put(keys::CPU_LOAD, load, SensorUnit::Percent);
+            }
+            self.prev = Some(cur);
+        }
+        if let Some((total, available)) = parse_meminfo(&read("/proc/meminfo")) {
+            let used = total.saturating_sub(available);
+            let load = used as f64 / total.max(1) as f64 * 100.0;
+            put(keys::RAM_LOAD, load as f32, SensorUnit::Percent);
+            put(
+                keys::RAM_USED_MB,
+                (used / 1024) as f32,
+                SensorUnit::Megabytes,
+            );
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parses_procfs() {
+        let stat = "cpu  100 5 50 800 40 0 5 0 30 0\ncpu0 1 1 1 1 1 1 1 1 1 1\n";
+        assert_eq!(parse_proc_stat(stat), Some((840, 1000)));
+        assert_eq!(parse_proc_stat(""), None);
+        let mem = "MemTotal:       32768000 kB\nMemFree:  1 kB\nMemAvailable:   16384000 kB\n";
+        assert_eq!(parse_meminfo(mem), Some((32_768_000, 16_384_000)));
+        assert_eq!(parse_meminfo("MemTotal: 1 kB\n"), None);
+    }
 
     #[test]
     fn load_math() {

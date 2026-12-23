@@ -19,15 +19,16 @@ fn main() {
             continue;
         }
         println!(
-            "{:04x}:{:04x} {:?} {:?} serial={:?} driver={:?} port_chain={:?}",
+            "{:04x}:{:04x} {:?} {:?} serial={:?} port_chain={:?}",
             dev.vendor_id(),
             dev.product_id(),
             dev.manufacturer_string().unwrap_or(""),
             dev.product_string().unwrap_or(""),
             dev.serial_number(),
-            dev.driver(),
             dev.port_chain(),
         );
+        #[cfg(windows)]
+        println!("  driver={:?}", dev.driver());
         for i in dev.interfaces() {
             println!(
                 "  if#{} class={:02x}/{:02x}/{:02x} {:?}",

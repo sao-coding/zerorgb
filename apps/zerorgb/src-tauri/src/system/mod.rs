@@ -190,7 +190,7 @@ fn open_in_browser(url: Url) {
     }
     // Starting the browser can take a while and this is the UI thread.
     std::thread::spawn(move || {
-        if let Err(e) = open::that_detached(url.as_str()) {
+        if let Err(e) = crate::platform::open_website(&url) {
             tracing::error!("cannot open {url} in the browser: {e}");
         }
     });
@@ -335,7 +335,7 @@ pub fn build_tray(app: &tauri::App, locale: Option<&str>) -> tauri::Result<()> {
     Ok(())
 }
 
-/// App config dir: `%APPDATA%\zerorgb`.
+/// App config dir: `%APPDATA%\zerorgb`, `~/.config/zerorgb` on Linux.
 pub fn config_dir() -> Option<std::path::PathBuf> {
     Some(directories::BaseDirs::new()?.config_dir().join("zerorgb"))
 }
@@ -347,11 +347,12 @@ pub fn log_dir() -> Option<std::path::PathBuf> {
 
 /// Default log filter: info for every zerorgb crate (EnvFilter targets are module-path prefixes,
 /// so there is no wildcard; keep this list in step with the workspace crates), warn otherwise.
+/// zbus warns at every attempt to use a desktop service that is missing.
 const DEFAULT_LOG_FILTER: &str = "warn,zerorgb=info,zerorgb_api=info,zerorgb_core=info,\
 zerorgb_display=info,zerorgb_engine=info,zerorgb_http=info,zerorgb_mqtt=info,\
 zerorgb_nvapi_i2c=info,zerorgb_openrgb=info,zerorgb_pipe=info,zerorgb_plugin=info,\
 zerorgb_plugin_host=info,zerorgb_ram=info,zerorgb_runtime=info,zerorgb_transport=info,\
-zerorgb_app=info,zerorgb_lib=info";
+zerorgb_app=info,zerorgb_lib=info,zbus=error";
 
 /// Log to `%APPDATA%\zerorgb\logs\zerorgb.log.<date>` (daily rotation, 7 files kept).
 /// Filter with `RUST_LOG`; default is info for zerorgb crates and plugins, warn otherwise.

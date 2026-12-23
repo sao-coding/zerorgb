@@ -1,6 +1,7 @@
 //! `SetWinEventHook(EVENT_SYSTEM_FOREGROUND)` on a dedicated thread with a Win32 message loop
 //! (no polling).
 
+use super::Helper;
 use std::collections::BTreeMap;
 use std::sync::mpsc as std_mpsc;
 use std::thread::JoinHandle;
@@ -179,4 +180,14 @@ pub(super) fn list_processes() -> Vec<String> {
         CloseHandle(snap);
     }
     seen.into_values().collect()
+}
+
+#[allow(clippy::unused_async)] // Linux has to ask the desktop
+pub(super) async fn helper() -> Helper {
+    Helper::Unneeded
+}
+
+#[allow(clippy::unused_async, clippy::unnecessary_wraps)] // same signature as on Linux
+pub(super) async fn install_helper() -> Result<Helper, String> {
+    Ok(Helper::Unneeded)
 }

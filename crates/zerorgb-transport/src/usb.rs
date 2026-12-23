@@ -1,6 +1,6 @@
-//! Real USB bulk/interrupt transport through the `nusb` crate (WinUSB on Windows).
+//! Real USB bulk/interrupt transport through the `nusb` crate (WinUSB on Windows, usbfs on Linux).
 //!
-//! Only interfaces bound to WinUSB (or USBCCGP with a WinUSB child) can be claimed; vendor
+//! On Windows only interfaces bound to WinUSB (or USBCCGP with a WinUSB child) can be claimed; vendor
 //! software such as L-Connect installs that binding. WinUSB access is exclusive, so while
 //! another program holds the interface `open` fails with `Error::PermissionDenied`.
 
@@ -154,8 +154,10 @@ impl UsbBackend for NusbBackend {
             .open()
             .wait()
             .map_err(|e| map_nusb_error(&e, "open USB device"))?;
+        // Linux: takes the interface from a kernel driver (usbhid...) if one is bound; elsewhere
+        // this is a plain claim.
         let claimed = device
-            .claim_interface(interface)
+            .detach_and_claim_interface(interface)
             .wait()
             .map_err(|e| map_nusb_error(&e, &format!("claim interface {interface}")))?;
         let endpoints = claimed

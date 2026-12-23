@@ -7,6 +7,7 @@
     <a href="https://github.com/sao-coding/zerorgb/releases"><img src="https://img.shields.io/github/v/release/sao-coding/zerorgb?include_prereleases&style=flat-square&color=blue" alt="Release" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0--or--later-orange?style=flat-square" alt="License" /></a>
     <img src="https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-0078D6?style=flat-square&logo=windows" alt="Windows 10/11 x64" />
+    <img src="https://img.shields.io/badge/Linux-x64-FCC624?style=flat-square&logo=linux&logoColor=black" alt="Linux x64" />
   </p>
 </div>
 
@@ -25,6 +26,10 @@ zerorgb 以燈光為主，支援哪些裝置由外掛決定，目前支援的列
 | `zerorgb-*-windows-x64-cli.zip` | 只有 CLI |
 
 不需要系統管理員權限或驅動程式。例外是記憶體 RGB、CPU 溫度和主機板風扇轉速，需要 PawnIO 和系統管理員權限，見 [docs/pawnio-and-ram.md](docs/pawnio-and-ram.md)。自訂 LCD 螢幕與 HTML 小工具請看 [docs/widgets.zh-TW.md](docs/widgets.zh-TW.md)（[English](docs/widgets.md)），投稿請看 [docs/widgets-contributing.zh-TW.md](docs/widgets-contributing.zh-TW.md)。
+
+### Linux
+
+[Releases](https://github.com/sao-coding/zerorgb/releases) 也有 x64 的 deb、rpm 和 AppImage。裝置權限和 Linux 上不同的設定方式見 [docs/linux.md](docs/linux.md)（英文）。
 
 ## 功能
 
@@ -107,7 +112,7 @@ zerorgb display <TARGET> gauge --sensor gpu0:temp --style ring --label GPU
 
 ### 1. 需要的工具
 
-- Windows 10/11 x64
+- Windows 10/11 x64（Linux 請看 [docs/linux.md](docs/linux.md)）
 - 用 rustup 安裝的 [Rust](https://rustup.rs/)。`rust-toolchain.toml` 會自動選 stable 和 MSVC target。
 - Visual Studio Build Tools，勾選「使用 C++ 的桌面開發」。Rust 在 Windows 上連結時需要它。
 - Node.js 20+

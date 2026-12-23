@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { formatApiError, getAdminAutostartStatus, relaunchAsAdmin, setAutostart, setRunAsAdmin } from "@/lib/api";
 import { notify } from "@/lib/notify";
+import { useAppStore } from "@/store/app-store";
 import type { AdminAutostartStatus } from "@/types/api";
 
 const DEFAULT_STATUS: AdminAutostartStatus = {
@@ -19,6 +20,7 @@ const DEFAULT_STATUS: AdminAutostartStatus = {
 
 export function AdminAutostartSection() {
   const { t } = useTranslation();
+  const elevation = useAppStore((s) => s.platform.elevation);
   const [status, setStatus] = useState<AdminAutostartStatus>(DEFAULT_STATUS);
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -82,32 +84,34 @@ export function AdminAutostartSection() {
 
   return (
     <SectionCard
-      title={t("settings.adminAutostart.title")}
-      description={t("settings.adminAutostart.description")}
-      actions={elevationBadge}
+      title={elevation ? t("settings.adminAutostart.title") : t("settings.categories.startup")}
+      description={elevation ? t("settings.adminAutostart.description") : undefined}
+      actions={elevation ? elevationBadge : undefined}
     >
       <div className="flex flex-col gap-4">
-        <div className="flex items-center justify-between gap-4">
-          <div className="space-y-0.5">
-            <Label htmlFor="run-as-admin-switch" className="flex items-center gap-1.5">
-              {status.is_elevated ? (
-                <ShieldCheck className="size-3.5 text-emerald-500" />
-              ) : (
-                <Shield className="size-3.5 text-muted-foreground" />
-              )}
-              {t("settings.adminAutostart.runAsAdmin")}
-            </Label>
-            <p className="text-xs text-muted-foreground">{t("settings.adminAutostart.runAsAdminDescription")}</p>
+        {elevation && (
+          <div className="flex items-center justify-between gap-4">
+            <div className="space-y-0.5">
+              <Label htmlFor="run-as-admin-switch" className="flex items-center gap-1.5">
+                {status.is_elevated ? (
+                  <ShieldCheck className="size-3.5 text-emerald-500" />
+                ) : (
+                  <Shield className="size-3.5 text-muted-foreground" />
+                )}
+                {t("settings.adminAutostart.runAsAdmin")}
+              </Label>
+              <p className="text-xs text-muted-foreground">{t("settings.adminAutostart.runAsAdminDescription")}</p>
+            </div>
+            <Switch
+              id="run-as-admin-switch"
+              checked={status.run_as_admin}
+              disabled={!loaded || busy}
+              onCheckedChange={(v) => void handleRunAsAdmin(v)}
+            />
           </div>
-          <Switch
-            id="run-as-admin-switch"
-            checked={status.run_as_admin}
-            disabled={!loaded || busy}
-            onCheckedChange={(v) => void handleRunAsAdmin(v)}
-          />
-        </div>
+        )}
 
-        {status.run_as_admin && !status.is_elevated && (
+        {elevation && status.run_as_admin && !status.is_elevated && (
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-muted/40 px-3 py-2">
             <p className="text-xs text-muted-foreground">{t("settings.adminAutostart.relaunchHint")}</p>
             <Button variant="outline" size="sm" disabled={busy} onClick={() => void handleRelaunch()}>
@@ -121,7 +125,7 @@ export function AdminAutostartSection() {
             <Label htmlFor="autostart-switch">{t("settings.adminAutostart.autostart")}</Label>
             <p className="text-xs text-muted-foreground">
               {t("settings.adminAutostart.autostartDescription")}
-              {status.autostart_enabled && status.autostart_method !== "none" && (
+              {elevation && status.autostart_enabled && status.autostart_method !== "none" && (
                 <>
                   {" "}
                   (

@@ -1,6 +1,7 @@
 //! `system:cpu.temp` from the CPU package thermal register through PawnIO (the same signed
 //! driver OpenRGB and LibreHardwareMonitor use). Needs PawnIO installed and Administrator
-//! rights; without them this source stays silent and retries now and then.
+//! rights. On Linux it comes from the hwmon drivers of the kernel. Without a backend this source
+//! stays silent and retries now and then.
 
 use std::time::{Duration, Instant};
 use zerorgb_core::sensor::{

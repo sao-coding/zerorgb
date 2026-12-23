@@ -1,6 +1,7 @@
 //! `mobo:fanN.rpm` from the motherboard's Nuvoton Super-IO through PawnIO. Read-only: the
-//! BIOS keeps controlling these fans. Needs PawnIO installed and Administrator rights; without
-//! them, or on a board with an unsupported chip, this source stays silent and retries now and then.
+//! BIOS keeps controlling these fans. Needs PawnIO installed and Administrator rights; on Linux
+//! the speeds come from the hwmon drivers of the kernel. Without a backend, or on a board with an
+//! unsupported chip, this source stays silent and retries now and then.
 
 use std::time::{Duration, Instant};
 use zerorgb_core::sensor::{SensorReading, SensorSnapshot, SensorSource, SensorUnit, SourceStatus};

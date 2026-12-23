@@ -10,6 +10,7 @@ use tauri::{
 use tokio::sync::oneshot;
 
 use crate::error::{internal_key, Result};
+use crate::platform;
 
 /// Window label of the overlay; the frontend renders the picker instead of the app in it.
 pub const PICKER_WINDOW: &str = "region-picker";
@@ -64,7 +65,7 @@ pub async fn pick_region(
 
     let main = app.get_webview_window("main");
     if let Some(m) = &main {
-        let _ = m.minimize();
+        platform::put_away(m);
     }
     let built =
         WebviewWindowBuilder::new(&app, PICKER_WINDOW, WebviewUrl::App("index.html".into()))
@@ -81,7 +82,7 @@ pub async fn pick_region(
         Ok(w) => w,
         Err(e) => {
             if let Some(m) = &main {
-                let _ = m.unminimize();
+                platform::bring_back(m);
             }
             return Err(internal_key(
                 "errors.settings.regionPickerFailed",
@@ -101,12 +102,12 @@ pub async fn pick_region(
     let _ = win.set_size(PhysicalSize::new(width, height));
     let _ = win.set_position(PhysicalPosition::new(x, y));
     let _ = win.show();
+    platform::cover_monitor(&win, (x, y), (width, height));
     let _ = win.set_focus();
 
     let picked = rx.await.unwrap_or(None);
     if let Some(m) = &main {
-        let _ = m.unminimize();
-        let _ = m.set_focus();
+        platform::bring_back(m);
     }
     Ok(picked)
 }
@@ -126,6 +127,6 @@ pub fn region_pick_monitor(state: State<'_, PickerState>) -> Option<(u32, u32)> 
 pub fn finish_region_pick(app: AppHandle, state: State<'_, PickerState>, rect: Picked) {
     state.finish(rect);
     if let Some(w) = app.get_webview_window(PICKER_WINDOW) {
-        let _ = w.close();
+        platform::close_picker(&w);
     }
 }

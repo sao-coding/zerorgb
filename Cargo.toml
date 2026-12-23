@@ -66,13 +66,12 @@ cbc = "0.2"
 parking_lot = "0.12"
 crossbeam-channel = "0.5"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "sync", "time"] }
-hidapi = { version = "2.6", default-features = false, features = ["windows-native"] }
+hidapi = { version = "2.6", default-features = false, features = ["windows-native", "linux-native-basic-udev"] }
 nusb = "0.2.9"
 serialport = { version = "4.10", default-features = false }
 mlua = { version = "0.12", features = ["luau-jit", "send", "serialize"] }
 clap = { version = "4.6", features = ["derive"] }
 directories = "6"
-tauri = { version = "2.13", features = ["tray-icon"] }
 tauri-build = { version = "2", features = [] }
 tauri-plugin-single-instance = "2"
 tauri-plugin-dialog = "2"
@@ -82,7 +81,7 @@ tauri-plugin-autostart = "2"
 tauri-plugin-window-state = "2"
 base64 = "0.23"
 libloading = "0.9"
-keyring = { version = "3.6", features = ["windows-native"] }
+keyring = { version = "3.6", features = ["windows-native", "async-secret-service", "async-io", "crypto-rust"] }
 
 [profile.release]
 opt-level = "s"

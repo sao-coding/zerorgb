@@ -9,11 +9,13 @@ cd "$(dirname "$0")/.."
 # Files that are small or special enough to keep their own checks.
 allowed='
 apps/zerorgb/src-tauri/src/system/admin/mod.rs   Windows only; the other systems share one fallback
+crates/zerorgb-api/src/wire.rs                   default address: named pipe or Unix socket
+crates/zerorgb-display/src/font.rs               fontconfig lookup, which only Linux has
 crates/zerorgb-mqtt/src/broker.rs                ties the broker process to this one
 crates/zerorgb-nvapi-i2c/src/lib.rs              NvAPI only exists on Windows
 crates/zerorgb-pipe/src/lib.rs                   named pipe or Unix socket, side by side
 crates/zerorgb-runtime/src/sensors/system.rs     two short readers of the same three values
-crates/zerorgb-transport/src/pawnio.rs           PawnIO only exists on Windows
+crates/zerorgb-transport/src/lib.rs              PawnIO is Windows only; sysfs and i2c-dev Linux only
 '
 
 rust=$(git ls-files --cached --others --exclude-standard -- 'apps/*.rs' 'crates/*.rs' |

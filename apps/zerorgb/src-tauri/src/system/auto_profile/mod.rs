@@ -21,6 +21,28 @@ use crate::profiles::types::AutoProfileRule;
 use crate::profiles::{self, apply};
 use crate::state::AppState;
 
+/// The extension that lets us see the window in front where the desktop keeps it to itself (GNOME
+/// on Wayland).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+#[allow(dead_code, reason = "Windows never needs one")]
+pub enum Helper {
+    Unneeded,
+    Missing,
+    /// Installed; the desktop starts it at the next login.
+    Relogin,
+    Active,
+}
+
+pub async fn foreground_helper() -> Helper {
+    platform::helper().await
+}
+
+/// Only on request of the user.
+pub async fn install_foreground_helper() -> Result<Helper, String> {
+    platform::install_helper().await
+}
+
 /// Pure decision produced by [`AutoSwitchState::on_foreground`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SwitchAction {
@@ -261,7 +283,8 @@ impl AutoProfileManager {
     }
 }
 
-/// List unique `.exe` names of currently running processes (sorted case-insensitively).
+/// List unique program names (`.exe` names on Windows) of currently running processes (sorted
+/// case-insensitively).
 pub fn list_running_processes() -> Vec<String> {
     platform::list_processes()
 }

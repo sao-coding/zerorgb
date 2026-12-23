@@ -7,6 +7,7 @@
     <a href="https://github.com/sao-coding/zerorgb/releases"><img src="https://img.shields.io/github/v/release/sao-coding/zerorgb?include_prereleases&style=flat-square&color=blue" alt="Release" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0--or--later-orange?style=flat-square" alt="License" /></a>
     <img src="https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-0078D6?style=flat-square&logo=windows" alt="Windows 10/11 x64" />
+    <img src="https://img.shields.io/badge/Linux-x64-FCC624?style=flat-square&logo=linux&logoColor=black" alt="Linux x64" />
   </p>
 </div>
 
@@ -25,6 +26,10 @@ Download from [Releases](https://github.com/sao-coding/zerorgb/releases):
 | `zerorgb-*-windows-x64-cli.zip` | CLI only |
 
 No admin rights or drivers are needed, except for RAM RGB, the CPU temperature and motherboard fan speeds, which need PawnIO and admin. See [docs/pawnio-and-ram.md](docs/pawnio-and-ram.md). For custom LCD screens, HTML widgets and sharing designs, see [docs/widgets.md](docs/widgets.md) ([繁體中文](docs/widgets.zh-TW.md)) and [docs/widgets-contributing.md](docs/widgets-contributing.md).
+
+### Linux
+
+[Releases](https://github.com/sao-coding/zerorgb/releases) also has a deb, an rpm and an AppImage for x64. [docs/linux.md](docs/linux.md) covers device permissions and what is set up differently.
 
 ## Features
 
@@ -107,7 +112,7 @@ zerorgb display <TARGET> gauge --sensor gpu0:temp --style ring --label GPU
 
 ### 1. Prerequisites
 
-- Windows 10/11 x64
+- Windows 10/11 x64 (for Linux, see [docs/linux.md](docs/linux.md))
 - [Rust](https://rustup.rs/) via rustup. `rust-toolchain.toml` selects stable with the MSVC target.
 - Visual Studio Build Tools with the "Desktop development with C++" workload. Rust needs it to link on Windows.
 - Node.js 20+
@@ -147,7 +152,7 @@ $env:ZERORGB_PLUGIN_DIRS = "$PWD\plugins;$PWD\examples\plugins"
 
 | Variable | Effect |
 |---|---|
-| `ZERORGB_PLUGIN_DIRS` | Extra plugin folders, `;`-separated |
+| `ZERORGB_PLUGIN_DIRS` | Extra plugin folders, separated by `;` (`:` on Linux) |
 | `ZERORGB_DEMO=1` | Enable virtual demo devices |
 | `ZERORGB_SMBUS_RAM=0` | Skip RAM SMBus scanning |
 | `ZERORGB_GPU_I2C=0` | Skip GPU I2C scanning |

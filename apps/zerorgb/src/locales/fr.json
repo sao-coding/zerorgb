@@ -251,7 +251,7 @@
       "title": "Changement automatique",
       "description": "Changer automatiquement de profil lorsqu'une application correspondante est au premier plan, ou éteindre l'éclairage lorsque l'écran se met en veille.",
       "offOnDisplaySleep": "Éteindre l'éclairage à la mise en veille de l'écran",
-      "offOnDisplaySleepHint": "Éteint tout l'éclairage lorsque Windows coupe l'écran et le rétablit au réveil.",
+      "offOnDisplaySleepHint": "Éteint tout l'éclairage lorsque l'écran s'éteint et le rétablit au réveil.",
       "rules": "Règles d'applications",
       "noRules": "Aucune règle pour le moment.",
       "exePlaceholder": "ex. cs2.exe",
@@ -262,7 +262,10 @@
       "add": "Ajouter une règle",
       "deleteRule": "Supprimer la règle",
       "duplicateExe": "Une règle pour {{exe}} existe déjà",
-      "saved": "Paramètres de changement automatique enregistrés"
+      "saved": "Paramètres de changement automatique enregistrés",
+      "gnomeHint": "GNOME n'indique pas aux applications quelle fenêtre Wayland est au premier plan : les règles ne fonctionnent donc qu'avec les applications X11 et la plupart des jeux. Une petite extension GNOME corrige cela.",
+      "gnomeInstall": "Installer l'extension",
+      "gnomeRelogin": "L'extension est installée. Déconnectez-vous puis reconnectez-vous pour l'activer."
     },
     "httpApi": {
       "title": "API locale",

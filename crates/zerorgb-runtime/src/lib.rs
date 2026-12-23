@@ -95,7 +95,8 @@ pub struct RuntimeConfig {
     /// Enumerate USB-serial ports (needed by plugins with the `serial` permission). Ports are
     /// only listed here; one is opened only when a plugin's rule matched its vid/pid.
     pub enable_serial: bool,
-    /// Enumerate motherboard SMBus via PawnIO for DDR4/DDR5 RAM RGB control (requires admin + PawnIO).
+    /// Enumerate motherboard SMBus for DDR4/DDR5 RAM RGB control: PawnIO (requires admin) on
+    /// Windows, `i2c-dev` on Linux.
     pub enable_smbus_ram: bool,
     /// Add the virtual demo device (0x1209:0x0001) — for development without hardware.
     pub enable_virtual_demo: bool,
@@ -1416,9 +1417,7 @@ impl Manager {
                         && !self.smbus_denied
                     {
                         self.smbus_denied = true;
-                        tracing::warn!(
-                            "SMBus RAM detection requires administrator privileges: {msg}"
-                        );
+                        tracing::warn!("no permission for SMBus RAM detection: {msg}");
                         self.inner.emit(Event::Alert {
                             level: AlertLevel::Warning,
                             message: platform::SMBUS_DENIED_ALERT.into(),
@@ -1786,10 +1785,13 @@ impl Manager {
             {
                 continue;
             }
-            let Some(primary) = endpoints
-                .first()
-                .and_then(|ep| all.iter().find(|(_, i)| i.path() == ep.path))
-            else {
+            // A path can be listed once per HID usage: prefer the entry the device was made from.
+            let claimed_as = plan.endpoints.first().map(|e| &e.info);
+            let Some(primary) = endpoints.first().and_then(|ep| {
+                all.iter()
+                    .find(|(_, i)| Some(i) == claimed_as)
+                    .or_else(|| all.iter().find(|(_, i)| i.path() == ep.path))
+            }) else {
                 continue; // primary gone: removed above
             };
             let primary = &primary.1;

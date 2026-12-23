@@ -1,0 +1,33 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "shortDescription": "RGB lighting, fan and LCD control",
+    "longDescription": "Controls the RGB lighting, fans and LCD screens of PC hardware through plugins.",
+    "targets": [
+      "deb",
+      "rpm",
+      "appimage"
+    ],
+    "linux": {
+      "appimage": {
+        "bundleMediaFramework": true
+      },
+      "deb": {
+        "depends": ["ca-certificates", "xdg-utils", "libxdo3", "gstreamer1.0-pipewire", "gstreamer1.0-plugins-base", "gstreamer1.0-plugins-good", "gstreamer1.0-plugins-ugly", "gstreamer1.0-libav"],
+        "files": {
+          "/usr/lib/udev/rules.d/60-zerorgb.rules": "../../../packaging/linux/60-zerorgb.rules",
+          "/usr/lib/modules-load.d/zerorgb.conf": "../../../packaging/linux/modules-load.conf"
+        },
+        "postInstallScript": "../../../packaging/linux/postinst.sh"
+      },
+      "rpm": {
+        "depends": ["ca-certificates", "xdg-utils", "libxdo", "pipewire-gstreamer", "gstreamer1-plugins-base", "gstreamer1-plugins-good", "gstreamer1-plugins-bad-free", "gstreamer1-plugin-openh264", "gstreamer1-plugin-libav"],
+        "files": {
+          "/usr/lib/udev/rules.d/60-zerorgb.rules": "../../../packaging/linux/60-zerorgb.rules",
+          "/usr/lib/modules-load.d/zerorgb.conf": "../../../packaging/linux/modules-load.conf"
+        },
+        "postInstallScript": "../../../packaging/linux/postinst.sh"
+      }
+    }
+  }
+}

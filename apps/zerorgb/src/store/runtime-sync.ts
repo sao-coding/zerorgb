@@ -1,5 +1,13 @@
 import { notify } from "@/lib/notify";
-import { errorMessage, onEvent, onProfiles, profileActive, profileList, startupError } from "@/lib/api";
+import {
+  errorMessage,
+  getPlatformCapabilities,
+  onEvent,
+  onProfiles,
+  profileActive,
+  profileList,
+  startupError,
+} from "@/lib/api";
 import { refreshDevices, refreshEffects, useAppStore } from "./app-store";
 
 let started = false;
@@ -24,6 +32,9 @@ export function initRuntimeSync(): void {
 
   startupError()
     .then((e) => useAppStore.setState({ startupError: e }))
+    .catch(() => {});
+  getPlatformCapabilities()
+    .then((platform) => useAppStore.setState({ platform }))
     .catch(() => {});
   void refreshEffects();
   void refreshDevices();

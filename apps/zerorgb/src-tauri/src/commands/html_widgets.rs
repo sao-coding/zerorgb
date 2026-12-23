@@ -571,7 +571,10 @@ fn pick_engine_install_path() -> Result<PathBuf, ApiError> {
 pub async fn html_engine_download(app: AppHandle) -> Result<HtmlEngineStatus, ApiError> {
     tauri::async_runtime::spawn_blocking(move || {
         let version = env!("CARGO_PKG_VERSION");
-        let asset_name = format!("zerorgb-html-renderer-{version}-x64.exe");
+        let asset_name = format!(
+            "zerorgb-html-renderer-{version}-{}",
+            crate::platform::RENDERER_ASSET_SUFFIX
+        );
         let url = std::env::var("ZERORGB_HTML_RENDERER_URL").unwrap_or_else(|_| {
             format!(
                 "https://github.com/sao-coding/zerorgb/releases/download/v{version}/{asset_name}"
@@ -673,6 +676,13 @@ pub async fn html_engine_download(app: AppHandle) -> Result<HtmlEngineStatus, Ap
                 ErrorCode::Internal,
                 "errors.html.engineInstallFailed",
                 format!("failed to write renderer to {}: {e}", target.display()),
+            )
+        })?;
+        crate::platform::make_executable(&target).map_err(|e| {
+            ApiError::with_key(
+                ErrorCode::Internal,
+                "errors.html.engineInstallFailed",
+                format!("failed to make {} executable: {e}", target.display()),
             )
         })?;
         html_sidecar().notify_installed();

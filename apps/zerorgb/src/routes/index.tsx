@@ -731,7 +731,7 @@ function EmptyState() {
       <CardContent className="flex flex-col gap-2 text-sm text-muted-foreground">
         <p>{t("overview.emptyHint")}</p>
         <pre className="overflow-x-auto rounded-md bg-muted p-2 font-mono text-xs text-foreground">
-          {"ZERORGB_DEMO=1\nZERORGB_PLUGIN_DIRS=<repo>\\examples\\plugins"}
+          {"ZERORGB_DEMO=1\nZERORGB_PLUGIN_DIRS=<repo>/examples/plugins"}
         </pre>
         <p>{t("overview.emptyRestart")}</p>
       </CardContent>

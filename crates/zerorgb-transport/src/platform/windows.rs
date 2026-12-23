@@ -1,11 +1,12 @@
 use std::sync::Arc;
 
 use zerorgb_core::transport::I2cBackend;
-use zerorgb_core::Error;
+use zerorgb_core::{Error, Result};
 
 use crate::smbus::{parse_smbios_type17, SmbiosDimmInfo, SmbusBackend};
-use crate::{NvapiI2cBackend, PawnioSmbusBackend};
+use crate::NvapiI2cBackend;
 
+use crate::pawnio::PawnioSmbusBackend;
 pub use crate::pawnio::{PawnioCpuTemp as CpuTempReader, PawnioMoboFans as MoboFansReader};
 
 /// Where [`CpuTempReader`] and [`MoboFansReader`] get their values from.
@@ -17,6 +18,17 @@ pub fn default_gpu_i2c_backend() -> Arc<dyn I2cBackend> {
 
 pub fn default_smbus_backend() -> Arc<dyn SmbusBackend> {
     Arc::new(PawnioSmbusBackend::new())
+}
+
+/// Path of a HID interface as the rest of the app knows it.
+pub(crate) fn hid_public_path(path: &str) -> String {
+    path.to_owned()
+}
+
+/// The reverse of [`hid_public_path`].
+#[allow(clippy::unnecessary_wraps, reason = "the device can be gone on Linux")]
+pub(crate) fn hid_system_path(path: &str) -> Result<String> {
+    Ok(path.to_owned())
 }
 
 /// The meaning of `error` for a HID device, where the system is more precise than its message.

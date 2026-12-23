@@ -157,8 +157,9 @@ Official `tauri-plugin-updater` v2, endpoint
 
 * **Release workflow**: the build job signs with `TAURI_SIGNING_PRIVATE_KEY` (+ `_PASSWORD`), stages
   `zerorgb-<ver>-windows-x64-setup.exe.sig`, and the publish job writes `latest.json` in Tauri's
-  static format (`version`, `notes` = the release notes, `pub_date`, `platforms.windows-x86_64` and
-  `windows-x86_64-nsis` with `signature` and `url`) and uploads it with the other assets.
+  static format (`version`, `notes` = the release notes, `pub_date`, and `signature` and `url` for
+  `platforms.windows-x86_64`, `linux-x86_64` and each package: `-nsis`, `-appimage`, `-deb`, `-rpm`)
+  and uploads it with the other assets. `scripts/ci/build-linux.sh` signs the Linux packages.
   Prereleases are never offered (`releases/latest` skips them). Normal local builds
   (`npx tauri build --no-bundle`) do not need the key.
 * **Installed (NSIS) build**: Settings → About → "App updates": version, "Check now", automatic
@@ -167,7 +168,9 @@ Official `tauri-plugin-updater` v2, endpoint
   (`system::shutdown_services`: MQTT / HTTP / OpenRGB servers, then every driver's `shutdown()`), so
   plugins restore their device state; the NSIS installer then restarts zerorgb. If starting the
   installer fails the app restarts itself.
-* **Portable build**: detected by **no `uninstall.exe` next to the executable** (the NSIS installer
+* **Linux packages**: update like the NSIS build. deb and rpm ask for the administrator password, the
+  AppImage replaces its own file. The app then restarts itself. Any other copy counts as portable.
+* **Portable build** (Windows): detected by **no `uninstall.exe` next to the executable** (the NSIS installer
   always puts one into the install folder; the portable zip never contains it). Portable copies
   only show "new version available" with the notes and a link to the release page; they are never
   replaced in place and the download / install commands refuse.

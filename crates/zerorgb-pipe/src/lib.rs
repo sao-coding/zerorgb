@@ -1,9 +1,10 @@
-//! Named-pipe transport for `zerorgb_api::wire` (newline-delimited JSON).
-//! Server ACL: current user only (default named-pipe security is acceptable for v0.1).
+//! Local transport for `zerorgb_api::wire` (newline-delimited JSON): a named pipe on Windows, a
+//! Unix domain socket elsewhere.
+//! Server ACL: current user only (default named-pipe security is acceptable for v0.1; the socket
+//! lives in a directory only the user can enter).
 //!
 //! The protocol logic is generic over any `AsyncRead + AsyncWrite` stream; only creating /
-//! opening the pipe is Windows-specific. On other platforms `serve` and `PipeClient::connect`
-//! return `ErrorKind::Unsupported`.
+//! opening the endpoint is platform-specific.
 
 use std::io;
 use std::sync::Arc;
@@ -23,19 +24,107 @@ pub async fn serve(cp: Arc<dyn ControlPlane>, pipe_name: &str) -> io::Result<()>
     {
         windows::serve(cp, pipe_name).await
     }
-    #[cfg(not(windows))]
+    #[cfg(unix)]
     {
-        let _ = (cp, pipe_name);
-        Err(unsupported())
+        unix::serve(cp, pipe_name).await
     }
 }
 
-#[cfg(not(windows))]
-fn unsupported() -> io::Error {
-    io::Error::new(
-        io::ErrorKind::Unsupported,
-        "named pipes are only supported on Windows",
-    )
+#[cfg(unix)]
+mod unix {
+    use super::{handle_connection, io, Arc, ControlPlane};
+    use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+    use std::path::{Path, PathBuf};
+    use tokio::net::{UnixListener, UnixStream};
+
+    /// Socket path of endpoint `name`. A name with a `/` is used as the path itself; otherwise the
+    /// socket is `$XDG_RUNTIME_DIR/<name>.sock`, or `~/.cache/zerorgb/<name>.sock` without a login
+    /// session.
+    fn socket_path(name: &str) -> io::Result<PathBuf> {
+        if name.contains('/') {
+            return Ok(name.into());
+        }
+        let env_dir = |key| {
+            std::env::var_os(key)
+                .map(PathBuf::from)
+                .filter(|p| p.is_absolute())
+        };
+        let dir = env_dir("XDG_RUNTIME_DIR")
+            .or_else(|| Some(env_dir("HOME")?.join(".cache").join("zerorgb")))
+            .ok_or_else(|| {
+                io::Error::new(
+                    io::ErrorKind::NotFound,
+                    "neither XDG_RUNTIME_DIR nor HOME is set",
+                )
+            })?;
+        Ok(dir.join(format!("{name}.sock")))
+    }
+
+    /// Removes the socket file when the server task ends.
+    struct SocketFile(PathBuf);
+    impl Drop for SocketFile {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_file(&self.0);
+        }
+    }
+
+    async fn bind(path: &Path) -> io::Result<UnixListener> {
+        if let Some(dir) = path.parent() {
+            std::fs::DirBuilder::new()
+                .recursive(true)
+                .mode(0o700)
+                .create(dir)?;
+        }
+        let listener = match UnixListener::bind(path) {
+            Err(e) if e.kind() == io::ErrorKind::AddrInUse => {
+                // Another server, or the file a crashed one left behind?
+                match UnixStream::connect(path).await {
+                    Err(c) if c.kind() == io::ErrorKind::ConnectionRefused => {
+                        std::fs::remove_file(path)?;
+                        UnixListener::bind(path)?
+                    }
+                    _ => return Err(e),
+                }
+            }
+            other => other?,
+        };
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
+        Ok(listener)
+    }
+
+    pub(super) async fn serve(cp: Arc<dyn ControlPlane>, name: &str) -> io::Result<()> {
+        let path = socket_path(name)?;
+        let listener = bind(&path).await?;
+        let _file = SocketFile(path.clone());
+        tracing::info!("listening on {}", path.display());
+        loop {
+            match listener.accept().await {
+                Ok((client, _)) => {
+                    let cp = Arc::clone(&cp);
+                    tokio::spawn(async move {
+                        if let Err(e) = handle_connection(cp, client).await {
+                            tracing::debug!("socket connection ended: {e}");
+                        }
+                    });
+                }
+                Err(e) => {
+                    // Typically out of file descriptors; do not spin on it.
+                    tracing::debug!("socket accept failed: {e}");
+                    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+                }
+            }
+        }
+    }
+
+    pub(super) async fn open(name: &str) -> io::Result<UnixStream> {
+        UnixStream::connect(socket_path(name)?)
+            .await
+            .map_err(|e| match e.kind() {
+                // A socket file without a server is "not running", like a missing file.
+                io::ErrorKind::ConnectionRefused => io::Error::new(io::ErrorKind::NotFound, e),
+                _ => e,
+            })
+    }
 }
 
 #[cfg(windows)]
@@ -215,15 +304,10 @@ impl PipeClient {
     /// `ErrorKind::NotFound`.
     pub async fn connect(pipe_name: &str, client_name: &str) -> io::Result<Self> {
         #[cfg(windows)]
-        {
-            let stream = windows::open(pipe_name).await?;
-            Self::from_stream(stream, client_name).await
-        }
-        #[cfg(not(windows))]
-        {
-            let _ = (pipe_name, client_name);
-            Err(unsupported())
-        }
+        let stream = windows::open(pipe_name).await?;
+        #[cfg(unix)]
+        let stream = unix::open(pipe_name).await?;
+        Self::from_stream(stream, client_name).await
     }
 
     /// Run the client protocol over any duplex stream (used by tests and other transports).

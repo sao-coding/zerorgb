@@ -271,7 +271,7 @@
       "title": "Automatyczne przełączanie",
       "description": "Automatycznie przełączaj profile, gdy dopasowana aplikacja jest na pierwszym planie, lub wyłączaj podświetlenie po uśpieniu ekranu.",
       "offOnDisplaySleep": "Wyłącz podświetlenie po uśpieniu ekranu",
-      "offOnDisplaySleepHint": "Wyłącza całe podświetlenie, gdy Windows wygasza ekran, i przywraca je po wybudzeniu.",
+      "offOnDisplaySleepHint": "Wyłącza całe podświetlenie, gdy ekran się wyłącza, i przywraca je po wybudzeniu.",
       "rules": "Reguły aplikacji",
       "noRules": "Brak reguł.",
       "exePlaceholder": "np. cs2.exe",
@@ -282,7 +282,10 @@
       "add": "Dodaj regułę",
       "deleteRule": "Usuń regułę",
       "duplicateExe": "Reguła dla {{exe}} już istnieje",
-      "saved": "Zapisano ustawienia automatycznego przełączania"
+      "saved": "Zapisano ustawienia automatycznego przełączania",
+      "gnomeHint": "GNOME nie informuje aplikacji, które okno Wayland jest na pierwszym planie, więc reguły działają tylko z aplikacjami X11 i większością gier. Rozwiązuje to małe rozszerzenie GNOME.",
+      "gnomeInstall": "Zainstaluj rozszerzenie",
+      "gnomeRelogin": "Rozszerzenie jest zainstalowane. Wyloguj się i zaloguj ponownie, aby je uruchomić."
     },
     "httpApi": {
       "title": "Lokalne API",

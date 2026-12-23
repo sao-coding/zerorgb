@@ -355,15 +355,11 @@ impl HtmlSidecar {
             cmd.stdin(Stdio::piped())
                 .stdout(Stdio::piped())
                 .stderr(Stdio::null());
-            platform::in_background(&mut cmd);
-            let mut child = cmd.spawn().map_err(|e| {
+            let mut child = platform::spawn_in_background(&mut cmd).map_err(|e| {
                 st.failures = st.failures.saturating_add(1);
                 st.backoff_until = Some(Instant::now() + backoff_duration(st.failures));
                 SidecarError::Io(format!("spawn {}: {e}", exe_path.display()))
             })?;
-            if !platform::end_with_this_process(&child) {
-                tracing::debug!("html renderer: cannot tie its lifetime to this process");
-            }
             let stdin_raw = child
                 .stdin
                 .take()

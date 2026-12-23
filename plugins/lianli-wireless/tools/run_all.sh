@@ -13,6 +13,6 @@ fail=0
 for f in "$here"/tests/fixtures/*.json; do
   name="$(basename "$f" .json)"
   echo "== $name"
-  "$here/tools/run_case.sh" "$name" "$mode" || fail=1
+  bash "$here/tools/run_case.sh" "$name" "$mode" || fail=1
 done
 exit $fail

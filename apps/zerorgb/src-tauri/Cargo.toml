@@ -24,14 +24,15 @@ zerorgb-openrgb.workspace = true
 zerorgb-store.workspace = true
 zerorgb-plugin-host.workspace = true
 keyring.workspace = true
-tauri.workspace = true
+# Not a workspace dependency: the bundler would miss `tray-icon` and leave the tray library out of
+# the AppImage.
+tauri = { version = "2.13", features = ["tray-icon"] }
 tauri-plugin-single-instance.workspace = true
 tauri-plugin-dialog.workspace = true
 tauri-plugin-fs.workspace = true
 tauri-plugin-updater.workspace = true
 tauri-plugin-autostart.workspace = true
 tauri-plugin-window-state.workspace = true
-open = { version = "5.4", features = ["shellexecute-on-windows"] }
 sha2 = "0.11"
 ureq = { version = "3.5", default-features = false, features = ["rustls", "gzip"] }
 base64.workspace = true
@@ -44,6 +45,7 @@ tracing-appender.workspace = true
 directories.workspace = true
 
 [target.'cfg(windows)'.dependencies]
+open = { version = "5.4", features = ["shellexecute-on-windows"] }
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
     "Win32_Security",
@@ -57,6 +59,16 @@ windows-sys = { version = "0.61", features = [
     "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
 ] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+tokio = { workspace = true, features = ["signal"] }
+# The series Tauri uses.
+gtk = "0.19"
+x11rb = { version = "0.14", features = ["dpms"] }
+tokio-stream = "0.1"
+wayland-client = "0.31"
+wayland-protocols-wlr = { version = "0.3", features = ["client"] }
+zbus = "5"
 
 [lib]
 name = "zerorgb_lib"

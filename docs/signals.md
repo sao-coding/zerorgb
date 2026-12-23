@@ -43,7 +43,7 @@ Smoothing is per effect, not per hub. Audio effects take a `smoothness` param (1
 
 Contract of `Signals::screen` (`signals/screen.rs`): a `64 x 36` grid (`GRID_COLS` x `GRID_ROWS`) of
 sRGB average colors of the primary display, row-major, row 0 at the top. All black while nothing
-captures or no source exists (non-Windows). `ScreenGrid::region(x0, y0, x1, y1)` averages a
+captures. `ScreenGrid::region(x0, y0, x1, y1)` averages a
 normalized screen rectangle, weighting cells by coverage.
 
 Source (`zerorgb-runtime/src/screen/windows.rs`, Windows): DXGI Desktop Duplication of the primary output
@@ -55,6 +55,12 @@ duplication (display mode change, UAC / secure desktop, fullscreen switch, GPU r
 or any other error) is recreated with a backoff of 0.25 s doubling up to 5 s; the last grid stays
 for one second, then the signal reads black until capture is back. `cargo run -p zerorgb-runtime
 --example screen_probe` prints the signal for five seconds.
+
+Source (`zerorgb-runtime/src/screen/linux.rs`, Linux): the ScreenCast desktop portal with PipeWire
+(GStreamer's `pipewiresrc`) when `WAYLAND_DISPLAY` is set, otherwise MIT-SHM images of the X server.
+Full frames are read back at most 30 times a second and averaged on the CPU, skipping rows on large
+screens. Retries work as above, except that a declined or stopped screen share is not asked for
+again. See `docs/linux.md` for what the user sees.
 
 ### Built-in screen effect
 

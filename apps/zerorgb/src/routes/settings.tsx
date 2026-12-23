@@ -3,12 +3,14 @@ import { Cable, Cpu, Download, Globe, Info, Radio, ShieldCheck, SlidersHorizonta
 import { useTranslation } from "react-i18next";
 import { PageHeader } from "@/components/layout/page-header";
 import { PAGE_MAX_W } from "@/lib/layout";
+import { useAppStore } from "@/store/app-store";
 import { cn } from "cn";
 
 export const Route = createFileRoute("/settings")({ component: SettingsLayout });
 
 function SettingsLayout() {
   const { t } = useTranslation();
+  const pawnio = useAppStore((s) => s.platform.pawnio);
   const matchRoute = useMatchRoute();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
 
@@ -18,7 +20,8 @@ function SettingsLayout() {
       items: [
         { to: "/settings" as const, label: t("settings.categories.general"), icon: SlidersHorizontal },
         { to: "/settings/startup" as const, label: t("settings.categories.startup"), icon: ShieldCheck },
-        { to: "/settings/sensors" as const, label: t("settings.categories.sensors"), icon: Cpu },
+        // This page is about installing PawnIO.
+        ...(pawnio ? [{ to: "/settings/sensors" as const, label: t("settings.categories.sensors"), icon: Cpu }] : []),
         { to: "/settings/automation" as const, label: t("settings.categories.automation"), icon: Sparkles },
       ],
     },

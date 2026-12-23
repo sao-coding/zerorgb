@@ -251,7 +251,7 @@
       "title": "Alternância automática",
       "description": "Alternar perfis automaticamente quando um aplicativo correspondente estiver em primeiro plano, ou desligar a iluminação quando a tela suspender.",
       "offOnDisplaySleep": "Desligar iluminação quando o monitor suspender",
-      "offOnDisplaySleepHint": "Desliga toda a iluminação quando o Windows desliga o monitor e a restaura quando a tela acorda.",
+      "offOnDisplaySleepHint": "Desliga toda a iluminação quando o monitor desliga e a restaura quando a tela acorda.",
       "rules": "Regras de aplicativos",
       "noRules": "Nenhuma regra ainda.",
       "exePlaceholder": "ex.: cs2.exe",
@@ -262,7 +262,10 @@
       "add": "Adicionar regra",
       "deleteRule": "Excluir regra",
       "duplicateExe": "Já existe uma regra para {{exe}}",
-      "saved": "Configurações de alternância automática salvas"
+      "saved": "Configurações de alternância automática salvas",
+      "gnomeHint": "O GNOME não informa aos aplicativos qual janela Wayland está em primeiro plano, então as regras só funcionam com aplicativos X11 e a maioria dos jogos. Uma pequena extensão do GNOME resolve isso.",
+      "gnomeInstall": "Instalar extensão",
+      "gnomeRelogin": "A extensão está instalada. Encerre a sessão e entre novamente para ativá-la."
     },
     "httpApi": {
       "title": "API Local",

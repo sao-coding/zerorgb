@@ -28,9 +28,15 @@ pub fn without_console(cmd: &mut Command) {
     cmd.creation_flags(CREATE_NO_WINDOW);
 }
 
-/// [`without_console`], and with a lower priority than the programs the user works with.
-pub fn in_background(cmd: &mut Command) {
+/// Starts a helper with a lower priority than the programs the user works with. It ends when this
+/// process does, even after a crash.
+pub fn spawn_in_background(cmd: &mut Command) -> std::io::Result<Child> {
     cmd.creation_flags(CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS);
+    let child = cmd.spawn()?;
+    if !end_with_this_process(&child) {
+        tracing::debug!("no job object for process {}", child.id());
+    }
+    Ok(child)
 }
 
 fn job_handle() -> Option<usize> {
@@ -50,8 +56,7 @@ fn job_handle() -> Option<usize> {
     })
 }
 
-/// Ends `child` when this process ends, even if it crashes.
-pub fn end_with_this_process(child: &Child) -> bool {
+fn end_with_this_process(child: &Child) -> bool {
     let Some(h) = job_handle() else {
         return false;
     };

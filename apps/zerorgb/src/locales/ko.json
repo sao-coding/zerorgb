@@ -251,7 +251,7 @@
       "title": "자동 전환",
       "description": "지정한 앱이 포그라운드에 있을 때 프로필을 자동으로 전환하거나, 디스플레이가 절전 모드로 전환되면 조명을 끕니다.",
       "offOnDisplaySleep": "디스플레이 절전 시 조명 끄기",
-      "offOnDisplaySleepHint": "Windows가 디스플레이 전원을 끄면 모든 조명을 끄고, 화면이 켜지면 다시 복원합니다.",
+      "offOnDisplaySleepHint": "디스플레이 전원이 꺼지면 모든 조명을 끄고, 화면이 켜지면 다시 복원합니다.",
       "rules": "앱 규칙",
       "noRules": "아직 규칙이 없습니다.",
       "exePlaceholder": "예: cs2.exe",
@@ -262,7 +262,10 @@
       "add": "규칙 추가",
       "deleteRule": "규칙 삭제",
       "duplicateExe": "{{exe}}에 대한 규칙이 이미 존재합니다",
-      "saved": "자동 전환 설정이 저장되었습니다"
+      "saved": "자동 전환 설정이 저장되었습니다",
+      "gnomeHint": "GNOME은 어떤 Wayland 창이 맨 앞에 있는지 앱에 알려 주지 않으므로 규칙은 X11 앱과 대부분의 게임에만 적용됩니다. 작은 GNOME 확장으로 해결할 수 있습니다.",
+      "gnomeInstall": "확장 설치",
+      "gnomeRelogin": "확장을 설치했습니다. 로그아웃했다가 다시 로그인하면 시작됩니다."
     },
     "httpApi": {
       "title": "로컬 API",

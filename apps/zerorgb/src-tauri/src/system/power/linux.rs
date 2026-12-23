@@ -1,8 +1,21 @@
-//! Not supported yet.
+//! Sleep and resume come from logind, the display state from the X server or the kernel.
 
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use zerorgb_runtime::Runtime;
 
-pub(super) fn spawn(_rt: Arc<Runtime>, _off_on_display_sleep: bool) {}
+mod display;
+mod logind;
 
-pub(super) fn set_display_off_enabled(_enabled: bool) {}
+static RUNTIME: OnceLock<Arc<Runtime>> = OnceLock::new();
+
+pub(super) fn spawn(rt: Arc<Runtime>, off_on_display_sleep: bool) {
+    let _ = RUNTIME.set(Arc::clone(&rt));
+    display::set_enabled(&rt, off_on_display_sleep);
+    logind::spawn(rt);
+}
+
+pub(super) fn set_display_off_enabled(enabled: bool) {
+    if let Some(rt) = RUNTIME.get() {
+        display::set_enabled(rt, enabled);
+    }
+}

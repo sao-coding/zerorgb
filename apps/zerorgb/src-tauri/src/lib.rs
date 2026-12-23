@@ -204,6 +204,9 @@ pub fn run() {
             commands::app_settings::get_auto_profile_config,
             commands::app_settings::set_auto_profile_config,
             commands::app_settings::list_running_processes,
+            commands::app_settings::get_platform_capabilities,
+            commands::app_settings::get_foreground_helper,
+            commands::app_settings::install_foreground_helper,
             commands::app_settings::config_dir_path,
             commands::app_settings::open_config_dir,
             commands::region::pick_region,
@@ -466,6 +469,7 @@ pub fn run() {
             }
 
             system::build_tray(app, locale.as_deref())?;
+            platform::quit_on_signals(app.handle());
             spawn_startup_checks(app.handle().clone());
             if !minimized {
                 system::open_window(app.handle());

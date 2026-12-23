@@ -1,7 +1,14 @@
 import { create } from "zustand";
 import { notify } from "@/lib/notify";
 import { errorMessage, execute, fetchDevices, fetchEffects } from "@/lib/api";
-import type { Command, DeviceSnapshot, EffectDescriptor, FanState, ProfileMeta } from "@/types/api";
+import type {
+  Command,
+  DeviceSnapshot,
+  EffectDescriptor,
+  FanState,
+  PlatformCapabilities,
+  ProfileMeta,
+} from "@/types/api";
 
 export interface AppState {
   devices: DeviceSnapshot[];
@@ -9,6 +16,7 @@ export interface AppState {
   /** Live fan telemetry, device id -> channel id -> state. */
   telemetry: Record<string, Record<string, FanState>>;
   startupError: string | null;
+  platform: PlatformCapabilities;
   loaded: boolean;
   profiles: ProfileMeta[];
   activeProfile: string | null;
@@ -31,6 +39,7 @@ export const useAppStore = create<AppState>((set) => ({
   effects: [],
   telemetry: {},
   startupError: null,
+  platform: { elevation: false, pawnio: false, foreground_helper: false },
   loaded: false,
   profiles: [],
   activeProfile: null,

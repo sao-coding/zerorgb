@@ -1,4 +1,5 @@
-//! `zerorgb` command line client. Talks to the running app over the named pipe.
+//! `zerorgb` command line client. Talks to the running app over the named pipe (Windows) or
+//! Unix socket.
 //!
 //! Exit codes: 0 ok, 1 API / usage error, 2 not running (cannot connect) or connection lost.
 
@@ -26,7 +27,7 @@ struct Cli {
     /// Machine-readable JSON output.
     #[arg(long, global = true)]
     json: bool,
-    /// Named pipe to connect to.
+    /// Named pipe (Windows) or Unix socket to connect to.
     #[arg(long, global = true, default_value = PIPE_NAME)]
     pipe: String,
     #[command(subcommand)]

@@ -5,6 +5,8 @@
 //!   their device state before the installer replaces the files.
 //! * Portable build (no `uninstall.exe` beside the executable, see `platform::is_portable`): only
 //!   reports that a newer version exists, with a link to the release page. Never replaces files.
+//! * Linux: the deb, rpm and AppImage packages update like the NSIS build (deb and rpm ask for the
+//!   administrator password); any other copy of the program counts as portable.
 //! * Until `plugins.updater.pubkey` in tauri.conf.json is a real key the updater is "not
 //!   configured" and the UI says so instead of failing.
 
@@ -189,7 +191,8 @@ pub async fn app_update_download(
 }
 
 /// Shut every service down (plugins restore their device state), then start the installer. On
-/// Windows the plugin exits the app after launching it and the installer restarts zerorgb.
+/// Windows the plugin exits the app after launching it and the installer restarts zerorgb; on Linux
+/// the new version is in place when the call returns.
 #[tauri::command]
 pub async fn app_update_install(
     app: AppHandle,
@@ -216,11 +219,12 @@ pub async fn app_update_install(
     let handle = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
         crate::system::shutdown_services(&handle);
-        if let Err(e) = update.install(&bytes) {
-            // The services are stopped and cannot be started again in this process.
-            tracing::error!("update install failed: {e}; restarting the app");
-            handle.restart();
+        // Either way the services are stopped and cannot be started again in this process.
+        match update.install(&bytes) {
+            Ok(()) => tracing::info!("update installed; restarting the app"),
+            Err(e) => tracing::error!("update install failed: {e}; restarting the app"),
         }
+        platform::restart(&handle)
     })
     .await
     .map_err(|e| CmdError::new("internal", e.to_string()))?;

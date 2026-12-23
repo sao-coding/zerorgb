@@ -4,8 +4,12 @@
 use crate::{ApiError, Command, Event, Query, Response};
 use serde::{Deserialize, Serialize};
 
-/// Windows named pipe path used by the runtime and the CLI.
+/// Local endpoint used by the runtime and the CLI: a named pipe path on Windows, elsewhere the
+/// name `zerorgb_pipe` turns into a Unix socket path (`$XDG_RUNTIME_DIR/zerorgb.sock`).
+#[cfg(windows)]
 pub const PIPE_NAME: &str = r"\\.\pipe\zerorgb";
+#[cfg(not(windows))]
+pub const PIPE_NAME: &str = "zerorgb";
 
 /// Bumped on breaking wire changes.
 pub const WIRE_VERSION: u32 = 1;

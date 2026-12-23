@@ -1,0 +1,63 @@
+# Device access for zerorgb without root: the user of the active login session may open them.
+# Generated from plugins/*/plugin.toml (crates/zerorgb-plugin-host/src/udev.rs); do not edit.
+#
+# Manual install (AppImage, builds from source):
+#   sudo cp 60-zerorgb.rules /etc/udev/rules.d/
+#   sudo udevadm control --reload-rules && sudo udevadm trigger
+# RAM and graphics card lighting also need the i2c-dev module: sudo modprobe i2c-dev
+
+# Graphics card lighting: I2C adapters of NVIDIA cards
+SUBSYSTEM=="i2c-dev", ATTRS{vendor}=="0x10de", TAG+="uaccess"
+
+# RAM lighting: chipset SMBus. This also reaches the SPD EEPROMs of the memory modules. zerorgb
+# never writes to those, but delete these two lines if you do not want programs to have access.
+SUBSYSTEM=="i2c-dev", ATTRS{vendor}=="0x1022", ATTRS{device}=="0x790b", TAG+="uaccess"
+SUBSYSTEM=="i2c-dev", ATTRS{vendor}=="0x8086", ATTR{name}=="SMBus I801*", TAG+="uaccess"
+
+# community.asus-aura
+KERNEL=="hidraw*", ATTRS{idVendor}=="0b05", ATTRS{idProduct}=="18f3", TAG+="uaccess"
+KERNEL=="hidraw*", ATTRS{idVendor}=="0b05", ATTRS{idProduct}=="1939", TAG+="uaccess"
+KERNEL=="hidraw*", ATTRS{idVendor}=="0b05", ATTRS{idProduct}=="19af", TAG+="uaccess"
+KERNEL=="hidraw*", ATTRS{idVendor}=="0b05", ATTRS{idProduct}=="1aa6", TAG+="uaccess"
+KERNEL=="hidraw*", ATTRS{idVendor}=="0b05", ATTRS{idProduct}=="1b29", TAG+="uaccess"
+KERNEL=="hidraw*", ATTRS{idVendor}=="0b05", ATTRS{idProduct}=="1bed", TAG+="uaccess"
+
+# community.asus-tuf-lc3-lcd
+KERNEL=="hidraw*", ATTRS{idVendor}=="0b05", ATTRS{idProduct}=="1c7b", TAG+="uaccess"
+
+# community.gigabyte-fusion2-usb
+KERNEL=="hidraw*", ATTRS{idVendor}=="048d", ATTRS{idProduct}=="5702", TAG+="uaccess"
+KERNEL=="hidraw*", ATTRS{idVendor}=="048d", ATTRS{idProduct}=="8297", TAG+="uaccess"
+
+# community.keychron-qmk-keyboard
+KERNEL=="hidraw*", ATTRS{idVendor}=="3434", TAG+="uaccess"
+
+# community.lianli-universal-screen
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="0416", ATTR{idProduct}=="8050", TAG+="uaccess"
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="1cbe", ATTR{idProduct}=="a088", TAG+="uaccess"
+
+# community.lianli-wireless
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="0416", ATTR{idProduct}=="8040", TAG+="uaccess"
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="0416", ATTR{idProduct}=="8041", TAG+="uaccess"
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="1a86", ATTR{idProduct}=="e304", TAG+="uaccess"
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="1a86", ATTR{idProduct}=="e305", TAG+="uaccess"
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="1cbe", ATTR{idProduct}=="0005", TAG+="uaccess"
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="1cbe", ATTR{idProduct}=="0006", TAG+="uaccess"
+
+# community.logitech-hidpp20-perkey
+KERNEL=="hidraw*", ATTRS{idVendor}=="046d", ATTRS{idProduct}=="c547", TAG+="uaccess"
+
+# community.msi-mysticlight
+KERNEL=="hidraw*", ATTRS{idVendor}=="1462", ATTRS{idProduct}=="7d42", TAG+="uaccess"
+KERNEL=="hidraw*", ATTRS{idVendor}=="1462", ATTRS{idProduct}=="7d43", TAG+="uaccess"
+KERNEL=="hidraw*", ATTRS{idVendor}=="1462", ATTRS{idProduct}=="7d46", TAG+="uaccess"
+KERNEL=="hidraw*", ATTRS{idVendor}=="1462", ATTRS{idProduct}=="7d59", TAG+="uaccess"
+KERNEL=="hidraw*", ATTRS{idVendor}=="1462", ATTRS{idProduct}=="7d67", TAG+="uaccess"
+KERNEL=="hidraw*", ATTRS{idVendor}=="1462", ATTRS{idProduct}=="7d90", TAG+="uaccess"
+
+# community.royuan-keyboard
+KERNEL=="hidraw*", ATTRS{idVendor}=="3151", ATTRS{idProduct}=="4010", TAG+="uaccess"
+KERNEL=="hidraw*", ATTRS{idVendor}=="3151", ATTRS{idProduct}=="4011", TAG+="uaccess"
+
+# community.skydimo-serial
+SUBSYSTEM=="tty", ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="7523", TAG+="uaccess"

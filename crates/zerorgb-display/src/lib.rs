@@ -21,7 +21,7 @@ pub use canvas::{
     render_canvas_background_still, render_canvas_overlay_png, CanvasKey, CanvasParams,
     CanvasRenderer,
 };
-pub use font::has_system_font;
+pub use font::{has_system_font, matching_font_file};
 pub use gauge::{
     default_gauge_label, preview_gauge_jpeg, render_gauge, upright_size, FrameCache, GaugeCache,
     GaugeKey, GaugeParams, GaugeRenderer, BACKGROUND_DIM, GAUGE_CACHE_CAP, MAX_BACKGROUND_FRAMES,

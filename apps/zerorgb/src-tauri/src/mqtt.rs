@@ -48,7 +48,7 @@ fn load_secret(user: &str) -> Option<String> {
         Ok(pw) if !pw.is_empty() => Some(pw),
         Ok(_) | Err(keyring::Error::NoEntry) => None,
         Err(e) => {
-            tracing::warn!("failed to read MQTT password from Credential Manager: {e}");
+            tracing::warn!("failed to read MQTT password from the credential store: {e}");
             None
         }
     }
@@ -69,14 +69,14 @@ fn save_secret(user: &str, password: Option<&str>) -> bool {
         Some(pw) => match entry.set_password(pw) {
             Ok(()) => true,
             Err(e) => {
-                tracing::warn!("failed to save MQTT password to Credential Manager: {e}");
+                tracing::warn!("failed to save MQTT password to the credential store: {e}");
                 false
             }
         },
         None => match entry.delete_credential() {
             Ok(()) | Err(keyring::Error::NoEntry) => true,
             Err(e) => {
-                tracing::warn!("failed to delete MQTT password from Credential Manager: {e}");
+                tracing::warn!("failed to delete MQTT password from the credential store: {e}");
                 false
             }
         },

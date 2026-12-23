@@ -251,7 +251,7 @@
       "title": "自动切换",
       "description": "根据前台程序自动切换配置文件，并在显示器关闭时自动关灯。",
       "offOnDisplaySleep": "显示器关闭时关灯",
-      "offOnDisplaySleepHint": "Windows 空闲关闭显示器时关闭所有灯效，屏幕亮起时自动恢复。",
+      "offOnDisplaySleepHint": "显示器因空闲关闭时关闭所有灯效，屏幕亮起时自动恢复。",
       "rules": "程序规则",
       "noRules": "尚未设置任何规则。",
       "exePlaceholder": "例如 cs2.exe",
@@ -262,7 +262,10 @@
       "add": "添加规则",
       "deleteRule": "删除规则",
       "duplicateExe": "{{exe}} 已存在对应规则",
-      "saved": "已保存自动切换设置"
+      "saved": "已保存自动切换设置",
+      "gnomeHint": "GNOME 不会告诉应用当前最前面的是哪个 Wayland 窗口，因此规则只对 X11 应用和大多数游戏有效。安装一个小型 GNOME 扩展即可解决。",
+      "gnomeInstall": "安装扩展",
+      "gnomeRelogin": "扩展已安装，注销并重新登录后生效。"
     },
     "httpApi": {
       "title": "本地 API",
