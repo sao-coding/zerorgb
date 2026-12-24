@@ -492,7 +492,7 @@ mod tests {
         for (file, encoder, sound) in [
             (
                 "a.mp4",
-                "x264enc ! h264parse ! mp4mux name=mux",
+                "x264enc ! mp4mux name=mux",
                 "audioconvert ! lamemp3enc",
             ),
             (

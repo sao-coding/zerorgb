@@ -160,7 +160,7 @@ jobs:
         with:
           tool: cargo-nextest
       - name: unit tests
-        run: cargo nextest run --locked --workspace --lib --bins
+        run: cargo nextest run --locked --workspace --lib --bins --no-fail-fast
 
   linux:
     name: linux (clippy · unit tests · deb)
@@ -197,7 +197,7 @@ jobs:
         with:
           tool: cargo-nextest
       - name: unit tests
-        run: cargo nextest run --locked --workspace --lib --bins
+        run: cargo nextest run --locked --workspace --lib --bins --no-fail-fast
       - name: control socket tests
         run: cargo nextest run --locked -p zerorgb-pipe --test pipe
       - name: udev rules syntax
