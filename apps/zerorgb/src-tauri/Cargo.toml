@@ -31,6 +31,7 @@ tauri-plugin-fs.workspace = true
 tauri-plugin-updater.workspace = true
 tauri-plugin-autostart.workspace = true
 tauri-plugin-window-state.workspace = true
+open = { version = "5.4", features = ["shellexecute-on-windows"] }
 sha2 = "0.11"
 ureq = { version = "3.5", default-features = false, features = ["rustls", "gzip"] }
 base64.workspace = true
