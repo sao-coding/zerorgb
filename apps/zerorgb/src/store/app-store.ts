@@ -102,16 +102,9 @@ export async function refreshEffects(): Promise<void> {
 }
 
 /** Refetch one device (after a failed write) so the UI reverts to the real state. */
-export async function refreshDevice(id: string): Promise<void> {
-  try {
-    const devices = await currentDevices();
-    if (!devices) return;
-    const d = devices.find((x) => x.info.id === id);
-    if (d) useAppStore.getState().upsertDevice(d);
-    else useAppStore.getState().setDevices(devices);
-  } catch {
-    /* ignore */
-  }
+export async function refreshDevice(_id: string): Promise<void> {
+  // The whole list: a fetched list counts as shown, so it must also be the one applied.
+  await refreshDevices();
 }
 
 /** Run a command; on failure toast the error and resync the affected device(s). */

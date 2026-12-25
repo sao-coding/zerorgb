@@ -202,7 +202,7 @@ fn decoded(sample: &gst::Sample) -> Result<Decoded, String> {
     // From the frame: a decoder with GstVideoMeta may lay out its rows unlike the caps say.
     let stride = usize::try_from(frame.plane_stride()[0]).unwrap_or(0);
     let row = w as usize * 3;
-    if stride < row {
+    if row == 0 || stride < row {
         return Err(format!("video row stride {stride} is below {row}"));
     }
     let data = frame.plane_data(0).map_err(|e| e.to_string())?;

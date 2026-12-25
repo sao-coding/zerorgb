@@ -34,10 +34,9 @@ pub fn system_command(program: impl AsRef<OsStr>) -> Command {
     command
 }
 
-/// Start the app again. A new AppImage must not get the environment of this one: its start script
-/// uses programs of the system.
 /// Like `AppHandle::restart`, but the environment is changed only for the new process: changing the
-/// own one is unsound while other threads run.
+/// own one is unsound while other threads run. Runs on the main thread, where the tray's GTK
+/// objects may be dropped, and saves the profiles like the exit event does.
 pub fn restart(app: &AppHandle) -> ! {
     let env = app.env();
     let binary = match tauri::process::current_binary(&env) {
@@ -47,13 +46,26 @@ pub fn restart(app: &AppHandle) -> ! {
             app.restart()
         }
     };
-    app.cleanup_before_exit();
-    let mut command = system_command(&binary);
-    command.args(env.args_os.iter().skip(1));
-    if let Err(e) = command.spawn() {
-        tracing::error!("restart {}: {e}", binary.display());
+    let handle = app.clone();
+    let on_main = app.run_on_main_thread(move || {
+        if let Some(st) = handle.try_state::<crate::state::AppState>() {
+            let _ = st.profiles.flush();
+        }
+        handle.cleanup_before_exit();
+        let mut command = system_command(&binary);
+        command.args(env.args_os.iter().skip(1));
+        if let Err(e) = command.spawn() {
+            tracing::error!("restart {}: {e}", binary.display());
+        }
+        std::process::exit(0)
+    });
+    if let Err(e) = on_main {
+        tracing::error!("restart: {e}");
+        app.restart()
     }
-    std::process::exit(0)
+    loop {
+        std::thread::park();
+    }
 }
 
 /// The environment variables an AppImage changed, with the value they have outside of it.
