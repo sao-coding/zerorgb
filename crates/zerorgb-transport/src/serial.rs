@@ -114,18 +114,7 @@ fn map_io_kind(kind: std::io::ErrorKind, msg: &str) -> Error {
 }
 
 fn map_io_error(e: &std::io::Error) -> Error {
-    // Windows reports an unplugged adapter as one of these instead of a typed error.
-    #[cfg(windows)]
-    if matches!(
-        e.raw_os_error(),
-        Some(
-            2      // ERROR_FILE_NOT_FOUND
-            | 22   // ERROR_BAD_COMMAND
-            | 55   // ERROR_DEV_NOT_EXIST
-            | 433  // ERROR_NO_SUCH_DEVICE
-            | 1167 // ERROR_DEVICE_NOT_CONNECTED
-        )
-    ) {
+    if crate::platform::is_serial_unplugged(e) {
         return Error::Disconnected;
     }
     match e.kind() {

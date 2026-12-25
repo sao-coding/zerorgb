@@ -38,7 +38,7 @@ pub struct Signals {
 pub struct SourceSettings {
     /// Audio output device id to capture (loopback); default output when `None`.
     pub audio_device: Option<String>,
-    /// Monitor id (DXGI device name) to capture; primary when `None`.
+    /// Monitor id (DXGI device name, X11 output name on Linux) to capture; primary when `None`.
     pub display: Option<String>,
     /// `[x, y, w, h]` in pixels of that monitor; whole monitor when `None`.
     pub region: Option<[u32; 4]>,

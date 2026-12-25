@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { ForegroundHelperRow } from "@/components/settings/foreground-helper-row";
 import { errorMessage, getAutoProfileConfig, listRunningProcesses, setAutoProfileConfig } from "@/lib/api";
 import { notify } from "@/lib/notify";
 import { useAppStore } from "@/store/app-store";
@@ -17,6 +18,7 @@ const DEFAULT_CONFIG: AutoProfileConfig = { rules: [], off_on_display_sleep: fal
 export function AutoProfileSection() {
   const { t } = useTranslation();
   const profiles = useAppStore((s) => s.profiles);
+  const needsHelper = useAppStore((s) => s.platform.foreground_helper);
   const [config, setConfig] = useState<AutoProfileConfig>(DEFAULT_CONFIG);
   const [processes, setProcesses] = useState<string[]>([]);
   const [newExe, setNewExe] = useState("");
@@ -232,6 +234,8 @@ export function AutoProfileSection() {
             </Button>
           </div>
         </div>
+
+        {needsHelper && <ForegroundHelperRow />}
       </div>
     </SectionCard>
   );

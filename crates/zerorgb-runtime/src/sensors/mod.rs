@@ -3,7 +3,7 @@
 //! Readers (fan workers, API, future display widgets) clone the `Arc` and never contend with
 //! the poller beyond a pointer swap.
 //!
-//! All providers are in-process (Win32 / NVML / PawnIO); nothing spawns a process.
+//! All providers are in-process (Win32 / procfs / hwmon / NVML / PawnIO); nothing spawns a process.
 
 mod cpu_temp;
 mod mobo_fans;
@@ -29,8 +29,8 @@ use zerorgb_core::Error;
 
 pub const DEFAULT_POLL_INTERVAL: Duration = Duration::from_secs(1);
 
-/// The providers enabled by default: Win32 system load, NVML GPUs, and the PawnIO CPU temperature
-/// and motherboard fan speeds.
+/// The providers enabled by default: system load, NVML GPUs, CPU temperature and motherboard fan
+/// speeds.
 /// Each one stays silent when its backend is not present.
 pub fn default_sources() -> Vec<Box<dyn SensorSource>> {
     vec![

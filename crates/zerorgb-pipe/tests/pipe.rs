@@ -1,11 +1,9 @@
-//! Named-pipe round trip against a fake control plane.
-#![cfg(windows)]
+//! Named-pipe / Unix-socket round trip against a fake control plane.
 
 use parking_lot::Mutex;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-use tokio::net::windows::named_pipe::ClientOptions;
 use tokio::sync::broadcast;
 use zerorgb_api::wire::ServerMessage;
 use zerorgb_api::{
@@ -54,7 +52,50 @@ fn unique_pipe() -> String {
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
         .as_nanos();
-    format!(r"\\.\pipe\zerorgb-test-{}-{nanos}", std::process::id())
+    let name = format!("zerorgb-test-{}-{nanos}", std::process::id());
+    if cfg!(windows) {
+        format!(r"\\.\pipe\{name}")
+    } else {
+        format!("{}/{name}.sock", std::env::temp_dir().display())
+    }
+}
+
+#[cfg(windows)]
+#[allow(clippy::unused_async)] // the Unix version awaits
+async fn open_raw(name: &str) -> std::io::Result<tokio::net::windows::named_pipe::NamedPipeClient> {
+    tokio::net::windows::named_pipe::ClientOptions::new().open(name)
+}
+
+#[cfg(unix)]
+async fn open_raw(name: &str) -> std::io::Result<tokio::net::UnixStream> {
+    tokio::net::UnixStream::connect(name).await
+}
+
+/// A crashed server leaves its socket file behind; the next one must take over, and nobody else
+/// may connect to it.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn stale_socket_is_replaced_and_private() {
+    use std::os::unix::fs::PermissionsExt;
+    let name = unique_pipe();
+    drop(std::os::unix::net::UnixListener::bind(&name).unwrap());
+    let err = PipeClient::connect(&name, "test").await.err().unwrap();
+    assert_eq!(err.kind(), std::io::ErrorKind::NotFound);
+    let (events, _) = broadcast::channel(16);
+    let cp: Arc<dyn ControlPlane> = Arc::new(FakeCp {
+        events,
+        executed: Mutex::new(vec![]),
+    });
+    let server = tokio::spawn({
+        let name = name.clone();
+        async move { serve(cp, &name).await }
+    });
+    connect(&name, "test").await;
+    let mode = std::fs::metadata(&name).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o600);
+    server.abort();
+    let _ = server.await;
+    assert!(!std::path::Path::new(&name).exists());
 }
 
 async fn connect(name: &str, client: &str) -> PipeClient {
@@ -154,7 +195,7 @@ async fn malformed_lines_keep_connection() {
         async move { serve(cp, &name).await }
     });
     let pipe = loop {
-        match ClientOptions::new().open(&name) {
+        match open_raw(&name).await {
             Ok(p) => break p,
             Err(_) => tokio::time::sleep(Duration::from_millis(20)).await,
         }

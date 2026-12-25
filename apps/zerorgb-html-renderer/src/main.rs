@@ -4,7 +4,7 @@
 //! [`RendererResponse`] frames (with raw RGBA pixels in the binary payload) to stdout.
 
 use std::collections::{HashMap, VecDeque};
-use std::io::{self, BufReader, BufWriter};
+use std::io::{self, BufWriter};
 use zerorgb_html::protocol::{
     read_frame, write_frame, RendererRequest, RendererResponse, PROTOCOL_VERSION,
 };
@@ -228,7 +228,7 @@ fn main() {
 
     let stdin = io::stdin();
     let stdout = io::stdout();
-    let mut reader = BufReader::new(stdin.lock());
+    let mut reader = stdin.lock();
     let mut writer = BufWriter::new(stdout.lock());
     let mut state = State::new();
 

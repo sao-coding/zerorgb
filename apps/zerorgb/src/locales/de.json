@@ -251,7 +251,7 @@
       "title": "Automatischer Wechsel",
       "description": "Profile automatisch wechseln, wenn eine passende App im Vordergrund ist, oder Beleuchtung ausschalten, wenn der Bildschirm in den Ruhezustand geht.",
       "offOnDisplaySleep": "Beleuchtung bei Bildschirm-Ruhezustand ausschalten",
-      "offOnDisplaySleepHint": "Schaltet die gesamte Beleuchtung aus, wenn Windows das Display abschaltet, und stellt sie beim Aufwachen wieder her.",
+      "offOnDisplaySleepHint": "Schaltet die gesamte Beleuchtung aus, wenn sich der Bildschirm abschaltet, und stellt sie beim Aufwachen wieder her.",
       "rules": "App-Regeln",
       "noRules": "Noch keine Regeln.",
       "exePlaceholder": "z. B. cs2.exe",
@@ -262,7 +262,10 @@
       "add": "Regel hinzufügen",
       "deleteRule": "Regel löschen",
       "duplicateExe": "Eine Regel für {{exe}} existiert bereits",
-      "saved": "Einstellungen für automatischen Wechsel gespeichert"
+      "saved": "Einstellungen für automatischen Wechsel gespeichert",
+      "gnomeHint": "GNOME verrät Apps nicht, welches Wayland-Fenster im Vordergrund ist; Regeln greifen daher nur bei X11-Apps und den meisten Spielen. Eine kleine GNOME-Erweiterung behebt das.",
+      "gnomeInstall": "Erweiterung installieren",
+      "gnomeRelogin": "Die Erweiterung ist installiert. Melde dich ab und wieder an, um sie zu starten."
     },
     "httpApi": {
       "title": "Lokale API",

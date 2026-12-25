@@ -29,17 +29,13 @@ pub fn open_log_dir() -> Result<()> {
         .with_param("path", dir.display().to_string())
         .with_param("detail", e.to_string())
     })?;
-    // explorer.exe returns exit code 1 even on success, so only spawn failures are errors.
-    std::process::Command::new("explorer")
-        .arg(&dir)
-        .spawn()
-        .map_err(|e| {
-            internal_key(
-                "errors.settings.openDirFailed",
-                format!("cannot open {}: {e}", dir.display()),
-            )
-            .with_param("path", dir.display().to_string())
-            .with_param("detail", e.to_string())
-        })?;
+    crate::platform::open_folder(&dir).map_err(|e| {
+        internal_key(
+            "errors.settings.openDirFailed",
+            format!("cannot open {}: {e}", dir.display()),
+        )
+        .with_param("path", dir.display().to_string())
+        .with_param("detail", e.to_string())
+    })?;
     Ok(())
 }

@@ -263,8 +263,9 @@ impl ProfileStore {
         c.onboarding = Some(onboarding);
         self.persist(&c)
     }
+    /// Always off where it means nothing: a config from Windows may have it set.
     pub fn run_as_admin(&self) -> bool {
-        self.lock().run_as_admin
+        crate::platform::CAPABILITIES.elevation && self.lock().run_as_admin
     }
     pub fn set_run_as_admin(&self, enabled: bool) -> Result<()> {
         let mut c = self.lock();

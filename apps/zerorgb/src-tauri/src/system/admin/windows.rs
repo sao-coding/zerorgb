@@ -1,24 +1,24 @@
-//! Windows elevation (UAC), Task Scheduler autostart, and PawnIO installer helpers.
+//! UAC elevation, Task Scheduler autostart, and PawnIO installer helpers.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use crate::error::{internal_key, permission_denied_key, Result};
+use super::{AUTOSTART_ARG, RELAUNCH_FROM_ARG};
+use crate::error::{internal_key, ApiError, Result};
+use zerorgb_api::ErrorCode;
 
-pub const AUTOSTART_TASK_NAME: &str = "ZeroRGB";
-pub const AUTOSTART_ARG: &str = "--minimized";
-pub const RELAUNCH_FROM_ARG: &str = "--relaunch-from";
-pub const INSTALL_PAWNIO_ARG: &str = "--install-pawnio";
+const AUTOSTART_TASK_NAME: &str = "ZeroRGB";
 
-pub const PAWNIO_LATEST_API: &str =
-    "https://api.github.com/repos/namazso/PawnIO.Setup/releases/latest";
-pub const PAWNIO_RELEASES_URL: &str = "https://github.com/namazso/PawnIO.Setup/releases";
+const PAWNIO_LATEST_API: &str = "https://api.github.com/repos/namazso/PawnIO.Setup/releases/latest";
+const PAWNIO_RELEASES_URL: &str = "https://github.com/namazso/PawnIO.Setup/releases";
 
-#[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
+fn permission_denied_key(key: &str, msg: &str) -> ApiError {
+    ApiError::with_key(ErrorCode::PermissionDenied, key, msg)
+}
+
 /// Returns `true` if the current process has an elevated administrator token.
-#[cfg(windows)]
 pub fn is_elevated() -> bool {
     use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
     use windows_sys::Win32::Security::{
@@ -45,28 +45,8 @@ pub fn is_elevated() -> bool {
     }
 }
 
-#[cfg(not(windows))]
-pub fn is_elevated() -> bool {
-    false
-}
-
-/// Parse `--relaunch-from <pid>` from command-line arguments, if present.
-pub fn parse_relaunch_from_arg() -> Option<u32> {
-    let mut args = std::env::args();
-    while let Some(arg) = args.next() {
-        if arg == RELAUNCH_FROM_ARG {
-            return args.next().and_then(|v| v.parse::<u32>().ok());
-        }
-        if let Some(rest) = arg.strip_prefix(&format!("{RELAUNCH_FROM_ARG}=")) {
-            return rest.parse::<u32>().ok();
-        }
-    }
-    None
-}
-
 /// Wait up to `timeout` for the previous process (`pid`) to exit before initializing
 /// `tauri-plugin-single-instance`, preventing a race during `runas` relaunch.
-#[cfg(windows)]
 pub fn wait_for_parent_exit(pid: u32, timeout: Duration) {
     use windows_sys::Win32::Foundation::{CloseHandle, WAIT_OBJECT_0, WAIT_TIMEOUT};
     use windows_sys::Win32::System::Threading::{
@@ -100,11 +80,7 @@ pub fn wait_for_parent_exit(pid: u32, timeout: Duration) {
     }
 }
 
-#[cfg(not(windows))]
-pub fn wait_for_parent_exit(_pid: u32, _timeout: Duration) {}
-
 /// Quote a single argument for a Windows command line string.
-#[cfg(windows)]
 fn quote_windows_arg(arg: &std::ffi::OsStr) -> String {
     let s = arg.to_string_lossy();
     if !s.is_empty() && !s.chars().any(|c| c == ' ' || c == '\t' || c == '"') {
@@ -132,7 +108,6 @@ fn quote_windows_arg(arg: &std::ffi::OsStr) -> String {
     out
 }
 
-#[cfg(windows)]
 fn to_wide_null(s: &std::ffi::OsStr) -> Vec<u16> {
     use std::os::windows::ffi::OsStrExt;
     s.encode_wide().chain(std::iter::once(0)).collect()
@@ -140,7 +115,6 @@ fn to_wide_null(s: &std::ffi::OsStr) -> Vec<u16> {
 
 /// Relaunch the current executable with administrator privileges (`ShellExecuteW` `runas`),
 /// preserving all original command-line arguments and passing `--relaunch-from <pid>`.
-#[cfg(windows)]
 pub fn relaunch_as_admin() -> Result<()> {
     use windows_sys::Win32::Foundation::{GetLastError, ERROR_CANCELLED};
     use windows_sys::Win32::UI::Shell::ShellExecuteW;
@@ -218,16 +192,7 @@ pub fn relaunch_as_admin() -> Result<()> {
     .with_param("detail", format!("code {code}, win32 {err}")))
 }
 
-#[cfg(not(windows))]
-pub fn relaunch_as_admin() -> Result<()> {
-    Err(internal_key(
-        "errors.admin.relaunchFailed",
-        "administrator elevation is only supported on Windows",
-    ))
-}
-
 /// Check whether the Task Scheduler autostart task exists.
-#[cfg(windows)]
 pub fn schtasks_exists() -> bool {
     use std::os::windows::process::CommandExt;
     std::process::Command::new("schtasks")
@@ -239,13 +204,7 @@ pub fn schtasks_exists() -> bool {
         .is_ok_and(|s| s.success())
 }
 
-#[cfg(not(windows))]
-pub fn schtasks_exists() -> bool {
-    false
-}
-
 /// Create or update the Task Scheduler autostart task with highest privileges.
-#[cfg(windows)]
 pub fn schtasks_create(exe: &Path) -> Result<()> {
     use std::os::windows::process::CommandExt;
     if !is_elevated() {
@@ -293,13 +252,7 @@ pub fn schtasks_create(exe: &Path) -> Result<()> {
     Ok(())
 }
 
-#[cfg(not(windows))]
-pub fn schtasks_create(_exe: &Path) -> Result<()> {
-    Ok(())
-}
-
 /// Delete the Task Scheduler autostart task if it exists.
-#[cfg(windows)]
 pub fn schtasks_delete() -> Result<()> {
     use std::os::windows::process::CommandExt;
     if !schtasks_exists() {
@@ -329,11 +282,6 @@ pub fn schtasks_delete() -> Result<()> {
         )
         .with_param("detail", detail));
     }
-    Ok(())
-}
-
-#[cfg(not(windows))]
-pub fn schtasks_delete() -> Result<()> {
     Ok(())
 }
 
@@ -399,7 +347,6 @@ fn fetch_latest_pawnio_asset(agent: &ureq::Agent) -> Result<(String, String, Str
 }
 
 /// Verify the Authenticode signature of `path` using `WinVerifyTrust` and return the signer name.
-#[cfg(windows)]
 fn verify_authenticode_signature(path: &Path) -> Result<String> {
     use windows_sys::Win32::Security::WinTrust::{
         WinVerifyTrust, WINTRUST_ACTION_GENERIC_VERIFY_V2, WINTRUST_DATA, WINTRUST_DATA_0,
@@ -464,7 +411,6 @@ fn verify_authenticode_signature(path: &Path) -> Result<String> {
     Ok(signer)
 }
 
-#[cfg(windows)]
 fn extract_authenticode_signer(path_w: &[u16]) -> Option<String> {
     use windows_sys::Win32::Security::Cryptography::{
         CertCloseStore, CertFindCertificateInStore, CertFreeCertificateContext, CertGetNameStringW,
@@ -556,14 +502,9 @@ fn extract_authenticode_signer(path_w: &[u16]) -> Option<String> {
     }
 }
 
-#[cfg(not(windows))]
-fn verify_authenticode_signature(_path: &Path) -> Result<String> {
-    Ok("non-windows".into())
-}
-
 /// Fetch the latest `PawnIO_setup.exe` release from GitHub, verify its SHA256 digest and
 /// Authenticode signature, and save it to `%TEMP%`.
-pub fn download_pawnio_installer() -> Result<PathBuf> {
+fn download_pawnio_installer() -> Result<PathBuf> {
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(60)))
         .build()
@@ -637,8 +578,7 @@ pub fn download_pawnio_installer() -> Result<PathBuf> {
 
 /// Run `PawnIO_setup.exe -install -silent` elevated via UAC and wait for it to finish.
 /// Exit codes 0 and 3010 (reboot required) are treated as success.
-#[cfg(windows)]
-pub fn run_pawnio_installer_elevated(installer: &Path) -> Result<u32> {
+fn run_pawnio_installer_elevated(installer: &Path) -> Result<u32> {
     use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, ERROR_CANCELLED};
     use windows_sys::Win32::System::Threading::{
         GetExitCodeProcess, WaitForSingleObject, INFINITE,
@@ -696,17 +636,14 @@ pub fn run_pawnio_installer_elevated(installer: &Path) -> Result<u32> {
     }
 }
 
-#[cfg(not(windows))]
-pub fn run_pawnio_installer_elevated(_installer: &Path) -> Result<u32> {
-    Err(internal_key(
-        "errors.pawnio.installFailed",
-        "PawnIO is only supported on Windows",
-    ))
+/// Download PawnIO and install it with a UAC prompt; returns the exit code of the installer.
+pub fn install_pawnio() -> Result<u32> {
+    let installer = download_pawnio_installer()?;
+    run_pawnio_installer_elevated(&installer)
 }
 
 /// Headless PawnIO installer entry point invoked by the NSIS hook (`--install-pawnio`).
 /// Returns the installer's exit code (0 or 3010 on success, non-zero on failure).
-#[cfg(windows)]
 pub fn install_pawnio_headless() -> i32 {
     let installer = match download_pawnio_installer() {
         Ok(p) => p,
@@ -726,9 +663,4 @@ pub fn install_pawnio_headless() -> i32 {
             1
         }
     }
-}
-
-#[cfg(not(windows))]
-pub fn install_pawnio_headless() -> i32 {
-    1
 }

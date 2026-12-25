@@ -149,8 +149,65 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  build-linux:
+    runs-on: ubuntu-latest
+    # The binaries need at least the glibc they are built with: 2.35 covers Ubuntu 22.04, Debian 12
+    # and Fedora 37 and later.
+    container: ubuntu:22.04
+    env:
+      TAG: v${{ inputs.version }}
+      DEBIAN_FRONTEND: noninteractive
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: system packages (docs/linux.md)
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates curl git jq file patchelf xdg-utils desktop-file-utils rpm \
+            build-essential pkg-config libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev \
+            libxdo-dev libssl-dev libdbus-1-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
+            gstreamer1.0-pipewire gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-ugly gstreamer1.0-libav \
+            fontconfig fonts-dejavu-core fonts-noto-cjk
+      - uses: actions/checkout@v4
+        with:
+          ref: v${{ inputs.version }}
+          persist-credentials: false
+      - name: toolchain (rust-toolchain.toml)
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          "$HOME/.cargo/bin/rustup" toolchain install
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/zerorgb/package-lock.json
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: release-linux
+          save-if: false
+      - name: install frontend deps & build frontend (for tauri-build)
+        working-directory: apps/zerorgb
+        run: npm ci && npm run build
+      - name: unit tests
+        run: cargo test --locked --release --workspace --lib --bins
+      - name: build & stage packages, CLI and signed HTML renderer
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          ZERORGB_INDEX_SIGNING_KEY: ${{ secrets.ZERORGB_INDEX_SIGNING_KEY }}
+          ZERORGB_INDEX_SIGNING_KEY_PASSWORD: ${{ secrets.ZERORGB_INDEX_SIGNING_KEY_PASSWORD }}
+        run: bash scripts/ci/build-linux.sh "${{ inputs.version }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-linux
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
   publish:
-    needs: [test, build]
+    needs: [test, build, build-linux]
     runs-on: ubuntu-latest
     env:
       TAG: v${{ inputs.version }}
@@ -168,13 +225,24 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: dist
+          pattern: dist*
+          merge-multiple: true
           path: dist
+      - name: one SHA256SUMS for every download
+        run: |
+          cd dist
+          sed 's/\r$//' SHA256SUMS > all
+          cat SHA256SUMS.linux >> all
+          mv all SHA256SUMS
+          rm SHA256SUMS.linux
+          sha256sum -c SHA256SUMS
       - uses: actions/attest@v4
         with:
           subject-path: |
             dist/*.exe
             dist/*.zip
+            dist/*-linux-x64*
+            !dist/*sig
       - name: release notes
         shell: pwsh
         env:
@@ -186,15 +254,22 @@ jobs:
         # The app reads releases/latest/download/latest.json (never a prerelease).
         run: |
           ver="${{ inputs.version }}"
-          base="zerorgb-$ver-windows-x64"
-          url="https://github.com/${{ github.repository }}/releases/download/$TAG/$base-setup.exe"
+          dl="https://github.com/${{ github.repository }}/releases/download/$TAG"
+          entry() { jq -n --rawfile sig "dist/$1.sig" --arg url "$dl/$1" '{signature: ($sig | rtrimstr("\n")), url: $url}'; }
+          linux="zerorgb-$ver-linux-x64"
           jq -n --arg version "$ver" --rawfile notes notes.md \
             --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-            --arg sig "$(cat "dist/$base-setup.exe.sig")" --arg url "$url" \
+            --argjson nsis "$(entry "zerorgb-$ver-windows-x64-setup.exe")" \
+            --argjson appimage "$(entry "$linux.AppImage")" \
+            --argjson deb "$(entry "$linux.deb")" --argjson rpm "$(entry "$linux.rpm")" \
             '{version: $version, notes: $notes, pub_date: $date,
               platforms: {
-                "windows-x86_64": {signature: $sig, url: $url},
-                "windows-x86_64-nsis": {signature: $sig, url: $url}
+                "windows-x86_64": $nsis,
+                "windows-x86_64-nsis": $nsis,
+                "linux-x86_64": $appimage,
+                "linux-x86_64-appimage": $appimage,
+                "linux-x86_64-deb": $deb,
+                "linux-x86_64-rpm": $rpm
               }}' > dist/latest.json
           jq . dist/latest.json
       - name: publish
@@ -204,7 +279,7 @@ jobs:
         run: |
           args=()
           case "$TAG" in *-*) args+=(--prerelease) ;; esac
-          gh release create "$TAG" dist/*.exe dist/*.zip dist/SHA256SUMS dist/*.sig dist/*.minisig dist/latest.json \
+          gh release create "$TAG" dist/* \
             --verify-tag --title "$TAG" --notes-file notes.md "${args[@]}"
 
   notice:

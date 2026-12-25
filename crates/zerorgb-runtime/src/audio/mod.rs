@@ -1,0 +1,179 @@
+//! System audio capture for the `AudioSpectrum` signal: what the default output device plays. The
+//! capture thread exists only while the signal has subscribers (see `zerorgb_engine::signals`).
+//! With no device, or after a device change, the signal reads zero and opening is retried once a
+//! second.
+
+use crossbeam_channel::{Receiver, RecvTimeoutError, Sender};
+use parking_lot::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
+use zerorgb_engine::signals::audio::{SpectrumAnalyzer, FFT_LEN};
+use zerorgb_engine::signals::{AudioSpectrum, SignalHub, SignalKind, SignalSource, SignalWriter};
+
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(windows)]
+mod windows;
+
+#[cfg(target_os = "linux")]
+use self::linux as platform;
+#[cfg(windows)]
+use self::windows as platform;
+
+const TICK: Duration = Duration::from_millis(20);
+const RETRY: Duration = Duration::from_secs(1);
+
+/// Hub with every signal source this build supports.
+pub fn default_hub() -> SignalHub {
+    let mut sources: Vec<(SignalKind, Box<dyn SignalSource>)> =
+        vec![(SignalKind::AudioSpectrum, Box::new(Loopback))];
+    crate::screen::register(&mut sources);
+    SignalHub::new(sources)
+}
+
+/// Monitors and audio devices the capture sources can use.
+pub fn list_sources() -> zerorgb_api::SourceList {
+    zerorgb_api::SourceList {
+        displays: crate::screen::list_displays(),
+        audio_devices: platform::list_devices(),
+    }
+}
+
+struct Loopback;
+
+impl SignalSource for Loopback {
+    fn start(&self, out: SignalWriter) -> Box<dyn Send> {
+        let (stop_tx, stop_rx) = crossbeam_channel::bounded::<()>(0);
+        let join = std::thread::Builder::new()
+            .name("zerorgb-audio".into())
+            .spawn(move || run(&out, &stop_rx))
+            .map_err(|e| tracing::warn!("audio: cannot spawn capture thread: {e}"))
+            .ok();
+        Box::new(Guard {
+            stop: Some(stop_tx),
+            join,
+        })
+    }
+
+    fn reset(&self, out: &SignalWriter) {
+        out.set_audio(AudioSpectrum::default());
+    }
+}
+
+struct Guard {
+    stop: Option<Sender<()>>,
+    join: Option<JoinHandle<()>>,
+}
+
+impl Drop for Guard {
+    fn drop(&mut self) {
+        drop(self.stop.take());
+        if let Some(j) = self.join.take() {
+            let _ = j.join();
+        }
+    }
+}
+
+/// Mono samples on their way from the capture callback to the analyser, which drains them
+/// every tick.
+#[derive(Clone, Default)]
+pub struct Samples(Arc<Mutex<Vec<f32>>>);
+
+impl Samples {
+    pub fn push(&self, mono: impl Iterator<Item = f32>) {
+        let mut b = self.0.lock();
+        b.extend(mono);
+        // Cap it if the analyser ever stalls.
+        if b.len() > FFT_LEN * 4 {
+            let cut = b.len() - FFT_LEN * 4;
+            b.drain(..cut);
+        }
+    }
+
+    fn take(&self) -> Vec<f32> {
+        std::mem::take(&mut *self.0.lock())
+    }
+}
+
+/// An open capture. Dropping it stops the stream.
+pub struct Capture {
+    pub stream: platform::Stream,
+    pub device_id: String,
+    pub sample_rate: u32,
+    pub samples: Samples,
+    /// Set by the backend when the stream broke.
+    pub failed: Arc<AtomicBool>,
+}
+
+fn run(out: &SignalWriter, stop: &Receiver<()>) {
+    let mut cap: Option<Capture> = None;
+    let mut analyzer: Option<SpectrumAnalyzer> = None;
+    let mut next_check = Instant::now();
+    let mut last_tick = Instant::now();
+    let mut warned = false;
+    let mut wanted = out.settings().audio_device;
+    loop {
+        let now = Instant::now();
+        // A different device was chosen: reopen right away.
+        let chosen = out.settings().audio_device;
+        if chosen != wanted {
+            wanted = chosen;
+            cap = None;
+            analyzer = None;
+            next_check = now;
+        }
+        if now >= next_check {
+            next_check = now + RETRY;
+            let stale = cap
+                .as_ref()
+                .is_some_and(|c| c.failed.load(Ordering::Acquire))
+                || (cap.is_some()
+                    && platform::wanted_id(wanted.as_deref()).as_deref()
+                        != cap.as_ref().map(|c| c.device_id.as_str()));
+            if stale {
+                cap = None;
+                analyzer = None;
+            }
+            if cap.is_none() {
+                match platform::open(wanted.as_deref()) {
+                    Ok(c) => {
+                        tracing::info!("audio: capturing loopback of default output device");
+                        analyzer = Some(SpectrumAnalyzer::new(c.sample_rate));
+                        cap = Some(c);
+                        warned = false;
+                    }
+                    Err(e) => {
+                        if !warned {
+                            tracing::warn!("audio: loopback unavailable ({e}); retrying");
+                            warned = true;
+                        }
+                    }
+                }
+            }
+        }
+        match stop.recv_timeout(TICK) {
+            Err(RecvTimeoutError::Timeout) => {}
+            _ => break,
+        }
+        let now = Instant::now();
+        let elapsed = now.saturating_duration_since(last_tick);
+        last_tick = now;
+        match (&cap, &mut analyzer) {
+            (Some(c), Some(a)) => {
+                let chunk: Vec<f32> = c.samples.take();
+                if chunk.is_empty() {
+                    // Nothing is delivered while the device is silent or suspended.
+                    let n = ((elapsed.as_secs_f32() * c.sample_rate as f32) as usize).min(FFT_LEN);
+                    a.push(&vec![0.0; n]);
+                } else {
+                    a.push(&chunk);
+                }
+                out.set_audio(a.analyze());
+            }
+            _ => out.set_audio(AudioSpectrum::default()),
+        }
+    }
+    out.set_audio(AudioSpectrum::default());
+}

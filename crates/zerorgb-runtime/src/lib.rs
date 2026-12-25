@@ -28,6 +28,7 @@ pub mod audio;
 mod display;
 mod h264;
 pub mod html_sidecar;
+mod platform;
 mod screen;
 pub use display::{
     build_html_context, default_widgets_dir, html_overlays, load_widget_pkg, preview_live_jpeg,
@@ -94,7 +95,8 @@ pub struct RuntimeConfig {
     /// Enumerate USB-serial ports (needed by plugins with the `serial` permission). Ports are
     /// only listed here; one is opened only when a plugin's rule matched its vid/pid.
     pub enable_serial: bool,
-    /// Enumerate motherboard SMBus via PawnIO for DDR4/DDR5 RAM RGB control (requires admin + PawnIO).
+    /// Enumerate motherboard SMBus for DDR4/DDR5 RAM RGB control: PawnIO (requires admin) on
+    /// Windows, `i2c-dev` on Linux.
     pub enable_smbus_ram: bool,
     /// Add the virtual demo device (0x1209:0x0001) — for development without hardware.
     pub enable_virtual_demo: bool,
@@ -113,7 +115,7 @@ impl RuntimeConfig {
     /// `%APPDATA%\zerorgb\{plugins, state.json}`; virtual demo enabled if env `ZERORGB_DEMO=1`.
     ///
     /// Plugin dirs: `<exe dir>/plugins`, `%APPDATA%\zerorgb\plugins`, then each entry of the
-    /// `;`-separated env var `ZERORGB_PLUGIN_DIRS` (development).
+    /// env var `ZERORGB_PLUGIN_DIRS` (development; separated like `PATH`).
     pub fn from_env() -> Self {
         let data_dir = directories::BaseDirs::new().map_or_else(
             || PathBuf::from("zerorgb-data"),
@@ -127,13 +129,11 @@ impl RuntimeConfig {
             plugin_dirs.push(exe_dir.join("plugins"));
         }
         plugin_dirs.push(data_dir.join("plugins"));
-        if let Ok(extra) = std::env::var("ZERORGB_PLUGIN_DIRS") {
+        if let Some(extra) = std::env::var_os("ZERORGB_PLUGIN_DIRS") {
             plugin_dirs.extend(
-                extra
-                    .split(';')
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty())
-                    .map(PathBuf::from),
+                std::env::split_paths(&extra)
+                    .map(|dir| PathBuf::from(dir.to_string_lossy().trim()))
+                    .filter(|dir| !dir.as_os_str().is_empty()),
             );
         }
         Self {
@@ -409,7 +409,7 @@ impl Runtime {
         let (factories, summaries) = loader();
         let mut i2c_backends: Vec<Arc<dyn I2cBackend>> = Vec::new();
         if config.enable_gpu_i2c {
-            i2c_backends.push(Arc::new(zerorgb_transport::NvapiI2cBackend::new()));
+            i2c_backends.push(zerorgb_transport::default_gpu_i2c_backend());
         }
         let mut serial_backends: Vec<Arc<dyn SerialBackend>> = Vec::new();
         if config.enable_serial {
@@ -417,7 +417,7 @@ impl Runtime {
         }
         let mut smbus_backends: Vec<Arc<dyn SmbusBackend>> = Vec::new();
         if config.enable_smbus_ram {
-            smbus_backends.push(Arc::new(zerorgb_transport::PawnioSmbusBackend::new()));
+            smbus_backends.push(zerorgb_transport::default_smbus_backend());
         }
         Self::start_inner(
             config,
@@ -1417,13 +1417,10 @@ impl Manager {
                         && !self.smbus_denied
                     {
                         self.smbus_denied = true;
-                        tracing::warn!(
-                            "SMBus RAM detection requires administrator privileges: {msg}"
-                        );
+                        tracing::warn!("no permission for SMBus RAM detection: {msg}");
                         self.inner.emit(Event::Alert {
                             level: AlertLevel::Warning,
-                            message: "RAM RGB control via PawnIO requires administrator privileges"
-                                .into(),
+                            message: platform::SMBUS_DENIED_ALERT.into(),
                         });
                     }
                 }
@@ -1788,10 +1785,13 @@ impl Manager {
             {
                 continue;
             }
-            let Some(primary) = endpoints
-                .first()
-                .and_then(|ep| all.iter().find(|(_, i)| i.path() == ep.path))
-            else {
+            // A path can be listed once per HID usage: prefer the entry the device was made from.
+            let claimed_as = plan.endpoints.first().map(|e| &e.info);
+            let Some(primary) = endpoints.first().and_then(|ep| {
+                all.iter()
+                    .find(|(_, i)| Some(i) == claimed_as)
+                    .or_else(|| all.iter().find(|(_, i)| i.path() == ep.path))
+            }) else {
                 continue; // primary gone: removed above
             };
             let primary = &primary.1;
@@ -2002,7 +2002,7 @@ impl Manager {
                 tracing::warn!("{plugin}: cannot open {failing} ({err}); retrying every so often");
                 self.inner.emit(Event::Alert {
                     level: AlertLevel::Warning,
-                    message: format!("{plugin}: {failing} is in use by another program ({err})"),
+                    message: platform::device_denied_alert(plugin, failing, err),
                 });
             } else {
                 tracing::debug!(

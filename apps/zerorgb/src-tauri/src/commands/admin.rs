@@ -5,15 +5,19 @@ use tauri::{AppHandle, State};
 use tauri_plugin_autostart::ManagerExt;
 
 use crate::error::{internal_key, Result};
+use crate::platform;
 use crate::state::AppState;
 use crate::system::admin;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
+#[allow(dead_code, reason = "each platform has its own")]
 pub enum AutostartMethod {
     None,
     Registry,
     ScheduledTask,
+    /// `~/.config/autostart` on Linux.
+    DesktopEntry,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -37,7 +41,7 @@ fn current_status(app: &AppHandle, state: &AppState) -> AdminAutostartStatus {
     let autostart_method = if has_task {
         AutostartMethod::ScheduledTask
     } else if has_registry {
-        AutostartMethod::Registry
+        platform::AUTOSTART_METHOD
     } else {
         AutostartMethod::None
     };
@@ -160,18 +164,15 @@ pub fn relaunch_as_admin(app: AppHandle) -> Result<()> {
 
 #[tauri::command]
 pub async fn install_pawnio() -> Result<InstallPawnioResult> {
-    let code = tauri::async_runtime::spawn_blocking(|| -> Result<u32> {
-        let installer = admin::download_pawnio_installer()?;
-        admin::run_pawnio_installer_elevated(&installer)
-    })
-    .await
-    .map_err(|e| {
-        internal_key(
-            "errors.pawnio.installFailed",
-            format!("PawnIO install task failed: {e}"),
-        )
-        .with_param("detail", e.to_string())
-    })??;
+    let code = tauri::async_runtime::spawn_blocking(admin::install_pawnio)
+        .await
+        .map_err(|e| {
+            internal_key(
+                "errors.pawnio.installFailed",
+                format!("PawnIO install task failed: {e}"),
+            )
+            .with_param("detail", e.to_string())
+        })??;
     Ok(InstallPawnioResult {
         reboot_required: code == 3010,
     })

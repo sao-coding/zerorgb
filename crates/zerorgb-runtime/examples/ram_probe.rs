@@ -17,7 +17,7 @@ use zerorgb_core::lighting::{EffectParams, LightingMode};
 use zerorgb_core::Rgb;
 use zerorgb_ram::{detect_ram_drivers, ene::ENE_PLUGIN_ID, probe_spd_slots_readonly};
 use zerorgb_runtime::{Runtime, RuntimeConfig};
-use zerorgb_transport::{read_smbios_dimms, PawnioSmbusBackend, SmbusBackend, SmbusBus};
+use zerorgb_transport::{default_smbus_backend, read_smbios_dimms, SmbusBus};
 
 #[derive(Parser)]
 #[command(
@@ -196,12 +196,12 @@ fn main() {
         return;
     }
 
-    println!("\n=== PawnIO SMBus Enumeration ===");
-    let backend = PawnioSmbusBackend::new();
+    println!("\n=== SMBus Enumeration ===");
+    let backend = default_smbus_backend();
     let buses = match backend.enumerate() {
         Ok(b) => b,
         Err(e) => {
-            eprintln!("PawnIO error: {e}");
+            eprintln!("SMBus error: {e}");
             std::process::exit(1);
         }
     };
@@ -365,7 +365,7 @@ fn run_runtime_demo(args: &Args) {
     }
 
     let readback_buses = if devs.iter().any(|d| d.info.plugin_id == ENE_PLUGIN_ID) {
-        PawnioSmbusBackend::new().enumerate().unwrap_or_default()
+        default_smbus_backend().enumerate().unwrap_or_default()
     } else {
         Vec::new()
     };

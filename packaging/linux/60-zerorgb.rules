@@ -1,0 +1,70 @@
+# Device access for zerorgb without root: the user of the active login session may open them.
+# Generated from plugins/*/plugin.toml (crates/zerorgb-plugin-host/src/udev.rs); do not edit.
+#
+# Manual install (AppImage, builds from source):
+#   sudo cp 60-zerorgb.rules /etc/udev/rules.d/
+#   sudo udevadm control --reload-rules && sudo udevadm trigger
+# RAM and graphics card lighting also need the i2c-dev module: sudo modprobe i2c-dev
+
+# Graphics card lighting: only port 1 of NVIDIA cards, where board partners attach the lighting
+# controller. The other ports carry the monitors and the voltage regulators.
+SUBSYSTEM=="i2c-dev", ATTR{name}=="NVIDIA i2c adapter 1 *", ATTRS{vendor}=="0x10de", TAG+="uaccess"
+
+# RAM lighting: the chipset SMBus ports of the memory modules (AMD: port 0 and the auxiliary port 1).
+# They also reach the SPD EEPROMs of the modules. zerorgb never writes to those, but delete these
+# two lines if you do not want programs to have access.
+SUBSYSTEM=="i2c-dev", ATTR{name}=="SMBus PIIX4 adapter port [01] *|SMBus PIIX4 adapter at *", ATTRS{vendor}=="0x1022", ATTRS{device}=="0x790b", TAG+="uaccess"
+SUBSYSTEM=="i2c-dev", ATTR{name}=="SMBus I801*", ATTRS{vendor}=="0x8086", TAG+="uaccess"
+
+# HID: only the interface a plugin uses (its number, or else an interface that is not a boot
+# keyboard or mouse), so that other programs cannot read the key presses of a keyboard.
+KERNEL=="hidraw*", SUBSYSTEMS=="usb", IMPORT{builtin}="usb_id"
+
+# community.asus-aura
+KERNEL=="hidraw*", ENV{ID_VENDOR_ID}=="0b05", ENV{ID_MODEL_ID}=="18f3", ATTRS{bInterfaceProtocol}=="00", TAG+="uaccess"
+KERNEL=="hidraw*", ENV{ID_VENDOR_ID}=="0b05", ENV{ID_MODEL_ID}=="1939", ATTRS{bInterfaceProtocol}=="00", TAG+="uaccess"
+KERNEL=="hidraw*", ENV{ID_VENDOR_ID}=="0b05", ENV{ID_MODEL_ID}=="19af", ATTRS{bInterfaceProtocol}=="00", TAG+="uaccess"
+KERNEL=="hidraw*", ENV{ID_VENDOR_ID}=="0b05", ENV{ID_MODEL_ID}=="1aa6", ATTRS{bInterfaceProtocol}=="00", TAG+="uaccess"
+KERNEL=="hidraw*", ENV{ID_VENDOR_ID}=="0b05", ENV{ID_MODEL_ID}=="1b29", ATTRS{bInterfaceProtocol}=="00", TAG+="uaccess"
+KERNEL=="hidraw*", ENV{ID_VENDOR_ID}=="0b05", ENV{ID_MODEL_ID}=="1bed", ATTRS{bInterfaceProtocol}=="00", TAG+="uaccess"
+
+# community.asus-tuf-lc3-lcd
+KERNEL=="hidraw*", ENV{ID_VENDOR_ID}=="0b05", ENV{ID_MODEL_ID}=="1c7b", ENV{ID_USB_INTERFACE_NUM}=="00", TAG+="uaccess"
+KERNEL=="hidraw*", ENV{ID_VENDOR_ID}=="0b05", ENV{ID_MODEL_ID}=="1c7b", ENV{ID_USB_INTERFACE_NUM}=="01", TAG+="uaccess"
+
+# community.gigabyte-fusion2-usb
+KERNEL=="hidraw*", ENV{ID_VENDOR_ID}=="048d", ENV{ID_MODEL_ID}=="5702", ATTRS{bInterfaceProtocol}=="00", TAG+="uaccess"
+KERNEL=="hidraw*", ENV{ID_VENDOR_ID}=="048d", ENV{ID_MODEL_ID}=="8297", ATTRS{bInterfaceProtocol}=="00", TAG+="uaccess"
+
+# community.keychron-qmk-keyboard
+KERNEL=="hidraw*", ENV{ID_VENDOR_ID}=="3434", ATTRS{bInterfaceProtocol}=="00", TAG+="uaccess"
+
+# community.lianli-universal-screen
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="0416", ATTR{idProduct}=="8050", TAG+="uaccess"
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="1cbe", ATTR{idProduct}=="a088", TAG+="uaccess"
+
+# community.lianli-wireless
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="0416", ATTR{idProduct}=="8040", TAG+="uaccess"
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="0416", ATTR{idProduct}=="8041", TAG+="uaccess"
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="1a86", ATTR{idProduct}=="e304", TAG+="uaccess"
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="1a86", ATTR{idProduct}=="e305", TAG+="uaccess"
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="1cbe", ATTR{idProduct}=="0005", TAG+="uaccess"
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="1cbe", ATTR{idProduct}=="0006", TAG+="uaccess"
+
+# community.logitech-hidpp20-perkey
+KERNEL=="hidraw*", ENV{ID_VENDOR_ID}=="046d", ENV{ID_MODEL_ID}=="c547", ENV{ID_USB_INTERFACE_NUM}=="02", TAG+="uaccess"
+
+# community.msi-mysticlight
+KERNEL=="hidraw*", ENV{ID_VENDOR_ID}=="1462", ENV{ID_MODEL_ID}=="7d42", ATTRS{bInterfaceProtocol}=="00", TAG+="uaccess"
+KERNEL=="hidraw*", ENV{ID_VENDOR_ID}=="1462", ENV{ID_MODEL_ID}=="7d43", ATTRS{bInterfaceProtocol}=="00", TAG+="uaccess"
+KERNEL=="hidraw*", ENV{ID_VENDOR_ID}=="1462", ENV{ID_MODEL_ID}=="7d46", ATTRS{bInterfaceProtocol}=="00", TAG+="uaccess"
+KERNEL=="hidraw*", ENV{ID_VENDOR_ID}=="1462", ENV{ID_MODEL_ID}=="7d59", ATTRS{bInterfaceProtocol}=="00", TAG+="uaccess"
+KERNEL=="hidraw*", ENV{ID_VENDOR_ID}=="1462", ENV{ID_MODEL_ID}=="7d67", ATTRS{bInterfaceProtocol}=="00", TAG+="uaccess"
+KERNEL=="hidraw*", ENV{ID_VENDOR_ID}=="1462", ENV{ID_MODEL_ID}=="7d90", ATTRS{bInterfaceProtocol}=="00", TAG+="uaccess"
+
+# community.royuan-keyboard
+KERNEL=="hidraw*", ENV{ID_VENDOR_ID}=="3151", ENV{ID_MODEL_ID}=="4010", ENV{ID_USB_INTERFACE_NUM}=="02", TAG+="uaccess"
+KERNEL=="hidraw*", ENV{ID_VENDOR_ID}=="3151", ENV{ID_MODEL_ID}=="4011", ENV{ID_USB_INTERFACE_NUM}=="02", TAG+="uaccess"
+
+# community.skydimo-serial
+SUBSYSTEM=="tty", ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="7523", TAG+="uaccess"

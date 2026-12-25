@@ -99,8 +99,9 @@ impl HidBackend for CompositeBackend {
     }
 
     /// Concatenates the enumerations of all backends. A backend that fails is logged and
-    /// skipped; the call fails only if every backend fails. Paths are unique per interface,
-    /// so a path already produced by an earlier backend is dropped.
+    /// skipped; the call fails only if every backend fails. A path already produced by an
+    /// earlier backend is dropped. One backend may list a path once per usage: hidraw on Linux
+    /// has a single node for all top-level collections of an interface.
     fn enumerate(&self) -> Result<Vec<HidDeviceInfo>> {
         let mut out = Vec::new();
         let mut routes = HashMap::new();
@@ -113,15 +114,14 @@ impl HidBackend for CompositeBackend {
                 Ok(list) => {
                     any_ok = true;
                     for info in list {
-                        if seen.insert(info.path.clone()) {
-                            routes.insert(info.path.clone(), index);
-                            out.push(info);
-                        } else {
+                        if *routes.entry(info.path.clone()).or_insert(index) != index {
                             tracing::warn!(
                                 backend = backend.name(),
                                 path = %info.path,
                                 "duplicate HID path, ignoring"
                             );
+                        } else if seen.insert((info.path.clone(), info.usage_page, info.usage)) {
+                            out.push(info);
                         }
                     }
                 }
@@ -204,6 +204,45 @@ mod tests {
             .map(|i| i.path)
             .collect();
         assert_eq!(paths, vec!["virtual:a", "virtual:b"]);
+    }
+
+    /// Lists one path with several usages, like hidraw.
+    struct SharedNode(&'static [(u16, u16)]);
+
+    impl HidBackend for SharedNode {
+        fn name(&self) -> &'static str {
+            "shared"
+        }
+        fn enumerate(&self) -> Result<Vec<HidDeviceInfo>> {
+            let base = virtual_with("node").enumerate()?.remove(0);
+            Ok(self
+                .0
+                .iter()
+                .map(|&(usage_page, usage)| HidDeviceInfo {
+                    usage_page,
+                    usage,
+                    ..base.clone()
+                })
+                .collect())
+        }
+        fn open(&self, _info: &HidDeviceInfo) -> Result<Box<dyn HidDevice>> {
+            Err(Error::Transport("not used".into()))
+        }
+    }
+
+    #[test]
+    fn every_usage_of_a_shared_path_is_kept_once() {
+        let composite = CompositeBackend::new(vec![
+            Arc::new(SharedNode(&[(1, 6), (0xFF72, 0xA1), (1, 6)])),
+            Arc::new(SharedNode(&[(0xFF00, 1)])),
+        ]);
+        let usages: Vec<_> = composite
+            .enumerate()
+            .unwrap()
+            .into_iter()
+            .map(|i| (i.usage_page, i.usage))
+            .collect();
+        assert_eq!(usages, [(1, 6), (0xFF72, 0xA1)]);
     }
 
     #[test]

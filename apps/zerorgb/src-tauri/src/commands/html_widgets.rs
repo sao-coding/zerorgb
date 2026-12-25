@@ -550,14 +550,9 @@ fn dir_is_writable(dir: &std::path::Path) -> bool {
 }
 
 fn pick_engine_install_path() -> Result<PathBuf, ApiError> {
-    #[cfg(windows)]
-    let exe_name = "zerorgb-html-renderer.exe";
-    #[cfg(not(windows))]
-    let exe_name = "zerorgb-html-renderer";
-
     if let Some(sibling) = zerorgb_runtime::html_sidecar::sibling_engine_path() {
         if let Some(parent) = sibling.parent() {
-            if (super::app_update::is_portable() || sibling.is_file()) && dir_is_writable(parent) {
+            if (crate::platform::is_portable() || sibling.is_file()) && dir_is_writable(parent) {
                 return Ok(sibling);
             }
         }
@@ -569,14 +564,17 @@ fn pick_engine_install_path() -> Result<PathBuf, ApiError> {
             "local data directory unavailable",
         )
     })?;
-    Ok(dir.join(exe_name))
+    Ok(dir.join(zerorgb_runtime::html_sidecar::RENDERER_EXE_NAME))
 }
 
 #[tauri::command]
 pub async fn html_engine_download(app: AppHandle) -> Result<HtmlEngineStatus, ApiError> {
     tauri::async_runtime::spawn_blocking(move || {
         let version = env!("CARGO_PKG_VERSION");
-        let asset_name = format!("zerorgb-html-renderer-{version}-x64.exe");
+        let asset_name = format!(
+            "zerorgb-html-renderer-{version}-{}",
+            crate::platform::RENDERER_ASSET_SUFFIX
+        );
         let url = std::env::var("ZERORGB_HTML_RENDERER_URL").unwrap_or_else(|_| {
             format!(
                 "https://github.com/sao-coding/zerorgb/releases/download/v{version}/{asset_name}"
@@ -678,6 +676,13 @@ pub async fn html_engine_download(app: AppHandle) -> Result<HtmlEngineStatus, Ap
                 ErrorCode::Internal,
                 "errors.html.engineInstallFailed",
                 format!("failed to write renderer to {}: {e}", target.display()),
+            )
+        })?;
+        crate::platform::make_executable(&target).map_err(|e| {
+            ApiError::with_key(
+                ErrorCode::Internal,
+                "errors.html.engineInstallFailed",
+                format!("failed to make {} executable: {e}", target.display()),
             )
         })?;
         html_sidecar().notify_installed();

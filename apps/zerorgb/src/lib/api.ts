@@ -20,6 +20,7 @@ import type {
   DisplayMode,
   EffectDescriptor,
   FitMode,
+  ForegroundHelper,
   MqttConfig,
   MqttStatus,
   Onboarding,
@@ -28,6 +29,7 @@ import type {
   OpenRgbConfig,
   OpenRgbInfo,
   OpenRgbStatus,
+  PlatformCapabilities,
   PluginSummary,
   AppUpdateInfo,
   AppUpdateProgress,
@@ -273,6 +275,9 @@ export const getAutoProfileConfig = () => invoke<AutoProfileConfig>("get_auto_pr
 export const setAutoProfileConfig = (config: AutoProfileConfig) =>
   invoke<AutoProfileConfig>("set_auto_profile_config", { config });
 export const listRunningProcesses = () => invoke<string[]>("list_running_processes");
+export const getPlatformCapabilities = () => invoke<PlatformCapabilities>("get_platform_capabilities");
+export const getForegroundHelper = () => invoke<ForegroundHelper>("get_foreground_helper");
+export const installForegroundHelper = () => invoke<ForegroundHelper>("install_foreground_helper");
 export const configDirPath = () => invoke<string>("config_dir_path");
 export const openConfigDir = () => invoke<void>("open_config_dir");
 

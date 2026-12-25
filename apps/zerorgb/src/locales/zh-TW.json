@@ -251,7 +251,7 @@
       "title": "自動切換",
       "description": "依前景程式自動切換設定檔，並在螢幕關閉時自動關燈。",
       "offOnDisplaySleep": "螢幕關閉時關燈",
-      "offOnDisplaySleepHint": "Windows 閒置關閉螢幕時關閉所有燈效，螢幕亮起時自動還原。",
+      "offOnDisplaySleepHint": "螢幕因閒置關閉時關閉所有燈效，螢幕亮起時自動還原。",
       "rules": "程式規則",
       "noRules": "尚未設定任何規則。",
       "exePlaceholder": "例如 cs2.exe",
@@ -262,7 +262,10 @@
       "add": "新增規則",
       "deleteRule": "刪除規則",
       "duplicateExe": "{{exe}} 已有對應規則",
-      "saved": "已儲存自動切換設定"
+      "saved": "已儲存自動切換設定",
+      "gnomeHint": "GNOME 不會告訴應用程式目前最前面的是哪個 Wayland 視窗，因此規則只對 X11 程式和大多數遊戲有效。安裝一個小型 GNOME 擴充套件即可解決。",
+      "gnomeInstall": "安裝擴充套件",
+      "gnomeRelogin": "擴充套件已安裝，登出再登入後生效。"
     },
     "httpApi": {
       "title": "本機 API",

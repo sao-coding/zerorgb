@@ -8,6 +8,8 @@
 mod driver;
 pub mod effect;
 pub mod manifest;
+#[cfg(test)]
+mod udev;
 mod vm;
 
 pub use vm::{
@@ -204,6 +206,8 @@ impl DriverFactory for PluginFactory {
             if self.manifest.role_is_multiple(role) {
                 // Every match, ordered by path so the plugin sees a stable order.
                 found.sort_by_key(|(info, _, _)| info.path());
+                // A hidraw node is listed once per usage.
+                found.dedup_by_key(|(info, _, _)| info.path());
             } else {
                 // One endpoint: prefer one on the primary's hub, then the first by path.
                 found.sort_by_key(|(info, _, near)| (!*near, info.path()));

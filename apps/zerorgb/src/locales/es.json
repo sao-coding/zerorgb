@@ -251,7 +251,7 @@
       "title": "Cambio automático",
       "description": "Cambia de perfil automáticamente cuando una aplicación coincidente está en primer plano o apaga la iluminación cuando la pantalla entra en reposo.",
       "offOnDisplaySleep": "Apagar la iluminación al suspender la pantalla",
-      "offOnDisplaySleepHint": "Apaga toda la iluminación cuando Windows apaga la pantalla y la restaura al activarse.",
+      "offOnDisplaySleepHint": "Apaga toda la iluminación cuando se apaga la pantalla y la restaura al activarse.",
       "rules": "Reglas de aplicaciones",
       "noRules": "Aún no hay reglas.",
       "exePlaceholder": "p. ej. cs2.exe",
@@ -262,7 +262,10 @@
       "add": "Añadir regla",
       "deleteRule": "Eliminar regla",
       "duplicateExe": "Ya existe una regla para {{exe}}",
-      "saved": "Ajustes de cambio automático guardados"
+      "saved": "Ajustes de cambio automático guardados",
+      "gnomeHint": "GNOME no indica a las aplicaciones qué ventana de Wayland está en primer plano, así que las reglas solo funcionan con aplicaciones X11 y la mayoría de los juegos. Una pequeña extensión de GNOME lo soluciona.",
+      "gnomeInstall": "Instalar extensión",
+      "gnomeRelogin": "La extensión está instalada. Cierra la sesión y vuelve a iniciarla para activarla."
     },
     "httpApi": {
       "title": "API local",

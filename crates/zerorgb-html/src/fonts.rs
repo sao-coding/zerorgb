@@ -42,8 +42,13 @@ fn base_system_fonts() -> &'static Fonts {
     static FONTS: OnceLock<Fonts> = OnceLock::new();
     FONTS.get_or_init(|| {
         let mut fonts = Fonts::default();
-        for path in SYSTEM_FONT_PATHS {
-            if let Ok(bytes) = std::fs::read(path) {
+        let matching = ["sans-serif", "sans-serif:lang=zh-tw"]
+            .into_iter()
+            .filter_map(zerorgb_display::matching_font_file)
+            .filter(|p| !SYSTEM_FONT_PATHS.contains(&p.as_str()));
+        let known = SYSTEM_FONT_PATHS.iter().map(|p| (*p).to_owned());
+        for path in known.chain(matching) {
+            if let Ok(bytes) = std::fs::read(&path) {
                 if let Err(e) = fonts.register(FontResource::new(bytes)) {
                     tracing::debug!("takumi: skipping system font {path}: {e}");
                 }

@@ -1,7 +1,7 @@
-//! Read-only SMBus & RAM probe using PawnIO and SMBIOS Type 17.
+//! Read-only SMBus & RAM probe using the default SMBus backend and SMBIOS Type 17.
 //! Never writes to SPD EEPROM addresses (0x50..=0x57) or unknown devices.
 
-use zerorgb_transport::{read_smbios_dimms, PawnioSmbusBackend, SmbusBackend, SmbusBus};
+use zerorgb_transport::{default_smbus_backend, read_smbios_dimms, SmbusBus};
 
 fn main() {
     println!("=== SMBIOS Type 17 (DIMMs, zero SMBus traffic) ===");
@@ -25,12 +25,12 @@ fn main() {
         }
     }
 
-    println!("\n=== PawnIO SMBus Controllers ===");
-    let backend = PawnioSmbusBackend::new();
+    println!("\n=== SMBus Controllers ===");
+    let backend = default_smbus_backend();
     let buses = match backend.enumerate() {
         Ok(b) => b,
         Err(e) => {
-            eprintln!("PawnIO enumerate failed: {e}");
+            eprintln!("SMBus enumerate failed: {e}");
             std::process::exit(1);
         }
     };

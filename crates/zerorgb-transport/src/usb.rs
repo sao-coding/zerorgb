@@ -1,6 +1,6 @@
-//! Real USB bulk/interrupt transport through the `nusb` crate (WinUSB on Windows).
+//! Real USB bulk/interrupt transport through the `nusb` crate (WinUSB on Windows, usbfs on Linux).
 //!
-//! Only interfaces bound to WinUSB (or USBCCGP with a WinUSB child) can be claimed; vendor
+//! On Windows only interfaces bound to WinUSB (or USBCCGP with a WinUSB child) can be claimed; vendor
 //! software such as L-Connect installs that binding. WinUSB access is exclusive, so while
 //! another program holds the interface `open` fails with `Error::PermissionDenied`.
 
@@ -99,7 +99,7 @@ impl NusbBackend {
             manufacturer: dev.manufacturer_string().map(str::to_owned),
             product: dev.product_string().map(str::to_owned),
             port_chain: dev.port_chain().to_vec(),
-            driver: dev.driver().map(str::to_owned),
+            driver: crate::platform::usb_driver(dev),
             interfaces,
         }
     }
@@ -154,8 +154,10 @@ impl UsbBackend for NusbBackend {
             .open()
             .wait()
             .map_err(|e| map_nusb_error(&e, "open USB device"))?;
+        // Linux: takes the interface from a kernel driver (usbhid...) if one is bound; elsewhere
+        // this is a plain claim.
         let claimed = device
-            .claim_interface(interface)
+            .detach_and_claim_interface(interface)
             .wait()
             .map_err(|e| map_nusb_error(&e, &format!("claim interface {interface}")))?;
         let endpoints = claimed
@@ -332,31 +334,19 @@ fn map_transfer_error(e: TransferError) -> Error {
     }
 }
 
-/// Windows error codes that mean "somebody else holds this device".
-const WIN_BUSY_CODES: [u32; 4] = [
-    5,    // ERROR_ACCESS_DENIED
-    32,   // ERROR_SHARING_VIOLATION
-    170,  // ERROR_BUSY
-    2404, // ERROR_DEVICE_IN_USE
-];
-
 fn map_nusb_error(e: &nusb::Error, action: &str) -> Error {
-    let held_elsewhere = match e.kind() {
+    match e.kind() {
         ErrorKind::Disconnected => return Error::Disconnected,
-        ErrorKind::Busy | ErrorKind::PermissionDenied => true,
         ErrorKind::Unsupported => {
             return Error::Transport(format!(
                 "{action}: {e}. The interface is not bound to WinUSB; install the WinUSB binding \
                  (vendor software such as L-Connect does this) or pick another interface"
             ))
         }
-        _ => cfg!(windows) && e.os_error().is_some_and(|c| WIN_BUSY_CODES.contains(&c)),
-    };
-    if held_elsewhere {
-        Error::PermissionDenied(format!(
-            "{action}: {e}. Another program is probably holding the device; close vendor \
-             software such as L-Connect and try again"
-        ))
+        _ => {}
+    }
+    if let Some(hint) = crate::platform::usb_denied_hint(e) {
+        Error::PermissionDenied(format!("{action}: {e}. {hint}"))
     } else {
         Error::Transport(format!("{action}: {e}"))
     }

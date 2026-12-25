@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Run every bundled plugin's golden packet tests against the plugin_run harness.
+# Run every bundled plugin's golden packet tests against the plugin_run harness, and check that the
+# Linux udev rules cover every USB device the plugins claim.
 #   tools/check-plugins.sh          (builds plugin_run in release mode first)
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -7,6 +8,8 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 export PLUGIN_RUN="$root/target/release/examples/plugin_run"
 [ -x "$PLUGIN_RUN" ] || PLUGIN_RUN="$PLUGIN_RUN.exe"
 fail=0
+echo "### udev rules"
+(cd "$root" && cargo test -q -p zerorgb-plugin-host --lib udev) || fail=1
 for dir in "$root"/plugins/*/; do
   name="$(basename "$dir")"
   if [ -x "$dir/tools/run_all.sh" ] || [ -f "$dir/tools/run_all.sh" ]; then

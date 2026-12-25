@@ -4,8 +4,11 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
 
 use crate::error::{internal_key, Result};
+use crate::platform::Capabilities;
 use crate::profiles::types::{AutoProfileRule, Onboarding};
 use crate::state::AppState;
+use crate::system::auto_profile::Helper;
+use zerorgb_api::{ApiError, ErrorCode};
 
 /// Wire shape of the app preferences stored in `config.json`.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -65,18 +68,14 @@ pub fn open_config_dir() -> Result<()> {
         .with_param("path", dir.display().to_string())
         .with_param("detail", e.to_string())
     })?;
-    // explorer.exe returns exit code 1 even on success, so only spawn failures are errors.
-    std::process::Command::new("explorer")
-        .arg(&dir)
-        .spawn()
-        .map_err(|e| {
-            internal_key(
-                "errors.settings.openDirFailed",
-                format!("cannot open {}: {e}", dir.display()),
-            )
-            .with_param("path", dir.display().to_string())
-            .with_param("detail", e.to_string())
-        })?;
+    crate::platform::open_folder(&dir).map_err(|e| {
+        internal_key(
+            "errors.settings.openDirFailed",
+            format!("cannot open {}: {e}", dir.display()),
+        )
+        .with_param("path", dir.display().to_string())
+        .with_param("detail", e.to_string())
+    })?;
     Ok(())
 }
 
@@ -145,4 +144,23 @@ pub fn set_auto_profile_config(
 #[tauri::command]
 pub fn list_running_processes() -> Vec<String> {
     crate::system::auto_profile::list_running_processes()
+}
+
+/// What this operating system offers; the UI leaves out the rest.
+#[tauri::command]
+pub fn get_platform_capabilities() -> Capabilities {
+    crate::platform::CAPABILITIES
+}
+
+/// Whether auto-profile rules need an extension of the desktop, which only the user may install.
+#[tauri::command]
+pub async fn get_foreground_helper() -> Helper {
+    crate::system::auto_profile::foreground_helper().await
+}
+
+#[tauri::command]
+pub async fn install_foreground_helper() -> Result<Helper> {
+    crate::system::auto_profile::install_foreground_helper()
+        .await
+        .map_err(|e| ApiError::new(ErrorCode::Internal, format!("GNOME extension: {e}")))
 }

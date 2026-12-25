@@ -1,11 +1,11 @@
-//! Reads motherboard fan speeds through PawnIO a few times (needs PawnIO + Administrator).
+//! Reads motherboard fan speeds a few times (Windows: needs PawnIO + Administrator).
 //! Run: `cargo run -p zerorgb-transport --example mobo_fans_probe --release`
 
 use std::time::Duration;
-use zerorgb_transport::PawnioMoboFans;
+use zerorgb_transport::MoboFansReader;
 
 fn main() {
-    let f = match PawnioMoboFans::open() {
+    let f = match MoboFansReader::open() {
         Ok(f) => f,
         Err(e) => {
             eprintln!("open failed: {e}");

@@ -101,7 +101,10 @@ async fn lifecycle() {
         "{list:?}"
     );
     // The own client is excluded; asking as someone else includes it.
-    assert_eq!(broker::status("dev1").clients.len(), 2);
+    wait_until("dev2+own listed", || {
+        broker::status("dev1").clients.len() == 2
+    })
+    .await;
 
     dev1.disconnect().await.unwrap();
     wait_until("dev1 gone", || ids() == ["dev2"]).await;

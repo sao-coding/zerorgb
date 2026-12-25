@@ -544,7 +544,7 @@ export interface ApiError {
   params?: Record<string, string>;
 }
 
-export type AutostartMethod = "none" | "registry" | "scheduled_task";
+export type AutostartMethod = "none" | "registry" | "scheduled_task" | "desktop_entry";
 export interface AdminAutostartStatus {
   is_elevated: boolean;
   run_as_admin: boolean;
@@ -570,6 +570,19 @@ export interface AutoProfileRule {
   exe: string;
   profile_id: string;
 }
+
+/** State of the GNOME Shell extension that names the focused window (Linux only). */
+/** What the operating system offers; settings for the rest are left out. */
+export interface PlatformCapabilities {
+  /** Run as administrator. */
+  elevation: boolean;
+  /** Some sensors and RAM lighting need the PawnIO driver. */
+  pawnio: boolean;
+  /** Auto-profile rules may need an extension of the desktop. */
+  foreground_helper: boolean;
+}
+
+export type ForegroundHelper = "unneeded" | "missing" | "relogin" | "active";
 
 export interface AutoProfileConfig {
   rules: AutoProfileRule[];

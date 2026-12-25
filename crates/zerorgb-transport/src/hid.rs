@@ -4,7 +4,9 @@ use parking_lot::Mutex;
 use zerorgb_core::transport::{HidBackend, HidDevice, HidDeviceInfo};
 use zerorgb_core::{Error, Result};
 
-/// Real devices through the `hidapi` crate (windows-native backend).
+use crate::platform::{hid_public_path, hid_system_path, map_hid_io_error};
+
+/// Real devices through the `hidapi` crate (pure Rust backend: Win32 HID on Windows, hidraw on Linux).
 pub struct HidApiBackend {
     // hidapi's context caches the device list and is not meant for concurrent
     // use, so every call goes through this lock.
@@ -31,7 +33,7 @@ impl HidBackend for HidApiBackend {
         Ok(api
             .device_list()
             .map(|d| HidDeviceInfo {
-                path: d.path().to_string_lossy().into_owned(),
+                path: hid_public_path(&d.path().to_string_lossy()),
                 vendor_id: d.vendor_id(),
                 product_id: d.product_id(),
                 usage_page: d.usage_page(),
@@ -45,7 +47,7 @@ impl HidBackend for HidApiBackend {
     }
 
     fn open(&self, info: &HidDeviceInfo) -> Result<Box<dyn HidDevice>> {
-        let path = CString::new(info.path.as_bytes())
+        let path = CString::new(hid_system_path(&info.path)?)
             .map_err(|_| Error::InvalidArgument("device path contains a NUL byte".into()))?;
         let device = {
             let api = self.api.lock();
@@ -109,34 +111,8 @@ fn classify_hid_error(err: &hidapi::HidError) -> Error {
         if error.kind() == std::io::ErrorKind::NotFound {
             return Error::Disconnected;
         }
-        // ERROR_GEN_FAILURE ("a device attached to the system is not functioning"): the device
-        // refused or stalled one request (e.g. a keyboard busy writing its flash). It is still
-        // attached, so this is a failed transfer, not a disconnect.
-        #[cfg(windows)]
-        if error.raw_os_error() == Some(31) {
-            return Error::Transport(err.to_string());
-        }
-        #[cfg(windows)]
-        if matches!(
-            error.raw_os_error(),
-            Some(
-                2      // ERROR_FILE_NOT_FOUND
-                | 433  // ERROR_NO_SUCH_DEVICE
-                | 1167 // ERROR_DEVICE_NOT_CONNECTED
-            )
-        ) {
-            return Error::Disconnected;
-        }
-        #[cfg(any(target_os = "linux", target_os = "macos"))]
-        if matches!(
-            error.raw_os_error(),
-            Some(
-                5    // EIO
-                | 6  // ENXIO
-                | 19 // ENODEV
-            )
-        ) {
-            return Error::Disconnected;
+        if let Some(mapped) = map_hid_io_error(err, error) {
+            return mapped;
         }
     }
     let msg = err.to_string();

@@ -18,7 +18,7 @@ pub fn load_token() -> Option<String> {
         Ok(t) if !t.is_empty() => Some(t),
         Ok(_) | Err(keyring::Error::NoEntry) => None,
         Err(e) => {
-            tracing::warn!("failed to read API token from Credential Manager: {e}");
+            tracing::warn!("failed to read API token from the credential store: {e}");
             None
         }
     }

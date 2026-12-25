@@ -653,18 +653,16 @@ fn slow_probe_is_interrupted() {
 
 #[test]
 fn memory_bomb_fails() {
-    let body = r#"function M.render(dev, frame)
-  local t = {}
-  while true do t[#t + 1] = string.rep("x", 8000000) end
-end"#;
-    let (_t, mut drv, _f) = ok_driver(&simple_with(body));
-    let msg = plugin_err(drv.render(&frame4()).unwrap_err());
-    assert!(msg.to_lowercase().contains("memory"), "{msg}");
-
-    let body = "function M.render(dev, frame) local b = buffer.create(500000000) end";
-    let (_t, mut drv, _f) = ok_driver(&simple_with(body));
-    let msg = plugin_err(drv.render(&frame4()).unwrap_err());
-    assert!(msg.to_lowercase().contains("memory"), "{msg}");
+    // In probe, whose time budget is long enough for a busy machine to reach the memory limit.
+    for bomb in [
+        r#"local t = {} while true do t[#t + 1] = string.rep("x", 8000000) end"#,
+        "local b = buffer.create(500000000)",
+    ] {
+        let script = format!("local M = {{}}\nfunction M.probe(dev) {bomb} end\nreturn M");
+        let (_t, res, _f) = driver_for(&script);
+        let msg = plugin_err(res.err().unwrap());
+        assert!(msg.to_lowercase().contains("memory"), "{msg}");
+    }
 }
 
 // ---------------------------------------------------------------------------------------

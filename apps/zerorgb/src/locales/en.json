@@ -251,7 +251,7 @@
       "title": "Auto switch",
       "description": "Switch profiles automatically when a matching app is in the foreground, or turn off lighting when the display sleeps.",
       "offOnDisplaySleep": "Turn off lighting when display sleeps",
-      "offOnDisplaySleepHint": "Turns all lighting off when Windows powers off the display, and restores it when the screen wakes.",
+      "offOnDisplaySleepHint": "Turns all lighting off when the display powers off, and restores it when the screen wakes.",
       "rules": "App rules",
       "noRules": "No rules yet.",
       "exePlaceholder": "e.g. cs2.exe",
@@ -262,7 +262,10 @@
       "add": "Add rule",
       "deleteRule": "Delete rule",
       "duplicateExe": "A rule for {{exe}} already exists",
-      "saved": "Auto-switch settings saved"
+      "saved": "Auto-switch settings saved",
+      "gnomeHint": "GNOME does not tell apps which Wayland window is in front, so rules only match X11 apps and most games. A small GNOME extension fixes this.",
+      "gnomeInstall": "Install extension",
+      "gnomeRelogin": "The extension is installed. Log out and back in to start it."
     },
     "httpApi": {
       "title": "Local API",

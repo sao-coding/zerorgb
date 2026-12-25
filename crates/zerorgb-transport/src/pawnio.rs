@@ -13,7 +13,6 @@ use zerorgb_core::Result;
 
 use crate::smbus::{SmbusBackend, SmbusBus};
 
-#[cfg(windows)]
 mod win {
     use std::borrow::Cow;
     use std::ffi::{c_char, CStr};
@@ -952,62 +951,6 @@ mod win {
     }
 }
 
-#[cfg(not(windows))]
-mod win {
-    use std::sync::atomic::{AtomicU64, Ordering};
-    use std::sync::Arc;
-    use std::time::Instant;
-    use zerorgb_core::Result;
-
-    use crate::smbus::SmbusBus;
-
-    pub struct CpuTemp;
-
-    impl CpuTemp {
-        pub fn open() -> Result<Self> {
-            Err(zerorgb_core::Error::NotFound(
-                "PawnIO is Windows-only".into(),
-            ))
-        }
-        pub fn name(&self) -> &'static str {
-            ""
-        }
-        pub fn read_celsius(&self) -> Result<f32> {
-            Err(zerorgb_core::Error::NotFound(
-                "PawnIO is Windows-only".into(),
-            ))
-        }
-    }
-
-    pub struct SuperIoFans;
-
-    impl SuperIoFans {
-        pub fn open() -> Result<Self> {
-            Err(zerorgb_core::Error::NotFound(
-                "PawnIO is Windows-only".into(),
-            ))
-        }
-        pub fn chip_name(&self) -> &'static str {
-            ""
-        }
-        pub fn read_rpms(&self) -> Result<Vec<Option<u32>>> {
-            Ok(Vec::new())
-        }
-    }
-
-    pub struct PawnioBackend;
-
-    impl PawnioBackend {
-        pub fn new() -> Self {
-            Self
-        }
-        pub fn release(&self) {}
-        pub fn enumerate(&self) -> Result<Vec<Arc<dyn SmbusBus>>> {
-            Ok(Vec::new())
-        }
-    }
-}
-
 /// CPU package temperature through PawnIO (read-only; needs PawnIO installed and Administrator).
 pub struct PawnioCpuTemp {
     inner: win::CpuTemp,
@@ -1087,7 +1030,7 @@ impl SmbusBackend for PawnioSmbusBackend {
     }
 }
 
-#[cfg(all(test, windows))]
+#[cfg(test)]
 mod tests {
     use super::win::parse_sleep_mode;
 

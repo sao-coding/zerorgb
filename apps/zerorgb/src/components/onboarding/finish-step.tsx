@@ -8,6 +8,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { errorMessage, execute } from "@/lib/api";
 import { lightableDevices } from "@/lib/onboarding";
 import { notify } from "@/lib/notify";
+import { useAppStore } from "@/store/app-store";
 import type { DeviceSnapshot } from "@/types/api";
 
 export function FinishStep({
@@ -22,6 +23,7 @@ export function FinishStep({
   onDone: () => void;
 }) {
   const { t } = useTranslation();
+  const pawnio = useAppStore((s) => s.platform.pawnio);
   const [color, setColor] = useState("#ffffff");
   const [applying, setApplying] = useState(false);
   const [answer, setAnswer] = useState<"ask" | "no" | null>(null);
@@ -75,16 +77,18 @@ export function FinishStep({
         <SectionCard title={t("onboarding.tips.title")}>
           <ul className="flex list-disc flex-col gap-1 pl-4 text-sm">
             <li>{t("onboarding.vendorTip")}</li>
-            <li>{t("onboarding.tips.pawnio")}</li>
+            {pawnio && <li>{t("onboarding.tips.pawnio")}</li>}
             <li>{t("onboarding.tips.store")}</li>
           </ul>
           <div className="flex flex-wrap gap-2">
             <Button size="sm" variant="outline" disabled={scanning} onClick={onRescan}>
               <RefreshCw className={scanning ? "animate-spin" : undefined} /> {t("onboarding.rescan")}
             </Button>
-            <Link to="/settings/sensors" className={buttonVariants({ variant: "outline", size: "sm" })}>
-              <Settings /> {t("onboarding.tips.openSettings")}
-            </Link>
+            {pawnio && (
+              <Link to="/settings/sensors" className={buttonVariants({ variant: "outline", size: "sm" })}>
+                <Settings /> {t("onboarding.tips.openSettings")}
+              </Link>
+            )}
             <Link
               to="/plugins"
               search={{ tab: "store" }}

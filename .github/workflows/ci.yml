@@ -56,7 +56,7 @@ jobs:
             echo frontend=false >> "$GITHUB_OUTPUT"
           fi
 
-          if echo "$files" | grep -qE '^(crates/|apps/zerorgb/src-tauri/|apps/zerorgb-cli/|tools/[^/]+/|Cargo\.(toml|lock)|rust-toolchain\.toml|\.github/workflows/ci\.yml)'; then
+          if echo "$files" | grep -qE '^(crates/|apps/zerorgb/src-tauri/|apps/zerorgb-cli/|tools/[^/]+/|Cargo\.(toml|lock)|rust-toolchain\.toml|packaging/|\.github/workflows/ci\.yml)'; then
             echo rust=true >> "$GITHUB_OUTPUT"
           else
             echo rust=false >> "$GITHUB_OUTPUT"
@@ -67,6 +67,15 @@ jobs:
           else
             echo plugins=false >> "$GITHUB_OUTPUT"
           fi
+
+  platform-checks:
+    name: platform checks stay in platform files
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: bash tools/check-platform-cfg.sh
 
   frontend:
     name: frontend (oxfmt · oxlint · tsc · vitest · vite)
@@ -151,7 +160,60 @@ jobs:
         with:
           tool: cargo-nextest
       - name: unit tests
-        run: cargo nextest run --locked --workspace --lib --bins
+        run: cargo nextest run --locked --workspace --lib --bins --no-fail-fast
+
+  linux:
+    name: linux (clippy · unit tests · deb)
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-24.04
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: system packages (docs/linux.md)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev libdbus-1-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-ugly gstreamer1.0-libav fontconfig fonts-dejavu-core fonts-noto-cjk
+      - name: toolchain (rust-toolchain.toml)
+        run: rustup toolchain install
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/zerorgb/package-lock.json
+      - name: build frontend (for tauri-build)
+        working-directory: apps/zerorgb
+        run: npm ci && npm run build
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: linux
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: clippy
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest
+      - name: unit tests
+        run: cargo nextest run --locked --workspace --lib --bins --no-fail-fast
+      - name: control socket tests
+        run: cargo nextest run --locked -p zerorgb-pipe --test pipe
+      - name: udev rules syntax
+        run: udevadm verify --no-summary packaging/linux/60-zerorgb.rules
+      # Unsigned debug package: proves that the bundle config works, and can be tried on a real machine.
+      - name: build deb
+        working-directory: apps/zerorgb
+        run: |
+          npx tauri build --debug --bundles deb --config '{"bundle":{"createUpdaterArtifacts":false}}' -- --locked
+          dpkg-deb --contents ../../target/debug/bundle/deb/*.deb | grep -E '60-zerorgb.rules|modules-load.d/zerorgb.conf'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zerorgb-linux-debug-deb
+          path: target/debug/bundle/deb/*.deb
+          if-no-files-found: error
+          retention-days: 7
 
   plugins:
     name: plugin golden packet tests

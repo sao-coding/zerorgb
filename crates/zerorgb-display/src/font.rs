@@ -88,19 +88,54 @@ fn load(paths: &[&str]) -> Option<FontVec> {
         .find_map(|p| FontVec::try_from_vec(std::fs::read(p).ok()?).ok())
 }
 
+/// Font file fontconfig picks for `pattern`. Linux distributions keep fonts in different places.
+#[cfg(target_os = "linux")]
+pub fn matching_font_file(pattern: &str) -> Option<String> {
+    // The program of the system, not with the libraries an AppImage points this process at.
+    let out = std::process::Command::new("fc-match")
+        .args(["-f", "%{file}", pattern])
+        .env_remove("LD_LIBRARY_PATH")
+        .env_remove("LD_PRELOAD")
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let path = String::from_utf8(out.stdout).ok()?;
+    std::path::Path::new(&path).is_file().then_some(path)
+}
+
+/// `None`: the fonts of this system are where the lists above look for them.
+#[cfg(not(target_os = "linux"))]
+pub fn matching_font_file(_pattern: &str) -> Option<String> {
+    None
+}
+
+fn load_matching(pattern: &str) -> Option<FontVec> {
+    load(&[&matching_font_file(pattern)?])
+}
+
 fn fonts() -> Option<&'static Fonts> {
     static FONTS: OnceLock<Option<Fonts>> = OnceLock::new();
     FONTS
         .get_or_init(|| {
-            let bold = load(BOLD).or_else(|| load(REGULAR))?;
-            let regular = load(REGULAR).or_else(|| load(BOLD))?;
+            let bold = load(BOLD)
+                .or_else(|| load(REGULAR))
+                .or_else(|| load_matching("sans-serif:bold"))?;
+            let regular = load(REGULAR)
+                .or_else(|| load(BOLD))
+                .or_else(|| load_matching("sans-serif"))?;
             let condensed = load(CONDENSED);
             let mono_bold = load(MONO_BOLD).or_else(|| load(MONO_REGULAR));
             let mono_regular = load(MONO_REGULAR).or_else(|| load(MONO_BOLD));
             let serif_bold = load(SERIF_BOLD).or_else(|| load(SERIF_REGULAR));
             let serif_regular = load(SERIF_REGULAR).or_else(|| load(SERIF_BOLD));
-            let cjk_bold = load(CJK_BOLD).or_else(|| load(CJK_REGULAR));
-            let cjk_regular = load(CJK_REGULAR).or_else(|| load(CJK_BOLD));
+            let cjk_bold = load(CJK_BOLD)
+                .or_else(|| load(CJK_REGULAR))
+                .or_else(|| load_matching("sans-serif:bold:lang=zh-tw"));
+            let cjk_regular = load(CJK_REGULAR)
+                .or_else(|| load(CJK_BOLD))
+                .or_else(|| load_matching("sans-serif:lang=zh-tw"));
             Some(Fonts {
                 bold,
                 regular,
