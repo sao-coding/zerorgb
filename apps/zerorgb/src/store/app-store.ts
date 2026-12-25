@@ -64,18 +64,30 @@ export const selectDevice = (id: string) => (s: AppState) => s.devices.find((d) 
  * The device list from the backend. A device that reported a change while the list was on its way
  * stays as reported, because the list may be older.
  */
-async function currentDevices(): Promise<DeviceSnapshot[]> {
+/**
+ * `null` when a list asked for later arrived first: lists can arrive out of order, and an older one
+ * would bring back a removed device or drop a new one.
+ */
+async function currentDevices(): Promise<DeviceSnapshot[] | null> {
   const asked = changes;
+  const list = ++listsAsked;
   const devices = await fetchDevices();
+  if (list < listShown) return null;
+  listShown = list;
   const known = useAppStore.getState().devices;
   return devices.map((d) =>
     (changedAt.get(d.info.id) ?? 0) > asked ? (known.find((k) => k.info.id === d.info.id) ?? d) : d,
   );
 }
 
+/** Number of device lists asked for, and the number of the one shown last. */
+let listsAsked = 0;
+let listShown = 0;
+
 export async function refreshDevices(): Promise<void> {
   try {
-    useAppStore.getState().setDevices(await currentDevices());
+    const devices = await currentDevices();
+    if (devices) useAppStore.getState().setDevices(devices);
   } catch {
     useAppStore.setState({ loaded: true });
   }
@@ -92,9 +104,11 @@ export async function refreshEffects(): Promise<void> {
 /** Refetch one device (after a failed write) so the UI reverts to the real state. */
 export async function refreshDevice(id: string): Promise<void> {
   try {
-    const d = (await currentDevices()).find((x) => x.info.id === id);
+    const devices = await currentDevices();
+    if (!devices) return;
+    const d = devices.find((x) => x.info.id === id);
     if (d) useAppStore.getState().upsertDevice(d);
-    else useAppStore.getState().setDevices(await currentDevices());
+    else useAppStore.getState().setDevices(devices);
   } catch {
     /* ignore */
   }

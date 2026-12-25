@@ -69,6 +69,7 @@ tokio-stream = "0.1"
 wayland-client = "0.31"
 wayland-protocols-wlr = { version = "0.3", features = ["client"] }
 zbus = "5"
+tempfile = "3"
 
 [lib]
 name = "zerorgb_lib"

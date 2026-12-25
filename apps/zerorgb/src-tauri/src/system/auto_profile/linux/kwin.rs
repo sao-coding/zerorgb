@@ -101,16 +101,26 @@ async fn load(bus: &Connection, scripting: &ScriptingProxy<'_>) -> zbus::Result<
         .map(ToString::to_string)
         .unwrap_or_default();
     let script = SCRIPT.replace("{bus}", &own_name).replace("{path}", PATH);
-    let dir = std::env::var_os("XDG_RUNTIME_DIR").map_or_else(std::env::temp_dir, Into::into);
-    let file = dir.join(format!("{NAME}-{}.js", std::process::id()));
-    std::fs::write(&file, script).map_err(|e| zbus::Error::InputOutput(Arc::new(e)))?;
+    let io = |e| zbus::Error::InputOutput(Arc::new(e));
+    let dir = std::env::var_os("XDG_RUNTIME_DIR")
+        .filter(|d| !d.is_empty())
+        .map_or_else(std::env::temp_dir, Into::into);
+    // A new file with a random name that only this user can read; deleted when dropped, also when
+    // this future is cancelled.
+    let mut file = tempfile::Builder::new()
+        .prefix(&format!("{NAME}-"))
+        .suffix(".js")
+        .tempfile_in(dir)
+        .map_err(io)?;
+    std::io::Write::write_all(&mut file, script.as_bytes()).map_err(io)?;
+    let file = file.into_temp_path();
     // Left over from a run that crashed; a loaded name is refused.
     let _ = scripting.unload_script(NAME).await;
     let id = scripting.load_script(&file.to_string_lossy(), NAME).await;
     let started = scripting.start().await;
     // KWin reads the file when the script starts, which may be after the answer.
     tokio::time::sleep(Duration::from_secs(1)).await;
-    let _ = std::fs::remove_file(file);
+    drop(file);
     started?;
     if id? < 0 {
         return Err(zbus::Error::Failure("the script was refused".into()));

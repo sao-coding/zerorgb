@@ -165,7 +165,9 @@ impl SmbusBus for I2cDevSmbus {
         &self.info
     }
     fn write_quick(&self, addr: u8, read_write: bool) -> Result<()> {
-        self.with(addr, !read_write, |d| d.smbus_write_quick(read_write))
+        // Counts as a write either way, like the PawnIO backend: a quick command can toggle the
+        // write protection of an SPD EEPROM.
+        self.with(addr, true, |d| d.smbus_write_quick(read_write))
     }
     fn read_byte(&self, addr: u8) -> Result<u8> {
         self.with(addr, false, i2cdev::core::I2CDevice::smbus_read_byte)

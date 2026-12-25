@@ -7,6 +7,7 @@
 use std::path::Path;
 use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::thread::JoinHandle;
 use std::time::Duration;
 
 use x11rb::protocol::dpms::{ConnectionExt, DPMSMode};
@@ -18,12 +19,20 @@ use super::super::lighting;
 const POLL: Duration = Duration::from_secs(1);
 
 /// Dropping the sender ends the watching thread.
-static WATCHER: Mutex<Option<Sender<()>>> = Mutex::new(None);
+struct Watcher {
+    stop: Sender<()>,
+    thread: JoinHandle<()>,
+}
+static WATCHER: Mutex<Option<Watcher>> = Mutex::new(None);
 
 pub(super) fn set_enabled(rt: &Arc<Runtime>, enabled: bool) {
     let mut watcher = WATCHER.lock().unwrap_or_else(PoisonError::into_inner);
     if !enabled {
-        *watcher = None;
+        // Waits for the thread, so that its `lighting::forget` cannot come after a new one starts.
+        if let Some(Watcher { stop, thread }) = watcher.take() {
+            drop(stop);
+            let _ = thread.join();
+        }
         return;
     }
     if watcher.is_some() {
@@ -50,7 +59,7 @@ pub(super) fn set_enabled(rt: &Arc<Runtime>, enabled: bool) {
             tracing::info!("display-off listener stopped");
         });
     match spawned {
-        Ok(_) => *watcher = Some(stop),
+        Ok(thread) => *watcher = Some(Watcher { stop, thread }),
         Err(e) => tracing::error!("failed to spawn display listener thread: {e}"),
     }
 }

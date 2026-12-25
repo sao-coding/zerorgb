@@ -16,13 +16,19 @@ const HEADER: &str = r#"# Device access for zerorgb without root: the user of th
 #   sudo udevadm control --reload-rules && sudo udevadm trigger
 # RAM and graphics card lighting also need the i2c-dev module: sudo modprobe i2c-dev
 
-# Graphics card lighting: I2C adapters of NVIDIA cards
-SUBSYSTEM=="i2c-dev", ATTRS{vendor}=="0x10de", TAG+="uaccess"
+# Graphics card lighting: only port 1 of NVIDIA cards, where board partners attach the lighting
+# controller. The other ports carry the monitors and the voltage regulators.
+SUBSYSTEM=="i2c-dev", ATTR{name}=="NVIDIA i2c adapter 1 *", ATTRS{vendor}=="0x10de", TAG+="uaccess"
 
-# RAM lighting: chipset SMBus. This also reaches the SPD EEPROMs of the memory modules. zerorgb
-# never writes to those, but delete these two lines if you do not want programs to have access.
-SUBSYSTEM=="i2c-dev", ATTRS{vendor}=="0x1022", ATTRS{device}=="0x790b", TAG+="uaccess"
-SUBSYSTEM=="i2c-dev", ATTRS{vendor}=="0x8086", ATTR{name}=="SMBus I801*", TAG+="uaccess"
+# RAM lighting: the chipset SMBus ports of the memory modules (AMD: port 0 and the auxiliary port 1).
+# They also reach the SPD EEPROMs of the modules. zerorgb never writes to those, but delete these
+# two lines if you do not want programs to have access.
+SUBSYSTEM=="i2c-dev", ATTR{name}=="SMBus PIIX4 adapter port [01] *|SMBus PIIX4 adapter at *", ATTRS{vendor}=="0x1022", ATTRS{device}=="0x790b", TAG+="uaccess"
+SUBSYSTEM=="i2c-dev", ATTR{name}=="SMBus I801*", ATTRS{vendor}=="0x8086", TAG+="uaccess"
+
+# HID: only the interface a plugin uses (its number, or else an interface that is not a boot
+# keyboard or mouse), so that other programs cannot read the key presses of a keyboard.
+KERNEL=="hidraw*", SUBSYSTEMS=="usb", IMPORT{builtin}="usb_id"
 "#;
 
 fn generate(plugins: &Path) -> String {
@@ -35,22 +41,46 @@ fn generate(plugins: &Path) -> String {
         let Ok(m) = Manifest::parse(&text) else {
             continue;
         };
-        let endpoints = m.matches.iter().map(|r| (r.transport, r.vid, r.pid)).chain(
-            m.companions
-                .iter()
-                .map(|c| (c.transport, c.vid, PidMatch::Exact(c.pid))),
-        );
-        for (transport, vid, pid) in endpoints {
-            let (node, attr) = match transport {
-                TransportKind::Hid => (r#"KERNEL=="hidraw*""#, "ATTRS"),
-                TransportKind::Usb => (r#"SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device""#, "ATTR"),
-                TransportKind::Serial => (r#"SUBSYSTEM=="tty""#, "ATTRS"),
+        let endpoints = m
+            .matches
+            .iter()
+            .map(|r| (r.transport, r.vid, r.pid, r.interface))
+            .chain(
+                m.companions
+                    .iter()
+                    .map(|c| (c.transport, c.vid, PidMatch::Exact(c.pid), c.interface)),
+            );
+        for (transport, vid, pid, interface) in endpoints {
+            let rule = match transport {
+                // hidraw: vendor and product come from the usb_id import of the header, because
+                // the ATTRS keys of one rule must all match the same parent device.
+                TransportKind::Hid => {
+                    let mut rule =
+                        format!(r#"KERNEL=="hidraw*", ENV{{ID_VENDOR_ID}}=="{vid:04x}""#);
+                    if let PidMatch::Exact(pid) = pid {
+                        write!(rule, r#", ENV{{ID_MODEL_ID}}=="{pid:04x}""#).unwrap();
+                    }
+                    match interface {
+                        Some(i) => write!(rule, r#", ENV{{ID_USB_INTERFACE_NUM}}=="{i:02x}""#),
+                        None => write!(rule, r#", ATTRS{{bInterfaceProtocol}}=="00""#),
+                    }
+                    .unwrap();
+                    rule
+                }
+                TransportKind::Usb | TransportKind::Serial => {
+                    let (node, attr) = if transport == TransportKind::Usb {
+                        (r#"SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device""#, "ATTR")
+                    } else {
+                        (r#"SUBSYSTEM=="tty""#, "ATTRS")
+                    };
+                    let mut rule = format!(r#"{node}, {attr}{{idVendor}}=="{vid:04x}""#);
+                    if let PidMatch::Exact(pid) = pid {
+                        write!(rule, r#", {attr}{{idProduct}}=="{pid:04x}""#).unwrap();
+                    }
+                    rule
+                }
                 TransportKind::I2c => continue,
             };
-            let mut rule = format!(r#"{node}, {attr}{{idVendor}}=="{vid:04x}""#);
-            if let PidMatch::Exact(pid) = pid {
-                write!(rule, r#", {attr}{{idProduct}}=="{pid:04x}""#).unwrap();
-            }
             rules.insert((m.id.clone(), rule + r#", TAG+="uaccess""#));
         }
     }

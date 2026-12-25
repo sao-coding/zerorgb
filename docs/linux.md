@@ -56,7 +56,9 @@ sudo udevadm control --reload-rules && sudo udevadm trigger
 
 The rules cover the plugins in this repository. For other plugins, add a line with the USB IDs of the device in the same form.
 
-If you change the USB IDs in a `plugin.toml`, regenerate the file, or CI fails:
+For HID devices the rules open only the interface a plugin names with `interface`, or else every interface that is not a boot keyboard or mouse, so that other programs cannot read what you type. Name the interface in a keyboard plugin when its lighting has an interface of its own.
+
+If you change the USB IDs or interfaces in a `plugin.toml`, regenerate the file, or CI fails:
 
 ```bash
 UPDATE_UDEV_RULES=1 cargo test -p zerorgb-plugin-host --lib udev

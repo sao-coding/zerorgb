@@ -91,12 +91,18 @@ fn load(paths: &[&str]) -> Option<FontVec> {
 /// Font file fontconfig picks for `pattern`. Linux distributions keep fonts in different places.
 #[cfg(target_os = "linux")]
 pub fn matching_font_file(pattern: &str) -> Option<String> {
+    // The program of the system, not with the libraries an AppImage points this process at.
     let out = std::process::Command::new("fc-match")
         .args(["-f", "%{file}", pattern])
+        .env_remove("LD_LIBRARY_PATH")
+        .env_remove("LD_PRELOAD")
         .output()
         .ok()?;
+    if !out.status.success() {
+        return None;
+    }
     let path = String::from_utf8(out.stdout).ok()?;
-    (!path.is_empty()).then_some(path)
+    std::path::Path::new(&path).is_file().then_some(path)
 }
 
 /// `None`: the fonts of this system are where the lists above look for them.

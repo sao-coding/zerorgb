@@ -99,14 +99,13 @@ pub async fn install_helper() -> Result<Helper, String> {
         .shell_version()
         .await
         .map_err(|e| e.to_string())?;
-    write(&dir, &version).map_err(|e| format!("{}: {e}", dir.display()))?;
-
     if gsettings(&["get", SCHEMA, "disable-user-extensions"])
         .await
         .is_ok_and(|v| v == "true")
     {
         return Err("user extensions are switched off in GNOME".into());
     }
+    write(&dir, &version).map_err(|e| format!("{}: {e}", dir.display()))?;
     // Works only for an extension GNOME already knows from this login.
     if !extensions.enable_extension(UUID).await.unwrap_or(false) {
         let list = gsettings(&["get", SCHEMA, ENABLED]).await?;

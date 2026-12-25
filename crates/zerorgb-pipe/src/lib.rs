@@ -33,7 +33,7 @@ pub async fn serve(cp: Arc<dyn ControlPlane>, pipe_name: &str) -> io::Result<()>
 #[cfg(unix)]
 mod unix {
     use super::{handle_connection, io, Arc, ControlPlane};
-    use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+    use std::os::unix::fs::{DirBuilderExt, FileTypeExt, MetadataExt, PermissionsExt};
     use std::path::{Path, PathBuf};
     use tokio::net::{UnixListener, UnixStream};
 
@@ -79,7 +79,11 @@ mod unix {
             Err(e) if e.kind() == io::ErrorKind::AddrInUse => {
                 // Another server, or the file a crashed one left behind?
                 match UnixStream::connect(path).await {
-                    Err(c) if c.kind() == io::ErrorKind::ConnectionRefused => {
+                    // Never delete a file of another kind (`--pipe` names any path).
+                    Err(c)
+                        if c.kind() == io::ErrorKind::ConnectionRefused
+                            && std::fs::symlink_metadata(path)?.file_type().is_socket() =>
+                    {
                         std::fs::remove_file(path)?;
                         UnixListener::bind(path)?
                     }
@@ -96,10 +100,17 @@ mod unix {
         let path = socket_path(name)?;
         let listener = bind(&path).await?;
         let _file = SocketFile(path.clone());
+        // The socket file is ours; other users may not connect even where its folder lets them
+        // reach it before the permissions are set.
+        let own_uid = std::fs::metadata(&path)?.uid();
         tracing::info!("listening on {}", path.display());
         loop {
             match listener.accept().await {
                 Ok((client, _)) => {
+                    if client.peer_cred().map(|c| c.uid()).ok() != Some(own_uid) {
+                        tracing::warn!("refused a socket client of another user");
+                        continue;
+                    }
                     let cp = Arc::clone(&cp);
                     tokio::spawn(async move {
                         if let Err(e) = handle_connection(cp, client).await {

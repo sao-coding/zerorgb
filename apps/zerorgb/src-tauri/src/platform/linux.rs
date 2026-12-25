@@ -23,7 +23,7 @@ pub const RENDERER_ASSET_SUFFIX: &str = "linux-x64";
 
 /// A program of the system. An AppImage points its own process at the libraries and data it brings
 /// along, and other programs fail with those.
-pub fn system_command(program: &str) -> Command {
+pub fn system_command(program: impl AsRef<OsStr>) -> Command {
     let mut command = Command::new(program);
     for (name, value) in app_image_variables() {
         match value {
@@ -36,14 +36,24 @@ pub fn system_command(program: &str) -> Command {
 
 /// Start the app again. A new AppImage must not get the environment of this one: its start script
 /// uses programs of the system.
+/// Like `AppHandle::restart`, but the environment is changed only for the new process: changing the
+/// own one is unsound while other threads run.
 pub fn restart(app: &AppHandle) -> ! {
-    for (name, value) in app_image_variables() {
-        match value {
-            Some(value) => std::env::set_var(name, value),
-            None => std::env::remove_var(name),
+    let env = app.env();
+    let binary = match tauri::process::current_binary(&env) {
+        Ok(binary) => binary,
+        Err(e) => {
+            tracing::error!("restart: {e}");
+            app.restart()
         }
+    };
+    app.cleanup_before_exit();
+    let mut command = system_command(&binary);
+    command.args(env.args_os.iter().skip(1));
+    if let Err(e) = command.spawn() {
+        tracing::error!("restart {}: {e}", binary.display());
     }
-    app.restart()
+    std::process::exit(0)
 }
 
 /// The environment variables an AppImage changed, with the value they have outside of it.
