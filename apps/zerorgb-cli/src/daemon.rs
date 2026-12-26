@@ -94,12 +94,14 @@ pub fn run(args: DaemonArgs, pipe: String, pipe_is_default: bool) -> ExitCode {
     };
 
     let rt_config = RuntimeConfig::from_paths(&paths).with_exe_plugins_dir();
-    match tokio_rt.block_on(run_with_shutdown(
+    match tokio_rt.block_on(run_with_runtime_result(
         paths,
-        rt_config,
+        Runtime::start(rt_config).map_err(|e| format!("{e:#}")),
         pipe_name,
         allow_group,
         platform::wait_for_shutdown_signal(),
+        None,
+        cfg!(feature = "tray"),
     )) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
@@ -260,6 +262,7 @@ fn exe_plugins_dir() -> Option<PathBuf> {
         .and_then(|p| p.parent().map(|d| d.join("plugins")))
 }
 
+#[cfg(test)]
 pub async fn run_with_shutdown<F>(
     paths: AppPaths,
     rt_config: RuntimeConfig,
@@ -277,6 +280,7 @@ where
         allow_group,
         shutdown,
         None,
+        false,
     )
     .await
 }
@@ -288,6 +292,7 @@ async fn run_with_runtime_result<F>(
     allow_group: bool,
     shutdown: F,
     on_started: Option<tokio::sync::oneshot::Sender<Arc<ProfileService>>>,
+    enable_tray: bool,
 ) -> Result<(), String>
 where
     F: Future<Output = ()>,
@@ -355,6 +360,15 @@ where
         }
     });
 
+    #[cfg(feature = "tray")]
+    let tray_handle = if enable_tray {
+        Some(crate::tray::TrayHandle::start(Arc::clone(&service)).await)
+    } else {
+        None
+    };
+    #[cfg(not(feature = "tray"))]
+    let _ = enable_tray;
+
     tokio::select! {
         () = shutdown => {}
         () = service.wait_for_shutdown_request() => {}
@@ -366,6 +380,11 @@ where
 
     pipe_task.abort();
     let _ = pipe_task.await;
+
+    #[cfg(feature = "tray")]
+    if let Some(tray) = tray_handle {
+        tray.shutdown().await;
+    }
 
     let _ = tokio::task::spawn_blocking(move || {
         service.shutdown();
@@ -533,6 +552,7 @@ mod tests {
                 false,
                 std::future::pending(),
                 Some(started_tx),
+                false,
             )
             .await
         });
@@ -599,6 +619,7 @@ mod tests {
                 false,
                 std::future::pending(),
                 Some(started_tx),
+                false,
             )
             .await
         });

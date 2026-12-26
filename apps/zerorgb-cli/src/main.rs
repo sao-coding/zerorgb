@@ -9,6 +9,8 @@
 #[cfg(feature = "daemon")]
 mod daemon;
 mod platform;
+#[cfg(feature = "tray")]
+mod tray;
 
 use clap::{ArgGroup, Args, Parser, Subcommand, ValueEnum};
 use comfy_table::{presets, Table};
