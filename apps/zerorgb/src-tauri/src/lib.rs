@@ -75,6 +75,11 @@ pub fn run() {
         env!("CARGO_PKG_VERSION"),
         std::process::id()
     );
+    if system::admin::is_elevated() {
+        tracing::warn!(
+            "zerorgb-app is running elevated (Administrator); running unelevated is recommended"
+        );
+    }
 
     if std::env::args().any(|a| a == system::admin::INSTALL_PAWNIO_ARG) {
         tracing::info!("running headless PawnIO installation");

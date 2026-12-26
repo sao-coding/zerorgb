@@ -32,6 +32,7 @@ pub const DAEMON_STARTING_EVENT: &str = "zerorgb://daemon-starting";
 pub const DAEMON_READY_EVENT: &str = "zerorgb://daemon-ready";
 pub const DAEMON_DISCONNECTED_EVENT: &str = "zerorgb://daemon-disconnected";
 pub const DAEMON_RECONNECTED_EVENT: &str = "zerorgb://daemon-reconnected";
+pub const DAEMON_OPEN_WINDOW_EVENT: &str = "zerorgb://open-window";
 pub const DAEMON_SHUTDOWN_EVENT: &str = "zerorgb://daemon-shutdown";
 
 /// Mirrors `zerorgb_service::DaemonStatusPayload`.
@@ -55,12 +56,17 @@ const POLL_INTERVAL: Duration = Duration::from_millis(50);
 /// without a live WebView/Tauri runtime.
 pub trait DaemonHost: Send + Sync + 'static {
     fn emit(&self, event: &str, payload: serde_json::Value);
+    fn open_window(&self);
     fn exit(&self);
 }
 
 impl DaemonHost for AppHandle {
     fn emit(&self, event: &str, payload: serde_json::Value) {
         let _ = Emitter::emit(self, event, payload);
+    }
+
+    fn open_window(&self) {
+        crate::system::open_window(self);
     }
 
     fn exit(&self) {
@@ -283,6 +289,7 @@ pub fn app_event_frame_to_tauri(frame: AppEventFrame) -> Option<(&'static str, s
         "store_updates" => Some(("zerorgb://store", data)),
         "html_engine_progress" => Some(("zerorgb://html-engine", data)),
         "daemon_ready" => Some((DAEMON_READY_EVENT, data)),
+        "open_window" => Some((DAEMON_OPEN_WINDOW_EVENT, data)),
         "daemon_shutdown" => Some((DAEMON_SHUTDOWN_EVENT, data)),
         _ => None,
     }
@@ -555,6 +562,13 @@ impl DaemonManager {
                                 host.exit();
                             }
                             break;
+                        }
+                        if frame.event == "open_window" {
+                            tracing::debug!("received open_window event; focusing UI window");
+                            if let Some(host) = mgr.host.read().await.as_ref() {
+                                host.open_window();
+                            }
+                            continue;
                         }
                         if frame.event == "daemon_ready" {
                             let status =
@@ -856,6 +870,7 @@ mod tests {
 
     struct MockHost {
         events: AsyncMutex<Vec<(String, serde_json::Value)>>,
+        open_window_count: AtomicUsize,
         exit_count: AtomicUsize,
     }
 
@@ -863,6 +878,7 @@ mod tests {
         fn new() -> Arc<Self> {
             Arc::new(Self {
                 events: AsyncMutex::new(Vec::new()),
+                open_window_count: AtomicUsize::new(0),
                 exit_count: AtomicUsize::new(0),
             })
         }
@@ -880,6 +896,10 @@ mod tests {
                 .count()
         }
 
+        fn open_windows(&self) -> usize {
+            self.open_window_count.load(Ordering::Acquire)
+        }
+
         fn exits(&self) -> usize {
             self.exit_count.load(Ordering::Acquire)
         }
@@ -893,6 +913,10 @@ mod tests {
                 let mut g = futures_block_on_or_spin(&self.events);
                 g.push((event.to_owned(), payload));
             }
+        }
+
+        fn open_window(&self) {
+            self.open_window_count.fetch_add(1, Ordering::Release);
         }
 
         fn exit(&self) {
@@ -1043,6 +1067,12 @@ mod tests {
                 json!({ "ready": true, "starting": false, "startup_error": null }),
                 DAEMON_READY_EVENT,
                 json!({ "ready": true, "starting": false, "startup_error": null }),
+            ),
+            (
+                "open_window",
+                serde_json::Value::Null,
+                DAEMON_OPEN_WINDOW_EVENT,
+                serde_json::Value::Null,
             ),
             (
                 "daemon_shutdown",
@@ -1443,6 +1473,44 @@ mod tests {
             err_str.as_str().is_some_and(|s| s.contains("timed out")),
             "expected timeout startup_error, got {err_str}"
         );
+
+        srv.abort();
+        let _ = srv.await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn open_window_event_requests_host_open_window() {
+        let pipe = unique_test_pipe("open-window");
+        let (srv, app_tx) = spawn_fake_pipe_server(&pipe, "one").await;
+        let host = MockHost::new();
+
+        let mgr = DaemonManager::connect_with_config(
+            pipe,
+            Arc::new(|| Ok(())),
+            Duration::from_millis(25),
+            Duration::from_secs(30),
+            Duration::from_secs(2),
+            Duration::from_secs(2),
+        )
+        .await;
+        mgr.spawn_event_bridge(Arc::clone(&host) as Arc<dyn DaemonHost>)
+            .await;
+
+        app_tx
+            .send(AppEventFrame {
+                event: "open_window".into(),
+                data: serde_json::Value::Null,
+            })
+            .unwrap();
+
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
+        while host.open_windows() == 0 {
+            assert!(tokio::time::Instant::now() < deadline);
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert_eq!(host.open_windows(), 1);
+        assert_eq!(host.exits(), 0);
+        assert!(!host.has_event(DAEMON_DISCONNECTED_EVENT).await);
 
         srv.abort();
         let _ = srv.await;

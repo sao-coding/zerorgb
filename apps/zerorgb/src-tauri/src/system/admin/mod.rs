@@ -13,7 +13,7 @@ use self::unsupported as platform;
 use self::windows as platform;
 
 pub use platform::{
-    delete_admin_task_via_uac, install_pawnio, install_pawnio_headless,
+    delete_admin_task_via_uac, install_pawnio, install_pawnio_headless, is_elevated,
     register_admin_task_via_uac, run_admin_helper_if_requested, schtasks_autostart_enabled,
     schtasks_exists, schtasks_run, standard_autostart_is_enabled, standard_autostart_set,
     start_daemon_elevated_uac,
@@ -28,6 +28,10 @@ mod unsupported {
     use tauri_plugin_autostart::ManagerExt;
 
     use crate::error::{internal_key, Result};
+
+    pub fn is_elevated() -> bool {
+        false
+    }
 
     pub fn run_admin_helper_if_requested() -> Option<i32> {
         None

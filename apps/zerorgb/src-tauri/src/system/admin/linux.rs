@@ -10,6 +10,10 @@ use crate::error::{internal_key, Result};
 
 const USER_UNIT_NAME: &str = "zerorgb.service";
 
+pub fn is_elevated() -> bool {
+    false
+}
+
 pub fn run_admin_helper_if_requested() -> Option<i32> {
     None
 }
