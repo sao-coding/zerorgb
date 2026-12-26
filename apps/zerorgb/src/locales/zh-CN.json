@@ -27,6 +27,9 @@
     "devices": "设备",
     "noDevices": "尚未检测到设备"
   },
+  "daemon": {
+    "reconnecting": "后台服务已断开连接 — 正在重新连接…"
+  },
   "startup": {
     "failed": "核心服务启动失败"
   },

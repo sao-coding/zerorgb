@@ -1,9 +1,13 @@
 import { notify } from "@/lib/notify";
+import { refreshSavedColors } from "@/hooks/use-saved-colors";
+import { refreshCatalog } from "@/lib/i18n";
 import {
   formatAlert,
   formatApiError,
   formatApiErrorWithDetail,
   getPlatformCapabilities,
+  onDaemonDisconnected,
+  onDaemonReconnected,
   onEvent,
   onProfiles,
   profileActive,
@@ -27,11 +31,7 @@ function resync() {
   if (document.visibilityState === "visible") void refreshDevices();
 }
 
-/** Fetch initial data and subscribe to runtime events. Call once at startup. */
-export function initRuntimeSync(): void {
-  if (started) return;
-  started = true;
-
+function syncDaemonState() {
   startupError()
     .then((e) => useAppStore.setState({ startupError: e }))
     .catch((e) => {
@@ -43,6 +43,14 @@ export function initRuntimeSync(): void {
   void refreshEffects();
   void refreshDevices();
   void refreshProfiles();
+}
+
+/** Fetch initial data and subscribe to runtime events. Call once at startup. */
+export function initRuntimeSync(): void {
+  if (started) return;
+  started = true;
+
+  syncDaemonState();
 
   onEvent((ev) => {
     const s = useAppStore.getState();
@@ -76,6 +84,15 @@ export function initRuntimeSync(): void {
     });
 
   onProfiles((p) => useAppStore.getState().setProfiles(p.active, p.profiles)).catch(() => {});
+  onDaemonDisconnected(() => {
+    useAppStore.setState({ daemonDisconnected: true });
+  }).catch(() => {});
+  onDaemonReconnected(() => {
+    useAppStore.setState({ daemonDisconnected: false });
+    syncDaemonState();
+    void refreshCatalog();
+    void refreshSavedColors();
+  }).catch(() => {});
 
   window.addEventListener("focus", resync);
   document.addEventListener("visibilitychange", resync);

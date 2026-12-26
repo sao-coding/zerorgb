@@ -1,6 +1,6 @@
 import { Outlet, createRootRoute, useRouter, useRouterState } from "@tanstack/react-router";
 import { ThemeProvider } from "next-themes";
-import { TriangleAlert } from "lucide-react";
+import { Loader2, TriangleAlert } from "lucide-react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Toaster } from "@/components/ui/toast";
 import { AppSidebar } from "@/components/layout/app-sidebar";
@@ -15,6 +15,7 @@ export const Route = createRootRoute({ component: RootLayout });
 function RootLayout() {
   const { t } = useTranslation();
   const startupError = useAppStore((s) => s.startupError);
+  const daemonDisconnected = useAppStore((s) => s.daemonDisconnected);
   const router = useRouter();
   const inSetup = useRouterState({ select: (s) => s.location.pathname === "/onboarding" });
   // Results of the background startup checks (plugin index, app version).
@@ -36,6 +37,15 @@ function RootLayout() {
         <div className="flex h-screen w-screen overflow-hidden bg-background text-foreground">
           {!inSetup && <AppSidebar />}
           <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
+            {daemonDisconnected && (
+              <div
+                role="status"
+                className="flex shrink-0 items-center gap-2 border-b bg-muted/50 px-4 py-2 text-xs text-muted-foreground"
+              >
+                <Loader2 className="size-3.5 shrink-0 animate-spin" />
+                <span>{t("daemon.reconnecting")}</span>
+              </div>
+            )}
             {startupError && (
               <div
                 role="alert"

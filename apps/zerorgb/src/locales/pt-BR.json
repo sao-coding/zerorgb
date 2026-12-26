@@ -27,6 +27,9 @@
     "devices": "Dispositivos",
     "noDevices": "Nenhum dispositivo detectado"
   },
+  "daemon": {
+    "reconnecting": "Serviço em segundo plano desconectado — reconectando…"
+  },
   "startup": {
     "failed": "Falha ao iniciar o serviço principal"
   },

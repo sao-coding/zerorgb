@@ -60,6 +60,8 @@ export const PROFILES_EVENT = "zerorgb://profiles";
 export const MQTT_STATUS_EVENT = "zerorgb://mqtt-status";
 export const MQTT_DISCOVERED_EVENT = "zerorgb://mqtt-discovered";
 export const MQTT_BROKER_EVENT = "zerorgb://mqtt-broker";
+export const DAEMON_DISCONNECTED_EVENT = "zerorgb://daemon-disconnected";
+export const DAEMON_RECONNECTED_EVENT = "zerorgb://daemon-reconnected";
 
 export function formatApiError(err: unknown, translate: TFunction = i18n.t.bind(i18n)): string {
   if (err && typeof err === "object" && "message" in err) {
@@ -213,6 +215,14 @@ export function onEvent(cb: (ev: ZerorgbEvent) => void): Promise<UnlistenFn> {
 
 export function onProfiles(cb: (p: ProfilesPayload) => void): Promise<UnlistenFn> {
   return listen<ProfilesPayload>(PROFILES_EVENT, (e) => cb(e.payload));
+}
+
+export function onDaemonDisconnected(cb: () => void): Promise<UnlistenFn> {
+  return listen(DAEMON_DISCONNECTED_EVENT, () => cb());
+}
+
+export function onDaemonReconnected(cb: () => void): Promise<UnlistenFn> {
+  return listen(DAEMON_RECONNECTED_EVENT, () => cb());
 }
 
 // ---- profiles & config ----

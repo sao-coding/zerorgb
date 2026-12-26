@@ -27,6 +27,9 @@
     "devices": "Urządzenia",
     "noDevices": "Nie wykryto urządzeń"
   },
+  "daemon": {
+    "reconnecting": "Usługa w tle rozłączona — ponowne łączenie…"
+  },
   "startup": {
     "failed": "Nie udało się uruchomić usługi podstawowej"
   },

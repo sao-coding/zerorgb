@@ -27,6 +27,9 @@
     "devices": "Devices",
     "noDevices": "No devices detected"
   },
+  "daemon": {
+    "reconnecting": "Background service disconnected — reconnecting…"
+  },
   "startup": {
     "failed": "Core service failed to start"
   },

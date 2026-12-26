@@ -27,6 +27,9 @@
     "devices": "裝置",
     "noDevices": "尚未偵測到裝置"
   },
+  "daemon": {
+    "reconnecting": "背景服務已中斷連線 — 正在重新連線…"
+  },
   "startup": {
     "failed": "核心服務啟動失敗"
   },

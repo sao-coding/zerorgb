@@ -27,6 +27,9 @@
     "devices": "Geräte",
     "noDevices": "Keine Geräte erkannt"
   },
+  "daemon": {
+    "reconnecting": "Verbindung zum Hintergrunddienst unterbrochen – Verbindung wird wiederhergestellt…"
+  },
   "startup": {
     "failed": "Kerndienst konnte nicht gestartet werden"
   },

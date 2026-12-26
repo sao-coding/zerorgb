@@ -27,6 +27,9 @@
     "devices": "장치",
     "noDevices": "감지된 장치 없음"
   },
+  "daemon": {
+    "reconnecting": "백그라운드 서비스 연결이 끊어졌습니다 — 다시 연결하는 중…"
+  },
   "startup": {
     "failed": "코어 서비스를 시작하지 못했습니다"
   },

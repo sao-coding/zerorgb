@@ -16,6 +16,7 @@ export interface AppState {
   /** Live fan telemetry, device id -> channel id -> state. */
   telemetry: Record<string, Record<string, FanState>>;
   startupError: string | null;
+  daemonDisconnected: boolean;
   platform: PlatformCapabilities;
   loaded: boolean;
   profiles: ProfileMeta[];
@@ -39,6 +40,7 @@ export const useAppStore = create<AppState>((set) => ({
   effects: [],
   telemetry: {},
   startupError: null,
+  daemonDisconnected: false,
   platform: { elevation: false, pawnio: false, foreground_helper: false, session_lock_watch: false },
   loaded: false,
   profiles: [],

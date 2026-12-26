@@ -27,6 +27,9 @@
     "devices": "Appareils",
     "noDevices": "Aucun appareil détecté"
   },
+  "daemon": {
+    "reconnecting": "Service en arrière-plan déconnecté — reconnexion…"
+  },
   "startup": {
     "failed": "Échec du démarrage du service principal"
   },
