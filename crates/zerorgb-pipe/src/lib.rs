@@ -234,6 +234,7 @@ mod unix {
 #[cfg(windows)]
 mod windows {
     use super::{handle_connection, io, Arc, ControlPlane};
+    use std::borrow::Cow;
     use std::ffi::c_void;
     use tokio::net::windows::named_pipe::{ClientOptions, NamedPipeServer, ServerOptions};
     use windows_sys::Win32::Foundation::{CloseHandle, LocalFree, HANDLE, HLOCAL};
@@ -248,6 +249,14 @@ mod windows {
     use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 
     const ERROR_PIPE_BUSY: i32 = 231;
+
+    fn normalize_pipe_name(pipe_name: &str) -> Cow<'_, str> {
+        if pipe_name.starts_with(r"\\") {
+            Cow::Borrowed(pipe_name)
+        } else {
+            Cow::Owned(format!(r"\\.\pipe\{pipe_name}"))
+        }
+    }
 
     struct LocalMem(HLOCAL);
     impl Drop for LocalMem {
@@ -390,10 +399,11 @@ mod windows {
     }
 
     pub(super) fn bind(pipe_name: &str) -> io::Result<Server> {
+        let pipe_name = normalize_pipe_name(pipe_name).into_owned();
         let sec = PipeSecurity::new()?;
-        let first = create_instance(pipe_name, true, &sec)?;
+        let first = create_instance(&pipe_name, true, &sec)?;
         Ok(Server {
-            pipe_name: pipe_name.to_owned(),
+            pipe_name,
             sec,
             first,
         })
@@ -427,10 +437,11 @@ mod windows {
     pub(super) async fn open(
         pipe_name: &str,
     ) -> io::Result<tokio::net::windows::named_pipe::NamedPipeClient> {
+        let pipe_name = normalize_pipe_name(pipe_name);
         // All instances busy: retry briefly (the server creates a new instance per client).
         let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(5);
         loop {
-            match ClientOptions::new().open(pipe_name) {
+            match ClientOptions::new().open(pipe_name.as_ref()) {
                 Ok(c) => return Ok(c),
                 Err(e)
                     if e.raw_os_error() == Some(ERROR_PIPE_BUSY)

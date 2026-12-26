@@ -446,8 +446,23 @@ impl Runtime {
             }
         }
         let dirs = config.plugin_dirs.clone();
+        let demo = config.enable_virtual_demo;
         let loader: PluginLoader = Box::new(move || {
-            let loaded = zerorgb_plugin_host::load_plugins(&dirs);
+            let mut loaded = zerorgb_plugin_host::load_plugins(&dirs);
+            if demo
+                && !loaded
+                    .factories
+                    .iter()
+                    .any(|f| f.id() == "example.virtual-strip")
+            {
+                match zerorgb_plugin_host::load_demo_strip_plugin() {
+                    Ok((factory, summary)) => {
+                        loaded.factories.push(factory);
+                        loaded.summaries.push(summary);
+                    }
+                    Err(e) => tracing::warn!("cannot load built-in demo strip plugin: {e}"),
+                }
+            }
             (loaded.factories, loaded.summaries)
         });
         let (factories, summaries) = loader();

@@ -186,7 +186,6 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::Path;
     use std::time::Duration;
     use tokio::sync::Notify;
     use zerorgb_api::{Command, Query, Response, Target};
@@ -219,12 +218,8 @@ mod tests {
     async fn daemon_starts_serves_demo_device_blocks_duplicate_and_shuts_down_cleanly() {
         let dir = TempDir::new("smoke-dir");
         let paths = AppPaths::with_config_dir(&dir.0);
-        let examples_plugins = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../..")
-            .join("examples")
-            .join("plugins");
         let rt_cfg = RuntimeConfig {
-            plugin_dirs: vec![examples_plugins],
+            plugin_dirs: vec![],
             state_path: paths.state_file(),
             cache_dir: Some(paths.cache_dir.clone()),
             widgets_dir: Some(paths.widgets_dir.clone()),

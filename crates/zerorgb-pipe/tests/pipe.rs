@@ -132,6 +132,29 @@ async fn pipe_server_bind_rejects_duplicate_owner() {
     drop(first);
 }
 
+#[cfg(windows)]
+#[tokio::test(flavor = "multi_thread")]
+async fn bare_custom_pipe_name_is_normalized_for_server_and_client() {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let bare = format!("zerorgb-bare-test-{}-{nanos}", std::process::id());
+    let (events, _) = broadcast::channel(4);
+    let cp: Arc<dyn ControlPlane> = Arc::new(FakeCp {
+        events,
+        executed: Mutex::new(vec![]),
+    });
+    let server = PipeServer::bind(&bare).await.unwrap();
+    let task = tokio::spawn(async move { server.serve(cp).await });
+    let mut client = connect(&bare, zerorgb_pipe::CLI_CLIENT_NAME).await;
+    assert!(matches!(
+        client.query(Query::Status).await.unwrap().unwrap(),
+        Response::Status(_)
+    ));
+    task.abort();
+}
+
 async fn connect(name: &str, client: &str) -> PipeClient {
     for _ in 0..100 {
         if let Ok(c) = PipeClient::connect(name, client).await {

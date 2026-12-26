@@ -40,8 +40,5 @@ pub fn test_pipe_name(tag: &str) -> String {
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
         .as_nanos();
-    format!(
-        r"\\.\pipe\zerorgb-daemon-{tag}-{}-{nanos}",
-        std::process::id()
-    )
+    format!("zerorgb-daemon-{tag}-{}-{nanos}", std::process::id())
 }
