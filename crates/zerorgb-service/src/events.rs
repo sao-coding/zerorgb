@@ -63,6 +63,8 @@ pub enum AppEvent {
     AppUpdateProgress(DownloadProgress),
     /// Desktop app update available (`zerorgb://app-update-available`, desktop-only).
     AppUpdateAvailable(AvailableUpdatePayload),
+    /// Daemon is shutting down cleanly (`zerorgb://daemon-shutdown`, e.g. tray Quit / Shutdown).
+    DaemonShutdown,
 }
 
 impl AppEvent {
@@ -127,6 +129,7 @@ impl AppEvent {
                 "zerorgb://app-update-available",
                 ser(serde_json::to_value(u).expect("AvailableUpdatePayload serializes to JSON")),
             ),
+            Self::DaemonShutdown => ("zerorgb://daemon-shutdown", Value::Null),
         }
     }
 }
@@ -147,6 +150,7 @@ enum TaggedRef<'a> {
     HtmlEngineProgress(&'a DownloadProgress),
     AppUpdateProgress(&'a DownloadProgress),
     AppUpdateAvailable(&'a AvailableUpdatePayload),
+    DaemonShutdown(&'a ()),
 }
 
 #[derive(Deserialize)]
@@ -165,6 +169,7 @@ enum TaggedOwned {
     HtmlEngineProgress(DownloadProgress),
     AppUpdateProgress(DownloadProgress),
     AppUpdateAvailable(AvailableUpdatePayload),
+    DaemonShutdown(()),
 }
 
 impl Serialize for AppEvent {
@@ -182,6 +187,7 @@ impl Serialize for AppEvent {
             Self::HtmlEngineProgress(v) => TaggedRef::HtmlEngineProgress(v).serialize(serializer),
             Self::AppUpdateProgress(v) => TaggedRef::AppUpdateProgress(v).serialize(serializer),
             Self::AppUpdateAvailable(v) => TaggedRef::AppUpdateAvailable(v).serialize(serializer),
+            Self::DaemonShutdown => TaggedRef::DaemonShutdown(&()).serialize(serializer),
         }
     }
 }
@@ -215,6 +221,7 @@ impl<'de> Deserialize<'de> for AppEvent {
             TaggedOwned::HtmlEngineProgress(v) => Self::HtmlEngineProgress(v),
             TaggedOwned::AppUpdateProgress(v) => Self::AppUpdateProgress(v),
             TaggedOwned::AppUpdateAvailable(v) => Self::AppUpdateAvailable(v),
+            TaggedOwned::DaemonShutdown(()) => Self::DaemonShutdown,
         })
     }
 }
@@ -232,7 +239,7 @@ mod tests {
     use zerorgb_openrgb::{ClientInfo, OpenRgbStatus};
 
     #[test]
-    fn maps_all_12_events_to_tauri_names_and_payloads() {
+    fn maps_all_13_events_to_tauri_names_and_payloads() {
         let cases: Vec<(AppEvent, &str, Value, bool, &str)> = vec![
             (
                 AppEvent::Runtime(Box::new(Event::DeviceRemoved {
@@ -396,9 +403,16 @@ mod tests {
                 true,
                 "app_update_available",
             ),
+            (
+                AppEvent::DaemonShutdown,
+                "zerorgb://daemon-shutdown",
+                Value::Null,
+                false,
+                "daemon_shutdown",
+            ),
         ];
 
-        assert_eq!(cases.len(), 12);
+        assert_eq!(cases.len(), 13);
         let mut seen_names = std::collections::HashSet::new();
         for (ev, expected_name, expected_payload, desktop_only, expected_wire_tag) in cases {
             let (name, payload) = ev.to_tauri_event();

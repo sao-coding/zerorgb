@@ -378,6 +378,13 @@ where
     }
     tracing::info!("shutting down zerorgb daemon");
 
+    // Notify subscribed desktop UIs that the daemon is intentionally shutting down (e.g. tray
+    // Quit / Shutdown RPC) and allow a brief window for the frame to flush over the pipe.
+    service.emit(AppEvent::DaemonShutdown);
+    if service.event_sender().receiver_count() > 0 {
+        tokio::time::sleep(std::time::Duration::from_millis(75)).await;
+    }
+
     pipe_task.abort();
     let _ = pipe_task.await;
 
@@ -748,8 +755,26 @@ mod tests {
             "expected live profiles_changed AppEvent over pipe"
         );
 
-        // Shutdown RPC stops the daemon cleanly and closes the pipe.
+        // Shutdown RPC emits DaemonShutdown on SubscribeAppEvents, stops the daemon, and closes the pipe.
         rpc_client.shutdown().await.unwrap().unwrap();
+        let mut saw_daemon_shutdown = false;
+        let shutdown_deadline = tokio::time::Instant::now() + Duration::from_secs(3);
+        while tokio::time::Instant::now() < shutdown_deadline {
+            let remaining =
+                shutdown_deadline.saturating_duration_since(tokio::time::Instant::now());
+            match tokio::time::timeout(remaining, app_events.next()).await {
+                Ok(Ok(Some(frame))) if frame.event == "daemon_shutdown" => {
+                    saw_daemon_shutdown = true;
+                    break;
+                }
+                Ok(Ok(Some(_))) => {}
+                _ => break,
+            }
+        }
+        assert!(
+            saw_daemon_shutdown,
+            "expected daemon_shutdown AppEvent over pipe before EOF"
+        );
         drop(rpc_client);
         drop(app_events);
         drop(event_client);
