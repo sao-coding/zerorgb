@@ -1089,10 +1089,12 @@
       "readColorsFailed": "Nie udało się odczytać kolorów strefy ({{detail}})."
     },
     "mqtt": {
-      "invalidConfig": "Nieprawidłowa konfiguracja MQTT ({{detail}})."
+      "invalidConfig": "Nieprawidłowa konfiguracja MQTT ({{detail}}).",
+      "connectionFailed": "Połączenie MQTT nie powiodło się ({{detail}})."
     },
     "http": {
-      "invalidConfig": "Nieprawidłowa konfiguracja HTTP API ({{detail}})."
+      "invalidConfig": "Nieprawidłowa konfiguracja HTTP API ({{detail}}).",
+      "cannotDisableOverHttp": "Nie można wyłączyć HTTP API przez HTTP."
     },
     "openrgb": {
       "invalidConfig": "Nieprawidłowa konfiguracja serwera OpenRGB ({{detail}})."

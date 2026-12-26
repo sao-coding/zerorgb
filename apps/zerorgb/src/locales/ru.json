@@ -1089,10 +1089,12 @@
       "readColorsFailed": "Не удалось прочитать цвета зон ({{detail}})."
     },
     "mqtt": {
-      "invalidConfig": "Недопустимая конфигурация MQTT ({{detail}})."
+      "invalidConfig": "Недопустимая конфигурация MQTT ({{detail}}).",
+      "connectionFailed": "Не удалось подключиться к MQTT ({{detail}})."
     },
     "http": {
-      "invalidConfig": "Недопустимая конфигурация HTTP API ({{detail}})."
+      "invalidConfig": "Недопустимая конфигурация HTTP API ({{detail}}).",
+      "cannotDisableOverHttp": "HTTP API нельзя отключить через HTTP."
     },
     "openrgb": {
       "invalidConfig": "Недопустимая конфигурация сервера OpenRGB ({{detail}})."

@@ -1053,10 +1053,12 @@
       "readColorsFailed": "Failed to read zone colors ({{detail}})."
     },
     "mqtt": {
-      "invalidConfig": "Invalid MQTT configuration ({{detail}})."
+      "invalidConfig": "Invalid MQTT configuration ({{detail}}).",
+      "connectionFailed": "MQTT connection failed ({{detail}})."
     },
     "http": {
-      "invalidConfig": "Invalid HTTP API configuration ({{detail}})."
+      "invalidConfig": "Invalid HTTP API configuration ({{detail}}).",
+      "cannotDisableOverHttp": "HTTP API cannot be disabled over HTTP."
     },
     "openrgb": {
       "invalidConfig": "Invalid OpenRGB server configuration ({{detail}})."

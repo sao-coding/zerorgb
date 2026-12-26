@@ -1053,10 +1053,12 @@
       "readColorsFailed": "영역 색상을 읽지 못했습니다 ({{detail}})."
     },
     "mqtt": {
-      "invalidConfig": "잘못된 MQTT 구성입니다 ({{detail}})."
+      "invalidConfig": "잘못된 MQTT 구성입니다 ({{detail}}).",
+      "connectionFailed": "MQTT 연결에 실패했습니다 ({{detail}})."
     },
     "http": {
-      "invalidConfig": "잘못된 HTTP API 구성입니다 ({{detail}})."
+      "invalidConfig": "잘못된 HTTP API 구성입니다 ({{detail}}).",
+      "cannotDisableOverHttp": "HTTP를 통해 HTTP API를 비활성화할 수 없습니다."
     },
     "openrgb": {
       "invalidConfig": "잘못된 OpenRGB 서버 구성입니다 ({{detail}})."

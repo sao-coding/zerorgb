@@ -1053,10 +1053,12 @@
       "readColorsFailed": "讀取燈區顏色失敗（{{detail}}）。"
     },
     "mqtt": {
-      "invalidConfig": "MQTT 設定無效（{{detail}}）。"
+      "invalidConfig": "MQTT 設定無效（{{detail}}）。",
+      "connectionFailed": "MQTT 連線失敗（{{detail}}）。"
     },
     "http": {
-      "invalidConfig": "HTTP API 設定無效（{{detail}}）。"
+      "invalidConfig": "HTTP API 設定無效（{{detail}}）。",
+      "cannotDisableOverHttp": "無法透過 HTTP 停用 HTTP API。"
     },
     "openrgb": {
       "invalidConfig": "OpenRGB 伺服器設定無效（{{detail}}）。"

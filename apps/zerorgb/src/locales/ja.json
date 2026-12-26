@@ -1053,10 +1053,12 @@
       "readColorsFailed": "ゾーンの色の読み取りに失敗しました（{{detail}}）。"
     },
     "mqtt": {
-      "invalidConfig": "MQTT 設定が無効です（{{detail}}）。"
+      "invalidConfig": "MQTT 設定が無効です（{{detail}}）。",
+      "connectionFailed": "MQTT 接続に失敗しました（{{detail}}）。"
     },
     "http": {
-      "invalidConfig": "HTTP API 設定が無効です（{{detail}}）。"
+      "invalidConfig": "HTTP API 設定が無効です（{{detail}}）。",
+      "cannotDisableOverHttp": "HTTP 経由で HTTP API を無効にすることはできません。"
     },
     "openrgb": {
       "invalidConfig": "OpenRGB サーバー設定が無効です（{{detail}}）。"
