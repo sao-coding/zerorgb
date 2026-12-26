@@ -14,8 +14,8 @@ use windows::Win32::System::Com::{
     COINIT_APARTMENTTHREADED,
 };
 use windows::Win32::System::TaskScheduler::{
-    ITaskFolder, ITaskService, TaskScheduler, TASK_CREATE_OR_UPDATE, TASK_LOGON_INTERACTIVE_TOKEN,
-    TASK_TRIGGER_LOGON, TASK_TRIGGER_TYPE2,
+    IRegisteredTask, ITaskFolder, ITaskService, TaskScheduler, TASK_CREATE_OR_UPDATE,
+    TASK_LOGON_INTERACTIVE_TOKEN, TASK_TRIGGER_LOGON, TASK_TRIGGER_TYPE2,
 };
 use windows::Win32::System::Variant::VARIANT;
 use zerorgb_api::ErrorCode;
@@ -295,13 +295,24 @@ fn delete_admin_task_elevated() -> std::result::Result<(), String> {
     })
 }
 
-/// Check whether the Task Scheduler daemon task exists and is enabled.
+/// Whether a task definition (its XML) is the daemon launcher this build registers. A task with
+/// the same name but another action (for example one left by an older version) does not count.
+fn task_xml_is_daemon_launcher(xml: &str) -> bool {
+    xml.contains(&format!("<Arguments>{START_DAEMON_ARG}</Arguments>"))
+}
+
+fn is_daemon_task(task: &IRegisteredTask) -> std::result::Result<bool, String> {
+    let xml = unsafe { task.Xml() }.map_err(|e| e.to_string())?;
+    Ok(task_xml_is_daemon_launcher(&xml.to_string()))
+}
+
+/// Check whether the Task Scheduler daemon task exists, is enabled and launches the daemon.
 pub fn schtasks_exists() -> bool {
     with_task_folder(|folder| {
         let name = BSTR::from(AUTOSTART_TASK_NAME);
         let task = unsafe { folder.GetTask(&name) }.map_err(|e| e.to_string())?;
         let enabled = unsafe { task.Enabled() }.map_err(|e| e.to_string())?;
-        Ok(enabled.as_bool())
+        Ok(enabled.as_bool() && is_daemon_task(&task)?)
     })
     .unwrap_or(false)
 }
@@ -314,6 +325,7 @@ pub fn schtasks_autostart_enabled() -> bool {
         if !unsafe { task.Enabled() }
             .map_err(|e| e.to_string())?
             .as_bool()
+            || !is_daemon_task(&task)?
         {
             return Ok(false);
         }
@@ -995,6 +1007,18 @@ mod tests {
         );
         assert!(!sddl.contains("IU"));
         assert!(!sddl.contains("AU"));
+    }
+
+    #[test]
+    fn only_start_daemon_tasks_count_as_daemon_launcher() {
+        let ours = build_task_xml(
+            Path::new(r"C:\Program Files\zerorgb\zerorgb-app.exe"),
+            true,
+            "S-1-5-21-100-200-300-1001",
+        );
+        assert!(task_xml_is_daemon_launcher(&ours));
+        let old = "<Exec><Command>\"D:\\zerorgb\\zerorgb-app.exe\"</Command><Arguments>--minimized</Arguments></Exec>";
+        assert!(!task_xml_is_daemon_launcher(old));
     }
 
     #[test]
