@@ -70,7 +70,12 @@ pub async fn check_command(cmd: &Command) -> Result<(), ApiError> {
                 background: Some(p),
                 ..
             } => check_media_path(p).await?,
-            DisplayMode::Canvas { layers, .. } => {
+            DisplayMode::Canvas {
+                background, layers, ..
+            } => {
+                if let Some(p) = background.as_deref().filter(|p| !p.trim().is_empty()) {
+                    check_media_path(p).await?;
+                }
                 for layer in layers {
                     if let zerorgb_core::display::CanvasLayerKind::Image { path, .. } = &layer.kind
                     {

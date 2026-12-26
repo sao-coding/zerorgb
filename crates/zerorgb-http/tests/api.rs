@@ -439,6 +439,35 @@ async fn display_media_paths_are_validated() {
     )
     .await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
+    // canvas background too
+    let canvas = |bg: &str| json!({"state":{"mode":{"mode":"canvas","background":bg}}});
+    let (s, _) = call(
+        &app,
+        "PUT",
+        "/v1/devices/p%2Fx/displays/lcd",
+        true,
+        Some(canvas("http://evil/x.gif")),
+    )
+    .await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    let (s, _) = call(
+        &app,
+        "PUT",
+        "/v1/devices/p%2Fx/displays/lcd",
+        true,
+        Some(canvas(&txt.display().to_string())),
+    )
+    .await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    let (s, _) = call(
+        &app,
+        "PUT",
+        "/v1/devices/p%2Fx/displays/lcd",
+        true,
+        Some(canvas(&good.display().to_string())),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
 
     let (s, _) = call(
         &app,
