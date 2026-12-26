@@ -10,18 +10,16 @@ pub const CAPABILITIES: PlatformCapabilities = PlatformCapabilities {
     pawnio: true,
     foreground_helper: false,
     autostart: true,
-    auto_profile: true,
+    auto_profile: false,
     app_update: true,
     region_picker: true,
     local_file_dialogs: true,
     open_local_folders: true,
-    tray: true,
-    screen_capture: true,
-    audio_capture: true,
-    video_transcode: true,
-    // Set dynamically by ProfileService from DisplayPowerWatcher::is_available().
+    tray: false,
+    screen_capture: false,
+    audio_capture: false,
+    video_transcode: false,
     display_power_watch: false,
-    // Set dynamically by ProfileService from SessionLockWatcher::is_available().
     session_lock_watch: false,
 };
 

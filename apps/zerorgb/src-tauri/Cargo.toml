@@ -14,16 +14,8 @@ tauri-build.workspace = true
 [dependencies]
 zerorgb-core.workspace = true
 zerorgb-api.workspace = true
-zerorgb-runtime = { workspace = true, features = ["screen-capture", "audio-capture", "video-transcode"] }
 zerorgb-pipe.workspace = true
-zerorgb-display.workspace = true
-zerorgb-html.workspace = true
-zerorgb-store.workspace = true
-zerorgb-service = { workspace = true, features = ["desktop"] }
-zerorgb-plugin-host.workspace = true
-# Not a workspace dependency: the bundler would miss `tray-icon` and leave the tray library out of
-# the AppImage.
-tauri = { version = "2.13", features = ["tray-icon"] }
+tauri = { version = "2.13", features = [] }
 tauri-plugin-single-instance.workspace = true
 tauri-plugin-dialog.workspace = true
 tauri-plugin-fs.workspace = true
@@ -32,7 +24,6 @@ tauri-plugin-autostart.workspace = true
 tauri-plugin-window-state.workspace = true
 sha2 = "0.11"
 ureq = { version = "3.5", default-features = false, features = ["rustls", "gzip"] }
-base64.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
@@ -42,13 +33,19 @@ tracing-appender.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 open = { version = "5.4", features = ["shellexecute-on-windows"] }
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_System_Com",
+    "Win32_System_TaskScheduler",
+    "Win32_System_Variant",
+] }
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
     "Win32_Security",
+    "Win32_Security_Authorization",
     "Win32_Security_Cryptography",
     "Win32_Security_WinTrust",
-    "Win32_System_LibraryLoader",
-    "Win32_System_Power",
+    "Win32_System_Registry",
     "Win32_System_Threading",
     "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
@@ -58,6 +55,9 @@ windows-sys = { version = "0.61", features = [
 tokio = { workspace = true, features = ["signal"] }
 # The series Tauri uses.
 gtk = "0.19"
+
+[dev-dependencies]
+tempfile = "3"
 
 [lib]
 name = "zerorgb_lib"

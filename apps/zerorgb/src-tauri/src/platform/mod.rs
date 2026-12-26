@@ -12,4 +12,4 @@ pub use self::linux::*;
 #[cfg(windows)]
 pub use self::windows::*;
 
-pub use zerorgb_service::PlatformCapabilities;
+pub use zerorgb_api::PlatformCapabilities;

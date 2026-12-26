@@ -1,9 +1,8 @@
 use std::sync::Arc;
-use zerorgb_runtime::Runtime;
-use zerorgb_service::ProfileService;
 
-/// Managed state: the runtime (if it started) and the shared service.
+use crate::daemon::DaemonManager;
+
+/// Managed state for the thin Tauri window over `zerorgb daemon`.
 pub struct AppState {
-    pub runtime: Option<Arc<Runtime>>,
-    pub service: Arc<ProfileService>,
+    pub daemon: Arc<DaemonManager>,
 }

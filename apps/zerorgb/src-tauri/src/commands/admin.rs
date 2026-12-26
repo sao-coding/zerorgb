@@ -1,8 +1,8 @@
-//! Administrator elevation, autostart (Registry / Task Scheduler), and PawnIO installation.
+//! Daemon administrator elevation, autostart (Registry / Task Scheduler / DesktopEntry),
+//! and PawnIO installation.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
-use tauri_plugin_autostart::ManagerExt;
 
 use crate::error::{internal_key, Result};
 use crate::platform;
@@ -33,132 +33,127 @@ pub struct InstallPawnioResult {
     pub reboot_required: bool,
 }
 
-fn current_status(app: &AppHandle, state: &AppState) -> AdminAutostartStatus {
-    let is_elevated = admin::is_elevated();
-    let run_as_admin = platform::CAPABILITIES.elevation && state.service.profiles().run_as_admin();
-    let has_task = admin::schtasks_exists();
-    let has_registry = app.autolaunch().is_enabled().unwrap_or(false);
-    let autostart_method = if has_task {
+#[derive(Debug, Clone, Copy, Default, Deserialize)]
+struct DaemonElevation {
+    is_elevated: bool,
+    run_as_admin: bool,
+}
+
+async fn fetch_daemon_elevation(state: &AppState) -> DaemonElevation {
+    state
+        .daemon
+        .call("get_daemon_elevation", serde_json::json!({}))
+        .await
+        .ok()
+        .and_then(|v| serde_json::from_value::<DaemonElevation>(v).ok())
+        .unwrap_or_default()
+}
+
+fn current_status_from_daemon(app: &AppHandle, daemon: DaemonElevation) -> AdminAutostartStatus {
+    let has_task_autostart = admin::schtasks_autostart_enabled();
+    let has_standard_autostart = admin::standard_autostart_is_enabled(app);
+    let autostart_method = if has_task_autostart {
         AutostartMethod::ScheduledTask
-    } else if has_registry {
+    } else if has_standard_autostart {
         platform::AUTOSTART_METHOD
     } else {
         AutostartMethod::None
     };
     AdminAutostartStatus {
-        is_elevated,
-        run_as_admin,
-        autostart_enabled: has_task || has_registry,
+        is_elevated: daemon.is_elevated,
+        run_as_admin: platform::CAPABILITIES.elevation && daemon.run_as_admin,
+        autostart_enabled: has_task_autostart || has_standard_autostart,
         autostart_method,
     }
 }
 
-fn disable_registry_autostart(app: &AppHandle) -> Result<()> {
-    let mgr = app.autolaunch();
-    if mgr.is_enabled().unwrap_or(false) {
-        mgr.disable().map_err(|e| {
-            internal_key(
-                "errors.autostart.registryFailed",
-                format!("failed to disable registry autostart: {e}"),
-            )
-            .with_param("detail", e.to_string())
-        })?;
-    }
-    Ok(())
-}
-
-fn enable_registry_autostart(app: &AppHandle) -> Result<()> {
-    let mgr = app.autolaunch();
-    if !mgr.is_enabled().unwrap_or(false) {
-        mgr.enable().map_err(|e| {
-            internal_key(
-                "errors.autostart.registryFailed",
-                format!("failed to enable registry autostart: {e}"),
-            )
-            .with_param("detail", e.to_string())
-        })?;
-    }
-    Ok(())
-}
-
 #[tauri::command]
-pub fn get_admin_autostart_status(
+pub async fn get_admin_autostart_status(
     app: AppHandle,
     state: State<'_, AppState>,
-) -> AdminAutostartStatus {
-    current_status(&app, &state)
+) -> Result<AdminAutostartStatus> {
+    let daemon = fetch_daemon_elevation(&state).await;
+    Ok(current_status_from_daemon(&app, daemon))
 }
 
 #[tauri::command]
-pub fn set_run_as_admin(
+pub async fn set_run_as_admin(
     app: AppHandle,
     state: State<'_, AppState>,
     enabled: bool,
 ) -> Result<AdminAutostartStatus> {
-    let was_autostart = admin::schtasks_exists() || app.autolaunch().is_enabled().unwrap_or(false);
-    state.service.profiles().set_run_as_admin(enabled)?;
+    let was_autostart =
+        admin::schtasks_autostart_enabled() || admin::standard_autostart_is_enabled(&app);
 
-    if was_autostart {
-        if enabled {
-            if admin::is_elevated() {
-                let exe = std::env::current_exe().map_err(|e| {
-                    internal_key(
-                        "errors.autostart.taskCreateFailed",
-                        format!("cannot resolve current executable: {e}"),
-                    )
-                    .with_param("detail", e.to_string())
-                })?;
-                admin::schtasks_create(&exe)?;
-                disable_registry_autostart(&app)?;
-            }
-            // If not elevated yet, keep the registry entry until the user relaunches as admin
-            // (startup automatically migrates it to Task Scheduler once elevated).
-        } else {
-            enable_registry_autostart(&app)?;
-            admin::schtasks_delete()?;
-        }
-    }
-
-    Ok(current_status(&app, &state))
-}
-
-#[tauri::command]
-pub fn set_autostart(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    enabled: bool,
-) -> Result<AdminAutostartStatus> {
     if enabled {
-        if platform::CAPABILITIES.elevation && state.service.profiles().run_as_admin() {
-            let exe = std::env::current_exe().map_err(|e| {
-                internal_key(
-                    "errors.autostart.taskCreateFailed",
-                    format!("cannot resolve current executable: {e}"),
-                )
-                .with_param("detail", e.to_string())
-            })?;
-            admin::schtasks_create(&exe)?;
-            disable_registry_autostart(&app)?;
-        } else {
-            enable_registry_autostart(&app)?;
-            admin::schtasks_delete()?;
+        admin::register_admin_task_via_uac(was_autostart)?;
+        let val = state
+            .daemon
+            .call(
+                "set_daemon_run_as_admin",
+                serde_json::json!({ "enabled": true }),
+            )
+            .await?;
+        let daemon: DaemonElevation = serde_json::from_value(val).unwrap_or_default();
+        if admin::standard_autostart_is_enabled(&app) {
+            admin::standard_autostart_set(&app, false)?;
+        }
+        Ok(current_status_from_daemon(&app, daemon))
+    } else {
+        admin::delete_admin_task_via_uac()?;
+        let val = state
+            .daemon
+            .call(
+                "set_daemon_run_as_admin",
+                serde_json::json!({ "enabled": false }),
+            )
+            .await?;
+        let daemon: DaemonElevation = serde_json::from_value(val).unwrap_or_default();
+        if was_autostart {
+            admin::standard_autostart_set(&app, true)?;
+        }
+        Ok(current_status_from_daemon(&app, daemon))
+    }
+}
+
+#[tauri::command]
+pub async fn set_autostart(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    enabled: bool,
+) -> Result<AdminAutostartStatus> {
+    let daemon = fetch_daemon_elevation(&state).await;
+    if platform::CAPABILITIES.elevation && daemon.run_as_admin {
+        admin::register_admin_task_via_uac(enabled)?;
+        if admin::standard_autostart_is_enabled(&app) {
+            admin::standard_autostart_set(&app, false)?;
         }
     } else {
-        disable_registry_autostart(&app)?;
-        admin::schtasks_delete()?;
+        admin::standard_autostart_set(&app, enabled)?;
+        if !enabled && admin::schtasks_exists() {
+            admin::delete_admin_task_via_uac()?;
+        }
     }
-
-    Ok(current_status(&app, &state))
+    Ok(current_status_from_daemon(&app, daemon))
 }
 
+/// Restart the **daemon** with administrator privileges (via the registered logon task or a UAC
+/// `runas` prompt on `--start-daemon`) and reconnect the unelevated UI window.
 #[tauri::command]
-pub fn relaunch_as_admin(app: AppHandle) -> Result<()> {
-    admin::relaunch_as_admin()?;
-    // Give the IPC response a brief moment to flush before shutting down and exiting.
-    tauri::async_runtime::spawn(async move {
-        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-        crate::system::quit(&app);
-    });
+pub async fn relaunch_as_admin(app: AppHandle, state: State<'_, AppState>) -> Result<()> {
+    if !platform::CAPABILITIES.elevation {
+        return Err(internal_key(
+            "errors.admin.unsupported",
+            "administrator elevation is only supported on Windows",
+        ));
+    }
+    state.daemon.shutdown_and_wait().await?;
+    if admin::schtasks_exists() {
+        admin::schtasks_run()?;
+    } else {
+        admin::start_daemon_elevated_uac()?;
+    }
+    state.daemon.wait_and_reconnect(app).await?;
     Ok(())
 }
 

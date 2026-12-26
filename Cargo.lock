@@ -8982,7 +8982,6 @@ dependencies = [
 name = "zerorgb-app"
 version = "0.3.2"
 dependencies = [
- "base64 0.23.1",
  "gtk",
  "open",
  "serde",
@@ -8996,21 +8995,17 @@ dependencies = [
  "tauri-plugin-single-instance",
  "tauri-plugin-updater",
  "tauri-plugin-window-state",
+ "tempfile",
  "tokio",
  "tracing",
  "tracing-appender",
  "tracing-subscriber",
  "ureq",
+ "windows",
  "windows-sys 0.61.2",
  "zerorgb-api",
  "zerorgb-core",
- "zerorgb-display",
- "zerorgb-html",
  "zerorgb-pipe",
- "zerorgb-plugin-host",
- "zerorgb-runtime",
- "zerorgb-service",
- "zerorgb-store",
 ]
 
 [[package]]

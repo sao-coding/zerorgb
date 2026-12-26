@@ -1,94 +1,86 @@
 mod commands;
+mod daemon;
 mod error;
 mod platform;
 mod state;
 mod system;
 
-use std::sync::Arc;
-use tauri::{Emitter, Manager, RunEvent};
-use zerorgb_api::ControlPlane;
-use zerorgb_runtime::{Runtime, RuntimeConfig};
-use zerorgb_service::{
-    AppEvent, AvailableUpdatePayload, KeyringWithFileFallback, ProfileService, ProfileStore,
-    SecretStore, ServiceOptions,
-};
+use serde::Deserialize;
+use tauri::{Emitter, Manager};
 
+use crate::daemon::DaemonManager;
 use crate::state::AppState;
 
-/// Delay of the startup update checks, so they never compete with device start-up.
+/// Delay of the startup app update check, so it never competes with startup.
 const STARTUP_CHECK_DELAY: std::time::Duration = std::time::Duration::from_secs(8);
 
-/// Background checks after start: look for a new app version when enabled (the plugin store
-/// index check is handled by `ProfileService`). Failures are logged, never shown.
+#[derive(Deserialize)]
+struct StoreAutoCheckSettings {
+    #[serde(default = "default_true")]
+    auto_check_app_updates: bool,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+/// Background check after start: look for a new app version when enabled. Failures are logged,
+/// never shown.
 fn spawn_startup_checks(app: tauri::AppHandle) {
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(STARTUP_CHECK_DELAY).await;
-        let settings = app.state::<AppState>().service.store().settings();
-        if settings.auto_check_app_updates && commands::app_update::is_configured(&app) {
-            match commands::app_update::check(&app).await {
-                Ok(Some(update)) => {
-                    let st = app.state::<AppState>();
-                    let skipped = st.service.skipped_update_version();
-                    if skipped.as_deref() != Some(update.version.as_str()) {
-                        st.service
-                            .emit(AppEvent::AppUpdateAvailable(AvailableUpdatePayload {
-                                version: update.version,
-                                current_version: update.current_version,
-                                notes: update.notes,
-                                date: update.date,
-                                release_url: update.release_url,
-                                downloaded: update.downloaded,
-                            }));
-                    }
+        if !commands::app_update::is_configured(&app) {
+            return;
+        }
+        let st = app.state::<AppState>();
+        let auto_check = st
+            .daemon
+            .call("store_get_settings", serde_json::json!({}))
+            .await
+            .ok()
+            .and_then(|v| serde_json::from_value::<StoreAutoCheckSettings>(v).ok())
+            .is_some_and(|s| s.auto_check_app_updates);
+        if !auto_check {
+            return;
+        }
+        match commands::app_update::check(&app).await {
+            Ok(Some(update)) => {
+                let skipped = st
+                    .daemon
+                    .call("app_update_skipped_version", serde_json::json!({}))
+                    .await
+                    .ok()
+                    .and_then(|v| serde_json::from_value::<Option<String>>(v).ok())
+                    .flatten();
+                if skipped.as_deref() != Some(update.version.as_str()) {
+                    let _ = app.emit("zerorgb://app-update-available", update);
                 }
-                Ok(None) => {}
-                Err(e) => tracing::info!("app update check: {}", e.message),
             }
+            Ok(None) => {}
+            Err(e) => tracing::info!("app update check: {}", e.message),
         }
     });
 }
 
 pub fn run() {
-    // The built-in MQTT broker runs as a hidden child process of this same executable. Handle it
-    // before anything else (no window, no logging, no single-instance handshake).
-    if std::env::args_os()
-        .nth(1)
-        .is_some_and(|a| a == zerorgb_service::mqtt::BROKER_CHILD_ARG)
-    {
-        std::process::exit(zerorgb_service::mqtt::run_broker_child());
+    // Fast path for logon/elevation launcher: spawn the daemon hidden without logging or Tauri.
+    if daemon::should_start_daemon(std::env::args_os()) {
+        std::process::exit(daemon::run_start_daemon());
     }
+
     let _log_guard = system::init_logging();
     tracing::info!(
-        "zerorgb {} starting (pid {})",
+        "zerorgb-app {} starting (pid {})",
         env!("CARGO_PKG_VERSION"),
         std::process::id()
     );
+
     if std::env::args().any(|a| a == system::admin::INSTALL_PAWNIO_ARG) {
         tracing::info!("running headless PawnIO installation");
         std::process::exit(system::admin::install_pawnio_headless());
     }
-    if let Some(parent_pid) = system::admin::parse_relaunch_from_arg() {
-        system::admin::wait_for_parent_exit(parent_pid, std::time::Duration::from_secs(10));
-    }
-    let minimized = std::env::args().any(|a| a == "--minimized");
-
-    let paths = system::app_paths();
-    let secrets: Arc<dyn SecretStore> = Arc::new(KeyringWithFileFallback::from_paths(&paths));
-    let initial_profiles = Arc::new(ProfileStore::from_paths(&paths, secrets));
-    let elevated = system::admin::is_elevated();
-    let run_as_admin = platform::CAPABILITIES.elevation && initial_profiles.run_as_admin();
-    tracing::info!(elevated, run_as_admin, minimized, "startup privilege check");
-    if run_as_admin && !elevated {
-        tracing::info!("run_as_admin is enabled and process is not elevated; relaunching as admin");
-        match system::admin::relaunch_as_admin() {
-            Ok(()) => {
-                tracing::info!("relaunched as administrator, exiting unelevated process");
-                std::process::exit(0);
-            }
-            Err(e) => {
-                tracing::warn!("auto-elevation skipped: {}", e.message);
-            }
-        }
+    if let Some(code) = system::admin::run_admin_helper_if_requested() {
+        std::process::exit(code);
     }
 
     tauri::Builder::default()
@@ -97,7 +89,7 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
-            Some(vec![system::admin::AUTOSTART_ARG]),
+            Some(vec![daemon::START_DAEMON_ARG]),
         ))
         .manage(commands::region::PickerState::default())
         .plugin(tauri_plugin_dialog::init())
@@ -110,85 +102,14 @@ pub fn run() {
                 .build(),
         )
         .invoke_handler(tauri::generate_handler![
-            commands::runtime::query,
-            commands::runtime::execute,
-            commands::runtime::startup_error,
-            commands::runtime::display_preview,
-            commands::runtime::read_zone_colors,
+            commands::daemon::daemon_call,
+            commands::daemon::quit_daemon,
             commands::runtime::read_media_preview,
-            commands::canvases::list_canvases,
-            commands::canvases::import_canvas_asset,
-            commands::canvases::save_canvas,
-            commands::canvases::rename_canvas,
-            commands::canvases::duplicate_canvas,
-            commands::canvases::delete_canvas,
-            commands::canvases::export_canvas_zip,
-            commands::canvases::export_canvas_data_zip,
-            commands::canvases::export_design_template_zip,
-            commands::canvases::import_design_zip,
-            commands::canvases::import_package_zip,
-            commands::canvases::list_design_templates,
-            commands::canvases::list_local_designs,
-            commands::canvases::apply_canvas_to_screen,
-            commands::canvases::preview_widget_sample,
-            commands::canvases::preview_design_thumbnail,
-            commands::profiles::profile_list,
-            commands::profiles::profile_active,
-            commands::profiles::profile_save,
-            commands::profiles::profile_apply,
-            commands::profiles::profile_rename,
-            commands::profiles::profile_delete,
-            commands::profiles::profile_import,
-            commands::profiles::profile_export,
-            commands::profiles::config_import,
-            commands::profiles::config_export,
-            commands::i18n::i18n_catalog,
-            commands::i18n::i18n_get_locale,
-            commands::i18n::i18n_set_locale,
-            commands::i18n::i18n_apply_tray,
-            commands::mqtt::get_mqtt_config,
-            commands::mqtt::set_mqtt_config,
-            commands::mqtt::get_mqtt_status,
-            commands::mqtt::get_mqtt_broker_status,
-            commands::mqtt::test_mqtt_connection,
-            commands::mqtt::get_discovered_mqtt_lights,
-            commands::mqtt::scan_mqtt_mdns,
-            commands::mqtt::scan_mqtt,
-            commands::mqtt::get_mqtt_subscriptions,
-            commands::http_api::get_http_api,
-            commands::http_api::set_http_api_config,
-            commands::http_api::regenerate_http_token,
-            commands::http_api::get_http_api_status,
-            commands::openrgb::get_openrgb_server,
-            commands::openrgb::set_openrgb_server_config,
-            commands::store::store_index,
-            commands::store::store_updates,
-            commands::store::store_recommendations,
-            commands::store::store_install,
-            commands::store::store_uninstall,
-            commands::store::store_installed,
-            commands::store::store_install_widget,
-            commands::store::store_uninstall_widget,
-            commands::store::store_install_design,
-            commands::store::store_uninstall_design,
-            commands::store::store_get_settings,
-            commands::store::store_set_settings,
-            commands::app_settings::get_onboarding,
-            commands::app_settings::set_onboarding,
-            commands::app_settings::get_app_settings,
-            commands::app_settings::update_app_settings,
-            commands::app_settings::get_auto_profile_config,
-            commands::app_settings::set_auto_profile_config,
-            commands::app_settings::list_running_processes,
             commands::app_settings::get_platform_capabilities,
-            commands::app_settings::get_foreground_helper,
-            commands::app_settings::install_foreground_helper,
-            commands::app_settings::config_dir_path,
             commands::app_settings::open_config_dir,
             commands::region::pick_region,
             commands::region::region_pick_monitor,
             commands::region::finish_region_pick,
-            commands::logs::log_dir,
             commands::logs::open_log_dir,
             commands::app_update::app_update_info,
             commands::app_update::app_update_check,
@@ -200,134 +121,20 @@ pub fn run() {
             commands::admin::set_autostart,
             commands::admin::relaunch_as_admin,
             commands::admin::install_pawnio,
-            commands::html_widgets::list_html_widgets,
-            commands::html_widgets::get_html_widget,
-            commands::html_widgets::save_html_widget,
-            commands::html_widgets::create_html_widget,
-            commands::html_widgets::import_html_widget,
-            commands::html_widgets::export_html_widget,
-            commands::html_widgets::delete_html_widget,
-            commands::html_widgets::preview_html,
-            commands::html_widgets::html_context_sample,
-            commands::html_widgets::html_engine_status,
-            commands::html_widgets::html_engine_download,
         ])
-        .manage(commands::app_settings::LaunchedMinimized(minimized))
         .setup(move |app| {
-            let exe_plugins_dir = std::env::current_exe()
-                .ok()
-                .and_then(|p| p.parent().map(|d| d.join("plugins")));
-            let (runtime, startup_error) =
-                match Runtime::start(RuntimeConfig::from_paths(&paths).with_exe_plugins_dir()) {
-                    Ok(rt) => (Some(rt), None),
-                    Err(e) => {
-                        tracing::error!("runtime failed to start: {e:#}");
-                        (None, Some(format!("{e:#}")))
-                    }
-                };
+            let daemon = tauri::async_runtime::block_on(DaemonManager::connect_on_startup());
+            tauri::async_runtime::block_on(daemon.spawn_event_bridge(app.handle().clone()));
 
-            let profiles = Arc::clone(&initial_profiles);
-            let service = tauri::async_runtime::block_on(async {
-                ProfileService::start_with_options(
-                    paths.clone(),
-                    runtime.clone(),
-                    startup_error.clone(),
-                    Arc::clone(&profiles),
-                    Arc::new(zerorgb_service::DesktopForegroundWatcher),
-                    Arc::new(zerorgb_service::DesktopDisplayPowerWatcher::default()),
-                    Arc::new(zerorgb_service::DesktopSessionLockWatcher::default()),
-                    platform::CAPABILITIES,
-                    ServiceOptions {
-                        app_version: env!("CARGO_PKG_VERSION").to_owned(),
-                        exe_plugins_dir,
-                        broker_executable: std::env::current_exe().ok(),
-                        start_http: true,
-                        ..Default::default()
-                    },
-                )
-            });
-
-            {
-                let mut rx = service.subscribe_events();
-                let handle = app.handle().clone();
-                tauri::async_runtime::spawn(async move {
-                    use tokio::sync::broadcast::error::RecvError;
-                    loop {
-                        match rx.recv().await {
-                            Ok(ev) => {
-                                let (name, payload) = ev.to_tauri_event();
-                                let _ = handle.emit(name, payload);
-                            }
-                            Err(RecvError::Lagged(_)) => {}
-                            Err(RecvError::Closed) => break,
-                        }
-                    }
-                });
-            }
-
-            {
-                let mut tray_rx = service.subscribe_tray_locale();
-                let handle = app.handle().clone();
-                tauri::async_runtime::spawn(async move {
-                    while tray_rx.changed().await.is_ok() {
-                        let tag = tray_rx.borrow_and_update().clone();
-                        system::set_tray_language(&handle, tag.as_deref());
-                    }
-                });
-            }
-
-            if let Some(rt) = &runtime {
-                let cp: Arc<dyn ControlPlane> = rt.clone();
-                tauri::async_runtime::spawn(async move {
-                    if let Err(e) = zerorgb_pipe::serve(cp, zerorgb_api::wire::PIPE_NAME).await {
-                        tracing::error!("pipe server stopped: {e}");
-                    }
-                });
-            }
-            if system::admin::is_elevated()
-                && platform::CAPABILITIES.elevation
-                && profiles.run_as_admin()
-            {
-                use tauri_plugin_autostart::ManagerExt;
-                let mgr = app.autolaunch();
-                if mgr.is_enabled().unwrap_or(false) && !system::admin::schtasks_exists() {
-                    if let Ok(exe) = std::env::current_exe() {
-                        if let Err(e) = system::admin::schtasks_create(&exe) {
-                            tracing::warn!(
-                                "autostart migration to Task Scheduler failed: {}",
-                                e.message
-                            );
-                        } else {
-                            let _ = mgr.disable();
-                        }
-                    }
-                }
-            }
-            let locale = profiles.locale();
             app.manage(commands::app_update::AppUpdateState::default());
-            app.manage(AppState { runtime, service });
+            app.manage(AppState { daemon });
 
-            system::build_tray(app, locale.as_deref())?;
             platform::quit_on_signals(app.handle());
             spawn_startup_checks(app.handle().clone());
-            if !minimized {
-                system::open_window(app.handle());
-            }
+            system::open_window(app.handle());
             Ok(())
         })
         .build(tauri::generate_context!())
         .expect("failed to build tauri app")
-        .run(|app, ev| match ev {
-            // Keep running in the tray when the last window is destroyed.
-            RunEvent::ExitRequested { api, code, .. } if code.is_none() => {
-                api.prevent_exit();
-            }
-            RunEvent::Exit => {
-                if let Some(st) = app.try_state::<AppState>() {
-                    let _ = st.service.profiles().flush();
-                }
-                system::shutdown_services(app);
-            }
-            _ => {}
-        });
+        .run(|_app, _ev| {});
 }

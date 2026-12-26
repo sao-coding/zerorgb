@@ -12,20 +12,18 @@ use crate::commands::admin::AutostartMethod;
 pub const CAPABILITIES: PlatformCapabilities = PlatformCapabilities {
     elevation: false,
     pawnio: false,
-    foreground_helper: true,
+    foreground_helper: false,
     autostart: true,
-    auto_profile: true,
+    auto_profile: false,
     app_update: true,
     region_picker: true,
     local_file_dialogs: true,
     open_local_folders: true,
-    tray: true,
-    screen_capture: true,
-    audio_capture: true,
-    video_transcode: true,
-    // Set dynamically by ProfileService from DisplayPowerWatcher::is_available().
+    tray: false,
+    screen_capture: false,
+    audio_capture: false,
+    video_transcode: false,
     display_power_watch: false,
-    // Set dynamically by ProfileService from SessionLockWatcher::is_available().
     session_lock_watch: false,
 };
 
@@ -58,9 +56,6 @@ pub fn restart(app: &AppHandle) -> ! {
     };
     let handle = app.clone();
     let on_main = app.run_on_main_thread(move || {
-        if let Some(st) = handle.try_state::<crate::state::AppState>() {
-            let _ = st.service.profiles().flush();
-        }
         handle.cleanup_before_exit();
         let mut command = system_command(&binary);
         command.args(env.args_os.iter().skip(1));
@@ -128,7 +123,7 @@ pub fn is_portable() -> bool {
     tauri::utils::platform::bundle_type().is_none()
 }
 
-/// Quit normally on SIGTERM / SIGINT (logout, shutdown, `kill`), so plugins restore their devices.
+/// Exit the thin UI cleanly on SIGTERM / SIGINT (the daemon remains running independently).
 pub fn quit_on_signals(app: &AppHandle) {
     use tokio::signal::unix::{signal, SignalKind};
     let app = app.clone();
@@ -144,8 +139,8 @@ pub fn quit_on_signals(app: &AppHandle) {
             _ = term.recv() => {}
             _ = int.recv() => {}
         }
-        tracing::info!("quitting on signal");
-        let _ = tauri::async_runtime::spawn_blocking(move || crate::system::quit(&app)).await;
+        tracing::info!("exiting UI on signal");
+        app.exit(0);
     });
 }
 
