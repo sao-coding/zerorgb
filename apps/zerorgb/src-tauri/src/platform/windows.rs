@@ -21,6 +21,8 @@ pub const CAPABILITIES: PlatformCapabilities = PlatformCapabilities {
     video_transcode: true,
     // Set dynamically by ProfileService from DisplayPowerWatcher::is_available().
     display_power_watch: false,
+    // Set dynamically by ProfileService from SessionLockWatcher::is_available().
+    session_lock_watch: false,
 };
 
 /// How autostart works without administrator rights.

@@ -1,15 +1,22 @@
-//! Turns the lighting off when the display turns off, and restores it when the display comes back.
+//! Turns lighting and device displays off when display sleep or session lock triggers, and
+//! restores them when active again.
 
 use std::sync::Mutex;
 use zerorgb_api::{Command, ControlPlane, Origin, Query, Response, Target};
 use zerorgb_core::device::DeviceId;
+use zerorgb_core::display::{DisplayMode, DisplayState};
 use zerorgb_core::lighting::LightingMode;
 use zerorgb_runtime::Runtime;
 
-/// Owns the transient saved lighting snapshot for display-off / display-on transitions.
+struct PowerSnapshot {
+    lighting: Vec<(DeviceId, String, LightingMode)>,
+    displays: Vec<(DeviceId, String, DisplayState)>,
+}
+
+/// Owns the transient saved lighting and display snapshot for power-off / restore transitions.
 pub struct DisplayPowerLighting {
     rt: std::sync::Arc<Runtime>,
-    saved: Mutex<Option<Vec<(DeviceId, String, LightingMode)>>>,
+    saved: Mutex<Option<PowerSnapshot>>,
 }
 
 impl DisplayPowerLighting {
@@ -29,8 +36,9 @@ impl DisplayPowerLighting {
         *saved = None;
     }
 
-    /// Snapshot current zone lighting and turn all lighting off (no-op if already off).
-    pub fn display_off(&self) {
+    /// Snapshot current zone lighting and non-off displays, then turn all lighting and displays
+    /// off (no-op if already off).
+    pub fn turn_off(&self) {
         let mut saved = self
             .saved
             .lock()
@@ -41,14 +49,36 @@ impl DisplayPowerLighting {
         let Ok(Response::Devices(devs)) = self.rt.query(Query::Devices) else {
             return;
         };
-        let mut snapshot = Vec::new();
+        let mut lighting = Vec::new();
+        let mut displays = Vec::new();
         for d in devs {
             for (zone, st) in d.lighting {
-                snapshot.push((d.info.id.clone(), zone, st.mode));
+                lighting.push((d.info.id.clone(), zone, st.mode));
+            }
+            for (display, st) in d.displays {
+                if !matches!(st.state.mode, DisplayMode::Off) {
+                    displays.push((d.info.id.clone(), display, st.state));
+                }
             }
         }
-        let count = snapshot.len();
-        *saved = Some(snapshot);
+        let zone_count = lighting.len();
+        let display_count = displays.len();
+        let displays_off: Vec<(DeviceId, String, DisplayState)> = displays
+            .iter()
+            .map(|(device, display, st)| {
+                (
+                    device.clone(),
+                    display.clone(),
+                    DisplayState {
+                        mode: DisplayMode::Off,
+                        brightness: 0,
+                        rotation: st.rotation,
+                        hardware_layers: st.hardware_layers,
+                    },
+                )
+            })
+            .collect();
+        *saved = Some(PowerSnapshot { lighting, displays });
         drop(saved);
 
         if let Err(e) = self.rt.execute(
@@ -59,14 +89,28 @@ impl DisplayPowerLighting {
             },
             Origin::Ui,
         ) {
-            tracing::warn!("display off: failed to turn off lighting: {e}");
-        } else {
-            tracing::info!("display off: turned off lighting ({count} zone(s))");
+            tracing::warn!("power off: failed to turn off lighting: {e}");
         }
+        for (device, display, state) in displays_off {
+            if let Err(e) = self.rt.execute(
+                Command::SetDisplay {
+                    device,
+                    display,
+                    state,
+                    ttl_secs: None,
+                },
+                Origin::Ui,
+            ) {
+                tracing::warn!("power off: failed to turn off display: {e}");
+            }
+        }
+        tracing::info!(
+            "power off: turned off lighting ({zone_count} zone(s)) and displays ({display_count})"
+        );
     }
 
-    /// Restore the previously saved zone lighting snapshot (no-op if none saved).
-    pub fn display_on(&self) {
+    /// Restore the previously saved zone lighting and display snapshot (no-op if none saved).
+    pub fn restore(&self) {
         let snapshot = self
             .saved
             .lock()
@@ -75,8 +119,9 @@ impl DisplayPowerLighting {
         let Some(snapshot) = snapshot else {
             return;
         };
-        let count = snapshot.len();
-        for (device, zone, mode) in snapshot {
+        let zone_count = snapshot.lighting.len();
+        let display_count = snapshot.displays.len();
+        for (device, zone, mode) in snapshot.lighting {
             if let Err(e) = self.rt.execute(
                 Command::SetLighting {
                     target: Target::Zone { device, zone },
@@ -85,10 +130,25 @@ impl DisplayPowerLighting {
                 },
                 Origin::Ui,
             ) {
-                tracing::warn!("display on: failed to restore zone lighting: {e}");
+                tracing::warn!("power restore: failed to restore zone lighting: {e}");
             }
         }
-        tracing::info!("display on: restored lighting ({count} zone(s))");
+        for (device, display, state) in snapshot.displays {
+            if let Err(e) = self.rt.execute(
+                Command::SetDisplay {
+                    device,
+                    display,
+                    state,
+                    ttl_secs: None,
+                },
+                Origin::Ui,
+            ) {
+                tracing::warn!("power restore: failed to restore display: {e}");
+            }
+        }
+        tracing::info!(
+            "power restore: restored lighting ({zone_count} zone(s)) and displays ({display_count})"
+        );
     }
 }
 
@@ -98,7 +158,9 @@ mod tests {
     use std::sync::{Arc, Mutex};
     use std::time::{Duration, Instant};
     use zerorgb_core::device::{DeviceInfo, DeviceType, ZoneInfo, ZoneKind};
+    use zerorgb_core::display::{DisplayInfo, DisplayShape, EncodedImage, ImageFormat};
     use zerorgb_core::driver::{ClaimPlan, DeviceDriver, DriverFactory, OpenedEndpoint};
+    use zerorgb_core::settings::DeviceSettings;
     use zerorgb_core::transport::{HidBackend, HidDevice, HidDeviceInfo, TransportInfo};
     use zerorgb_core::{LightingFrame, PlannedEndpoint, Rgb, PRIMARY_ROLE};
     use zerorgb_runtime::RuntimeConfig;
@@ -143,6 +205,8 @@ mod tests {
 
     struct FakeDriver {
         info: DeviceInfo,
+        brightness_log: Arc<Mutex<Vec<(String, u8)>>>,
+        frame_log: Arc<Mutex<Vec<String>>>,
     }
     impl DeviceDriver for FakeDriver {
         fn info(&self) -> &DeviceInfo {
@@ -151,9 +215,31 @@ mod tests {
         fn render(&mut self, _frame: &LightingFrame) -> zerorgb_core::Result<()> {
             Ok(())
         }
+        fn display_frame(
+            &mut self,
+            display: &str,
+            _image: &EncodedImage,
+        ) -> zerorgb_core::Result<()> {
+            self.frame_log.lock().unwrap().push(display.to_owned());
+            Ok(())
+        }
+        fn set_display_brightness(
+            &mut self,
+            display: &str,
+            percent: u8,
+        ) -> zerorgb_core::Result<()> {
+            self.brightness_log
+                .lock()
+                .unwrap()
+                .push((display.to_owned(), percent));
+            Ok(())
+        }
     }
 
-    struct FakeFactory;
+    struct FakeFactory {
+        brightness_log: Arc<Mutex<Vec<(String, u8)>>>,
+        frame_log: Arc<Mutex<Vec<String>>>,
+    }
     impl DriverFactory for FakeFactory {
         fn id(&self) -> &'static str {
             "community.test"
@@ -201,17 +287,50 @@ mod tests {
                         positions: None,
                     }],
                     fans: vec![],
-                    displays: vec![],
+                    displays: vec![
+                        DisplayInfo {
+                            id: "lcd".into(),
+                            name: "LCD".into(),
+                            width: 16,
+                            height: 16,
+                            shape: DisplayShape::default(),
+                            format: ImageFormat::Rgb888,
+                            max_fps: 20,
+                            max_bytes: None,
+                            has_brightness: true,
+                            keepalive_ms: None,
+                            rotation_offset: 0,
+                            layers: None,
+                        },
+                        DisplayInfo {
+                            id: "lcd_idle".into(),
+                            name: "Idle LCD".into(),
+                            width: 16,
+                            height: 16,
+                            shape: DisplayShape::default(),
+                            format: ImageFormat::Rgb888,
+                            max_fps: 20,
+                            max_bytes: None,
+                            has_brightness: true,
+                            keepalive_ms: None,
+                            rotation_offset: 0,
+                            layers: None,
+                        },
+                    ],
                     sensors: vec![],
                     settings: vec![],
                 },
+                brightness_log: Arc::clone(&self.brightness_log),
+                frame_log: Arc::clone(&self.frame_log),
             }))
         }
     }
 
-    use zerorgb_core::settings::DeviceSettings;
-
-    fn start_rt(dir: &std::path::Path) -> Arc<Runtime> {
+    fn start_rt(
+        dir: &std::path::Path,
+        brightness_log: Arc<Mutex<Vec<(String, u8)>>>,
+        frame_log: Arc<Mutex<Vec<String>>>,
+    ) -> Arc<Runtime> {
         let cfg = RuntimeConfig {
             plugin_dirs: vec![],
             state_path: dir.join("state.json"),
@@ -238,7 +357,10 @@ mod tests {
             cfg,
             vec![Arc::new(FakeBackend(vec![dev]))],
             vec![],
-            vec![Arc::new(FakeFactory)],
+            vec![Arc::new(FakeFactory {
+                brightness_log,
+                frame_log,
+            })],
             vec![],
         )
         .unwrap();
@@ -261,12 +383,52 @@ mod tests {
         devs[0].lighting.get("z0").unwrap().mode.clone()
     }
 
+    fn current_display(rt: &Runtime, id: &str) -> DisplayState {
+        let Response::Devices(devs) = rt.query(Query::Devices).unwrap() else {
+            panic!("expected devices");
+        };
+        devs[0].displays.get(id).unwrap().state.clone()
+    }
+
+    fn wait_for_brightness(log: &Arc<Mutex<Vec<(String, u8)>>>, display: &str, percent: u8) {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while Instant::now() < deadline {
+            if log
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|(d, p)| d == display && *p == percent)
+            {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        panic!(
+            "timed out waiting for brightness ({display}, {percent}); got {:?}",
+            log.lock().unwrap()
+        );
+    }
+
     #[test]
-    fn display_off_saves_and_display_on_restores_lighting() {
+    fn turn_off_saves_and_restore_restores_lighting_and_displays() {
         let dir = tempfile::tempdir().unwrap();
-        let rt = start_rt(dir.path());
+        let brightness_log = Arc::new(Mutex::new(Vec::new()));
+        let frame_log = Arc::new(Mutex::new(Vec::new()));
+        let rt = start_rt(
+            dir.path(),
+            Arc::clone(&brightness_log),
+            Arc::clone(&frame_log),
+        );
         let color = LightingMode::Static {
             color: Rgb::new(0x11, 0xAA, 0xFF),
+        };
+        let lcd_state = DisplayState {
+            mode: DisplayMode::Color {
+                color: Rgb::new(0x22, 0x44, 0x66),
+            },
+            brightness: 65,
+            rotation: 90,
+            hardware_layers: None,
         };
         rt.execute(
             Command::SetLighting {
@@ -280,26 +442,60 @@ mod tests {
             Origin::Ui,
         )
         .unwrap();
+        rt.execute(
+            Command::SetDisplay {
+                device: DeviceId(DEV_ID.into()),
+                display: "lcd".into(),
+                state: lcd_state.clone(),
+                ttl_secs: None,
+            },
+            Origin::Ui,
+        )
+        .unwrap();
+        wait_for_brightness(&brightness_log, "lcd", 65);
+        brightness_log.lock().unwrap().clear();
 
         let lighting = DisplayPowerLighting::new(Arc::clone(&rt));
-        lighting.display_off();
+        lighting.turn_off();
         assert_eq!(current_mode(&rt), LightingMode::Off);
+        assert_eq!(current_display(&rt, "lcd").mode, DisplayMode::Off);
+        assert_eq!(current_display(&rt, "lcd").brightness, 0);
+        wait_for_brightness(&brightness_log, "lcd", 0);
+        // Untouched display remains untouched.
+        assert!(!brightness_log
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|(d, _)| d == "lcd_idle"));
+        assert!(!frame_log.lock().unwrap().iter().any(|d| d == "lcd_idle"));
 
-        // A second display_off does not overwrite the saved non-off snapshot.
-        lighting.display_off();
+        // A second turn_off does not overwrite the saved non-off snapshot.
+        lighting.turn_off();
         assert_eq!(current_mode(&rt), LightingMode::Off);
+        assert_eq!(current_display(&rt, "lcd").mode, DisplayMode::Off);
 
-        lighting.display_on();
+        brightness_log.lock().unwrap().clear();
+        lighting.restore();
         assert_eq!(current_mode(&rt), color);
+        assert_eq!(current_display(&rt, "lcd"), lcd_state);
+        wait_for_brightness(&brightness_log, "lcd", 65);
 
-        // Forgetting after display_off leaves lights off when display_on runs.
-        lighting.display_off();
+        // Restoring a second time is a no-op.
+        brightness_log.lock().unwrap().clear();
+        lighting.restore();
+        assert_eq!(current_mode(&rt), color);
+        assert_eq!(current_display(&rt, "lcd"), lcd_state);
+        assert!(brightness_log.lock().unwrap().is_empty());
+
+        // Forgetting after turn_off leaves lighting and displays off when restore runs.
+        lighting.turn_off();
         assert_eq!(current_mode(&rt), LightingMode::Off);
+        assert_eq!(current_display(&rt, "lcd").mode, DisplayMode::Off);
         lighting.forget();
-        lighting.display_on();
+        lighting.restore();
         assert_eq!(current_mode(&rt), LightingMode::Off);
+        assert_eq!(current_display(&rt, "lcd").mode, DisplayMode::Off);
 
-        let _ = Mutex::new(());
         rt.shutdown();
     }
 }

@@ -9,7 +9,20 @@ use std::time::Duration;
 use x11rb::protocol::dpms::{ConnectionExt, DPMSMode};
 use x11rb::rust_connection::RustConnection;
 use zerorgb_service::power::linux::{connectors_off, drm_available};
-use zerorgb_service::DisplayPowerWatcher;
+use zerorgb_service::{DisplayPowerWatcher, SessionLockWatcher, SystemSessionLockWatcher};
+
+#[derive(Default)]
+pub struct DesktopSessionLockWatcher(SystemSessionLockWatcher);
+
+impl SessionLockWatcher for DesktopSessionLockWatcher {
+    fn is_available(&self) -> bool {
+        self.0.is_available()
+    }
+
+    fn set_enabled(&self, enabled: bool, on_change: Arc<dyn Fn(bool) + Send + Sync>) {
+        self.0.set_enabled(enabled, on_change);
+    }
+}
 
 const POLL: Duration = Duration::from_secs(1);
 

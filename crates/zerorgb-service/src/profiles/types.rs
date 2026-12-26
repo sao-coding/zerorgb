@@ -143,9 +143,13 @@ pub struct ConfigFile {
     /// Foreground-executable to profile auto-switch rules.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub auto_profile_rules: Vec<AutoProfileRule>,
-    /// Turn off all lighting when the display turns off, and restore when it turns back on.
+    /// Turn off all lighting and displays when the display turns off, and restore when it turns
+    /// back on.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub off_on_display_sleep: bool,
+    /// Turn off all lighting and displays when the session is locked, and restore when unlocked.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub off_on_lock: bool,
     /// Automatically relaunch with administrator privileges on startup.
     #[serde(default, skip_serializing_if = "is_false")]
     pub run_as_admin: bool,
@@ -184,6 +188,7 @@ impl Default for ConfigFile {
             recent_colors: vec![],
             auto_profile_rules: vec![],
             off_on_display_sleep: false,
+            off_on_lock: false,
             run_as_admin: false,
             skipped_update_version: None,
             profiles_autosave: None,

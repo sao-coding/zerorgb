@@ -56,6 +56,29 @@ impl DisplayPowerWatcher for NoopDisplayPowerWatcher {
     fn set_enabled(&self, _enabled: bool, _on_change: Arc<dyn Fn(bool) + Send + Sync>) {}
 }
 
+/// Watches OS session lock/unlock state for the "lights off when locked" feature.
+pub trait SessionLockWatcher: Send + Sync {
+    /// True if session lock detection is supported in this environment.
+    /// Feeds `PlatformCapabilities::session_lock_watch`; when false, UI hides the option.
+    fn is_available(&self) -> bool;
+
+    /// Enable or disable watching. `on_change(true)` = locked, `on_change(false)` = unlocked.
+    /// Disabling must stop any background watcher.
+    fn set_enabled(&self, enabled: bool, on_change: Arc<dyn Fn(bool) + Send + Sync>);
+}
+
+/// No-op [`SessionLockWatcher`] for environments without session lock monitoring.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct NoopSessionLockWatcher;
+
+impl SessionLockWatcher for NoopSessionLockWatcher {
+    fn is_available(&self) -> bool {
+        false
+    }
+
+    fn set_enabled(&self, _enabled: bool, _on_change: Arc<dyn Fn(bool) + Send + Sync>) {}
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -70,5 +93,9 @@ mod tests {
         let disp = NoopDisplayPowerWatcher;
         assert!(!disp.is_available());
         disp.set_enabled(true, Arc::new(|_| {}));
+
+        let lock = NoopSessionLockWatcher;
+        assert!(!lock.is_available());
+        lock.set_enabled(true, Arc::new(|_| {}));
     }
 }

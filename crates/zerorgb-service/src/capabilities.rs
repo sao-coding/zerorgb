@@ -36,6 +36,8 @@ pub struct PlatformCapabilities {
     pub video_transcode: bool,
     /// "Lights off when display turns off" watcher is supported (at least one display connected).
     pub display_power_watch: bool,
+    /// "Lights off when session is locked" watcher is supported.
+    pub session_lock_watch: bool,
 }
 
 #[cfg(test)]
@@ -59,5 +61,6 @@ mod tests {
         assert!(!caps.audio_capture);
         assert!(!caps.video_transcode);
         assert!(!caps.display_power_watch);
+        assert!(!caps.session_lock_watch);
     }
 }

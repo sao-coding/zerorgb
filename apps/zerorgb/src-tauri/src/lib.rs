@@ -255,6 +255,7 @@ pub fn run() {
                     Arc::clone(&profiles),
                     Arc::new(system::auto_profile::DesktopForegroundWatcher),
                     Arc::new(system::power::DesktopDisplayPowerWatcher::default()),
+                    Arc::new(system::power::DesktopSessionLockWatcher::default()),
                     platform::CAPABILITIES,
                     ServiceOptions {
                         app_version: env!("CARGO_PKG_VERSION").to_owned(),

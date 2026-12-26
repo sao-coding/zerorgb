@@ -33,7 +33,7 @@ pub use events::{
 };
 pub use http_api::{HttpApiInfo, HttpControl};
 pub use openrgb::OpenRgbInfo;
-pub use power::{PowerManager, SystemDisplayPowerWatcher};
+pub use power::{PowerManager, SystemDisplayPowerWatcher, SystemSessionLockWatcher};
 pub use profiles::{
     affected_devices, emit_device_states, AutoProfileRule, ConfigFile, DeviceProfile, Onboarding,
     OnboardingStep, Profile, ProfileMeta, ProfileStore,
@@ -47,6 +47,6 @@ pub use service::{
 };
 pub use watchers::{
     DisplayPowerWatcher, ForegroundHook, ForegroundWatcher, NoopDisplayPowerWatcher,
-    NoopForegroundWatcher,
+    NoopForegroundWatcher, NoopSessionLockWatcher, SessionLockWatcher,
 };
 pub use zerorgb_core::AppPaths;

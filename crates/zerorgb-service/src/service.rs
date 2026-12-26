@@ -29,7 +29,7 @@ use crate::profiles::apply::{self, EventSyncOutcome};
 use crate::profiles::capture;
 use crate::profiles::types::{AutoProfileRule, Onboarding, ProfileMeta};
 use crate::profiles::{self, affected_devices, ProfileStore};
-use crate::watchers::{DisplayPowerWatcher, ForegroundWatcher};
+use crate::watchers::{DisplayPowerWatcher, ForegroundWatcher, SessionLockWatcher};
 
 /// Wire shape of the app preferences stored in `config.json`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -49,11 +49,13 @@ pub struct OnboardingView {
     pub minimized: bool,
 }
 
-/// Auto-profile rules and display-off lighting configuration.
+/// Auto-profile rules and power-off lighting/display configuration.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct AutoProfileConfig {
     pub rules: Vec<AutoProfileRule>,
     pub off_on_display_sleep: bool,
+    pub off_on_lock: bool,
 }
 
 /// Parameters for rendering a display preview image.
@@ -113,6 +115,7 @@ pub struct ProfileService {
     apply_depth: Arc<AtomicUsize>,
     events: broadcast::Sender<AppEvent>,
     display_power_watcher: Arc<dyn DisplayPowerWatcher>,
+    session_lock_watcher: Arc<dyn SessionLockWatcher>,
     base_capabilities: PlatformCapabilities,
     shutdown_tx: watch::Sender<bool>,
 }
@@ -121,6 +124,7 @@ impl ProfileService {
     /// Start the service with default [`ServiceOptions`] and spawn background tasks.
     ///
     /// Must be called inside a Tokio runtime.
+    #[allow(clippy::too_many_arguments)]
     pub fn start(
         paths: AppPaths,
         runtime: Option<Arc<Runtime>>,
@@ -128,6 +132,7 @@ impl ProfileService {
         profiles: Arc<ProfileStore>,
         foreground_watcher: Arc<dyn ForegroundWatcher>,
         display_power_watcher: Arc<dyn DisplayPowerWatcher>,
+        session_lock_watcher: Arc<dyn SessionLockWatcher>,
         base_capabilities: PlatformCapabilities,
     ) -> Arc<Self> {
         Self::start_with_options(
@@ -137,6 +142,7 @@ impl ProfileService {
             profiles,
             foreground_watcher,
             display_power_watcher,
+            session_lock_watcher,
             base_capabilities,
             ServiceOptions::default(),
         )
@@ -154,6 +160,7 @@ impl ProfileService {
         profiles: Arc<ProfileStore>,
         foreground_watcher: Arc<dyn ForegroundWatcher>,
         display_power_watcher: Arc<dyn DisplayPowerWatcher>,
+        session_lock_watcher: Arc<dyn SessionLockWatcher>,
         base_capabilities: PlatformCapabilities,
         options: ServiceOptions,
     ) -> Arc<Self> {
@@ -161,13 +168,15 @@ impl ProfileService {
         let (shutdown_tx, shutdown_rx) = watch::channel(false);
         let apply_depth = Arc::new(AtomicUsize::new(0));
         let auto_profile = AutoProfileManager::new(foreground_watcher);
-        let (auto_rules, off_on_display_sleep) = profiles.auto_profile_config();
+        let (auto_rules, off_on_display_sleep, off_on_lock) = profiles.auto_profile_config();
 
         let power = runtime.as_ref().map(|rt| {
             let p = PowerManager::start(
                 Arc::clone(rt),
                 Arc::clone(&display_power_watcher),
+                Arc::clone(&session_lock_watcher),
                 off_on_display_sleep,
+                off_on_lock,
             );
 
             auto_profile.attach(AutoProfileContext {
@@ -296,6 +305,7 @@ impl ProfileService {
             apply_depth,
             events,
             display_power_watcher,
+            session_lock_watcher,
             base_capabilities,
             shutdown_tx,
         });
@@ -376,6 +386,7 @@ impl ProfileService {
     pub fn platform_capabilities(&self) -> PlatformCapabilities {
         let mut caps = self.base_capabilities;
         caps.display_power_watch = self.display_power_watcher.is_available();
+        caps.session_lock_watch = self.session_lock_watcher.is_available();
         caps
     }
 
@@ -429,7 +440,7 @@ impl ProfileService {
 
     pub fn profile_delete(&self, id: &str) -> Result<()> {
         self.profiles.delete(id)?;
-        let (rules, _) = self.profiles.auto_profile_config();
+        let (rules, _, _) = self.profiles.auto_profile_config();
         self.auto_profile.sync_rules(rules);
         self.emit_profiles_changed();
         Ok(())
@@ -502,26 +513,31 @@ impl ProfileService {
     }
 
     pub fn get_auto_profile_config(&self) -> AutoProfileConfig {
-        let (rules, off_on_display_sleep) = self.profiles.auto_profile_config();
+        let (rules, off_on_display_sleep, off_on_lock) = self.profiles.auto_profile_config();
         AutoProfileConfig {
             rules,
             off_on_display_sleep,
+            off_on_lock,
         }
     }
 
     pub fn set_auto_profile_config(&self, config: AutoProfileConfig) -> Result<AutoProfileConfig> {
-        let (rules, off_on_display_sleep) = self
-            .profiles
-            .set_auto_profile_config(&config.rules, config.off_on_display_sleep)?;
+        let (rules, off_on_display_sleep, off_on_lock) = self.profiles.set_auto_profile_config(
+            &config.rules,
+            config.off_on_display_sleep,
+            config.off_on_lock,
+        )?;
         if self.runtime.is_some() {
             self.auto_profile.sync_rules(rules.clone());
             if let Some(power) = &self.power {
                 power.set_display_off_enabled(off_on_display_sleep);
+                power.set_lock_off_enabled(off_on_lock);
             }
         }
         Ok(AutoProfileConfig {
             rules,
             off_on_display_sleep,
+            off_on_lock,
         })
     }
 
@@ -971,7 +987,20 @@ mod tests {
                     positions: None,
                 }],
                 fans: vec![],
-                displays: vec![],
+                displays: vec![zerorgb_core::display::DisplayInfo {
+                    id: "lcd".into(),
+                    name: "LCD".into(),
+                    width: 16,
+                    height: 16,
+                    shape: zerorgb_core::display::DisplayShape::default(),
+                    format: zerorgb_core::display::ImageFormat::Rgb888,
+                    max_fps: 20,
+                    max_bytes: None,
+                    has_brightness: true,
+                    keepalive_ms: None,
+                    rotation_offset: 0,
+                    layers: None,
+                }],
                 sensors: vec![],
                 settings: vec![],
             })))
@@ -1037,6 +1066,20 @@ mod tests {
         }
     }
 
+    struct FixedLockWatcher {
+        available: bool,
+        callback: Mutex<Option<DisplayCallback>>,
+    }
+    impl SessionLockWatcher for FixedLockWatcher {
+        fn is_available(&self) -> bool {
+            self.available
+        }
+        fn set_enabled(&self, enabled: bool, on_change: Arc<dyn Fn(bool) + Send + Sync>) {
+            let mut g = self.callback.lock().unwrap();
+            *g = if enabled { Some(on_change) } else { None };
+        }
+    }
+
     #[tokio::test]
     async fn service_emits_app_events_autosaves_and_reports_display_capability() {
         let dir = tempfile::tempdir().unwrap();
@@ -1056,9 +1099,11 @@ mod tests {
             Arc::clone(&profiles),
             Arc::new(NoopForegroundWatcher),
             Arc::clone(&disp_watcher) as Arc<dyn DisplayPowerWatcher>,
+            Arc::new(crate::watchers::NoopSessionLockWatcher),
             PlatformCapabilities::default(),
         );
         assert!(!svc.platform_capabilities().display_power_watch);
+        assert!(!svc.platform_capabilities().session_lock_watch);
 
         let mut rx = svc.subscribe_events();
         let meta = svc.profile_save("Night".into(), None).unwrap();
@@ -1142,6 +1187,7 @@ mod tests {
             profiles,
             Arc::new(NoopForegroundWatcher),
             Arc::new(crate::watchers::NoopDisplayPowerWatcher),
+            Arc::new(crate::watchers::NoopSessionLockWatcher),
             PlatformCapabilities::default(),
         );
 
@@ -1174,6 +1220,7 @@ mod tests {
             profiles,
             Arc::new(NoopForegroundWatcher),
             Arc::new(crate::watchers::NoopDisplayPowerWatcher),
+            Arc::new(crate::watchers::NoopSessionLockWatcher),
             PlatformCapabilities::default(),
         );
 
@@ -1204,6 +1251,7 @@ mod tests {
                     profile_id: "default".into(),
                 }],
                 off_on_display_sleep: true,
+                off_on_lock: true,
             })
             .unwrap();
         assert_eq!(svc.get_auto_profile_config(), ap);
@@ -1250,6 +1298,7 @@ mod tests {
             Arc::clone(&profiles),
             Arc::new(NoopForegroundWatcher),
             Arc::new(crate::watchers::NoopDisplayPowerWatcher),
+            Arc::new(crate::watchers::NoopSessionLockWatcher),
             PlatformCapabilities::default(),
         );
         let mut rx = svc.subscribe_events();
@@ -1396,6 +1445,7 @@ mod tests {
             profiles2,
             Arc::new(NoopForegroundWatcher),
             Arc::new(crate::watchers::NoopDisplayPowerWatcher),
+            Arc::new(crate::watchers::NoopSessionLockWatcher),
             PlatformCapabilities::default(),
             ServiceOptions {
                 app_version: "0.3.2".into(),
@@ -1454,6 +1504,7 @@ mod tests {
             profiles,
             Arc::new(NoopForegroundWatcher),
             Arc::new(crate::watchers::NoopDisplayPowerWatcher),
+            Arc::new(crate::watchers::NoopSessionLockWatcher),
             PlatformCapabilities::default(),
             ServiceOptions {
                 start_http: false,
@@ -1486,5 +1537,110 @@ mod tests {
         assert!(state.0[0].enabled);
         assert_eq!(state.1, vec![info.token.unwrap(), new_tok]);
         assert!(state.2);
+    }
+
+    #[tokio::test]
+    async fn service_turns_off_and_restores_lighting_and_displays_on_lock_and_display_sleep() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = AppPaths::with_config_dir(dir.path());
+        let rt = start_rt(&paths);
+        let secrets = Arc::new(MemorySecretStore::new());
+        let profiles = Arc::new(ProfileStore::from_paths(&paths, secrets));
+        let disp_watcher = Arc::new(FixedDisplayWatcher {
+            available: true,
+            callback: Mutex::new(None),
+        });
+        let lock_watcher = Arc::new(FixedLockWatcher {
+            available: true,
+            callback: Mutex::new(None),
+        });
+        let svc = ProfileService::start(
+            paths.clone(),
+            Some(Arc::clone(&rt)),
+            None,
+            Arc::clone(&profiles),
+            Arc::new(NoopForegroundWatcher),
+            Arc::clone(&disp_watcher) as Arc<dyn DisplayPowerWatcher>,
+            Arc::clone(&lock_watcher) as Arc<dyn SessionLockWatcher>,
+            PlatformCapabilities::default(),
+        );
+        assert!(svc.platform_capabilities().display_power_watch);
+        assert!(svc.platform_capabilities().session_lock_watch);
+        assert!(!svc.get_auto_profile_config().off_on_lock);
+
+        let color = LightingMode::Static {
+            color: Rgb::new(0x10, 0x20, 0x30),
+        };
+        let lcd_state = zerorgb_core::display::DisplayState {
+            mode: DisplayMode::Color {
+                color: Rgb::new(0x40, 0x50, 0x60),
+            },
+            brightness: 75,
+            rotation: 180,
+            hardware_layers: None,
+        };
+        svc.execute(
+            Command::SetLighting {
+                target: Target::Zone {
+                    device: DeviceId(DEV_ID.into()),
+                    zone: "z0".into(),
+                },
+                mode: color.clone(),
+                ttl_secs: None,
+            },
+            Origin::Ui,
+        )
+        .unwrap();
+        svc.execute(
+            Command::SetDisplay {
+                device: DeviceId(DEV_ID.into()),
+                display: "lcd".into(),
+                state: lcd_state.clone(),
+                ttl_secs: None,
+            },
+            Origin::Ui,
+        )
+        .unwrap();
+
+        svc.set_auto_profile_config(AutoProfileConfig {
+            rules: vec![],
+            off_on_display_sleep: true,
+            off_on_lock: true,
+        })
+        .unwrap();
+
+        let current = || {
+            let Response::Devices(devs) = svc.query(Query::Devices).unwrap() else {
+                panic!("expected devices");
+            };
+            (
+                devs[0].lighting.get("z0").unwrap().mode.clone(),
+                devs[0].displays.get("lcd").unwrap().state.clone(),
+            )
+        };
+
+        // Lock turns both lighting and display off.
+        (lock_watcher.callback.lock().unwrap().as_ref().unwrap())(true);
+        let (z, d) = current();
+        assert_eq!(z, LightingMode::Off);
+        assert_eq!(d.mode, DisplayMode::Off);
+
+        // Display sleep + wake while locked keeps both off.
+        (disp_watcher.callback.lock().unwrap().as_ref().unwrap())(true);
+        (disp_watcher.callback.lock().unwrap().as_ref().unwrap())(false);
+        assert_eq!(current().0, LightingMode::Off);
+        assert_eq!(current().1.mode, DisplayMode::Off);
+
+        // Unlock restores both lighting and display.
+        (lock_watcher.callback.lock().unwrap().as_ref().unwrap())(false);
+        let (z, d) = current();
+        assert_eq!(z, color);
+        assert_eq!(d, lcd_state);
+
+        // Persisted in config.json across reload.
+        svc.shutdown();
+        let reloaded = ProfileStore::from_paths(&paths, Arc::new(MemorySecretStore::new()));
+        assert_eq!(reloaded.auto_profile_config(), (vec![], true, true));
+        rt.shutdown();
     }
 }

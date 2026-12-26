@@ -153,6 +153,7 @@ where
         profiles,
         Arc::new(NoopForegroundWatcher),
         Arc::new(SystemDisplayPowerWatcher::new()),
+        platform::session_lock_watcher(),
         headless_capabilities(),
         ServiceOptions {
             app_version: env!("CARGO_PKG_VERSION").to_owned(),

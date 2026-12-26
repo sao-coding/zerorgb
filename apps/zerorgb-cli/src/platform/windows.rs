@@ -25,6 +25,11 @@ pub fn resolve_daemon_pipe(pipe: &str, _pipe_is_default: bool) -> (String, bool)
 }
 
 #[cfg(feature = "daemon")]
+pub fn session_lock_watcher() -> std::sync::Arc<dyn zerorgb_service::SessionLockWatcher> {
+    std::sync::Arc::new(zerorgb_service::NoopSessionLockWatcher)
+}
+
+#[cfg(feature = "daemon")]
 pub async fn wait_for_shutdown_signal() {
     if let Err(e) = tokio::signal::ctrl_c().await {
         tracing::warn!("cannot install Ctrl+C handler: {e}");

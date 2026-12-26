@@ -1,4 +1,4 @@
-//! Desktop display power watcher (X11 DPMS + kernel DRM on Linux; `GUID_CONSOLE_DISPLAY_STATE` on Windows).
+//! Desktop display power and session lock watchers.
 
 #[cfg(target_os = "linux")]
 mod linux;
@@ -6,6 +6,6 @@ mod linux;
 mod windows;
 
 #[cfg(target_os = "linux")]
-pub use self::linux::DesktopDisplayPowerWatcher;
+pub use self::linux::{DesktopDisplayPowerWatcher, DesktopSessionLockWatcher};
 #[cfg(windows)]
-pub use self::windows::DesktopDisplayPowerWatcher;
+pub use self::windows::{DesktopDisplayPowerWatcher, DesktopSessionLockWatcher};

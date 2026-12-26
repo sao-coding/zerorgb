@@ -19,15 +19,19 @@ use windows_sys::Win32::System::Power::{
     RegisterPowerSettingNotification, UnregisterPowerSettingNotification, HPOWERNOTIFY,
     POWERBROADCAST_SETTING,
 };
+use windows_sys::Win32::System::RemoteDesktop::{
+    WTSRegisterSessionNotification, WTSUnRegisterSessionNotification, NOTIFY_FOR_THIS_SESSION,
+};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW,
     GetSystemMetrics, PostMessageW, PostQuitMessage, RegisterClassExW, TranslateMessage, MSG,
     PBT_APMRESUMEAUTOMATIC, PBT_APMSUSPEND, PBT_POWERSETTINGCHANGE, SM_CMONITORS, WM_CLOSE,
-    WM_DESTROY, WM_POWERBROADCAST, WNDCLASSEXW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP,
+    WM_DESTROY, WM_POWERBROADCAST, WM_WTSSESSION_CHANGE, WNDCLASSEXW, WS_EX_NOACTIVATE,
+    WS_EX_TOOLWINDOW, WS_POPUP, WTS_SESSION_LOCK, WTS_SESSION_UNLOCK,
 };
 use zerorgb_runtime::Runtime;
 
-use crate::watchers::DisplayPowerWatcher;
+use crate::watchers::{DisplayPowerWatcher, SessionLockWatcher};
 
 const DEVICE_NOTIFY_WINDOW_HANDLE: u32 = 0x0000_0000;
 const ERROR_CLASS_ALREADY_EXISTS: u32 = 1410;
@@ -351,6 +355,146 @@ impl DisplayPowerWatcher for SystemDisplayPowerWatcher {
                 }
             }
             Err(e) => tracing::error!("failed to spawn display power listener thread: {e}"),
+        }
+    }
+}
+
+// ---- Session lock watcher (WTSRegisterSessionNotification) ----
+
+thread_local! {
+    static LOCK_CB: RefCell<Option<DisplayCallback>> = const { RefCell::new(None) };
+    static LOCK_REGISTERED: RefCell<bool> = const { RefCell::new(false) };
+}
+
+unsafe extern "system" fn lock_wnd_proc(
+    hwnd: HWND,
+    msg: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
+    match msg {
+        WM_CLOSE => {
+            unsafe {
+                DestroyWindow(hwnd);
+            }
+            return 0;
+        }
+        WM_DESTROY => {
+            LOCK_REGISTERED.with(|cell| {
+                if std::mem::replace(&mut *cell.borrow_mut(), false) {
+                    unsafe {
+                        WTSUnRegisterSessionNotification(hwnd);
+                    }
+                }
+            });
+            unsafe {
+                PostQuitMessage(0);
+            }
+            return 0;
+        }
+        WM_WTSSESSION_CHANGE => {
+            let locked = match wparam as u32 {
+                WTS_SESSION_LOCK => Some(true),
+                WTS_SESSION_UNLOCK => Some(false),
+                _ => None,
+            };
+            if let Some(locked) = locked {
+                LOCK_CB.with(|cell| {
+                    if let Some(cb) = cell.borrow().as_ref() {
+                        cb(locked);
+                    }
+                });
+            }
+            return 0;
+        }
+        _ => {}
+    }
+    unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
+}
+
+/// Windows [`SessionLockWatcher`] listening for `WM_WTSSESSION_CHANGE` via a hidden window.
+#[derive(Default)]
+pub struct SystemSessionLockWatcher {
+    watcher: Mutex<Option<WatcherThread>>,
+}
+
+impl SystemSessionLockWatcher {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+impl Drop for SystemSessionLockWatcher {
+    fn drop(&mut self) {
+        if let Some(w) = self
+            .watcher
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take()
+        {
+            w.stop();
+        }
+    }
+}
+
+impl SessionLockWatcher for SystemSessionLockWatcher {
+    fn is_available(&self) -> bool {
+        true
+    }
+
+    fn set_enabled(&self, enabled: bool, on_change: DisplayCallback) {
+        let mut guard = self.watcher.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(prev) = guard.take() {
+            prev.stop();
+        }
+        if !enabled {
+            return;
+        }
+        let (tx, rx) = std_mpsc::sync_channel::<isize>(1);
+        let spawned = std::thread::Builder::new()
+            .name("zerorgb-session-lock".into())
+            .spawn(move || {
+                LOCK_CB.with(|cell| *cell.borrow_mut() = Some(on_change));
+                let class_name = encode_wide("ZeroRgbSessionLockListener");
+                if !register_hidden_class(&class_name, lock_wnd_proc) {
+                    let _ = tx.send(0);
+                    return;
+                }
+                let hwnd = create_hidden_window(&class_name);
+                if hwnd.is_null() {
+                    let err = unsafe { GetLastError() };
+                    tracing::error!(
+                        "CreateWindowExW for session lock listener failed: os error {err}"
+                    );
+                    let _ = tx.send(0);
+                    return;
+                }
+                if unsafe { WTSRegisterSessionNotification(hwnd, NOTIFY_FOR_THIS_SESSION) } == 0 {
+                    let err = unsafe { GetLastError() };
+                    tracing::error!("WTSRegisterSessionNotification failed: os error {err}");
+                } else {
+                    LOCK_REGISTERED.with(|cell| *cell.borrow_mut() = true);
+                    tracing::info!("session-lock listener registered");
+                }
+                let _ = tx.send(hwnd as isize);
+                pump_messages();
+                LOCK_CB.with(|cell| *cell.borrow_mut() = None);
+                tracing::info!("session-lock listener unregistered");
+            });
+        match spawned {
+            Ok(join) => {
+                if let Ok(hwnd) = rx.recv() {
+                    if hwnd != 0 {
+                        *guard = Some(WatcherThread {
+                            hwnd,
+                            join: Some(join),
+                        });
+                    } else {
+                        let _ = join.join();
+                    }
+                }
+            }
+            Err(e) => tracing::error!("failed to spawn session lock listener thread: {e}"),
         }
     }
 }

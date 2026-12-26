@@ -53,6 +53,11 @@ pub fn resolve_daemon_pipe(pipe: &str, pipe_is_default: bool) -> (String, bool) 
 }
 
 #[cfg(feature = "daemon")]
+pub fn session_lock_watcher() -> std::sync::Arc<dyn zerorgb_service::SessionLockWatcher> {
+    std::sync::Arc::new(zerorgb_service::SystemSessionLockWatcher::new())
+}
+
+#[cfg(feature = "daemon")]
 pub async fn wait_for_shutdown_signal() {
     use tokio::signal::unix::{signal, SignalKind};
     let (Ok(mut term), Ok(mut int)) = (

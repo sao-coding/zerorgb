@@ -307,20 +307,30 @@ impl ProfileStore {
         self.persist(&c)
     }
 
-    pub fn auto_profile_config(&self) -> (Vec<AutoProfileRule>, bool) {
+    pub fn auto_profile_config(&self) -> (Vec<AutoProfileRule>, bool, bool) {
         let c = self.lock();
-        (c.auto_profile_rules.clone(), c.off_on_display_sleep)
+        (
+            c.auto_profile_rules.clone(),
+            c.off_on_display_sleep,
+            c.off_on_lock,
+        )
     }
 
     pub fn set_auto_profile_config(
         &self,
         rules: &[AutoProfileRule],
         off_on_display_sleep: bool,
-    ) -> Result<(Vec<AutoProfileRule>, bool)> {
+        off_on_lock: bool,
+    ) -> Result<(Vec<AutoProfileRule>, bool, bool)> {
         let mut c = self.lock();
         c.auto_profile_rules = clean_auto_rules(rules);
         c.off_on_display_sleep = off_on_display_sleep;
-        let out = (c.auto_profile_rules.clone(), c.off_on_display_sleep);
+        c.off_on_lock = off_on_lock;
+        let out = (
+            c.auto_profile_rules.clone(),
+            c.off_on_display_sleep,
+            c.off_on_lock,
+        );
         self.persist(&c)?;
         Ok(out)
     }
