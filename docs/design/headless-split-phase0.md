@@ -3,7 +3,7 @@
 > Status: Phase 0 (design & contracts only; no behavior or code changes).
 > Baseline: `origin/main` (`apps/zerorgb`, `crates/*`).
 
-This document defines the contracts for splitting the Tauri desktop application (`apps/zerorgb`) so that a headless daemon (`apps/zerorgbd`) and the desktop shell share a single GUI-free service crate (`crates/zerorgb-service`, exposing `AppService`), with `apps/zerorgb-cli` able to control both local and remote instances.
+This document defines the contracts for splitting the Tauri desktop application (`apps/zerorgb`) so that a headless daemon (`apps/zerorgbd`) and the desktop shell share a single GUI-free service crate (`crates/zerorgb-service`, exposing `AppService`). `apps/zerorgb-cli` continues to run on the same machine as the daemon and talks exclusively over `zerorgb-pipe` (named pipe / Unix domain socket, peer-UID checked), while `crates/zerorgb-http` serves the Phase 3 web UI and external integrations.
 
 ---
 
@@ -26,7 +26,7 @@ All **101** Tauri commands registered in `apps/zerorgb/src-tauri/src/lib.rs:124-
 |---|---|---|---|---|---|
 | canvases | `list_canvases` | `shared` | `list_canvases(&self)` | `GET /v1/canvases` | Reads `AppPaths::canvases_dir` (`canvases.rs:501`); returns `Vec<SavedCanvasSummary>` with inline PNG/JPEG data-URL thumbnails. |
 | canvases | `import_canvas_asset` | `differs-per-platform` | `import_canvas_asset(&self, filename: &str, bytes: &[u8])` | `POST /v1/assets` | Currently takes local `source: String` (`canvases.rs:205`), enforces `<= 32 MiB` (`canvases.rs:172`), copies to `canvases/assets/picked/<hash12>/<name>`. Desktop reads local file then calls `AppService`; HTTP uploads raw/multipart bytes. |
-| canvases | `save_canvas` | `shared` | `save_canvas(&self, design: SavedCanvasDesign)` | `PUT /v1/canvases/{id}` | Currently calls `persist_design_assets` (`canvases.rs:534`), copying local paths into `canvases/assets/<id>/`. Over HTTP, image references must resolve only within server-managed assets (never arbitrary disk paths). |
+| canvases | `save_canvas` | `shared` | `save_canvas(&self, design: SavedCanvasDesign)` | `PUT /v1/canvases/{id}` | Currently calls `persist_design_assets` (`canvases.rs:534`), copying local paths into `canvases/assets/<id>/`. Over HTTP, image refs are validated at import/save time: only server-managed asset refs are accepted. |
 | canvases | `rename_canvas` | `shared` | `rename_canvas(&self, id: &str, name: &str)` | `PATCH /v1/canvases/{id}` | Updates `<id>.json` (`canvases.rs:553`). |
 | canvases | `duplicate_canvas` | `shared` | `duplicate_canvas(&self, id: &str, new_id: &str, new_name: &str, updated_at: u64)` | `POST /v1/canvases/{id}/duplicate` | Clones JSON, thumbnail, and `canvases/assets/<id>/` (`canvases.rs:577`). |
 | canvases | `delete_canvas` | `shared` | `delete_canvas(&self, id: &str)` | `DELETE /v1/canvases/{id}` | Deletes `<id>.json`, thumbnail, and `canvases/assets/<id>/` (`canvases.rs:628`). |
@@ -36,9 +36,9 @@ All **101** Tauri commands registered in `apps/zerorgb/src-tauri/src/lib.rs:124-
 | canvases | `export_canvas_zip` | `differs-per-platform` | `export_canvas_zip_bytes(&self, id: &str)` | `GET /v1/canvases/{id}/export` | Currently takes `zip_path: String` (`canvases.rs:768`). Desktop writes returned bytes to `zip_path`; HTTP streams `application/zip`. |
 | canvases | `export_canvas_data_zip` | `differs-per-platform` | `export_canvas_data_zip_bytes(&self, design: SavedCanvasDesign)` | `POST /v1/canvases/export` | Currently takes `zip_path: String` (`canvases.rs:781`). Desktop writes bytes to `zip_path`; HTTP returns `application/zip`. |
 | canvases | `export_design_template_zip` | `differs-per-platform` | `export_design_template_zip_bytes(&self, id: &str)` | `GET /v1/designs/{id}/export` | Currently takes `zip_path: String` (`canvases.rs:822`). Desktop writes bytes to `zip_path`; HTTP returns `application/zip`. |
-| canvases | `list_design_templates` | `shared` | `list_design_templates(&self)` | `GET /v1/designs/templates` | Currently `resolve_design_paths` (`canvases.rs:919-952`) writes absolute server paths into `background` / `widgets[*].kind.path`. Must be sanitized/mapped to managed asset references for HTTP. |
-| canvases | `import_design_zip` | `differs-per-platform` | `import_design_zip_bytes(&self, zip_bytes: &[u8])` | `POST /v1/designs/import` | Currently takes `zip_path: String` (`canvases.rs:994`). Desktop reads file; HTTP uploads zip bytes (`<= 32 MiB`). |
-| canvases | `import_package_zip` | `differs-per-platform` | `import_package_zip_bytes(&self, zip_bytes: &[u8])` | `POST /v1/packages/import` | Currently takes `zip_path: String` (`canvases.rs:1031`). Auto-detects design vs widget zip; HTTP uploads zip bytes (`<= 32 MiB`). |
+| canvases | `list_design_templates` | `shared` | `list_design_templates(&self)` | `GET /v1/designs/templates` | Currently `resolve_design_paths` (`canvases.rs:919-952`) writes absolute server paths into `background` / `widgets[*].kind.path`. Updated to return relative/managed asset refs, never host paths. |
+| canvases | `import_design_zip` | `differs-per-platform` | `import_design_zip_bytes(&self, zip_bytes: &[u8])` | `POST /v1/designs/import` | Currently takes `zip_path: String` (`canvases.rs:994`). Desktop reads file; HTTP uploads zip bytes (`<= 32 MiB`) and validates embedded refs at import time. |
+| canvases | `import_package_zip` | `differs-per-platform` | `import_package_zip_bytes(&self, zip_bytes: &[u8])` | `POST /v1/packages/import` | Currently takes `zip_path: String` (`canvases.rs:1031`). Auto-detects design vs widget zip; HTTP uploads zip bytes (`<= 32 MiB`) and validates embedded refs at import time. |
 | canvases | `list_local_designs` | `shared` | `list_local_designs(&self)` | `GET /v1/designs` | Lists installed + built-in designs with store `source` and thumbnail data-URL (`canvases.rs:1188`). |
 
 ### 1.2 `app_settings` (12 commands — `apps/zerorgb/src-tauri/src/commands/app_settings.rs`)
@@ -47,7 +47,7 @@ All **101** Tauri commands registered in `apps/zerorgb/src-tauri/src/lib.rs:124-
 |---|---|---|---|---|---|
 | app_settings | `get_app_settings` | `shared` | `get_app_settings(&self)` | `GET /v1/settings` | Reads `saved_colors` / `recent_colors` from `ProfileStore` (`app_settings.rs:32`). |
 | app_settings | `update_app_settings` | `shared` | `update_app_settings(&self, settings: AppSettings)` | `PUT /v1/settings` | Validates & persists picker colors (`app_settings.rs:43`). |
-| app_settings | `config_dir_path` | `shared` | `paths(&self) -> &AppPaths` | `GET /v1/system/paths` | Read-only display of active config dir (`app_settings.rs:55`). Consider gating in UI via `capabilities.open_local_folders` or keeping for diagnostics. |
+| app_settings | `config_dir_path` | `shared` | `paths(&self) -> &AppPaths` | `GET /v1/system/paths` | Read-only display of active config dir (`app_settings.rs:55`). Remote web UI hides config/log dir rows when `!capabilities.open_local_folders`. |
 | app_settings | `open_config_dir` | `desktop-only` | — | — | Launches local file manager (`explorer` / `xdg-open`) (`app_settings.rs:61`). |
 | app_settings | `get_onboarding` | `differs-per-platform` | `get_onboarding(&self, minimized: bool)` | `GET /v1/onboarding` | Desktop passes `LaunchedMinimized.0` (`app_settings.rs:94`); headless passes `minimized: false`. |
 | app_settings | `set_onboarding` | `shared` | `set_onboarding(&self, onboarding: Onboarding)` | `PUT /v1/onboarding` | Persists onboarding progress in `config.json` (`app_settings.rs:105`). |
@@ -101,9 +101,9 @@ All **101** Tauri commands registered in `apps/zerorgb/src-tauri/src/lib.rs:124-
 | profiles | `profile_apply` | `shared` | `profile_apply(&self, id: &str)` | `POST /v1/profiles/{id}/apply` | Already exposed in `zerorgb-http` (`api.rs:154`). Applies profile under `apply_depth` guard, emits `StateChanged` and `ProfilesChanged` (`profiles.rs:38`). |
 | profiles | `profile_rename` | `shared` | `profile_rename(&self, id: &str, name: String)` | `PATCH /v1/profiles/{id}` | Renames profile and emits `ProfilesChanged` (`profiles.rs:61`). |
 | profiles | `profile_delete` | `shared` | `profile_delete(&self, id: &str)` | `DELETE /v1/profiles/{id}` | Deletes profile, syncs `auto_profile` rules, emits `ProfilesChanged` (`profiles.rs:73`). |
-| profiles | `profile_import` | `differs-per-platform` | `profile_import_bytes(&self, json_bytes: &[u8])` | `POST /v1/profiles/import` | Currently takes `path: String` (`profiles.rs:86`). Desktop reads file; HTTP uploads JSON bytes (`<= 1 MiB`); emits `ProfilesChanged`. |
+| profiles | `profile_import` | `differs-per-platform` | `profile_import_bytes(&self, json_bytes: &[u8])` | `POST /v1/profiles/import` | Currently takes `path: String` (`profiles.rs:86`). Desktop reads file; HTTP uploads JSON bytes (`<= 1 MiB`), rejects non-managed asset paths at import time, emits `ProfilesChanged`. |
 | profiles | `profile_export` | `differs-per-platform` | `profile_export_bytes(&self, id: &str)` | `GET /v1/profiles/{id}/export` | Currently takes `path: String` (`profiles.rs:97`). Desktop writes file; HTTP downloads JSON bytes. |
-| profiles | `config_import` | `differs-per-platform` | `config_import_bytes(&self, json_bytes: &[u8])` | `POST /v1/config/import` | Currently takes `path: String` (`profiles.rs:106`). Merges profiles, locale, MQTT config (via `SecretStore`); emits `ProfilesChanged`. HTTP uploads JSON bytes (`<= 4 MiB`). |
+| profiles | `config_import` | `differs-per-platform` | `config_import_bytes(&self, json_bytes: &[u8])` | `POST /v1/config/import` | Currently takes `path: String` (`profiles.rs:106`). Merges profiles, locale, MQTT config (via `SecretStore`); HTTP uploads JSON bytes (`<= 4 MiB`), rejects non-managed asset paths at import time, emits `ProfilesChanged`. |
 | profiles | `config_export` | `differs-per-platform` | `config_export_bytes(&self)` | `GET /v1/config/export` | Currently takes `path: String` (`profiles.rs:117`). Strips `http_token`, `saved_colors`, `recent_colors`; HTTP downloads JSON bytes. |
 
 ### 1.6 `mqtt` (9 commands — `apps/zerorgb/src-tauri/src/commands/mqtt.rs`)
@@ -156,7 +156,7 @@ All **101** Tauri commands registered in `apps/zerorgb/src-tauri/src/lib.rs:124-
 | group | command | class | proposed AppService method | proposed HTTP route | notes |
 |---|---|---|---|---|---|
 | http_api | `get_http_api` | `shared` | `get_http_config(&self)` / `get_http_token(&self)` | `GET /v1/http-api` | Reads `HttpConfig`, `HttpStatus`, and token (`http_api.rs:29`). `HttpServerHandle` status is supplied by host layer above `AppService`. |
-| http_api | `set_http_api_config` | `differs-per-platform` | `set_http_api_config(&self, config: HttpConfig)` | `PUT /v1/http-api` | Saves config & ensures token (`http_api.rs:35`), notifies host `HttpServerHandle`. On headless `zerorgbd`, must guard against self-lockout (e.g., disallow disabling HTTP when called over HTTP). |
+| http_api | `set_http_api_config` | `differs-per-platform` | `set_http_api_config(&self, config: HttpConfig)` | `PUT /v1/http-api` | Saves config & ensures token (`http_api.rs:35`), notifies host `HttpServerHandle`. `zerorgbd` rejects `enabled: false` when the request comes over HTTP. |
 | http_api | `regenerate_http_token` | `differs-per-platform` | `regenerate_http_token(&self)` | `POST /v1/http-api/regenerate-token` | Generates 32-byte token, saves via `SecretStore`, updates `HttpServerHandle` (`http_api.rs:57`). Over HTTP/headless, must also invalidate active web session cookies. |
 | http_api | `get_http_api_status` | `shared` | `http_status(&self)` (via host adapter) | `GET /v1/http-api/status` | Returns `HttpStatus` (`http_api.rs:67`). |
 
@@ -188,7 +188,7 @@ All **101** Tauri commands registered in `apps/zerorgb/src-tauri/src/lib.rs:124-
 
 | group | command | class | proposed AppService method | proposed HTTP route | notes |
 |---|---|---|---|---|---|
-| logs | `log_dir` | `shared` | `paths(&self) -> &AppPaths` | `GET /v1/system/paths` | Returns `AppPaths::log_dir` string (`logs.rs:16`). |
+| logs | `log_dir` | `shared` | `paths(&self) -> &AppPaths` | `GET /v1/system/paths` | Returns `AppPaths::log_dir` string (`logs.rs:16`). Hidden in remote web UI (`!capabilities.open_local_folders`). |
 | logs | `open_log_dir` | `desktop-only` | — | — | Launches local file manager (`logs.rs:22`). |
 
 ---
@@ -286,18 +286,16 @@ pub enum AppEvent {
    - `AppEvent::HtmlEngineProgress(p)` → `app.emit("zerorgb://html-engine", p)`
    - Desktop-only `app-update` (`zerorgb://app-update`) and `app-update-available` (`zerorgb://app-update-available`) continue to be emitted directly by `commands/app_update.rs` and the desktop startup check.
 
-2. **WebSocket `/v1/events` (`crates/zerorgb-http/src/ws.rs`) — Backward Compatibility**:
+2. **WebSocket `/v1/events` (`crates/zerorgb-http/src/ws.rs`)**:
    Current `/v1/events` (`ws.rs:22-149`, `docs/api.md:173-209`) sends:
    - On connect: `{"event":"devices","data":[...]}` (`ws.rs:51-53`).
    - Runtime events: `{"event":"device_added"|"device_removed"|"state_changed"|"fan_telemetry"|"alert","data":...}` (`ws.rs:118-120`).
    - On lag: `{"event":"resync","data":{"missed":n}}` followed by `devices` (`ws.rs:124-129`).
    - On incoming `{"type":"command",...}`: `{"event":"command_result","data":{"id":...,"ok":...}}` (`ws.rs:70-101`).
 
-   To preserve 100% backward compatibility with existing `/v1/events` clients (CLI, Home Assistant, scripts):
-   - Add an optional query parameter `?app_events=1` (default `0`, parallel to existing `?telemetry=1` at `ws.rs:27-30`).
-   - When `app_events=0` (default): only `AppEvent::Runtime(ev)` frames are forwarded onto the socket, producing byte-for-byte identical JSON frames to today.
-   - When `app_events=1` (used by the Phase 3 web UI): all `AppEvent` variants are serialized as `{"event":"<snake_case>","data":...}` and forwarded on the same WS connection.
-   - `zerorgb-http` remains decoupled from `zerorgb-service` by subscribing to `ControlPlane::subscribe()` for runtime events or an optional `AppEventStream` trait/receiver injected by `zerorgbd`.
+   Because WS frame changes are permitted without legacy compatibility shims:
+   - `/v1/events` subscribes to `AppEvent` (injected via `AppService` / `EventStream`) and pushes all `AppEvent` variants directly in the same `{"event":"<snake_case>","data":...}` envelope (`device_added`, `device_removed`, `state_changed`, `fan_telemetry`, `alert`, plus `profiles_changed`, `mqtt_status`, `mqtt_broker`, `mqtt_discovered`, `http_status`, `openrgb_status`, `openrgb_clients`, `store_updates`, `html_engine_progress`).
+   - Existing `?telemetry=0|1` filtering (`ws.rs:27-30`) for `fan_telemetry`, `devices` initial frame, `resync`, and incoming `command` / `command_result` frames remain intact.
 
 ---
 
@@ -491,12 +489,8 @@ pub trait SecretStore: Send + Sync {
    - Never logs secret values.
 3. `MemorySecretStore` (for unit tests).
 
-**Migration from current `config.json`**:
-- On `ProfileStore::load` / `AppService::start`:
-  1. Check `cfg.http_token`, `cfg.mqtt.password`, and `cfg.mqtt.builtin.password` read from `config.json`.
-  2. For each `Some(non_empty)` secret found in `config.json`, call `secrets.set(key, Some(&val))`.
-  3. If `secrets.set` succeeds, clear that field in `ConfigFile` (`None`) and atomically re-persist `config.json`, removing plaintext secrets from `config.json`.
-  4. On subsequent reads (`http_token()`, `mqtt_config()`), read from `SecretStore` first (and never write secrets back into `config.json`).
+**Secret handling policy (no migration code)**:
+- **No migration from `config.json`**: `ProfileStore` and `AppService` read and write secrets exclusively via `SecretStore` (and never read or write `http_token`, `mqtt.password`, or `mqtt.builtin.password` in `config.json`). Users who previously fell back to storing tokens/passwords in `config.json` simply re-enter them after upgrading (to be documented in the release changeset).
 
 ### 4.2 `PlatformCapabilities`
 
@@ -535,11 +529,13 @@ pub struct PlatformCapabilities {
     pub screen_capture: bool,
     /// Audio loopback capture source (`AudioDeviceOption`) is available.
     pub audio_capture: bool,
+    /// "Lights off when display turns off" watcher is supported (at least one display connected).
+    pub display_power_watch: bool,
 }
 ```
 
-- **Desktop Tauri**: sets `elevation`/`pawnio`/`foreground_helper` per OS as today, plus `autostart = true`, `auto_profile = true`, `app_update = true`, `region_picker = true`, `local_file_dialogs = true`, `open_local_folders = true`, `tray = true`, `screen_capture = cfg!(feature = "screen-capture")`, `audio_capture = cfg!(feature = "audio-capture")`.
-- **Headless `zerorgbd`**: sets all desktop-only UI/OS flags to `false`; `screen_capture` and `audio_capture` reflect compile-time features and display/audio availability (`false` in minimal server builds without gstreamer/pulse/ashpd).
+- **Desktop Tauri**: sets `elevation`/`pawnio`/`foreground_helper` per OS as today, plus `autostart = true`, `auto_profile = true`, `app_update = true`, `region_picker = true`, `local_file_dialogs = true`, `open_local_folders = true`, `tray = true`; `screen_capture` and `audio_capture` reflect Cargo features and runtime availability; `display_power_watch = display_power_watcher.is_available()`.
+- **Headless `zerorgbd`**: sets all desktop-only UI/OS flags to `false`; `screen_capture` and `audio_capture` become Cargo features in `zerorgb-runtime` and also probe runtime availability (display session / PulseAudio socket present); `display_power_watch` is `true` only when at least one display connector/console state is available (`false` when no display is connected, so the UI hides the option).
 - **Web UI connected to desktop HTTP vs `zerorgbd`**: In Phase 3, the browser SPA intersects server capabilities with browser reality (`local_file_dialogs = false`, `region_picker = false`, `open_local_folders = false`, `app_update = false`, `tray = false`), while keeping `AppService` capability queries unified on `PlatformCapabilities` / `GET /v1/capabilities`.
 
 ### 4.3 `ForegroundWatcher`
@@ -571,11 +567,43 @@ pub trait ForegroundWatcher: Send + Sync {
 - **Desktop (`apps/zerorgb`)**: `DesktopForegroundWatcher` delegates to `system::auto_profile::{windows,linux}::{start_hook, list_processes}`.
 - **Headless (`apps/zerorgbd`)**: `NoopForegroundWatcher` returns `None` from `start()` and `Vec::new()` from `list_processes()`. `AutoProfileManager` still lives in `zerorgb-service` (with zero Tauri dependency), keeps `auto_profile_rules` in `config.json` intact across headless edits, and never starts a background watcher thread.
 
+### 4.4 `DisplayPowerWatcher`
+
+**Current implementation**:
+- Entry point: `apps/zerorgb/src-tauri/src/system/power/mod.rs:17-23` (`spawn_power_listener`, `set_display_off_enabled`).
+- Lighting save/restore: `apps/zerorgb/src-tauri/src/system/power/lighting.rs:18-74` (`display_off`, `display_on`, `forget`).
+- Windows: `apps/zerorgb/src-tauri/src/system/power/windows.rs:138-186` spawns a hidden top-level `WS_POPUP` window to receive `PBT_APMSUSPEND`, `PBT_APMRESUMEAUTOMATIC`, and `PBT_POWERSETTINGCHANGE` (`GUID_CONSOLE_DISPLAY_STATE`).
+- Linux: `apps/zerorgb/src-tauri/src/system/power/linux/logind.rs:1-58` listens to `org.freedesktop.login1.Manager.PrepareForSleep`; `apps/zerorgb/src-tauri/src/system/power/linux/display.rs:1-110` polls X11 DPMS or `/sys/class/drm/card*-*/dpms` (`connectors_off`) every 1 s.
+
+Sleep/resume (`logind` / `WM_POWERBROADCAST`) moves directly into `zerorgb-service`, while "lights off when display turns off" is injected via `DisplayPowerWatcher`:
+
+```rust
+use std::sync::Arc;
+
+/// Watches console/monitor power state for the "lights off on display sleep" feature.
+pub trait DisplayPowerWatcher: Send + Sync {
+    /// True if at least one display output or console display state source is available.
+    /// Feeds `PlatformCapabilities::display_power_watch`; when false, UI hides the option.
+    fn is_available(&self) -> bool;
+
+    /// Enable or disable watching. `on_change(true)` = display off, `on_change(false)` = display on.
+    /// Disabling must stop any background watcher and reset transient saved-lighting state.
+    fn set_enabled(&self, enabled: bool, on_change: Arc<dyn Fn(bool) + Send + Sync>);
+}
+```
+
+- **Desktop (`apps/zerorgb`)**: keeps today's implementation (hidden top-level window `GUID_CONSOLE_DISPLAY_STATE` on Windows; X11 DPMS + `/sys/class/drm` polling on Linux).
+- **Headless (`apps/zerorgbd`)**:
+  - **Linux**: polls `/sys/class/drm/card*-*/dpms` (`connectors_off` in `display.rs:94-110`) every 1–2 s — works from a `systemd` system service with no graphical session. Returns `is_available() == false` when `/sys/class/drm` has no `connected` connector.
+  - **Windows**: receives `GUID_CONSOLE_DISPLAY_STATE` via the Windows service control handler (`SERVICE_CONTROL_POWEREVENT` / `RegisterPowerSettingNotification`). Returns `is_available() == false` when no display is attached.
+
 ---
 
 ## 5. Path-Based APIs → Bytes
 
-Exposing local filesystem paths over HTTP allows any authenticated client to probe file existence, read arbitrary images/JSON/zips from the server, or overwrite arbitrary server files. All path-based operations must be replaced by bytes/stream payloads and server-managed asset IDs.
+**Deployment model split**:
+- **Local CLI (`apps/zerorgb-cli`)**: runs on the same machine as `zerorgb` / `zerorgbd` (users SSH in) and talks **only** over `zerorgb-pipe` (named pipe / Unix domain socket, peer-UID checked). There is **no** remote CLI (`--server`, `zerorgb login`, `cli.toml`), **no** CLI asset upload, and **no** fallback to `localhost` HTTP. Local CLI keeps sending local paths over the pipe (`Origin::Cli`).
+- **HTTP (`crates/zerorgb-http`)**: is for the Phase 3 web UI and external integrations. Exposing local filesystem paths over HTTP allows any authenticated client to probe file existence, read arbitrary images/JSON/zips from the server, or overwrite arbitrary server files. All HTTP path-based operations use bytes/stream payloads and server-managed asset IDs, with **no** fallback for legacy absolute media paths on HTTP.
 
 ### 5.1 Complete List of Commands Taking or Returning Local Paths
 
@@ -610,7 +638,7 @@ Exposing local filesystem paths over HTTP allows any authenticated client to pro
 - `app_settings::config_dir_path` (`commands/app_settings.rs:55`) and `logs::log_dir` (`commands/logs.rs:16`): return directory path strings.
 - `html_widgets::html_engine_status` (`commands/html_widgets.rs:530`): `HtmlEngineStatus.path: Option<String>`.
 - `runtime::query` (`commands/runtime.rs:13`): `PluginSummary.path` (`zerorgb-api/src/lib.rs:253`) and `StatusInfo.plugin_dirs` (`zerorgb-api/src/lib.rs:263`).
-- `canvases::list_design_templates` (`commands/canvases.rs:957`): `resolve_design_paths` (`canvases.rs:919-952`) replaces relative `assets/...` in `design.json` with absolute server paths before returning JSON to the frontend. For HTTP/Phase 2+, templates should expose relative/asset references (`design:<id>/<rel>` or `assets/...`) rather than leaking host paths.
+- `canvases::list_design_templates` (`commands/canvases.rs:957`): `resolve_design_paths` (`canvases.rs:919-952`) currently replaces relative `assets/...` in `design.json` with absolute server paths before returning JSON. Updated so templates return relative/managed asset refs (`designs/<id>/assets/...` or `assets/...`) instead of leaking host paths; remote web UI hides `config_dir_path` and `log_dir` when `!capabilities.open_local_folders`.
 
 ### 5.2 Server-Managed Asset Design
 
@@ -633,6 +661,7 @@ Exposing local filesystem paths over HTTP allows any authenticated client to pro
        }
        ```
      - `GET /v1/assets/{*id}` (e.g. `GET /v1/assets/picked/<hash12>/<filename>` or `GET /v1/assets/<canvas_id>/<filename>`) validates relative path components (`Normal` only, no `..`, no absolute paths, canonicalized inside `canvas_assets_dir()`), and streams raw image bytes with `Content-Type` and `Cache-Control: private, max-age=31536000, immutable`.
+     - `DELETE /v1/assets/{*id}` (added in Phase 2) deletes a managed asset under `canvas_assets_dir()` with the same containment checks; no automatic GC yet.
      - Notice `zerorgb-html` (`import_widget_zip` / `import_design_zip` / `export_widget_package` / `export_design_bundle_with_assets` at `crates/zerorgb-html/src/widget.rs:298-716`) currently takes `&Path` for `zip_path`. Phase 1/2 should add `*_reader` / `*_bytes` variants using `Cursor<&[u8]>` / `Cursor<Vec<u8>>` so `zerorgb-service` never needs temporary zip files on disk for HTTP uploads/downloads.
 
 ### 5.3 Per-Route Body Limits
@@ -645,17 +674,20 @@ Exposing local filesystem paths over HTTP allows any authenticated client to pro
   - Zip package upload (`POST /v1/designs/import`, `POST /v1/packages/import`, `POST /v1/widgets/import`): **`32 MiB`** (`32 * 1024 * 1024`, matching `MAX_ZIP_BYTES` at `crates/zerorgb-store/src/store.rs:18`).
   - Export / download routes (`GET /v1/assets/*`, `GET /v1/canvases/*/export`, etc.): streamed response, bounded on creation by the same 32 MiB asset/zip rules.
 
-### 5.4 `validate.rs::check_media_path` Changes
+### 5.4 `validate.rs::check_media_path` & JSON Import Validation
 
 Current `crates/zerorgb-http/src/validate.rs:16-86`:
 1. `check_media_path` (`validate.rs:16-54`) currently **requires** `p.is_absolute()` (`validate.rs:27`) and runs `tokio::fs::metadata(p)` on arbitrary server filesystem paths (`validate.rs:37`).
 2. **Gap in current code**: `check_command` (`validate.rs:58-85`) checks `Media.path`, `Gauge.background`, `Panel.background`, and `Canvas.layers[*].kind.Image.path`, **but omits `Canvas.background`** (`DisplayMode::Canvas { background: Some(p), .. }`)!
 
-Required changes in `validate.rs`:
-- **Reject** arbitrary absolute paths, drive letters, UNC paths, URLs, and `..` components on HTTP/WS commands (`Origin::Api`).
+Required changes in `validate.rs` and HTTP import endpoints:
+- **Reject** arbitrary absolute paths, drive letters, UNC paths, URLs, and `..` components on HTTP/WS commands (`Origin::Api`). There is **no** legacy fallback for raw filesystem paths over HTTP.
 - **Require** a server-managed asset reference (e.g., `"assets/..."` validated via `resolve_canvas_asset_path_in` + `canonicalize().starts_with(&assets_root)`), and check that the managed asset exists, is a regular file, has an allowed extension (`png`, `jpg`, `jpeg`, `gif`), and is `<= 32 MiB`.
 - Check **all** media fields including `DisplayMode::Canvas { background: Some(p), .. }`.
-- Note: `apps/zerorgb-cli` currently resolves `--image` / `--background` to a local absolute path (`apps/zerorgb-cli/src/main.rs:557-642`) and fails locally if `!path.is_file()`. In Phase 2, remote CLI (`--server`) must upload the file via `POST /v1/assets` first and pass the returned `"assets/..."` reference in `SetDisplay`, skipping the server-side local file probe.
+- **Validate paths inside JSON imported over HTTP at import time**:
+  - `POST /v1/config/import`, `POST /v1/profiles/import`, `PUT /v1/canvases/{id}`, `POST /v1/designs/import`, `POST /v1/packages/import`, and `POST /v1/widgets/import` must recursively inspect every media path in the imported payload (`DisplayMode::{Media, Gauge, Panel, Canvas}` including `Canvas.background` and `CanvasLayerKind::Image.path`, `SavedCanvasDesign.background`, and `design.json` image refs) and reject (`400 invalid_argument`) anything that is not empty or a valid server-managed asset ref (or bundle-local `assets/...` inside an imported zip).
+  - Because `profile_apply` (`profiles/apply.rs:39-49`) and `apply_canvas_to_screen` later execute inside the server and bypass HTTP `validate::check_command`, rejecting un-managed paths at import time is mandatory.
+- Local `apps/zerorgb-cli` continues resolving `--image` / `--background` locally and sending paths over `zerorgb-pipe` (`Origin::Cli`, peer-UID checked).
 
 ---
 
@@ -720,19 +752,18 @@ pub struct ApiError {
 ```
 
 1. **HTTP / WS wire alignment**:
-   - Extend `HttpError` (`crates/zerorgb-http/src/error.rs`) and `ws::handle_frame` (`crates/zerorgb-http/src/ws.rs`) to carry optional `key` and `params` from `ApiError`:
+   - Update `HttpError` (`crates/zerorgb-http/src/error.rs`) and `ws::handle_frame` (`crates/zerorgb-http/src/ws.rs`) directly to serialize `ApiError` (`code`, `message`, optional `key`, optional `params`):
      ```json
      { "error": { "code": "not_found", "message": "no such profile: p1", "key": "errors.profile.notFound", "params": { "id": "p1" } } }
      ```
-   - This is strictly additive (`key` and `params` omitted when `None`) and preserves `docs/api.md` error format.
 2. **Eliminate `CmdError`**:
    - Map `StoreError` (`crates/zerorgb-store/src/error.rs:4-56`) directly to `ApiError` with:
-     - `code`: `NotFound -> ErrorCode::NotFound`, `Incompatible | Index | Package | Signature | Checksum -> ErrorCode::InvalidArgument`, `NotConfigured | Network | Io -> ErrorCode::Internal` (or add `Unavailable` / `Conflict` to `ErrorCode` if desired; keeping the 5 existing `ErrorCode` values avoids breaking `api-error.test.ts` and `docs/api.md`).
+     - `code`: `NotFound -> ErrorCode::NotFound`, `Incompatible | Index | Package | Signature | Checksum -> ErrorCode::InvalidArgument`, `NotConfigured | Network | Io -> ErrorCode::Internal`.
      - `key`: `"errors.store.<kind>"` (e.g., `"errors.store.not_configured"`, `"errors.store.network"`, `"errors.store.signature"`, etc.) + `params: { "detail": e.to_string() }`.
    - Map `app_update` errors similarly to `ApiError` with `key = "errors.appUpdate.<kind>"`.
    - Map `test_mqtt_connection` to `ApiError::with_key(ErrorCode::Internal, "errors.mqtt.connectionFailed", detail)`.
    - Map `read_media_preview` / `GET /v1/assets/{*id}` errors to `ApiError` with `errors.media.{missing,unsupported,tooLarge,notFile,io}`.
-   - Add the new `errors.store.*`, `errors.appUpdate.*`, `errors.mqtt.*`, `errors.media.*` keys to `en.json`, `zh-TW.json`, `zh-CN.json` (and update `storeErrorText` / `AppUpdateSection` to use `formatApiError`, removing `StoreCmdError`).
+   - Add the new `errors.store.*`, `errors.appUpdate.*`, `errors.mqtt.*`, `errors.media.*` keys to `en.json`, `zh-TW.json`, `zh-CN.json` and update `storeErrorText` / `AppUpdateSection` to use `formatApiError`, removing `CmdError` and `StoreCmdError` without a compatibility shim.
 
 ---
 
@@ -765,37 +796,34 @@ pub struct ApiError {
 
 ### 7.2 Proposed Order of Small Phase 1 PRs
 
-1. **PR 1 — `zerorgb-service` skeleton + `AppPaths` + `SecretStore` + `AppEvent` + `ApiError` HTTP/WS forwarding**:
-   - Create `crates/zerorgb-service` with `AppPaths`, `SecretStore` (`KeyringWithFileFallback`, `FileSecretStore` with `0o600`), `PlatformCapabilities`, `ForegroundWatcher`, and `AppEvent`.
+1. **PR 1 — `zerorgb-service` skeleton + `AppPaths` + traits + `AppEvent` + unified `ApiError`**:
+   - Create `crates/zerorgb-service` with `AppPaths`, `SecretStore` (`KeyringWithFileFallback`, `FileSecretStore` with `0o600`), `PlatformCapabilities`, `ForegroundWatcher`, `DisplayPowerWatcher`, and `AppEvent`.
    - Wire `AppPaths` into `RuntimeConfig`, `StoreConfig`, `display.rs` (`widgets_dir`, `dump_frames_dir`), `html_sidecar.rs` (`bin_dir`), and `screen/linux/portal.rs`.
-   - Update `HttpError` and `ws.rs` to serialize optional `key` and `params`.
+   - Update `HttpError` and `ws.rs` to use the unified `ApiError` shape (`code`, `message`, `key`, `params`) and push `AppEvent` frames directly.
 2. **PR 2 — Extract `assets`, `html_widgets`, and `canvases` into `zerorgb-service`**:
    - Break `canvases` ↔ `html_widgets` coupling; add byte-based zip import/export helpers in `zerorgb-html` (`import_*_bytes`, `export_*_bytes`).
+   - Return relative/managed asset refs from `list_design_templates` instead of host paths, and enforce import-time asset-ref validation for HTTP JSON/zip imports.
    - Desktop commands become thin wrappers reading/writing local paths or calling `AppService`.
-3. **PR 3 — Extract `profiles`, `AutoProfileManager`, and runtime event / debounced flush loop into `zerorgb-service`**:
+3. **PR 3 — Extract `profiles`, `AutoProfileManager`, `system::power`, and runtime event / debounced flush loop into `zerorgb-service`**:
    - Break `AppState` ↔ `AutoProfileManager` ↔ `AppHandle` cycle using `ForegroundWatcher` and `AppEvent`.
-   - Move `handle_runtime_event`, `apply_depth`, `capture`, `apply`, and the 500 ms trailing debounced `flush()` into `AppService`.
-   - Implement `config.json` secret migration into `SecretStore`.
+   - Move sleep/resume (`logind` / `WM_POWERBROADCAST`) and `DisplayPowerWatcher`-backed display-off lighting (`lighting.rs`) into `zerorgb-service`.
+   - Move `handle_runtime_event`, `apply_depth`, `capture`, `apply`, and the 500 ms trailing debounced `flush()` into `AppService` (no secret migration from `config.json`).
 4. **PR 4 — Extract `store`, `app_settings`, `i18n`, and `runtime` helpers (`execute`, `read_zone_colors`, `display_preview`) into `zerorgb-service`**:
    - Unify `CmdError` into `ApiError` (`errors.store.*` + i18n locale keys).
    - Desktop keeps `app_update`, `admin`, `region`, `open_*_dir`, `i18n_apply_tray`, and `foreground_helper` commands.
 5. **PR 5 — Extract `mqtt`, `openrgb`, and `http_api` management into `zerorgb-service` & wire Tauri `AppEvent` bridge**:
-   - `AppService` owns `MqttManagerHandle` and `OpenRgbServerHandle`, emits their events onto `AppEvent`, and coordinates `HttpControl`.
+   - `AppService` owns `MqttManagerHandle` and `OpenRgbServerHandle`, emits their events onto `AppEvent`, and coordinates `HttpControl` (with `zerorgbd` rejecting HTTP-initiated `enabled: false`).
    - Verify `cargo tree -p zerorgb-service` contains **zero** `tauri` dependencies and all existing Rust/frontend tests pass with unchanged desktop behavior.
 
 ---
 
-## 8. Open Questions
+## 8. Resolved Design Decisions
 
-1. **Managed asset garbage collection & deduplication**:
-   `import_canvas_asset` stores content-addressed files under `canvases/assets/picked/<hash12>/<name>` (`canvases.rs:180-198`), while `delete_canvas` only removes `canvases/assets/<id>` (`canvases.rs:636`). Over HTTP (`POST /v1/assets`), uploaded assets could be referenced by `state.json` (`DisplayState`), `config.json` (`Profile`), or `canvases/*.json`, or abandoned if the user cancels editing. Should Phase 2 add a `DELETE /v1/assets/{*id}` or periodic mark-and-sweep GC across `state.json` + `config.json` + `canvases/*.json`?
-2. **Legacy absolute media paths during desktop → headless migration**:
-   Existing `state.json` and `config.json` files created on desktop may contain raw absolute paths (e.g., `C:\Pictures\cat.gif`) in `DisplayMode::Media` / `Gauge` / `Panel`. Should `AppService` keep local-path fallback for `Origin::Ui` / `Origin::Cli` while rejecting raw paths on `Origin::Api`, or provide an automatic import/migration step into `canvases/assets/picked/`?
-3. **Self-lockout guard on `PUT /v1/http-api` in `zerorgbd`**:
-   In `zerorgbd`, HTTP is the primary remote UI/CLI transport. When `PUT /v1/http-api` is invoked over HTTP, should `zerorgbd` reject `enabled: false` (and require confirmation / `--allow-lan` checks) so a remote user cannot accidentally sever their own management channel?
-4. **Exposing server filesystem paths (`config_dir_path`, `log_dir`, `PluginSummary.path`, `list_design_templates`)**:
-   `Query::Plugins` (`zerorgb-api/src/lib.rs:253`), `Query::Status` (`zerorgb-api/src/lib.rs:263`), `config_dir_path`, `log_dir`, and `list_design_templates` (`canvases.rs:919-952`) currently expose host absolute paths. Should `list_design_templates` be sanitized to relative/asset refs immediately in Phase 1, and should `config_dir_path` / `log_dir` be omitted from remote web UI when `capabilities.open_local_folders` is `false`?
-5. **Power listener abstraction on headless Linux**:
-   `apps/zerorgb/src-tauri/src/system/power/` handles sleep/resume (`logind` / `WM_POWERBROADCAST`) and display-off lighting (`x11rb` DPMS / `GUID_CONSOLE_DISPLAY_STATE`). Headless Linux servers still benefit from `logind` suspend/resume if the machine sleeps, even when X11/DRM display-off is absent. Should `system::power` move into `zerorgb-service` (with display-off gated by a capability/feature) or be instantiated separately by `zerorgb` and `zerorgbd`?
-6. **Audio/screen capture feature split in `zerorgb-runtime`**:
-   `crates/zerorgb-runtime/Cargo.toml:55-68` unconditionally links `ashpd`, `gstreamer*`, `pulseaudio`, and `x11rb` on Linux. Moving them behind Cargo features (e.g. `screen-capture`, `audio-capture`) in Phase 2 raises the question of whether `PlatformCapabilities::{screen_capture, audio_capture}` should also probe runtime availability (e.g., missing `WAYLAND_DISPLAY`/`DISPLAY`/PulseAudio socket on a headless server even if compiled in).
+All Phase 0 design questions have been resolved:
+
+1. **Deployment & CLI scope**: `apps/zerorgb-cli` runs on the same machine as `zerorgb` / `zerorgbd` (via SSH) and talks **only** over `zerorgb-pipe` (peer-UID checked), keeping local path arguments over the pipe with **no** `localhost` HTTP fallback, **no** `--server`, **no** `zerorgb login`, and **no** `cli.toml`. `crates/zerorgb-http` serves the Phase 3 web UI and external integrations.
+2. **No backward-compatibility shims**: No fallback for legacy absolute media paths on HTTP; no migration of secrets from `config.json` (users re-enter HTTP token / MQTT password; documented in the changeset); `/v1/events` WS frame format and `HttpError` shape update directly without compat flags.
+3. **JSON import validation over HTTP**: All paths inside JSON imported over HTTP (`config`, `profiles`, `canvases`, `designs`, `widgets`) are validated at import time to accept only server-managed asset refs, since `apply_profile` later executes server-side and skips HTTP `validate::check_command`.
+4. **Assets & paths**: Phase 2 adds `DELETE /v1/assets/{*id}` (no automatic GC yet); `list_design_templates` returns relative/asset refs rather than host paths; the remote web UI hides `config_dir` / `log_dir` paths; `zerorgbd` rejects disabling HTTP (`enabled: false`) when requested over HTTP.
+5. **Power & display-off**: Sleep/resume (`logind` / `WM_POWERBROADCAST`) moves into `zerorgb-service`. Display-off lighting moves into `zerorgb-service` behind `DisplayPowerWatcher` (desktop keeps current impl; `zerorgbd` polls `/sys/class/drm/card*-*/dpms` every 1–2 s on Linux and uses `GUID_CONSOLE_DISPLAY_STATE` via the Windows service control handler on Windows; when no display is connected, `PlatformCapabilities` reports it unsupported and UI hides the option).
+6. **Screen & audio capture features**: `ashpd`, `gstreamer*`, `pulseaudio`, and `x11rb` capture support in `zerorgb-runtime` become Cargo features, and `PlatformCapabilities` also probes runtime availability (display / PulseAudio present).
