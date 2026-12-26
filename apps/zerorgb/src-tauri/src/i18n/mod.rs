@@ -132,7 +132,7 @@ mod tests {
     fn tmp(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!(
             "zerorgb-i18n-{name}-{}",
-            crate::profiles::store::now_ms()
+            zerorgb_service::profiles::store::now_ms()
         ));
         std::fs::create_dir_all(&d).unwrap();
         d

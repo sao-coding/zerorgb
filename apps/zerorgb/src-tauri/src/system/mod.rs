@@ -266,7 +266,7 @@ pub fn shutdown_services(app: &AppHandle) {
         if let Some(o) = &state.openrgb {
             o.shutdown();
         }
-        state.auto_profile.shutdown();
+        state.service.shutdown();
         if let Some(rt) = &state.runtime {
             rt.shutdown();
         }

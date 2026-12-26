@@ -1,10 +1,9 @@
+use crate::state::AppState;
 use base64::Engine as _;
-use tauri::{AppHandle, State};
+use tauri::State;
 use zerorgb_api::{ApiError, Command, ControlPlane, ErrorCode, Origin, Query, Response};
 use zerorgb_core::display::{DisplayMode, FitMode};
-
-use crate::profiles::{affected_devices, emit_device_states};
-use crate::state::AppState;
+use zerorgb_service::affected_devices;
 
 /// Maximum file size allowed for client-side media preview (32 MiB).
 const MAX_MEDIA_PREVIEW_BYTES: u64 = 32 * 1024 * 1024;
@@ -15,11 +14,7 @@ pub fn query(state: State<'_, AppState>, q: Query) -> Result<Response, ApiError>
 }
 
 #[tauri::command]
-pub fn execute(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    mut cmd: Command,
-) -> Result<(), ApiError> {
+pub fn execute(state: State<'_, AppState>, mut cmd: Command) -> Result<(), ApiError> {
     if let Command::SetDisplay { state, .. } = &mut cmd {
         zerorgb_service::assets::resolve_mode_asset_paths(
             &crate::system::app_paths(),
@@ -31,7 +26,7 @@ pub fn execute(
     let res = rt.execute(cmd, Origin::Ui);
     // The runtime emits `state_changed` on most successes, but not for no-op settings changes
     // and nothing on failure; re-emit the real snapshot so the UI never keeps a stale view.
-    emit_device_states(&app, rt, &devices);
+    state.service.emit_device_states(&devices);
     res
 }
 

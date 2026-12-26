@@ -2,13 +2,24 @@ use std::path::Path;
 
 use tauri::{AppHandle, Url, WebviewWindow};
 
-use super::Capabilities;
+use super::PlatformCapabilities;
 use crate::commands::admin::AutostartMethod;
 
-pub const CAPABILITIES: Capabilities = Capabilities {
+pub const CAPABILITIES: PlatformCapabilities = PlatformCapabilities {
     elevation: true,
     pawnio: true,
     foreground_helper: false,
+    autostart: true,
+    auto_profile: true,
+    app_update: true,
+    region_picker: true,
+    local_file_dialogs: true,
+    open_local_folders: true,
+    tray: true,
+    screen_capture: true,
+    audio_capture: true,
+    // Set dynamically by ProfileService from DisplayPowerWatcher::is_available().
+    display_power_watch: false,
 };
 
 /// How autostart works without administrator rights.

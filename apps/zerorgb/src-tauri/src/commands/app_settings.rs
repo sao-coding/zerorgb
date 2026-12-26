@@ -1,14 +1,13 @@
 //! App preferences kept in `config.json` (saved and recent picker colours) and the config folder.
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, State};
+use tauri::State;
 
 use crate::error::{internal_key, Result};
-use crate::platform::Capabilities;
-use crate::profiles::types::{AutoProfileRule, Onboarding};
 use crate::state::AppState;
 use crate::system::auto_profile::Helper;
 use zerorgb_api::{ApiError, ErrorCode};
+use zerorgb_service::{AutoProfileRule, Onboarding, PlatformCapabilities};
 
 /// Wire shape of the app preferences stored in `config.json`.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -25,7 +24,7 @@ fn dir() -> std::path::PathBuf {
 
 #[tauri::command]
 pub fn get_app_settings(state: State<'_, AppState>) -> AppSettings {
-    let (saved_colors, recent_colors) = state.profiles.colors();
+    let (saved_colors, recent_colors) = state.service.profiles().colors();
     AppSettings {
         version: 1,
         saved_colors,
@@ -40,7 +39,8 @@ pub fn update_app_settings(
     settings: AppSettings,
 ) -> Result<AppSettings> {
     state
-        .profiles
+        .service
+        .profiles()
         .set_colors(&settings.saved_colors, &settings.recent_colors)?;
     Ok(get_app_settings(state))
 }
@@ -91,14 +91,14 @@ pub fn get_onboarding(
     minimized: State<'_, LaunchedMinimized>,
 ) -> OnboardingView {
     OnboardingView {
-        state: state.profiles.onboarding(),
+        state: state.service.profiles().onboarding(),
         minimized: minimized.0,
     }
 }
 
 #[tauri::command]
 pub fn set_onboarding(state: State<'_, AppState>, onboarding: Onboarding) -> Result<()> {
-    state.profiles.set_onboarding(onboarding)
+    state.service.profiles().set_onboarding(onboarding)
 }
 
 /// Auto-profile rules and display-off lighting configuration.
@@ -110,7 +110,7 @@ pub struct AutoProfileConfig {
 
 #[tauri::command]
 pub fn get_auto_profile_config(state: State<'_, AppState>) -> AutoProfileConfig {
-    let (rules, off_on_display_sleep) = state.profiles.auto_profile_config();
+    let (rules, off_on_display_sleep) = state.service.get_auto_profile_config();
     AutoProfileConfig {
         rules,
         off_on_display_sleep,
@@ -119,17 +119,12 @@ pub fn get_auto_profile_config(state: State<'_, AppState>) -> AutoProfileConfig 
 
 #[tauri::command]
 pub fn set_auto_profile_config(
-    app: AppHandle,
     state: State<'_, AppState>,
     config: AutoProfileConfig,
 ) -> Result<AutoProfileConfig> {
     let (rules, off_on_display_sleep) = state
-        .profiles
+        .service
         .set_auto_profile_config(&config.rules, config.off_on_display_sleep)?;
-    if state.runtime.is_some() {
-        state.auto_profile.sync_rules(&app, rules.clone());
-        crate::system::power::set_display_off_enabled(off_on_display_sleep);
-    }
     Ok(AutoProfileConfig {
         rules,
         off_on_display_sleep,
@@ -137,14 +132,14 @@ pub fn set_auto_profile_config(
 }
 
 #[tauri::command]
-pub fn list_running_processes() -> Vec<String> {
-    crate::system::auto_profile::list_running_processes()
+pub fn list_running_processes(state: State<'_, AppState>) -> Vec<String> {
+    state.service.list_running_processes()
 }
 
 /// What this operating system offers; the UI leaves out the rest.
 #[tauri::command]
-pub fn get_platform_capabilities() -> Capabilities {
-    crate::platform::CAPABILITIES
+pub fn get_platform_capabilities(state: State<'_, AppState>) -> PlatformCapabilities {
+    state.service.platform_capabilities()
 }
 
 /// Whether auto-profile rules need an extension of the desktop, which only the user may install.

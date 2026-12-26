@@ -16,12 +16,12 @@ pub struct HttpApiInfo {
 
 fn info(state: &AppState) -> HttpApiInfo {
     HttpApiInfo {
-        config: state.profiles.http_config(),
+        config: state.service.profiles().http_config(),
         status: state
             .http
             .as_ref()
             .map_or(HttpStatus::Disabled, zerorgb_http::HttpServerHandle::status),
-        token: state.profiles.http_token(),
+        token: state.service.profiles().http_token(),
     }
 }
 
@@ -40,12 +40,12 @@ pub fn set_http_api_config(
         .normalized_and_validated()
         .map_err(|e| invalid_key("errors.http.invalidConfig", e.clone()).with_param("detail", e))?;
     if config.enabled {
-        let token = state.profiles.ensure_http_token()?;
+        let token = state.service.profiles().ensure_http_token()?;
         if let Some(h) = &state.http {
             h.set_token(token);
         }
     }
-    state.profiles.set_http_config(&config)?;
+    state.service.profiles().set_http_config(&config)?;
     if let Some(h) = &state.http {
         h.update_config(config);
     }
@@ -56,7 +56,7 @@ pub fn set_http_api_config(
 #[tauri::command]
 pub fn regenerate_http_token(state: State<'_, AppState>) -> Result<String, ApiError> {
     let token = zerorgb_http::generate_token();
-    state.profiles.set_http_token(&token)?;
+    state.service.profiles().set_http_token(&token)?;
     if let Some(h) = &state.http {
         h.set_token(token.clone());
     }

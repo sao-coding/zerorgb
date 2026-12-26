@@ -7,7 +7,7 @@ use crate::state::AppState;
 
 #[tauri::command]
 pub fn get_mqtt_config(state: State<'_, AppState>) -> MqttConfig {
-    state.profiles.mqtt_config()
+    state.service.profiles().mqtt_config()
 }
 
 #[tauri::command]
@@ -18,7 +18,7 @@ pub fn set_mqtt_config(
     let normalized = config
         .normalized_and_validated()
         .map_err(|e| invalid_key("errors.mqtt.invalidConfig", e.clone()).with_param("detail", e))?;
-    state.profiles.set_mqtt_config(&normalized)?;
+    state.service.profiles().set_mqtt_config(&normalized)?;
     if let Some(mqtt) = &state.mqtt {
         mqtt.update_config(normalized.clone());
     }
@@ -69,7 +69,7 @@ pub fn scan_mqtt(
     let normalized = config
         .normalized_and_validated()
         .map_err(|e| invalid_key("errors.mqtt.invalidConfig", e.clone()).with_param("detail", e))?;
-    state.profiles.set_mqtt_config(&normalized)?;
+    state.service.profiles().set_mqtt_config(&normalized)?;
     if let Some(mqtt) = &state.mqtt {
         mqtt.update_config(normalized.clone());
         mqtt.rescan();

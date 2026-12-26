@@ -25,7 +25,7 @@ pub fn i18n_catalog(state: State<'_, AppState>) -> Catalog {
 
 #[tauri::command]
 pub fn i18n_get_locale(state: State<'_, AppState>) -> Option<String> {
-    state.profiles.locale()
+    state.service.profiles().locale()
 }
 
 #[tauri::command]
@@ -42,7 +42,7 @@ pub fn i18n_set_locale(
         .with_param("tag", tag));
     }
     system::set_tray_language(&app, Some(&tag));
-    state.profiles.set_locale(Some(tag))
+    state.service.profiles().set_locale(Some(tag))
 }
 
 /// Relabel the tray for the language the UI resolved (e.g. from the OS) without persisting it.

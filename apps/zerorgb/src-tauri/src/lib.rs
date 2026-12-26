@@ -1,11 +1,8 @@
 mod commands;
 mod error;
-mod http_api;
 mod i18n;
 mod mqtt;
-mod openrgb;
 mod platform;
-mod profiles;
 mod state;
 mod system;
 
@@ -13,16 +10,12 @@ use std::sync::Arc;
 use tauri::{Emitter, Manager, RunEvent};
 use zerorgb_api::ControlPlane;
 use zerorgb_runtime::{Runtime, RuntimeConfig};
+use zerorgb_service::{
+    AppEvent, AvailableUpdatePayload, KeyringWithFileFallback, ProfileService, ProfileStore,
+    SecretStore, StoreSummaryPayload,
+};
 
 use crate::state::AppState;
-
-/// Name of the Tauri event the frontend listens to.
-pub const EVENT_NAME: &str = "zerorgb://event";
-/// Emitted once after the startup check when the plugin store has updates or recommendations:
-/// `{updates, recommendations}`.
-pub const STORE_EVENT: &str = "zerorgb://store";
-/// Emitted when the startup check finds a newer app version (payload: `AvailableUpdate`).
-pub const APP_UPDATE_AVAILABLE_EVENT: &str = "zerorgb://app-update-available";
 
 /// Delay of the startup update checks, so they never compete with device start-up.
 const STARTUP_CHECK_DELAY: std::time::Duration = std::time::Duration::from_secs(8);
@@ -42,13 +35,12 @@ fn spawn_startup_checks(app: tauri::AppHandle) {
                         if let Ok(plugins) = commands::store::loaded_plugins(&rt) {
                             let view = store.view(&loaded, &plugins, &rt.present_endpoints());
                             if !view.updates.is_empty() || !view.recommendations.is_empty() {
-                                let _ = app.emit(
-                                    STORE_EVENT,
-                                    serde_json::json!({
-                                        "updates": view.updates.len(),
-                                        "recommendations": view.recommendations.len(),
-                                    }),
-                                );
+                                app.state::<AppState>().service.emit(AppEvent::StoreUpdates(
+                                    StoreSummaryPayload {
+                                        updates: view.updates.len(),
+                                        recommendations: view.recommendations.len(),
+                                    },
+                                ));
                             }
                         }
                     }
@@ -60,9 +52,18 @@ fn spawn_startup_checks(app: tauri::AppHandle) {
         if settings.auto_check_app_updates && commands::app_update::is_configured(&app) {
             match commands::app_update::check(&app).await {
                 Ok(Some(update)) => {
-                    let skipped = app.state::<AppState>().profiles.skipped_update_version();
+                    let st = app.state::<AppState>();
+                    let skipped = st.service.profiles().skipped_update_version();
                     if skipped.as_deref() != Some(update.version.as_str()) {
-                        let _ = app.emit(APP_UPDATE_AVAILABLE_EVENT, update);
+                        st.service
+                            .emit(AppEvent::AppUpdateAvailable(AvailableUpdatePayload {
+                                version: update.version,
+                                current_version: update.current_version,
+                                notes: update.notes,
+                                date: update.date,
+                                release_url: update.release_url,
+                                downloaded: update.downloaded,
+                            }));
                     }
                 }
                 Ok(None) => {}
@@ -94,15 +95,12 @@ pub fn run() {
     let minimized = std::env::args().any(|a| a == "--minimized");
 
     let paths = system::app_paths();
-    let initial_profiles = profiles::store::ProfileStore::load(Some(paths.config_file()));
+    let secrets: Arc<dyn SecretStore> = Arc::new(KeyringWithFileFallback::from_paths(&paths));
+    let initial_profiles = Arc::new(ProfileStore::from_paths(&paths, secrets));
     let elevated = system::admin::is_elevated();
-    tracing::info!(
-        elevated,
-        run_as_admin = initial_profiles.run_as_admin(),
-        minimized,
-        "startup privilege check"
-    );
-    if initial_profiles.run_as_admin() && !elevated {
+    let run_as_admin = platform::CAPABILITIES.elevation && initial_profiles.run_as_admin();
+    tracing::info!(elevated, run_as_admin, minimized, "startup privilege check");
+    if run_as_admin && !elevated {
         tracing::info!("run_as_admin is enabled and process is not elevated; relaunching as admin");
         match system::admin::relaunch_as_admin() {
             Ok(()) => {
@@ -241,93 +239,38 @@ pub fn run() {
             let exe_plugins_dir = std::env::current_exe()
                 .ok()
                 .and_then(|p| p.parent().map(|d| d.join("plugins")));
-            let (runtime, startup_error) = match Runtime::start(
-                RuntimeConfig::from_paths(&paths).with_exe_plugins_dir(),
-            ) {
-                Ok(rt) => (Some(rt), None),
-                Err(e) => {
-                    tracing::error!("runtime failed to start: {e:#}");
-                    (None, Some(format!("{e:#}")))
-                }
-            };
-
-            let profiles = profiles::store::ProfileStore::load(Some(paths.config_file()));
-            let (auto_rules, off_on_display_sleep) = profiles.auto_profile_config();
-            let auto_profile = system::auto_profile::AutoProfileManager::new();
-
-            if let Some(rt) = &runtime {
-                system::power::spawn_power_listener(rt.clone(), off_on_display_sleep);
-
-                let cp: Arc<dyn ControlPlane> = rt.clone();
-                tauri::async_runtime::spawn(async move {
-                    if let Err(e) = zerorgb_pipe::serve(cp, zerorgb_api::wire::PIPE_NAME).await {
-                        tracing::error!("pipe server stopped: {e}");
+            let (runtime, startup_error) =
+                match Runtime::start(RuntimeConfig::from_paths(&paths).with_exe_plugins_dir()) {
+                    Ok(rt) => (Some(rt), None),
+                    Err(e) => {
+                        tracing::error!("runtime failed to start: {e:#}");
+                        (None, Some(format!("{e:#}")))
                     }
-                });
+                };
 
-                // Debounced (500 ms trailing) auto-save writer for config.json.
-                let autosave_notify = Arc::new(tokio::sync::Notify::new());
-                {
-                    let handle = app.handle().clone();
-                    let notify = Arc::clone(&autosave_notify);
-                    tauri::async_runtime::spawn(async move {
-                        loop {
-                            notify.notified().await;
-                            loop {
-                                tokio::select! {
-                                    () = tokio::time::sleep(std::time::Duration::from_millis(500)) => break,
-                                    () = notify.notified() => {}
-                                }
-                            }
-                            if let Some(st) = handle.try_state::<AppState>() {
-                                if let Err(e) = st.profiles.flush() {
-                                    tracing::warn!("profile auto-save failed: {}", e.message);
-                                }
-                            }
-                        }
-                    });
-                }
+            let profiles = Arc::clone(&initial_profiles);
+            let service = tauri::async_runtime::block_on(async {
+                ProfileService::start(
+                    paths.clone(),
+                    runtime.clone(),
+                    startup_error.clone(),
+                    Arc::clone(&profiles),
+                    Arc::new(system::auto_profile::DesktopForegroundWatcher),
+                    Arc::new(system::power::DesktopDisplayPowerWatcher::default()),
+                    platform::CAPABILITIES,
+                )
+            });
 
-                // Forward runtime events to the frontend (emit is a no-op without listeners).
-                let mut rx = rt.subscribe();
+            {
+                let mut rx = service.subscribe_events();
                 let handle = app.handle().clone();
                 tauri::async_runtime::spawn(async move {
                     use tokio::sync::broadcast::error::RecvError;
                     loop {
                         match rx.recv().await {
                             Ok(ev) => {
-                                if let Some(st) = handle.try_state::<AppState>() {
-                                    if let Some(rt) = &st.runtime {
-                                        let (outcome, emit_dev) =
-                                            profiles::apply::handle_runtime_event(
-                                                rt,
-                                                &st.profiles,
-                                                &st.auto_profile,
-                                                &st.apply_depth,
-                                                &ev,
-                                            );
-                                        if let Some(dev_id) = emit_dev {
-                                            profiles::emit_device_states(
-                                                &handle,
-                                                rt,
-                                                std::slice::from_ref(&dev_id),
-                                            );
-                                        }
-                                        if let profiles::apply::EventSyncOutcome::ProfilesChanged {
-                                            schedule_autosave,
-                                        } = outcome
-                                        {
-                                            if schedule_autosave {
-                                                autosave_notify.notify_one();
-                                            }
-                                            let _ = handle.emit(
-                                                commands::profiles::PROFILES_EVENT,
-                                                st.profiles.changed_payload(),
-                                            );
-                                        }
-                                    }
-                                }
-                                let _ = handle.emit(EVENT_NAME, ev);
+                                let (name, payload) = ev.to_tauri_event();
+                                let _ = handle.emit(name, payload);
                             }
                             Err(RecvError::Lagged(_)) => {}
                             Err(RecvError::Closed) => break,
@@ -335,8 +278,19 @@ pub fn run() {
                     }
                 });
             }
-            let profiles = initial_profiles;
-            if system::admin::is_elevated() && profiles.run_as_admin() {
+
+            if let Some(rt) = &runtime {
+                let cp: Arc<dyn ControlPlane> = rt.clone();
+                tauri::async_runtime::spawn(async move {
+                    if let Err(e) = zerorgb_pipe::serve(cp, zerorgb_api::wire::PIPE_NAME).await {
+                        tracing::error!("pipe server stopped: {e}");
+                    }
+                });
+            }
+            if system::admin::is_elevated()
+                && platform::CAPABILITIES.elevation
+                && profiles.run_as_admin()
+            {
                 use tauri_plugin_autostart::ManagerExt;
                 let mgr = app.autolaunch();
                 if mgr.is_enabled().unwrap_or(false) && !system::admin::schtasks_exists() {
@@ -355,13 +309,13 @@ pub fn run() {
             let locale = profiles.locale();
             let mqtt_cfg = profiles.mqtt_config();
             let mqtt = runtime.as_ref().map(|rt| {
-                let handle = app.handle().clone();
-                let handle_disc = app.handle().clone();
+                let tx_status = service.event_sender().clone();
+                let tx_disc = service.event_sender().clone();
                 let on_status: zerorgb_mqtt::StatusCallback = Arc::new(move |st| {
-                    let _ = handle.emit(mqtt::MQTT_STATUS_EVENT, st);
+                    let _ = tx_status.send(AppEvent::MqttStatus(st));
                 });
                 let on_disc: zerorgb_mqtt::DiscoveredCallback = Arc::new(move |list| {
-                    let _ = handle_disc.emit(mqtt::MQTT_DISCOVERED_EVENT, list);
+                    let _ = tx_disc.send(AppEvent::MqttDiscovered(list));
                 });
                 let cp: Arc<dyn ControlPlane> = rt.clone();
                 let host: Arc<dyn zerorgb_mqtt::DriverHost> =
@@ -375,9 +329,9 @@ pub fn run() {
                         Some(on_disc),
                     )
                 });
-                let handle_broker = app.handle().clone();
+                let tx_broker = service.event_sender().clone();
                 mgr.on_broker_change(Arc::new(move |st| {
-                    let _ = handle_broker.emit(mqtt::MQTT_BROKER_EVENT, st);
+                    let _ = tx_broker.send(AppEvent::MqttBroker(st));
                 }));
                 mgr
             });
@@ -391,13 +345,12 @@ pub fn run() {
                 } else {
                     profiles.http_token().unwrap_or_default()
                 };
-                let handle = app.handle().clone();
+                let tx_status = service.event_sender().clone();
                 let on_status: zerorgb_http::StatusCallback = Arc::new(move |st| {
-                    let _ = handle.emit(http_api::HTTP_STATUS_EVENT, st);
+                    let _ = tx_status.send(AppEvent::HttpStatus(st));
                 });
                 let cp: Arc<dyn ControlPlane> = rt.clone();
-                let provider: Arc<dyn zerorgb_http::ProfileProvider> =
-                    Arc::new(http_api::AppProfiles(app.handle().clone()));
+                let provider: Arc<dyn zerorgb_http::ProfileProvider> = service.clone();
                 let info = zerorgb_http::ServerInfo::detect(env!("CARGO_PKG_VERSION"));
                 tauri::async_runtime::block_on(async move {
                     zerorgb_http::HttpServerHandle::start(
@@ -412,17 +365,16 @@ pub fn run() {
             });
             let openrgb_cfg = profiles.openrgb_config();
             let openrgb = runtime.as_ref().map(|rt| {
-                let h_status = app.handle().clone();
-                let h_clients = app.handle().clone();
+                let tx_status = service.event_sender().clone();
+                let tx_clients = service.event_sender().clone();
                 let on_status: zerorgb_openrgb::StatusCallback = Arc::new(move |st| {
-                    let _ = h_status.emit(openrgb::OPENRGB_STATUS_EVENT, st);
+                    let _ = tx_status.send(AppEvent::OpenRgbStatus(st));
                 });
                 let on_clients: zerorgb_openrgb::ClientsCallback = Arc::new(move |list| {
-                    let _ = h_clients.emit(openrgb::OPENRGB_CLIENTS_EVENT, list);
+                    let _ = tx_clients.send(AppEvent::OpenRgbClients(list));
                 });
                 let cp: Arc<dyn ControlPlane> = rt.clone();
-                let provider: Arc<dyn zerorgb_openrgb::ProfileProvider> =
-                    Arc::new(openrgb::AppProfiles(app.handle().clone()));
+                let provider: Arc<dyn zerorgb_openrgb::ProfileProvider> = service.clone();
                 tauri::async_runtime::block_on(async move {
                     zerorgb_openrgb::OpenRgbServerHandle::start(
                         openrgb_cfg,
@@ -457,21 +409,14 @@ pub fn run() {
                 ),
             )));
             app.manage(commands::app_update::AppUpdateState::default());
-            let has_runtime = runtime.is_some();
             app.manage(AppState {
                 runtime,
                 startup_error,
-                profiles,
-                auto_profile: auto_profile.clone(),
+                service,
                 mqtt,
                 http,
                 openrgb,
-                apply_depth: std::sync::atomic::AtomicUsize::new(0),
             });
-
-            if has_runtime {
-                auto_profile.sync_rules(app.handle(), auto_rules);
-            }
 
             system::build_tray(app, locale.as_deref())?;
             platform::quit_on_signals(app.handle());
@@ -490,7 +435,7 @@ pub fn run() {
             }
             RunEvent::Exit => {
                 if let Some(st) = app.try_state::<AppState>() {
-                    let _ = st.profiles.flush();
+                    let _ = st.service.profiles().flush();
                 }
                 system::shutdown_services(app);
             }

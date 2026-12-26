@@ -6,13 +6,24 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use gtk::prelude::*;
 use tauri::{AppHandle, Manager, Url, WebviewWindow};
 
-use super::Capabilities;
+use super::PlatformCapabilities;
 use crate::commands::admin::AutostartMethod;
 
-pub const CAPABILITIES: Capabilities = Capabilities {
+pub const CAPABILITIES: PlatformCapabilities = PlatformCapabilities {
     elevation: false,
     pawnio: false,
     foreground_helper: true,
+    autostart: true,
+    auto_profile: true,
+    app_update: true,
+    region_picker: true,
+    local_file_dialogs: true,
+    open_local_folders: true,
+    tray: true,
+    screen_capture: true,
+    audio_capture: true,
+    // Set dynamically by ProfileService from DisplayPowerWatcher::is_available().
+    display_power_watch: false,
 };
 
 pub const AUTOSTART_METHOD: AutostartMethod = AutostartMethod::DesktopEntry;
@@ -45,7 +56,7 @@ pub fn restart(app: &AppHandle) -> ! {
     let handle = app.clone();
     let on_main = app.run_on_main_thread(move || {
         if let Some(st) = handle.try_state::<crate::state::AppState>() {
-            let _ = st.profiles.flush();
+            let _ = st.service.profiles().flush();
         }
         handle.cleanup_before_exit();
         let mut command = system_command(&binary);

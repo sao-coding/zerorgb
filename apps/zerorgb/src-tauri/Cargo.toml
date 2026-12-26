@@ -24,7 +24,6 @@ zerorgb-openrgb.workspace = true
 zerorgb-store.workspace = true
 zerorgb-service.workspace = true
 zerorgb-plugin-host.workspace = true
-keyring.workspace = true
 # Not a workspace dependency: the bundler would miss `tray-icon` and leave the tray library out of
 # the AppImage.
 tauri = { version = "2.13", features = ["tray-icon"] }

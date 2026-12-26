@@ -35,7 +35,7 @@ pub struct InstallPawnioResult {
 
 fn current_status(app: &AppHandle, state: &AppState) -> AdminAutostartStatus {
     let is_elevated = admin::is_elevated();
-    let run_as_admin = state.profiles.run_as_admin();
+    let run_as_admin = platform::CAPABILITIES.elevation && state.service.profiles().run_as_admin();
     let has_task = admin::schtasks_exists();
     let has_registry = app.autolaunch().is_enabled().unwrap_or(false);
     let autostart_method = if has_task {
@@ -96,7 +96,7 @@ pub fn set_run_as_admin(
     enabled: bool,
 ) -> Result<AdminAutostartStatus> {
     let was_autostart = admin::schtasks_exists() || app.autolaunch().is_enabled().unwrap_or(false);
-    state.profiles.set_run_as_admin(enabled)?;
+    state.service.profiles().set_run_as_admin(enabled)?;
 
     if was_autostart {
         if enabled {
@@ -129,7 +129,7 @@ pub fn set_autostart(
     enabled: bool,
 ) -> Result<AdminAutostartStatus> {
     if enabled {
-        if state.profiles.run_as_admin() {
+        if platform::CAPABILITIES.elevation && state.service.profiles().run_as_admin() {
             let exe = std::env::current_exe().map_err(|e| {
                 internal_key(
                     "errors.autostart.taskCreateFailed",

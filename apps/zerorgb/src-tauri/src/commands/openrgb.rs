@@ -15,7 +15,7 @@ pub struct OpenRgbInfo {
 
 fn info(state: &AppState) -> OpenRgbInfo {
     OpenRgbInfo {
-        config: state.profiles.openrgb_config(),
+        config: state.service.profiles().openrgb_config(),
         status: state.openrgb.as_ref().map_or(
             OpenRgbStatus::Disabled,
             zerorgb_openrgb::OpenRgbServerHandle::status,
@@ -41,7 +41,7 @@ pub fn set_openrgb_server_config(
     let config = config.normalized_and_validated().map_err(|e| {
         invalid_key("errors.openrgb.invalidConfig", e.clone()).with_param("detail", e)
     })?;
-    state.profiles.set_openrgb_config(&config)?;
+    state.service.profiles().set_openrgb_config(&config)?;
     if let Some(h) = &state.openrgb {
         h.update_config(config);
     }
