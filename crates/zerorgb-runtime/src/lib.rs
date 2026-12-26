@@ -738,6 +738,126 @@ impl Drop for Runtime {
     }
 }
 
+fn is_sensor_key_like(s: &str) -> bool {
+    let t = s.trim();
+    if t.is_empty() || t.starts_with('#') || t.chars().any(char::is_whitespace) {
+        return false;
+    }
+    let Some((ns, field)) = t.split_once(':') else {
+        return false;
+    };
+    !ns.is_empty()
+        && !field.is_empty()
+        && !ns.eq_ignore_ascii_case("http")
+        && !ns.eq_ignore_ascii_case("https")
+        && !ns.eq_ignore_ascii_case("data")
+        && !ns.eq_ignore_ascii_case("file")
+}
+
+fn collect_display_sensors(mode: &zerorgb_core::display::DisplayMode, out: &mut HashSet<String>) {
+    use zerorgb_core::display::{
+        default_panel_sensors, CanvasLayerKind, DisplayMode, PanelWidgetKind,
+    };
+
+    match mode {
+        DisplayMode::Off | DisplayMode::Color { .. } | DisplayMode::Media { .. } => {}
+        DisplayMode::Gauge { sensor, .. } => {
+            if !sensor.trim().is_empty() {
+                out.insert(sensor.clone());
+            }
+        }
+        DisplayMode::Panel {
+            sensors, widgets, ..
+        } => {
+            if widgets.is_empty() {
+                if sensors.is_empty() {
+                    out.extend(default_panel_sensors());
+                } else {
+                    out.extend(sensors.iter().filter(|s| !s.trim().is_empty()).cloned());
+                }
+            } else {
+                for w in widgets {
+                    if w.kind != PanelWidgetKind::Clock && !w.sensor.trim().is_empty() {
+                        out.insert(w.sensor.clone());
+                    }
+                }
+            }
+        }
+        DisplayMode::Canvas { layers, .. } => {
+            for layer in layers {
+                if !layer.visible {
+                    continue;
+                }
+                match &layer.kind {
+                    CanvasLayerKind::Sensor { sensor, .. } => {
+                        if !sensor.trim().is_empty() {
+                            out.insert(sensor.clone());
+                        }
+                    }
+                    CanvasLayerKind::Ring { source, .. }
+                    | CanvasLayerKind::Bar { source, .. }
+                    | CanvasLayerKind::Value { source, .. } => {
+                        if !source.sensor.trim().is_empty() {
+                            out.insert(source.sensor.clone());
+                        }
+                    }
+                    CanvasLayerKind::Html { widget, params, .. } => {
+                        if let Ok(pkg) = display::load_widget_pkg(widget) {
+                            out.extend(zerorgb_html::widget_referenced_sensors(&pkg, params));
+                        } else {
+                            for v in params.values() {
+                                if let Some(s) = v.as_str() {
+                                    if is_sensor_key_like(s) {
+                                        out.insert(s.trim().to_owned());
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    CanvasLayerKind::Image { .. }
+                    | CanvasLayerKind::Text { .. }
+                    | CanvasLayerKind::Clock { .. }
+                    | CanvasLayerKind::Date { .. } => {}
+                }
+            }
+        }
+    }
+}
+
+fn collect_wanted_sensors(
+    devices: &BTreeMap<DeviceId, DeviceEntry>,
+    state: &StateStore,
+) -> HashSet<String> {
+    let mut wanted = HashSet::new();
+    for entry in devices.values() {
+        let dev = &entry.info.id;
+        for d in &entry.info.displays {
+            if let (Some(ds), _) = state.effective_design(dev, d) {
+                collect_display_sensors(&ds.mode, &mut wanted);
+            }
+        }
+        for f in &entry.info.fans {
+            if let (FanPolicy::Curve(curve), _) = state.effective_fan(dev, &f.id) {
+                if !curve.sensor.trim().is_empty() {
+                    wanted.insert(curve.sensor);
+                }
+            }
+        }
+        for z in &entry.info.zones {
+            if let (LightingMode::Effect { params, .. }, _) = state.effective_zone(dev, &z.id) {
+                for v in params.values.values() {
+                    if let Some(s) = v.as_str() {
+                        if is_sensor_key_like(s) {
+                            wanted.insert(s.trim().to_owned());
+                        }
+                    }
+                }
+            }
+        }
+    }
+    wanted
+}
+
 fn not_found(what: impl Into<String>) -> ApiError {
     let msg = what.into();
     ApiError::with_key(ErrorCode::NotFound, "errors.code.not_found", msg.clone())
@@ -798,6 +918,7 @@ impl Inner {
         state: &StateStore,
         ids: &[DeviceId],
     ) {
+        self.sync_wanted_sensors(devices, state);
         for id in ids {
             if let Some(e) = devices.get(id) {
                 let _ = e.tx.send(WorkerCmd::Apply(state.desired(&e.info)));
@@ -805,6 +926,11 @@ impl Inner {
                 self.emit(Event::StateChanged(snap));
             }
         }
+    }
+
+    fn sync_wanted_sensors(&self, devices: &BTreeMap<DeviceId, DeviceEntry>, state: &StateStore) {
+        self.sensors
+            .set_wanted_keys(collect_wanted_sensors(devices, state));
     }
 
     fn snapshot_of(&self, id: &DeviceId) -> Option<DeviceSnapshot> {
@@ -824,6 +950,7 @@ impl Inner {
                     tracing::error!("{id}: worker thread panicked");
                 }
             }
+            self.sync_wanted_sensors(&self.devices.read(), &self.state.lock());
             tracing::info!("{id}: removed");
             self.emit(Event::DeviceRemoved { id: id.clone() });
         }
@@ -2128,6 +2255,7 @@ impl Manager {
         );
         let paths: Vec<&str> = endpoints.iter().map(|e| e.path.as_str()).collect();
         tracing::info!("{id}: added ({})", paths.join(", "));
+        inner.sync_wanted_sensors(&devices, &state);
         inner.emit(Event::DeviceAdded(snap));
         true
     }
@@ -2275,6 +2403,7 @@ impl Manager {
                             read_state,
                         },
                     );
+                    inner.sync_wanted_sensors(&devices, &state);
                     drop(state);
                     drop(devices);
                     match (hot_plug, i) {

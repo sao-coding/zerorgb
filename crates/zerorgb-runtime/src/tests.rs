@@ -3878,3 +3878,207 @@ mod two_layer_tests {
         let _ = std::fs::remove_dir_all(state_path.parent().unwrap());
     }
 }
+
+struct OptionalPowerSensor {
+    wanted: Arc<Mutex<HashSet<String>>>,
+}
+
+impl zerorgb_core::sensor::SensorSource for OptionalPowerSensor {
+    fn id(&self) -> &'static str {
+        "nvml"
+    }
+
+    fn optional_keys(&self) -> Vec<String> {
+        vec!["gpu0:power".into()]
+    }
+
+    fn set_wanted_keys(&mut self, wanted: &HashSet<String>) {
+        *self.wanted.lock() = wanted.clone();
+    }
+
+    fn poll(&mut self, out: &mut zerorgb_core::sensor::SensorSnapshot) {
+        let now = Instant::now();
+        out.readings.insert(
+            "gpu0:temp".into(),
+            zerorgb_core::sensor::SensorReading {
+                value: 45.0,
+                unit: zerorgb_core::sensor::SensorUnit::Celsius,
+                at: now,
+            },
+        );
+        if self.wanted.lock().contains("gpu0:power") {
+            out.readings.insert(
+                "gpu0:power".into(),
+                zerorgb_core::sensor::SensorReading {
+                    value: 150.0,
+                    unit: zerorgb_core::sensor::SensorUnit::Watts,
+                    at: now,
+                },
+            );
+        }
+    }
+}
+
+#[test]
+fn wanted_sensors_track_active_displays_html_widgets_and_fan_curves() {
+    let backend = Arc::new(FakeBackend::default());
+    backend.plug("a");
+    let log = Arc::new(Mutex::new(Log::default()));
+    let factory = Arc::new(FakeFactory {
+        log,
+        creates: AtomicUsize::new(0),
+        keepalive_ms: None,
+        stable: None,
+        legacy: vec![],
+    });
+    let state_path = temp_state_path("wanted-sensors");
+    let config = RuntimeConfig {
+        plugin_dirs: vec![],
+        state_path: state_path.clone(),
+        enable_hidapi: false,
+        enable_usb: false,
+        enable_gpu_i2c: false,
+        enable_smbus_ram: false,
+        enable_serial: false,
+        enable_virtual_demo: false,
+    };
+    let seen_wanted = Arc::new(Mutex::new(HashSet::new()));
+    let rt = Runtime::start_with_sensors(
+        config,
+        vec![backend as Arc<dyn HidBackend>],
+        vec![],
+        vec![factory],
+        vec![],
+        vec![Box::new(OptionalPowerSensor {
+            wanted: Arc::clone(&seen_wanted),
+        })],
+    )
+    .unwrap();
+    wait_until("device", Duration::from_secs(5), || devices(&rt).len() == 1);
+
+    // At startup, no display or fan curve wants gpu0:power.
+    wait_until("initial sensor poll", Duration::from_secs(5), || {
+        rt.sensors().snapshot().readings.contains_key("gpu0:temp")
+    });
+    assert!(!rt.sensors().wanted_keys().contains("gpu0:power"));
+    assert!(!rt.sensors().snapshot().readings.contains_key("gpu0:power"));
+
+    // HTML widget layer referencing gpu0:power -> gpu0:power becomes wanted and starts publishing.
+    let mut power_params = serde_json::Map::new();
+    power_params.insert(
+        "sensor".into(),
+        serde_json::Value::String("gpu0:power".into()),
+    );
+    let html_power = DisplayState {
+        mode: DisplayMode::Canvas {
+            background_color: Rgb::BLACK,
+            background: None,
+            layers: vec![zerorgb_core::display::CanvasLayer {
+                id: "w1".into(),
+                kind: zerorgb_core::display::CanvasLayerKind::Html {
+                    widget: "stat-card".into(),
+                    version: None,
+                    params: power_params,
+                },
+                x: 0.0,
+                y: 0.0,
+                w: 160.0,
+                h: 90.0,
+                rotation: 0.0,
+                opacity: 1.0,
+                visible: true,
+                locked: false,
+            }],
+        },
+        brightness: 80,
+        rotation: 0,
+        hardware_layers: None,
+    };
+    rt.execute(
+        Command::SetDisplay {
+            device: dev_id("a"),
+            display: "lcd".into(),
+            state: html_power,
+            ttl_secs: None,
+        },
+        Origin::Ui,
+    )
+    .unwrap();
+    wait_until(
+        "html widget enables gpu0:power",
+        Duration::from_secs(5),
+        || {
+            seen_wanted.lock().contains("gpu0:power")
+                && rt.sensors().snapshot().readings.contains_key("gpu0:power")
+        },
+    );
+
+    // Switching the LCD to Off removes gpu0:power demand.
+    rt.execute(
+        Command::SetDisplay {
+            device: dev_id("a"),
+            display: "lcd".into(),
+            state: DisplayState {
+                mode: DisplayMode::Off,
+                brightness: 80,
+                rotation: 0,
+                hardware_layers: None,
+            },
+            ttl_secs: None,
+        },
+        Origin::Ui,
+    )
+    .unwrap();
+    wait_until(
+        "display off clears gpu0:power",
+        Duration::from_secs(5),
+        || {
+            !rt.sensors().wanted_keys().contains("gpu0:power")
+                && !seen_wanted.lock().contains("gpu0:power")
+        },
+    );
+
+    // Fan curve referencing gpu0:power also triggers demand until switched back to Hardware.
+    let curve = FanCurve {
+        sensor: "gpu0:power".into(),
+        points: vec![CurvePoint {
+            temp_c: 50.0,
+            percent: 40,
+        }],
+        fallback_percent: 60,
+        hysteresis_c: 2.0,
+    };
+    rt.execute(
+        Command::SetFanPolicy {
+            device: dev_id("a"),
+            channel: "fan1".into(),
+            policy: FanPolicy::Curve(curve),
+            ttl_secs: None,
+        },
+        Origin::Cli,
+    )
+    .unwrap();
+    wait_until(
+        "fan curve enables gpu0:power",
+        Duration::from_secs(5),
+        || seen_wanted.lock().contains("gpu0:power"),
+    );
+    rt.execute(
+        Command::SetFanPolicy {
+            device: dev_id("a"),
+            channel: "fan1".into(),
+            policy: FanPolicy::Hardware,
+            ttl_secs: None,
+        },
+        Origin::Cli,
+    )
+    .unwrap();
+    wait_until(
+        "hardware fan clears gpu0:power",
+        Duration::from_secs(5),
+        || !seen_wanted.lock().contains("gpu0:power"),
+    );
+
+    rt.shutdown();
+    let _ = std::fs::remove_dir_all(state_path.parent().unwrap());
+}

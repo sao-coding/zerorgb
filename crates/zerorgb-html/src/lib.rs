@@ -18,8 +18,8 @@ pub use examples::{example_widgets, load_example_widget, ExampleWidgetDef};
 pub use image::RgbaImage;
 pub use renderer::{
     analyze_css_animations, apply_round_mask, compute_data_key, encode_rgba_jpeg, encode_rgba_png,
-    flatten_rgba_to_rgb, AnimationPlan, UsedVars, MAX_HTML_FPS, MAX_HTML_OUTPUT_BYTES,
-    MAX_PERIODIC_CYCLE_MS, RENDER_TIMEOUT, TEMPLATE_FUEL_LIMIT,
+    flatten_rgba_to_rgb, widget_referenced_sensors, AnimationPlan, UsedVars, MAX_HTML_FPS,
+    MAX_HTML_OUTPUT_BYTES, MAX_PERIODIC_CYCLE_MS, RENDER_TIMEOUT, TEMPLATE_FUEL_LIMIT,
 };
 #[cfg(feature = "engine")]
 pub use renderer::{preview_html_jpeg, HtmlRenderer};

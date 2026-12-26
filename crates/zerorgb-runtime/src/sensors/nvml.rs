@@ -4,6 +4,7 @@
 //! Keys: `gpu<N>:temp` (°C), `gpu<N>:load` (%), `gpu<N>:fan` (%), `gpu<N>:power` (W).
 
 use libloading::Library;
+use std::collections::HashSet;
 use std::ffi::c_void;
 use std::time::Instant;
 use zerorgb_core::sensor::{SensorReading, SensorSnapshot, SensorSource, SensorUnit};
@@ -49,14 +50,7 @@ impl Drop for NvmlApi {
 
 impl NvmlApi {
     pub(crate) fn load() -> Option<Self> {
-        let lib = [
-            "nvml.dll",
-            r"C:\Program Files\NVIDIA Corporation\NVSMI\nvml.dll",
-            "libnvidia-ml.so.1",
-        ]
-        .iter()
-        // SAFETY: loading NVIDIA's own library; its initializers are benign.
-        .find_map(|n| unsafe { Library::new(*n) }.ok())?;
+        let lib = load_nvml_library()?;
         // SAFETY: symbol signatures match NVML's C API.
         unsafe {
             let init: FnInit = *lib.get(b"nvmlInit_v2\0").ok()?;
@@ -136,6 +130,30 @@ impl NvmlApi {
             }
         }
     }
+
+    #[cfg(any(windows, test))]
+    pub(crate) fn poll_power_only(&self, out: &mut SensorSnapshot, wanted: &HashSet<String>) {
+        let Some(f) = self.power else { return };
+        let at = Instant::now();
+        for (i, &d) in self.devices.iter().enumerate() {
+            let key = gpu_key(i, "power");
+            if !wanted.contains(&key) {
+                continue;
+            }
+            let mut v = 0u32;
+            // SAFETY: valid handle from NVML and valid out pointer.
+            if unsafe { f(d, &raw mut v) } == 0 {
+                out.readings.insert(
+                    key,
+                    SensorReading {
+                        value: v as f32 / 1000.0,
+                        unit: SensorUnit::Watts,
+                        at,
+                    },
+                );
+            }
+        }
+    }
 }
 
 pub(crate) fn gpu_key(index: usize, what: &str) -> String {
@@ -196,5 +214,126 @@ impl SensorSource for NvmlSource {
         }
         let Some(api) = &self.api else { return };
         api.poll(out);
+    }
+}
+
+#[cfg(not(windows))]
+fn load_nvml_library() -> Option<Library> {
+    // SAFETY: loading NVIDIA's own library; its initializers are benign.
+    unsafe { Library::new("libnvidia-ml.so.1") }.ok()
+}
+
+#[cfg(windows)]
+fn load_nvml_library() -> Option<Library> {
+    // Prefer the DriverStore NVML implementation over System32\nvml.dll: NVIDIA's System32 stub
+    // pins itself on nvmlInit_v2(), preventing FreeLibrary from ever unmapping NVML.
+    let mut candidates = Vec::new();
+    if let Some(p) = active_driver_nvml_path() {
+        candidates.push(p);
+    }
+    candidates.push(std::path::PathBuf::from(
+        r"C:\Program Files\NVIDIA Corporation\NVSMI\nvml.dll",
+    ));
+    candidates.push(std::path::PathBuf::from("nvml.dll"));
+    candidates
+        .into_iter()
+        // SAFETY: loading NVIDIA's own library; its initializers are benign.
+        .find_map(|p| unsafe { Library::new(p) }.ok())
+}
+
+#[cfg(any(windows, test))]
+fn resolve_nvlddmkm_nvml_path(
+    image_path: &str,
+    system_root: Option<&std::ffi::OsStr>,
+) -> Option<std::path::PathBuf> {
+    let trimmed = image_path.trim().trim_matches('"');
+    if trimmed.is_empty() {
+        return None;
+    }
+    let resolved = if let Some(rest) = trimmed
+        .strip_prefix(r"\SystemRoot\")
+        .or_else(|| trimmed.strip_prefix(r"\systemroot\"))
+        .or_else(|| {
+            (trimmed.len() > 12 && trimmed[..12].eq_ignore_ascii_case(r"\SystemRoot\"))
+                .then(|| &trimmed[12..])
+        }) {
+        let root = system_root
+            .filter(|s| !s.is_empty())
+            .map_or_else(|| std::path::PathBuf::from(r"C:\Windows"), Into::into);
+        root.join(rest)
+    } else if let Some(rest) = trimmed.strip_prefix(r"\??\") {
+        std::path::PathBuf::from(rest)
+    } else {
+        std::path::PathBuf::from(trimmed)
+    };
+    Some(resolved.parent()?.join("nvml.dll"))
+}
+
+#[cfg(windows)]
+fn active_driver_nvml_path() -> Option<std::path::PathBuf> {
+    #[link(name = "advapi32")]
+    extern "system" {
+        fn RegGetValueW(
+            hkey: isize,
+            lp_sub_key: *const u16,
+            lp_value: *const u16,
+            dw_flags: u32,
+            pdw_type: *mut u32,
+            pv_data: *mut u16,
+            pcb_data: *mut u32,
+        ) -> i32;
+    }
+    const HKEY_LOCAL_MACHINE: isize = -2_147_483_646;
+    const RRF_RT_REG_SZ: u32 = 0x0000_0002;
+    const RRF_RT_REG_EXPAND_SZ: u32 = 0x0000_0004;
+    const RRF_NOEXPAND: u32 = 0x1000_0000;
+
+    let subkey: Vec<u16> = "SYSTEM\\CurrentControlSet\\Services\\nvlddmkm\0"
+        .encode_utf16()
+        .collect();
+    let value: Vec<u16> = "ImagePath\0".encode_utf16().collect();
+    let mut buf = [0u16; 512];
+    let mut bytes = (buf.len() * 2) as u32;
+    // SAFETY: valid HKEY, NUL-terminated UTF-16 strings, and valid output buffer length in bytes.
+    let rc = unsafe {
+        RegGetValueW(
+            HKEY_LOCAL_MACHINE,
+            subkey.as_ptr(),
+            value.as_ptr(),
+            RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ | RRF_NOEXPAND,
+            std::ptr::null_mut(),
+            buf.as_mut_ptr(),
+            &raw mut bytes,
+        )
+    };
+    if rc != 0 {
+        return None;
+    }
+    let words = (bytes as usize / 2).min(buf.len());
+    let raw = String::from_utf16_lossy(&buf[..words])
+        .trim_end_matches('\0')
+        .to_owned();
+    let candidate = resolve_nvlddmkm_nvml_path(&raw, std::env::var_os("SystemRoot").as_deref())?;
+    candidate.is_file().then_some(candidate)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resolves_nvlddmkm_driverstore_nvml_path() {
+        let p = resolve_nvlddmkm_nvml_path(
+            r"\SystemRoot\System32\DriverStore\FileRepository\nv_dispi.inf_amd64_abc\nvlddmkm.sys",
+            Some(std::ffi::OsStr::new(r"C:\Windows")),
+        )
+        .unwrap();
+        assert_eq!(
+            p,
+            std::path::PathBuf::from(
+                r"C:\Windows\System32\DriverStore\FileRepository\nv_dispi.inf_amd64_abc\nvml.dll"
+            )
+        );
+        assert!(resolve_nvlddmkm_nvml_path("", None).is_none());
     }
 }

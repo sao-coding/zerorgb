@@ -219,6 +219,216 @@ pub fn compute_data_key(ctx: &TemplateContext, used: &UsedVars) -> u64 {
     h.finish()
 }
 
+fn is_ident_byte(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || b == b'_'
+}
+
+fn strip_template_comments(src: &str) -> String {
+    let mut out = String::with_capacity(src.len());
+    let mut rest = src;
+    while !rest.is_empty() {
+        let next_jinja = rest.find("{#");
+        let next_html = rest.find("<!--");
+        let (idx, open_len, close_pat) = match (next_jinja, next_html) {
+            (Some(a), Some(b)) if a <= b => (a, 2, "#}"),
+            (Some(_), Some(b)) => (b, 4, "-->"),
+            (Some(a), None) => (a, 2, "#}"),
+            (None, Some(b)) => (b, 4, "-->"),
+            (None, None) => {
+                out.push_str(rest);
+                break;
+            }
+        };
+        out.push_str(&rest[..idx]);
+        let after_open = &rest[idx + open_len..];
+        if let Some(close) = after_open.find(close_pat) {
+            rest = &after_open[close + close_pat.len()..];
+        } else {
+            break;
+        }
+    }
+    out
+}
+
+fn contains_ident(haystack: &str, ident: &str) -> bool {
+    let bytes = haystack.as_bytes();
+    let mut pos = 0;
+    while let Some(rel) = haystack[pos..].find(ident) {
+        let start = pos + rel;
+        let end = start + ident.len();
+        let left_ok = start == 0 || !is_ident_byte(bytes[start - 1]);
+        let right_ok = end == bytes.len() || !is_ident_byte(bytes[end]);
+        if left_ok && right_ok {
+            return true;
+        }
+        pos = start + 1;
+    }
+    false
+}
+
+fn contains_member_access(haystack: &str, obj: &str, field: &str) -> bool {
+    let bytes = haystack.as_bytes();
+    let mut pos = 0;
+    while let Some(rel) = haystack[pos..].find(obj) {
+        let start = pos + rel;
+        let end = start + obj.len();
+        let left_ok = start == 0 || !is_ident_byte(bytes[start - 1]);
+        if left_ok {
+            let after = haystack[end..].trim_start();
+            if let Some(rest) = after.strip_prefix('.') {
+                let r = rest.trim_start();
+                if let Some(tail) = r.strip_prefix(field) {
+                    if tail.as_bytes().first().is_none_or(|&b| !is_ident_byte(b)) {
+                        return true;
+                    }
+                }
+            } else if let Some(rest) = after.strip_prefix('[') {
+                let r = rest.trim_start();
+                let inner = r
+                    .strip_prefix('"')
+                    .and_then(|s| s.strip_prefix(field))
+                    .and_then(|s| s.strip_prefix('"'))
+                    .or_else(|| {
+                        r.strip_prefix('\'')
+                            .and_then(|s| s.strip_prefix(field))
+                            .and_then(|s| s.strip_prefix('\''))
+                    });
+                if let Some(tail) = inner {
+                    if tail.trim_start().starts_with(']') {
+                        return true;
+                    }
+                }
+            }
+        }
+        pos = start + 1;
+    }
+    false
+}
+
+fn looks_like_sensor_key(s: &str) -> bool {
+    if s.is_empty() || s.starts_with('#') || s.chars().any(char::is_whitespace) {
+        return false;
+    }
+    let Some((ns, field)) = s.split_once(':') else {
+        return false;
+    };
+    !ns.is_empty()
+        && !field.is_empty()
+        && !ns.eq_ignore_ascii_case("http")
+        && !ns.eq_ignore_ascii_case("https")
+        && !ns.eq_ignore_ascii_case("data")
+        && !ns.eq_ignore_ascii_case("file")
+}
+
+/// Returns sensor hub keys referenced by an HTML widget package and its layer parameters.
+///
+/// Inspects merged parameter values (for `sensors[params.*]` patterns) and direct template
+/// expressions (`gpu.power`, `sensors["gpu0:power"]`, `sensors.gpu0:power`, etc.) without
+/// starting the out-of-process HTML renderer.
+pub fn widget_referenced_sensors(
+    pkg: &crate::widget::WidgetPackage,
+    layer_params: &serde_json::Map<String, serde_json::Value>,
+) -> Vec<String> {
+    let mut keys = HashSet::new();
+    let merged = pkg.manifest.merged_params(layer_params);
+
+    for p in &pkg.manifest.params {
+        if p.kind == crate::widget::ParamType::Sensor {
+            if let Some(s) = merged.get(&p.key).and_then(serde_json::Value::as_str) {
+                if !s.trim().is_empty() {
+                    keys.insert(s.trim().to_owned());
+                }
+            }
+        }
+    }
+    for v in merged.values() {
+        if let Some(s) = v.as_str() {
+            let t = s.trim();
+            if looks_like_sensor_key(t) {
+                keys.insert(t.to_owned());
+            }
+        }
+    }
+
+    let stripped = strip_template_comments(&pkg.html);
+    const SHORTHANDS: &[(&str, &str, &str)] = &[
+        ("gpu", "temp", "gpu0:temp"),
+        ("gpu", "load", "gpu0:load"),
+        ("gpu", "clock", "gpu0:clock"),
+        ("gpu", "power", "gpu0:power"),
+        ("gpu", "vram", "gpu0:vram"),
+        ("cpu", "temp", "system:cpu.temp"),
+        ("cpu", "load", "system:cpu.load"),
+        ("cpu", "clock", "system:cpu.clock"),
+        ("cpu", "power", "system:cpu.power"),
+        ("ram", "load", "system:ram.load"),
+        ("ram", "used", "system:ram.used_mb"),
+        ("ram", "total", "system:ram.total_mb"),
+        ("net", "up", "system:net.up"),
+        ("net", "down", "system:net.down"),
+    ];
+    for &(obj, field, sensor_key) in SHORTHANDS {
+        if contains_member_access(&stripped, obj, field) {
+            keys.insert(sensor_key.to_owned());
+        }
+    }
+
+    // Handle bare `gpu` alias in template blocks (e.g. `{% set g = gpu %}{{ g.power.value }}`).
+    let mut rest = stripped.as_str();
+    let mut exprs = String::new();
+    while let Some(open) = rest.find("{{") {
+        let after = &rest[open + 2..];
+        if let Some(close) = after.find("}}") {
+            exprs.push_str(&after[..close]);
+            exprs.push(' ');
+            rest = &after[close + 2..];
+        } else {
+            break;
+        }
+    }
+    let mut rest = stripped.as_str();
+    while let Some(open) = rest.find("{%") {
+        let after = &rest[open + 2..];
+        if let Some(close) = after.find("%}") {
+            exprs.push_str(&after[..close]);
+            exprs.push(' ');
+            rest = &after[close + 2..];
+        } else {
+            break;
+        }
+    }
+    if contains_ident(&exprs, "gpu") && exprs.contains(".power") {
+        keys.insert("gpu0:power".to_owned());
+    }
+
+    // Scan for explicit `gpu<N>:<field>` literals (e.g. `sensors["gpu1:power"]`).
+    let bytes = stripped.as_bytes();
+    let mut pos = 0;
+    while let Some(rel) = stripped[pos..].find("gpu") {
+        let start = pos + rel;
+        let left_ok = start == 0 || !is_ident_byte(bytes[start - 1]);
+        if left_ok {
+            let tail = &stripped[start + 3..];
+            let digits_len = tail.bytes().take_while(u8::is_ascii_digit).count();
+            if digits_len > 0 && tail.as_bytes().get(digits_len) == Some(&b':') {
+                let field_start = digits_len + 1;
+                let field_len = tail[field_start..]
+                    .bytes()
+                    .take_while(|b| b.is_ascii_alphanumeric() || *b == b'_' || *b == b'.')
+                    .count();
+                if field_len > 0 {
+                    keys.insert(stripped[start..start + 3 + field_start + field_len].to_owned());
+                }
+            }
+        }
+        pos = start + 3;
+    }
+
+    let mut out: Vec<String> = keys.into_iter().collect();
+    out.sort();
+    out
+}
+
 /// Parses a CSS time value like `"2s"`, `"500ms"`, `"1.5s"` into milliseconds.
 fn parse_css_duration_ms(token: &str) -> Option<u64> {
     let t = token.trim().trim_end_matches([',', ';']);

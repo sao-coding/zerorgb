@@ -828,3 +828,61 @@ fn protocol_frame_roundtrip() {
     assert!(matches!(decoded_resp, RendererResponse::HelloAck { .. }));
     assert_eq!(bin2.len(), 0);
 }
+
+#[test]
+fn widget_referenced_sensors_detects_params_and_gpu_power_without_comments() {
+    use crate::widget::{ParamType, WidgetManifest, WidgetPackage, WidgetParam};
+    use crate::widget_referenced_sensors;
+
+    let stat = load_example_widget("stat-card").unwrap();
+    assert_eq!(
+        widget_referenced_sensors(&stat, &serde_json::Map::new()),
+        vec!["system:ram.load".to_owned()]
+    );
+
+    let mut params = serde_json::Map::new();
+    params.insert(
+        "sensor".into(),
+        serde_json::Value::String("gpu0:power".into()),
+    );
+    assert_eq!(
+        widget_referenced_sensors(&stat, &params),
+        vec!["gpu0:power".to_owned()]
+    );
+
+    let pkg = WidgetPackage {
+        manifest: WidgetManifest {
+            id: "custom".into(),
+            name: "Custom".into(),
+            author: String::new(),
+            version: "1.0.0".into(),
+            fps: None,
+            license: String::new(),
+            default_size: Default::default(),
+            min_size: None,
+            aspect: None,
+            tags: vec![],
+            min_app_version: None,
+            params: vec![WidgetParam {
+                key: "extra".into(),
+                kind: ParamType::Sensor,
+                default: serde_json::Value::String("system:cpu.temp".into()),
+                label: Default::default(),
+                min: None,
+                max: None,
+                step: None,
+            }],
+        },
+        html: "<!-- {{ gpu.temp }} -->{# gpu.load #}<div>{{ gpu.power.value }} {{ sensors['gpu1:power'].value }}</div>".into(),
+        css: String::new(),
+        dir: None,
+    };
+    assert_eq!(
+        widget_referenced_sensors(&pkg, &serde_json::Map::new()),
+        vec![
+            "gpu0:power".to_owned(),
+            "gpu1:power".to_owned(),
+            "system:cpu.temp".to_owned(),
+        ]
+    );
+}

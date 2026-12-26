@@ -1,24 +1,25 @@
 //! NVIDIA GPUs on Windows through `nvapi64.dll` via `nvapi_QueryInterface`, falling back to
 //! NVML only when NvAPI is unavailable, yields no GPUs, or fails to read sensors.
 //!
-//! Keys: `gpu<N>:temp` (°C), `gpu<N>:load` (%), `gpu<N>:fan` (%). Power (`gpu<N>:power`) is
-//! omitted on NvAPI because `ClientPowerTopologyGetStatus` reports percentage of TDP rather than
-//! Watts, and NvAPI has no reliable Watts reading.
+//! Temp (`gpu<N>:temp`), load (`gpu<N>:load`), and fan (`gpu<N>:fan`) always come from NvAPI.
+//! Power (`gpu<N>:power` in Watts) is loaded on demand from NVML only while an active consumer
+//! references a `gpu*:power` key, and unloaded after 30 s without consumers.
 
+use std::collections::HashSet;
 #[cfg(windows)]
 use std::ffi::c_void;
-#[cfg(windows)]
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 #[cfg(windows)]
 use libloading::Library;
+use zerorgb_core::sensor::{SensorKey, SensorSnapshot, SensorSource};
 #[cfg(windows)]
 use zerorgb_core::sensor::{SensorReading, SensorUnit};
-use zerorgb_core::sensor::{SensorSnapshot, SensorSource};
 
 #[cfg(windows)]
 use super::nvml::gpu_key;
 use super::nvml::{gpu_label, NvmlApi};
+use super::{DemandAction, DemandGate};
 
 #[cfg(all(windows, target_pointer_width = "64"))]
 const LIBRARY: &str = "nvapi64.dll";
@@ -56,6 +57,52 @@ const NVAPI_COOLER_TARGET_ALL: u32 = 7;
 
 /// Consecutive failed polls after a working poll before falling back to NVML.
 const MAX_CONSECUTIVE_FAILURES: u32 = 3;
+
+/// Grace period before unloading on-demand NVML once no `gpu*:power` consumer remains.
+pub(crate) const POWER_IDLE_TIMEOUT: Duration = Duration::from_secs(30);
+/// Retry backoff if `NvmlApi::load()` fails while a consumer wants `gpu*:power`.
+#[cfg(windows)]
+const POWER_LOAD_RETRY: Duration = Duration::from_secs(30);
+
+pub(crate) fn is_gpu_power_key(key: &str) -> bool {
+    let Some(rest) = key
+        .strip_prefix("gpu")
+        .and_then(|s| s.strip_suffix(":power"))
+    else {
+        return false;
+    };
+    !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_digit())
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PowerAction {
+    None,
+    LoadAndPoll,
+    PollExisting,
+    Unload,
+}
+
+pub(crate) fn decide_power_action(
+    gate: &mut DemandGate,
+    wanted: bool,
+    is_loaded: bool,
+    can_retry_load: bool,
+    now: Instant,
+) -> PowerAction {
+    match gate.update(wanted, now) {
+        DemandAction::Active => {
+            if is_loaded {
+                PowerAction::PollExisting
+            } else if can_retry_load {
+                PowerAction::LoadAndPoll
+            } else {
+                PowerAction::None
+            }
+        }
+        DemandAction::Unload if is_loaded => PowerAction::Unload,
+        DemandAction::Idle | DemandAction::Grace | DemandAction::Unload => PowerAction::None,
+    }
+}
 
 const fn make_nvapi_version<T>(ver: u32) -> u32 {
     (ver << 16) | (std::mem::size_of::<T>() as u32)
@@ -474,12 +521,24 @@ enum Backend {
 
 pub struct NvapiSource {
     backend: Backend,
+    wanted_power_keys: HashSet<SensorKey>,
+    power_demand: DemandGate,
+    #[cfg(windows)]
+    power_nvml: Option<NvmlApi>,
+    #[cfg(windows)]
+    next_power_load_try: Option<Instant>,
 }
 
 impl NvapiSource {
     pub fn new() -> Self {
         Self {
             backend: Backend::Uninitialized,
+            wanted_power_keys: HashSet::new(),
+            power_demand: DemandGate::new(POWER_IDLE_TIMEOUT),
+            #[cfg(windows)]
+            power_nvml: None,
+            #[cfg(windows)]
+            next_power_load_try: None,
         }
     }
 
@@ -533,6 +592,105 @@ impl NvapiSource {
             }
         }
     }
+
+    #[cfg(windows)]
+    fn poll_power_on_demand(&mut self, out: &mut SensorSnapshot, now: Instant) {
+        let wanted = !self.wanted_power_keys.is_empty();
+        let can_retry = self.next_power_load_try.is_none_or(|t| now >= t);
+        match decide_power_action(
+            &mut self.power_demand,
+            wanted,
+            self.power_nvml.is_some(),
+            can_retry,
+            now,
+        ) {
+            PowerAction::None => {
+                if !wanted && self.power_nvml.is_none() {
+                    self.next_power_load_try = None;
+                }
+            }
+            PowerAction::LoadAndPoll => {
+                if let Some(nvml) = NvmlApi::load() {
+                    tracing::info!(
+                        "NVML loaded on demand for gpu*:power ({} GPU(s))",
+                        nvml.gpu_count()
+                    );
+                    nvml.poll_power_only(out, &self.wanted_power_keys);
+                    self.power_nvml = Some(nvml);
+                    self.next_power_load_try = None;
+                } else {
+                    tracing::debug!("NVML unavailable for on-demand gpu*:power");
+                    self.next_power_load_try = Some(now + POWER_LOAD_RETRY);
+                }
+            }
+            PowerAction::PollExisting => {
+                if let Some(nvml) = &self.power_nvml {
+                    nvml.poll_power_only(out, &self.wanted_power_keys);
+                }
+            }
+            PowerAction::Unload => {
+                if self.power_nvml.take().is_some() {
+                    self.next_power_load_try = None;
+                    tracing::info!(
+                        "NVML unloaded after {}s without gpu*:power consumers",
+                        POWER_IDLE_TIMEOUT.as_secs()
+                    );
+                }
+            }
+        }
+    }
+
+    fn poll_at(
+        &mut self,
+        out: &mut SensorSnapshot,
+        #[cfg_attr(not(windows), allow(unused))] now: Instant,
+    ) {
+        if matches!(self.backend, Backend::Uninitialized) {
+            self.init_backend();
+        }
+        match &mut self.backend {
+            Backend::Uninitialized | Backend::Unavailable => {}
+            Backend::Nvml(api) => api.poll(out),
+            #[cfg(windows)]
+            Backend::NvApi {
+                api,
+                ever_succeeded,
+                consecutive_failures,
+            } => {
+                let any_ok = api.poll(out);
+                if any_ok {
+                    *ever_succeeded = true;
+                    *consecutive_failures = 0;
+                    self.poll_power_on_demand(out, now);
+                    return;
+                }
+                *consecutive_failures += 1;
+                if decide_on_poll_result(
+                    false,
+                    *ever_succeeded,
+                    *consecutive_failures,
+                    MAX_CONSECUTIVE_FAILURES,
+                ) == PollAction::FallbackToNvml
+                {
+                    tracing::warn!("NvAPI sensor polling failed; falling back to NVML");
+                    self.power_nvml = None;
+                    self.power_demand = DemandGate::new(POWER_IDLE_TIMEOUT);
+                    if let Some(nvml) = NvmlApi::load() {
+                        tracing::info!(
+                            "NVIDIA sensors via NVML fallback: {} GPU(s)",
+                            nvml.gpu_count()
+                        );
+                        nvml.poll(out);
+                        self.backend = Backend::Nvml(nvml);
+                    } else {
+                        self.backend = Backend::Unavailable;
+                    }
+                } else {
+                    self.poll_power_on_demand(out, now);
+                }
+            }
+        }
+    }
 }
 
 impl Default for NvapiSource {
@@ -550,47 +708,26 @@ impl SensorSource for NvapiSource {
         gpu_label(key)
     }
 
-    fn poll(&mut self, out: &mut SensorSnapshot) {
-        if matches!(self.backend, Backend::Uninitialized) {
-            self.init_backend();
-        }
-        match &mut self.backend {
-            Backend::Uninitialized | Backend::Unavailable => {}
-            Backend::Nvml(api) => api.poll(out),
+    fn optional_keys(&self) -> Vec<SensorKey> {
+        match &self.backend {
             #[cfg(windows)]
-            Backend::NvApi {
-                api,
-                ever_succeeded,
-                consecutive_failures,
-            } => {
-                let any_ok = api.poll(out);
-                if any_ok {
-                    *ever_succeeded = true;
-                    *consecutive_failures = 0;
-                    return;
-                }
-                *consecutive_failures += 1;
-                if decide_on_poll_result(
-                    false,
-                    *ever_succeeded,
-                    *consecutive_failures,
-                    MAX_CONSECUTIVE_FAILURES,
-                ) == PollAction::FallbackToNvml
-                {
-                    tracing::warn!("NvAPI sensor polling failed; falling back to NVML");
-                    if let Some(nvml) = NvmlApi::load() {
-                        tracing::info!(
-                            "NVIDIA sensors via NVML fallback: {} GPU(s)",
-                            nvml.gpu_count()
-                        );
-                        nvml.poll(out);
-                        self.backend = Backend::Nvml(nvml);
-                    } else {
-                        self.backend = Backend::Unavailable;
-                    }
-                }
+            Backend::NvApi { api, .. } => {
+                (0..api.gpus.len()).map(|i| gpu_key(i, "power")).collect()
             }
+            _ => Vec::new(),
         }
+    }
+
+    fn set_wanted_keys(&mut self, wanted: &HashSet<SensorKey>) {
+        self.wanted_power_keys = wanted
+            .iter()
+            .filter(|k| is_gpu_power_key(k))
+            .cloned()
+            .collect();
+    }
+
+    fn poll(&mut self, out: &mut SensorSnapshot) {
+        self.poll_at(out, Instant::now());
     }
 }
 
@@ -786,6 +923,220 @@ mod tests {
         println!(
             "NvAPI live readings: temp={}C, load={}%, fan={}%",
             temp.value, load.value, fan.value
+        );
+    }
+
+    #[test]
+    fn gpu_power_key_filter_and_load_unload_decision() {
+        assert!(is_gpu_power_key("gpu0:power"));
+        assert!(is_gpu_power_key("gpu12:power"));
+        assert!(!is_gpu_power_key("gpu0:temp"));
+        assert!(!is_gpu_power_key("gpu:power"));
+        assert!(!is_gpu_power_key("system:cpu.power"));
+
+        let mut gate = DemandGate::new(POWER_IDLE_TIMEOUT);
+        let t0 = Instant::now();
+
+        // Startup without consumers: never load.
+        assert_eq!(
+            decide_power_action(&mut gate, false, false, true, t0),
+            PowerAction::None
+        );
+
+        // Consumer appears: load and poll.
+        assert_eq!(
+            decide_power_action(&mut gate, true, false, true, t0 + Duration::from_secs(1)),
+            PowerAction::LoadAndPoll
+        );
+
+        // Consumer stays active while loaded: poll existing.
+        assert_eq!(
+            decide_power_action(&mut gate, true, true, true, t0 + Duration::from_secs(2)),
+            PowerAction::PollExisting
+        );
+
+        // Consumer disappears: stay loaded during the 30 s grace window.
+        assert_eq!(
+            decide_power_action(&mut gate, false, true, true, t0 + Duration::from_secs(3)),
+            PowerAction::None
+        );
+        assert_eq!(
+            decide_power_action(&mut gate, false, true, true, t0 + Duration::from_secs(31)),
+            PowerAction::None
+        );
+
+        // Consumer returns inside the grace window: reuse loaded handle without reloading.
+        assert_eq!(
+            decide_power_action(&mut gate, true, true, true, t0 + Duration::from_secs(31)),
+            PowerAction::PollExisting
+        );
+
+        // Consumer disappears again for >= 30 s: unload.
+        assert_eq!(
+            decide_power_action(&mut gate, false, true, true, t0 + Duration::from_secs(32)),
+            PowerAction::None
+        );
+        assert_eq!(
+            decide_power_action(&mut gate, false, true, true, t0 + Duration::from_secs(62)),
+            PowerAction::Unload
+        );
+
+        // Subsequent idle ticks stay unloaded.
+        assert_eq!(
+            decide_power_action(&mut gate, false, false, true, t0 + Duration::from_secs(63)),
+            PowerAction::None
+        );
+
+        // Backoff prevents repeated load attempts while failing.
+        assert_eq!(
+            decide_power_action(&mut gate, true, false, false, t0 + Duration::from_secs(64)),
+            PowerAction::None
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "requires an NVIDIA GPU with nvapi64.dll and nvml.dll"]
+    fn live_nvml_loads_on_demand_for_power_and_unloads_after_idle() {
+        #[repr(C)]
+        struct ProcessMemoryCountersEx {
+            cb: u32,
+            page_fault_count: u32,
+            peak_working_set_size: usize,
+            working_set_size: usize,
+            quota_peak_paged_pool_usage: usize,
+            quota_paged_pool_usage: usize,
+            quota_peak_non_paged_pool_usage: usize,
+            quota_non_paged_pool_usage: usize,
+            pagefile_usage: usize,
+            peak_pagefile_usage: usize,
+            private_usage: usize,
+        }
+
+        #[link(name = "kernel32")]
+        extern "system" {
+            fn GetCurrentProcess() -> *mut c_void;
+            fn GetModuleHandleA(module_name: *const std::ffi::c_char) -> *mut c_void;
+            fn K32GetProcessMemoryInfo(
+                process: *mut c_void,
+                ppsmem_counters: *mut ProcessMemoryCountersEx,
+                cb: u32,
+            ) -> i32;
+            fn K32EnumProcessModules(
+                h_process: *mut c_void,
+                lph_module: *mut *mut c_void,
+                cb: u32,
+                lpcb_needed: *mut u32,
+            ) -> i32;
+            fn K32GetModuleBaseNameA(
+                h_process: *mut c_void,
+                h_module: *mut c_void,
+                lp_base_name: *mut u8,
+                n_size: u32,
+            ) -> u32;
+        }
+
+        let nvml_handle = || unsafe { GetModuleHandleA(c"nvml.dll".as_ptr()) };
+        let module_list_has_nvml = || unsafe {
+            let proc = GetCurrentProcess();
+            let mut mods = [std::ptr::null_mut::<c_void>(); 512];
+            let mut needed = 0u32;
+            assert_ne!(
+                K32EnumProcessModules(
+                    proc,
+                    mods.as_mut_ptr(),
+                    (mods.len() * std::mem::size_of::<*mut c_void>()) as u32,
+                    &raw mut needed,
+                ),
+                0
+            );
+            let count = (needed as usize / std::mem::size_of::<*mut c_void>()).min(mods.len());
+            mods[..count].iter().any(|&m| {
+                let mut buf = [0u8; 260];
+                let len =
+                    K32GetModuleBaseNameA(proc, m, buf.as_mut_ptr(), buf.len() as u32) as usize;
+                std::str::from_utf8(&buf[..len])
+                    .is_ok_and(|name| name.eq_ignore_ascii_case("nvml.dll"))
+            })
+        };
+        let private_bytes = || unsafe {
+            let mut pmc = std::mem::zeroed::<ProcessMemoryCountersEx>();
+            pmc.cb = std::mem::size_of::<ProcessMemoryCountersEx>() as u32;
+            assert_ne!(
+                K32GetProcessMemoryInfo(GetCurrentProcess(), &raw mut pmc, pmc.cb),
+                0
+            );
+            pmc.private_usage
+        };
+
+        let mut src = NvapiSource::new();
+        let t0 = Instant::now();
+        let mut snap = SensorSnapshot::default();
+        src.poll_at(&mut snap, t0);
+        assert!(
+            nvml_handle().is_null(),
+            "nvml.dll must stay unloaded initially"
+        );
+        assert!(
+            !module_list_has_nvml(),
+            "nvml.dll must not be in module list initially"
+        );
+        assert!(!snap.readings.contains_key("gpu0:power"));
+        assert!(src.optional_keys().contains(&"gpu0:power".to_owned()));
+        let base_private = private_bytes();
+
+        // Demand gpu0:power -> nvml.dll loads and produces Watts while temp/load/fan stay on NvAPI.
+        let mut wanted = HashSet::new();
+        wanted.insert("gpu0:power".to_owned());
+        src.set_wanted_keys(&wanted);
+        let mut snap2 = SensorSnapshot::default();
+        src.poll_at(&mut snap2, t0 + Duration::from_secs(1));
+        assert!(
+            !nvml_handle().is_null(),
+            "nvml.dll should load when gpu0:power is wanted"
+        );
+        assert!(
+            module_list_has_nvml(),
+            "nvml.dll must be in module list while wanted"
+        );
+        let power = snap2
+            .readings
+            .get("gpu0:power")
+            .expect("gpu0:power missing");
+        assert_eq!(power.unit, SensorUnit::Watts);
+        assert!(power.value > 0.0);
+        let loaded_private = private_bytes();
+
+        // Consumer disappears -> stays loaded during grace window, unloads after 30 s.
+        src.set_wanted_keys(&HashSet::new());
+        let mut snap3 = SensorSnapshot::default();
+        src.poll_at(&mut snap3, t0 + Duration::from_secs(10));
+        assert!(
+            !nvml_handle().is_null(),
+            "nvml.dll should remain warm during grace period"
+        );
+        let mut snap4 = SensorSnapshot::default();
+        src.poll_at(&mut snap4, t0 + Duration::from_secs(32));
+        assert!(
+            nvml_handle().is_null(),
+            "nvml.dll must unload after 30 s without consumers"
+        );
+        assert!(
+            !module_list_has_nvml(),
+            "nvml.dll must be gone from module list after unload"
+        );
+        let unloaded_private = private_bytes();
+        println!(
+            "power={}W | private_bytes: base={} ({:.2} MiB) -> loaded={} ({:.2} MiB, +{:.2} MiB) -> unloaded={} ({:.2} MiB, {:+.2} MiB vs loaded)",
+            power.value,
+            base_private,
+            base_private as f64 / (1024.0 * 1024.0),
+            loaded_private,
+            loaded_private as f64 / (1024.0 * 1024.0),
+            (loaded_private as f64 - base_private as f64) / (1024.0 * 1024.0),
+            unloaded_private,
+            unloaded_private as f64 / (1024.0 * 1024.0),
+            (unloaded_private as f64 - loaded_private as f64) / (1024.0 * 1024.0),
         );
     }
 }
