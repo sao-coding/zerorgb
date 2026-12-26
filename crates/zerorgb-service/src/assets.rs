@@ -440,6 +440,64 @@ pub fn read_managed_asset_bytes(paths: &AppPaths, asset_ref: &str) -> Result<Vec
     read_media_file(&resolved)
 }
 
+/// Delete a server-managed asset under `canvases/assets/` by relative asset id
+/// (e.g. `picked/<hash12>/<filename>` or `<canvas_id>/<filename>`). Does not run GC.
+pub fn delete_managed_asset(paths: &AppPaths, id: &str) -> Result<(), ApiError> {
+    let trimmed = id.trim().trim_start_matches('/');
+    if trimmed.is_empty()
+        || trimmed.contains('\0')
+        || trimmed.contains('\\')
+        || trimmed.contains(':')
+    {
+        return Err(ApiError::with_key(
+            ErrorCode::InvalidArgument,
+            "errors.media.unsupported",
+            format!("invalid managed asset id: {id}"),
+        ));
+    }
+    let candidate = format!("assets/{trimmed}");
+    let Some(resolved) = resolve_canvas_asset_path_in(&candidate, &paths.canvases_dir) else {
+        return Err(ApiError::with_key(
+            ErrorCode::InvalidArgument,
+            "errors.media.unsupported",
+            format!("invalid managed asset id: {id}"),
+        ));
+    };
+    let meta = std::fs::symlink_metadata(&resolved).map_err(|e| {
+        if e.kind() == std::io::ErrorKind::NotFound {
+            ApiError::with_key(
+                ErrorCode::NotFound,
+                "errors.media.missing",
+                format!("asset not found: {trimmed}"),
+            )
+            .with_param("detail", trimmed.to_owned())
+        } else {
+            ApiError::with_key(ErrorCode::Internal, "errors.media.io", e.to_string())
+                .with_param("detail", e.to_string())
+        }
+    })?;
+    if !meta.is_file() {
+        return Err(ApiError::with_key(
+            ErrorCode::InvalidArgument,
+            "errors.media.notFile",
+            "asset path is not a file",
+        ));
+    }
+    std::fs::remove_file(&resolved).map_err(|e| {
+        if e.kind() == std::io::ErrorKind::NotFound {
+            ApiError::with_key(
+                ErrorCode::NotFound,
+                "errors.media.missing",
+                format!("asset not found: {trimmed}"),
+            )
+            .with_param("detail", trimmed.to_owned())
+        } else {
+            ApiError::with_key(ErrorCode::Internal, "errors.media.io", e.to_string())
+                .with_param("detail", e.to_string())
+        }
+    })
+}
+
 /// Validate media path references inside a `design.json` or `SavedCanvasDesign` JSON value.
 /// When `allow_bundle_assets` is true (zip imports), relative `"assets/..."` refs are permitted
 /// alongside existing server-managed refs; otherwise only existing managed refs are permitted.
@@ -645,5 +703,25 @@ mod tests {
                 .as_deref(),
             Some("errors.media.notFile")
         );
+    }
+
+    #[test]
+    fn delete_managed_asset_removes_file_and_rejects_traversal() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = AppPaths::with_config_dir(dir.path());
+        let imported = import_canvas_asset_bytes(&paths, "bg.png", &sample_png_bytes()).unwrap();
+        let disk_path = resolve_managed_asset_path(&paths, &imported.asset_ref).unwrap();
+        assert!(disk_path.is_file());
+
+        delete_managed_asset(&paths, &imported.id).unwrap();
+        assert!(!disk_path.exists());
+
+        let missing = delete_managed_asset(&paths, &imported.id).unwrap_err();
+        assert_eq!(missing.code, ErrorCode::NotFound);
+
+        for bad in ["", "/", "../secret.png", "picked/../../x.png", "C:\\x.png"] {
+            let err = delete_managed_asset(&paths, bad).unwrap_err();
+            assert_eq!(err.code, ErrorCode::InvalidArgument, "{bad:?}");
+        }
     }
 }

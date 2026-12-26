@@ -185,6 +185,15 @@ curl -H "Authorization: Bearer $T" $B/v1/profiles
 curl -X POST -H "Authorization: Bearer $T" $B/v1/profiles/p19a3/apply
 ```
 
+### Assets
+
+Delete a server-managed asset under `canvases/assets/` (for example `picked/<hash12>/<filename>`
+or `<canvas_id>/<filename>`). Removal is explicit; there is no automatic garbage collection.
+
+```sh
+curl -X DELETE -H "Authorization: Bearer $T" $B/v1/assets/picked/0123456789ab/bg.png
+```
+
 ## WebSocket events
 
 `GET /v1/events` upgrades to a WebSocket (send the same `Authorization` header; browsers cannot,

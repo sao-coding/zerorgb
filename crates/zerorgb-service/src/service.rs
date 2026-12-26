@@ -324,6 +324,7 @@ impl ProfileService {
                     token,
                     Arc::clone(rt) as Arc<dyn ControlPlane>,
                     Some(Arc::clone(&svc) as Arc<dyn zerorgb_http::ProfileProvider>),
+                    Some(Arc::clone(&svc) as Arc<dyn zerorgb_http::AssetProvider>),
                     http_api::ServerInfo::detect(options.app_version),
                     svc.events.clone(),
                 );
@@ -798,6 +799,10 @@ impl ProfileService {
             .map_or(HttpStatus::Disabled, |h| h.status())
     }
 
+    pub fn delete_managed_asset(&self, id: &str) -> Result<()> {
+        crate::assets::delete_managed_asset(&self.paths, id)
+    }
+
     /// Flush deferred config writes and stop network services, watchers, and background tasks.
     pub fn shutdown(&self) {
         if let Some(mqtt) = &self.mqtt {
@@ -829,6 +834,12 @@ impl zerorgb_http::ProfileProvider for ProfileService {
 
     fn apply(&self, id: &str) -> Result<()> {
         self.profile_apply(id)
+    }
+}
+
+impl zerorgb_http::AssetProvider for ProfileService {
+    fn delete_asset(&self, id: &str) -> Result<()> {
+        self.delete_managed_asset(id)
     }
 }
 

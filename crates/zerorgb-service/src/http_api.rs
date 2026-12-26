@@ -6,7 +6,8 @@ use tokio::sync::broadcast;
 use zerorgb_api::{ControlPlane, Origin};
 
 pub use zerorgb_http::{
-    generate_token, HttpConfig, HttpServerHandle, HttpStatus, ProfileProvider, ServerInfo,
+    generate_token, AssetProvider, HttpConfig, HttpServerHandle, HttpStatus, ProfileProvider,
+    ServerInfo,
 };
 
 use crate::error::{invalid_key, Result};
@@ -67,13 +68,14 @@ pub fn start_server(
     token: String,
     cp: Arc<dyn ControlPlane>,
     profiles: Option<Arc<dyn ProfileProvider>>,
+    assets: Option<Arc<dyn AssetProvider>>,
     info: ServerInfo,
     events: broadcast::Sender<AppEvent>,
 ) -> HttpServerHandle {
     let on_status: zerorgb_http::StatusCallback = Arc::new(move |st| {
         let _ = events.send(AppEvent::HttpStatus(st));
     });
-    HttpServerHandle::start(config, token, cp, profiles, info, Some(on_status))
+    HttpServerHandle::start_with_assets(config, token, cp, profiles, assets, info, Some(on_status))
 }
 
 #[cfg(test)]
@@ -172,6 +174,7 @@ mod tests {
             },
             generate_token(),
             Arc::new(DummyCp),
+            None,
             None,
             ServerInfo::detect("0.3.2"),
             events,

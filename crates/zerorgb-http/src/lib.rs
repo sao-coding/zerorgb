@@ -13,10 +13,10 @@ mod openapi;
 mod validate;
 mod ws;
 
-pub use api::{build_router, MAX_BODY};
+pub use api::{build_router, build_router_with_assets, MAX_BODY};
 pub use config::{
-    generate_token, HttpConfig, HttpStatus, ProfileMeta, ProfileProvider, ServerInfo, SharedToken,
-    API_VERSION, DEFAULT_PORT,
+    generate_token, AssetProvider, HttpConfig, HttpStatus, ProfileMeta, ProfileProvider,
+    ServerInfo, SharedToken, API_VERSION, DEFAULT_PORT,
 };
 pub use manager::{HttpServerHandle, StatusCallback};
 pub use mdns::SERVICE_TYPE as MDNS_SERVICE_TYPE;

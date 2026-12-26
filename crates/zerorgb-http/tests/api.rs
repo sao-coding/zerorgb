@@ -658,6 +658,7 @@ async fn openapi_is_in_sync_with_the_router() {
     }
     documented.sort();
     let expected = [
+        "DELETE /v1/assets/{id}",
         "GET /v1/devices",
         "GET /v1/devices/{id}",
         "GET /v1/effects",
@@ -952,6 +953,94 @@ fn token_generation_and_config_validation() {
     .normalized_and_validated()
     .unwrap();
     assert_eq!(n.allowed_origins, vec!["https://a.example"]);
+}
+
+#[tokio::test]
+async fn delete_asset_endpoint_delegates_to_provider_and_maps_errors() {
+    struct Assets(Mutex<Vec<String>>);
+    impl zerorgb_http::AssetProvider for Assets {
+        fn delete_asset(&self, id: &str) -> Result<(), ApiError> {
+            if id.contains("..") {
+                return Err(ApiError::new(
+                    ErrorCode::InvalidArgument,
+                    "invalid managed asset id",
+                ));
+            }
+            let mut list = self.0.lock().unwrap();
+            let Some(pos) = list.iter().position(|x| x == id) else {
+                return Err(ApiError::new(ErrorCode::NotFound, "asset not found"));
+            };
+            list.remove(pos);
+            Ok(())
+        }
+    }
+
+    // Without AssetProvider -> 501 not_implemented
+    let bare = app(Mock::new());
+    let (s, v) = call(&bare, "DELETE", "/v1/assets/picked/abc/bg.png", true, None).await;
+    assert_eq!(s, StatusCode::NOT_IMPLEMENTED);
+    assert_eq!(v["error"]["code"], "not_implemented");
+
+    // With AssetProvider -> deletes existing, 404 missing, 400 invalid, 401 unauthenticated
+    let (_tx, rx) = watch::channel(false);
+    let assets: Arc<dyn zerorgb_http::AssetProvider> =
+        Arc::new(Assets(Mutex::new(
+            vec!["picked/abc123def456/bg.png".into()],
+        )));
+    let router = zerorgb_http::build_router_with_assets(
+        Mock::new(),
+        None,
+        Some(assets),
+        SharedToken::new(TOKEN),
+        info(),
+        vec![],
+        rx,
+    );
+
+    assert_eq!(
+        call(
+            &router,
+            "DELETE",
+            "/v1/assets/picked/abc123def456/bg.png",
+            false,
+            None
+        )
+        .await
+        .0,
+        StatusCode::UNAUTHORIZED
+    );
+
+    assert_eq!(
+        call(
+            &router,
+            "DELETE",
+            "/v1/assets/picked/abc123def456/bg.png",
+            true,
+            None
+        )
+        .await,
+        (StatusCode::OK, json!({}))
+    );
+
+    assert_eq!(
+        call(
+            &router,
+            "DELETE",
+            "/v1/assets/picked/abc123def456/bg.png",
+            true,
+            None
+        )
+        .await
+        .0,
+        StatusCode::NOT_FOUND
+    );
+
+    assert_eq!(
+        call(&router, "DELETE", "/v1/assets/..%2Fsecret.png", true, None)
+            .await
+            .0,
+        StatusCode::BAD_REQUEST
+    );
 }
 
 #[allow(dead_code)]

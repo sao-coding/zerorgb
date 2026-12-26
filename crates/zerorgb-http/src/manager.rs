@@ -7,8 +7,10 @@ use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 use zerorgb_api::ControlPlane;
 
-use crate::api::build_router;
-use crate::config::{HttpConfig, HttpStatus, ProfileProvider, ServerInfo, SharedToken};
+use crate::api::build_router_with_assets;
+use crate::config::{
+    AssetProvider, HttpConfig, HttpStatus, ProfileProvider, ServerInfo, SharedToken,
+};
 
 pub type StatusCallback = Arc<dyn Fn(HttpStatus) + Send + Sync>;
 
@@ -42,6 +44,19 @@ impl HttpServerHandle {
         info: ServerInfo,
         on_status: Option<StatusCallback>,
     ) -> Self {
+        Self::start_with_assets(config, token, cp, profiles, None, info, on_status)
+    }
+
+    /// Like [`HttpServerHandle::start`], with an optional [`AssetProvider`].
+    pub fn start_with_assets(
+        config: HttpConfig,
+        token: String,
+        cp: Arc<dyn ControlPlane>,
+        profiles: Option<Arc<dyn ProfileProvider>>,
+        assets: Option<Arc<dyn AssetProvider>>,
+        info: ServerInfo,
+        on_status: Option<StatusCallback>,
+    ) -> Self {
         let (tx, rx) = mpsc::unbounded_channel();
         let status = Arc::new(Mutex::new(HttpStatus::Disabled));
         let token = SharedToken::new(token);
@@ -50,6 +65,7 @@ impl HttpServerHandle {
             rx,
             cp,
             profiles,
+            assets,
             token.clone(),
             info,
             status.clone(),
@@ -98,6 +114,7 @@ async fn run_manager(
     mut rx: mpsc::UnboundedReceiver<Msg>,
     cp: Arc<dyn ControlPlane>,
     profiles: Option<Arc<dyn ProfileProvider>>,
+    assets: Option<Arc<dyn AssetProvider>>,
     token: SharedToken,
     info: ServerInfo,
     status: Arc<Mutex<HttpStatus>>,
@@ -127,9 +144,10 @@ async fn run_manager(
                         Ok(listener) => {
                             let local = listener.local_addr().unwrap_or(addr);
                             let (stop_tx, stop_rx) = watch::channel(false);
-                            let router = build_router(
+                            let router = build_router_with_assets(
                                 cp.clone(),
                                 profiles.clone(),
+                                assets.clone(),
                                 token.clone(),
                                 info.clone(),
                                 cfg.allowed_origins.clone(),
