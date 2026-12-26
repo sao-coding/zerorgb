@@ -52,6 +52,14 @@ impl ControlPlane for Mock {
             if channel == "nope" {
                 return Err(ApiError::new(ErrorCode::NotFound, "no such channel"));
             }
+            if channel == "keyed" {
+                return Err(ApiError::with_key(
+                    ErrorCode::NotFound,
+                    "errors.profile.notFound",
+                    "no such profile: p1",
+                )
+                .with_param("id", "p1"));
+            }
             if channel == "bad" {
                 return Err(ApiError::new(ErrorCode::Unsupported, "no fans"));
             }
@@ -351,6 +359,28 @@ async fn convenience_endpoints_map_to_commands() {
     assert_eq!(
         (s, v["error"]["code"].as_str()),
         (StatusCode::NOT_FOUND, Some("not_found"))
+    );
+    assert!(v["error"].get("key").is_none());
+    assert!(v["error"].get("params").is_none());
+
+    // key and params from ApiError are preserved when present
+    let (s, v) = call(
+        &app,
+        "PUT",
+        "/v1/devices/p%2Fx/fans/keyed",
+        true,
+        Some(json!({"policy":{"mode":"hardware"}})),
+    )
+    .await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+    assert_eq!(
+        v["error"],
+        json!({
+            "code": "not_found",
+            "message": "no such profile: p1",
+            "key": "errors.profile.notFound",
+            "params": { "id": "p1" }
+        })
     );
     let (s, v) = call(
         &app,
@@ -742,6 +772,20 @@ async fn websocket_sends_device_list_then_events_and_accepts_commands() {
     let r = next_json(&mut ws).await;
     assert_eq!(r["data"]["ok"], false);
     assert_eq!(r["data"]["error"]["code"], "not_found");
+    assert!(r["data"]["error"].get("key").is_none());
+
+    ws.send(Message::Text(json!({"type":"command","id":9,"command":{"cmd":"set_fan_policy","device":"p/x","channel":"keyed","policy":{"mode":"hardware"}}}).to_string())).await.unwrap();
+    let r = next_json(&mut ws).await;
+    assert_eq!(r["data"]["ok"], false);
+    assert_eq!(
+        r["data"]["error"],
+        json!({
+            "code": "not_found",
+            "message": "no such profile: p1",
+            "key": "errors.profile.notFound",
+            "params": { "id": "p1" }
+        })
+    );
 
     ws.send(Message::Text("garbage".into())).await.unwrap();
     assert_eq!(

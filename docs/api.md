@@ -55,8 +55,18 @@ Missing or wrong token → `401` with `WWW-Authenticate: Bearer`.
 ## Errors
 
 ```json
-{ "error": { "code": "not_found", "message": "no such device: p/zzz" } }
+{
+  "error": {
+    "code": "not_found",
+    "message": "no such device: p/zzz",
+    "key": "errors.device.notFound",
+    "params": { "id": "p/zzz" }
+  }
+}
 ```
+
+When present on the underlying error, `key` (translation key) and `params` (string map of
+interpolation parameters) are included alongside `code` and `message`.
 
 | HTTP | `code`                                     | meaning                                   |
 |------|--------------------------------------------|-------------------------------------------|
@@ -206,7 +216,7 @@ Clients may send commands on the socket:
 {"type":"command","id":42,"command":{"cmd":"set_lighting","target":{"type":"all"},"mode":{"mode":"off"}}}
 ```
 
-Reply:
+Reply (`error` uses the same shape as [Errors](#errors), carrying `key` and `params` when present):
 
 ```json
 {"event":"command_result","data":{"id":42,"ok":true}}

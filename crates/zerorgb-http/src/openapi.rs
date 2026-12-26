@@ -118,7 +118,12 @@ pub fn spec() -> Value {
             "schemas": {
                 "Error": { "type": "object", "required": ["error"], "properties": { "error": {
                     "type": "object", "required": ["code", "message"],
-                    "properties": { "code": { "type": "string" }, "message": { "type": "string" } } } } },
+                    "properties": {
+                        "code": { "type": "string" },
+                        "message": { "type": "string" },
+                        "key": { "type": "string" },
+                        "params": { "type": "object", "additionalProperties": { "type": "string" } }
+                    } } } },
                 "Empty": { "type": "object" },
                 "Info": { "type": "object", "required": ["api_version", "app_version", "node_id", "hostname", "capabilities"],
                     "properties": {
