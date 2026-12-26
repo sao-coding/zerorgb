@@ -1,6 +1,22 @@
 # Changelog
 
 All notable changes to `zerorgb` will be documented in this file.
+## 0.4.0 (2026-12-26)
+
+### Features
+
+- [#44](https://github.com/sao-coding/zerorgb/pull/44) [`ff4618c`](https://github.com/sao-coding/zerorgb/commit/ff4618c) Thanks [@sao-coding](https://github.com/sao-coding)! - First-run setup guide: detect devices, install the recommended plugins and light them up. It can be run again from Settings > General.
+- [#43](https://github.com/sao-coding/zerorgb/pull/43) [`388f08e`](https://github.com/sao-coding/zerorgb/commit/388f08e) Thanks [@sao-coding](https://github.com/sao-coding)! - Complete the Japanese and Chinese translations and add Russian, Korean, German, Brazilian Portuguese, Spanish, French and Polish to the app, plugins and READMEs.
+- [#49](https://github.com/sao-coding/zerorgb/pull/49) [`530f442`](https://github.com/sao-coding/zerorgb/commit/530f442) Thanks [@sao-coding](https://github.com/sao-coding)! - Add Linux support (x64: deb, rpm and AppImage) with the features of the Windows version. See docs/linux.md for device permissions and setup.
+
+### Fixes
+
+- [#48](https://github.com/sao-coding/zerorgb/pull/48) [`d6b86b2`](https://github.com/sao-coding/zerorgb/commit/d6b86b2) Thanks [@sao-coding](https://github.com/sao-coding)! - Links to websites, such as those in Settings > About, now open in the browser.
+- [#52](https://github.com/sao-coding/zerorgb/pull/52) [`b2db0c6`](https://github.com/sao-coding/zerorgb/commit/b2db0c6) Thanks [@sao-coding](https://github.com/sao-coding)! - Check the background image of a canvas display sent through the HTTP API the same way as other media paths.
+- [#50](https://github.com/sao-coding/zerorgb/pull/50) [`534f817`](https://github.com/sao-coding/zerorgb/commit/534f817) Thanks [@sao-coding](https://github.com/sao-coding)! - Lazy-load and memory-map system fonts, and release display caches and Luau VM buffers when LCD streams go idle.
+- [#51](https://github.com/sao-coding/zerorgb/pull/51) [`f120cc5`](https://github.com/sao-coding/zerorgb/commit/f120cc5) Thanks [@sao-coding](https://github.com/sao-coding)! - Read NVIDIA GPU temp, load, and fan sensors through NvAPI on Windows instead of loading NVML at startup, and load NVML on demand only while an active display or binding consumes `gpu*:power` (unloading after 30 s idle).
+- [#49](https://github.com/sao-coding/zerorgb/pull/49) [`530f442`](https://github.com/sao-coding/zerorgb/commit/530f442) Thanks [@sao-coding](https://github.com/sao-coding)! - Fix the page showing the old settings after a change, most often after selecting a capture region.
+
 ## 0.3.2 (2026-12-21)
 
 ### Fixes
