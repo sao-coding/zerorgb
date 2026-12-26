@@ -448,8 +448,7 @@ pub fn set_launcher(launcher: Launcher) {
 pub fn set_executable(program: Option<PathBuf>) {
     *launcher_slot()
         .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner) =
-        program.map(Launcher::for_executable);
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = program.map(Launcher::for_executable);
 }
 
 #[cfg(windows)]

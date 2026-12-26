@@ -43,10 +43,7 @@ pub fn scan_mqtt_mdns(state: State<'_, AppState>) {
 /// One-step scan: the entered settings are validated, enabled, saved and connected (if not
 /// already), then retained discovery messages and mDNS are requested again.
 #[tauri::command]
-pub fn scan_mqtt(
-    state: State<'_, AppState>,
-    config: MqttConfig,
-) -> Result<MqttConfig, ApiError> {
+pub fn scan_mqtt(state: State<'_, AppState>, config: MqttConfig) -> Result<MqttConfig, ApiError> {
     state.service.scan_mqtt(config)
 }
 

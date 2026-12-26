@@ -23,9 +23,9 @@ pub struct OpenRgbInfo {
 /// Normalize and validate an [`OpenRgbConfig`], returning a localized
 /// [`ApiError`](zerorgb_api::ApiError) on invalid settings.
 pub fn validate_config(config: OpenRgbConfig) -> Result<OpenRgbConfig> {
-    config.normalized_and_validated().map_err(|e| {
-        invalid_key("errors.openrgb.invalidConfig", e.clone()).with_param("detail", e)
-    })
+    config
+        .normalized_and_validated()
+        .map_err(|e| invalid_key("errors.openrgb.invalidConfig", e.clone()).with_param("detail", e))
 }
 
 /// Start [`OpenRgbServerHandle`] emitting status and client list changes onto `events`.

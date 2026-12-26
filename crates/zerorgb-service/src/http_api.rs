@@ -1,7 +1,7 @@
 //! Local HTTP API server lifecycle, configuration, and self-lockout guard for `zerorgb-service`.
 
-use std::sync::Arc;
 use serde::{Deserialize, Serialize};
+use std::sync::Arc;
 use tokio::sync::broadcast;
 use zerorgb_api::{ControlPlane, Origin};
 
@@ -120,7 +120,10 @@ mod tests {
         )
         .unwrap_err();
         assert_eq!(err.code, ErrorCode::InvalidArgument);
-        assert_eq!(err.key.as_deref(), Some("errors.http.cannotDisableOverHttp"));
+        assert_eq!(
+            err.key.as_deref(),
+            Some("errors.http.cannotDisableOverHttp")
+        );
 
         // Local UI and CLI are allowed to disable HTTP.
         assert!(validate_config(

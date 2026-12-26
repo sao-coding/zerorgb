@@ -1252,7 +1252,10 @@ mod tests {
         };
         let saved_mqtt = svc.set_mqtt_config(mqtt_cfg).unwrap();
         assert_eq!(saved_mqtt.password.as_deref(), Some("mqtt-secret"));
-        assert_eq!(svc.get_mqtt_config().password.as_deref(), Some("mqtt-secret"));
+        assert_eq!(
+            svc.get_mqtt_config().password.as_deref(),
+            Some("mqtt-secret")
+        );
         let disk = std::fs::read_to_string(paths.config_file()).unwrap();
         assert!(!disk.contains("mqtt-secret"));
 
