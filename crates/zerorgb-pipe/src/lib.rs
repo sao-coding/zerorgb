@@ -2,9 +2,8 @@
 //! Unix domain socket elsewhere.
 //!
 //! Server ACL:
-//! - On Windows, grants access to `SYSTEM`, `Administrators`, the current process user, and the
-//!   interactive user SID (`IU`) so an unelevated interactive CLI or UI can talk to an elevated
-//!   daemon.
+//! - On Windows, grants access to `SYSTEM`, `Administrators`, and the current process user's SID
+//!   (never `IU`, so other interactive users or unelevated processes when elevated cannot reach it).
 //! - On Unix, defaults to current UID only (`0o700` dir / `0o600` socket), or group access
 //!   (`0o750` dir / `0o660` socket) when `allow_group` is set.
 //!
@@ -542,10 +541,9 @@ mod windows {
 
     fn build_sddl() -> String {
         use std::fmt::Write as _;
-        // Protected DACL granting full control to SYSTEM, Administrators, and current process
-        // user (if distinct), plus read/write to Interactive Users (IU, S-1-5-4) so unelevated
-        // interactive clients can connect to an elevated daemon.
-        let mut sddl = String::from("D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GRGW;;;IU)");
+        // Protected DACL granting full control to SYSTEM, Administrators, and the current process
+        // user's SID (never IU, so only the owning user, SYSTEM, and Administrators can connect).
+        let mut sddl = String::from("D:P(A;;GA;;;SY)(A;;GA;;;BA)");
         if let Some(sid) = current_user_sid_string() {
             if sid != "S-1-5-18" && sid != "S-1-5-32-544" {
                 let _ = write!(sddl, "(A;;GA;;;{sid})");
@@ -644,7 +642,7 @@ mod windows {
         use windows_sys::Win32::Security::DACL_SECURITY_INFORMATION;
 
         #[test]
-        fn pipe_security_descriptor_includes_system_admins_and_interactive_user() {
+        fn pipe_security_descriptor_includes_system_admins_and_owner_without_iu() {
             let sec = PipeSecurity::new().unwrap();
             let mut sddl_ptr: *mut u16 = std::ptr::null_mut();
             let mut sddl_len = 0u32;
@@ -668,11 +666,16 @@ mod windows {
             assert!(sddl.contains("(A;;GA;;;SY)"), "missing SYSTEM ACE: {sddl}");
             assert!(sddl.contains("(A;;GA;;;BA)"), "missing Admins ACE: {sddl}");
             assert!(
-                sddl.contains("(A;;GRGW;;;IU)")
-                    || sddl.contains("(A;;0x12019f;;;IU)")
-                    || sddl.contains(";IU)"),
-                "missing Interactive User ACE: {sddl}"
+                !sddl.contains(";IU)") && !sddl.contains("S-1-5-4"),
+                "unexpected Interactive User ACE: {sddl}"
             );
+            let owner_sid = current_user_sid_string().expect("current process user SID");
+            if owner_sid != "S-1-5-18" && owner_sid != "S-1-5-32-544" {
+                assert!(
+                    sddl.contains(&format!("(A;;GA;;;{owner_sid})")),
+                    "missing owner SID ACE ({owner_sid}): {sddl}"
+                );
+            }
         }
     }
 }
