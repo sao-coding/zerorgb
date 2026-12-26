@@ -1,35 +1,18 @@
-//! App preferences kept in `config.json` (saved and recent picker colours) and the config folder.
+//! App preferences kept in `config.json` (saved and recent picker colours) and desktop helpers.
 
-use serde::{Deserialize, Serialize};
 use tauri::State;
 
-use crate::error::{internal_key, Result};
+use crate::error::internal_key;
 use crate::state::AppState;
 use crate::system::auto_profile::Helper;
 use zerorgb_api::{ApiError, ErrorCode};
-use zerorgb_service::{AutoProfileRule, Onboarding, PlatformCapabilities};
-
-/// Wire shape of the app preferences stored in `config.json`.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[serde(default)]
-pub struct AppSettings {
-    pub version: u32,
-    pub saved_colors: Vec<String>,
-    pub recent_colors: Vec<String>,
-}
-
-fn dir() -> std::path::PathBuf {
-    crate::system::app_paths().config_dir
-}
+pub use zerorgb_service::{
+    AppSettings, AutoProfileConfig, Onboarding, OnboardingView, PlatformCapabilities,
+};
 
 #[tauri::command]
 pub fn get_app_settings(state: State<'_, AppState>) -> AppSettings {
-    let (saved_colors, recent_colors) = state.service.profiles().colors();
-    AppSettings {
-        version: 1,
-        saved_colors,
-        recent_colors,
-    }
+    state.service.get_app_settings()
 }
 
 /// Store the picker colours in `config.json` and return what was kept after validation.
@@ -37,24 +20,20 @@ pub fn get_app_settings(state: State<'_, AppState>) -> AppSettings {
 pub fn update_app_settings(
     state: State<'_, AppState>,
     settings: AppSettings,
-) -> Result<AppSettings> {
-    state
-        .service
-        .profiles()
-        .set_colors(&settings.saved_colors, &settings.recent_colors)?;
-    Ok(get_app_settings(state))
+) -> Result<AppSettings, ApiError> {
+    state.service.update_app_settings(settings)
 }
 
 /// Absolute path of the config directory (`%APPDATA%\zerorgb`, holds `config.json`).
 #[tauri::command]
-pub fn config_dir_path() -> String {
-    dir().display().to_string()
+pub fn config_dir_path(state: State<'_, AppState>) -> String {
+    state.service.paths().config_dir.display().to_string()
 }
 
 /// Open the config directory in the system file manager (created first if missing).
 #[tauri::command]
-pub fn open_config_dir() -> Result<()> {
-    let dir = dir();
+pub fn open_config_dir(state: State<'_, AppState>) -> Result<(), ApiError> {
+    let dir = state.service.paths().config_dir.clone();
     std::fs::create_dir_all(&dir).map_err(|e| {
         internal_key(
             "errors.settings.createDirFailed",
@@ -77,58 +56,30 @@ pub fn open_config_dir() -> Result<()> {
 /// Managed state: this process was started with `--minimized`.
 pub struct LaunchedMinimized(pub bool);
 
-#[derive(Serialize)]
-pub struct OnboardingView {
-    #[serde(flatten)]
-    pub state: Onboarding,
-    /// The guide is never opened on its own after a minimized start.
-    pub minimized: bool,
-}
-
 #[tauri::command]
 pub fn get_onboarding(
     state: State<'_, AppState>,
     minimized: State<'_, LaunchedMinimized>,
 ) -> OnboardingView {
-    OnboardingView {
-        state: state.service.profiles().onboarding(),
-        minimized: minimized.0,
-    }
+    state.service.get_onboarding(minimized.0)
 }
 
 #[tauri::command]
-pub fn set_onboarding(state: State<'_, AppState>, onboarding: Onboarding) -> Result<()> {
-    state.service.profiles().set_onboarding(onboarding)
-}
-
-/// Auto-profile rules and display-off lighting configuration.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct AutoProfileConfig {
-    pub rules: Vec<AutoProfileRule>,
-    pub off_on_display_sleep: bool,
+pub fn set_onboarding(state: State<'_, AppState>, onboarding: Onboarding) -> Result<(), ApiError> {
+    state.service.set_onboarding(onboarding)
 }
 
 #[tauri::command]
 pub fn get_auto_profile_config(state: State<'_, AppState>) -> AutoProfileConfig {
-    let (rules, off_on_display_sleep) = state.service.get_auto_profile_config();
-    AutoProfileConfig {
-        rules,
-        off_on_display_sleep,
-    }
+    state.service.get_auto_profile_config()
 }
 
 #[tauri::command]
 pub fn set_auto_profile_config(
     state: State<'_, AppState>,
     config: AutoProfileConfig,
-) -> Result<AutoProfileConfig> {
-    let (rules, off_on_display_sleep) = state
-        .service
-        .set_auto_profile_config(&config.rules, config.off_on_display_sleep)?;
-    Ok(AutoProfileConfig {
-        rules,
-        off_on_display_sleep,
-    })
+) -> Result<AutoProfileConfig, ApiError> {
+    state.service.set_auto_profile_config(config)
 }
 
 #[tauri::command]
@@ -149,7 +100,7 @@ pub async fn get_foreground_helper() -> Helper {
 }
 
 #[tauri::command]
-pub async fn install_foreground_helper() -> Result<Helper> {
+pub async fn install_foreground_helper() -> Result<Helper, ApiError> {
     crate::system::auto_profile::install_foreground_helper()
         .await
         .map_err(|e| ApiError::new(ErrorCode::Internal, format!("GNOME extension: {e}")))

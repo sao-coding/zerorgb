@@ -1094,6 +1094,13 @@
       "engineDownloadFailed": "下载 HTML 渲染引擎失败。",
       "engineVerifyFailed": "HTML 渲染引擎数字签名校验失败。",
       "engineInstallFailed": "安装 HTML 渲染引擎失败。"
+    },
+    "media": {
+      "missing": "找不到媒体文件（{{detail}}）。",
+      "unsupported": "不支持此文件格式，请使用 PNG、JPEG 或 GIF。",
+      "tooLarge": "文件过大，无法预览。",
+      "notFile": "媒体路径不是文件。",
+      "io": "读取媒体文件失败（{{detail}}）。"
     }
   },
   "onboarding": {

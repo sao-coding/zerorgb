@@ -1094,6 +1094,13 @@
       "engineDownloadFailed": "Failed to download HTML render engine.",
       "engineVerifyFailed": "HTML render engine signature verification failed.",
       "engineInstallFailed": "Failed to install HTML render engine."
+    },
+    "media": {
+      "missing": "Media file not found ({{detail}}).",
+      "unsupported": "Unsupported file type. Use PNG, JPEG or GIF.",
+      "tooLarge": "File is too large to preview.",
+      "notFile": "Media path is not a file.",
+      "io": "Failed to read media file ({{detail}})."
     }
   },
   "onboarding": {

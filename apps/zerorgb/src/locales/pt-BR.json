@@ -1094,6 +1094,13 @@
       "engineDownloadFailed": "Falha ao baixar o mecanismo de renderização HTML.",
       "engineVerifyFailed": "Falha na verificação da assinatura do mecanismo de renderização HTML.",
       "engineInstallFailed": "Falha ao instalar o mecanismo de renderização HTML."
+    },
+    "media": {
+      "missing": "Arquivo de mídia não encontrado ({{detail}}).",
+      "unsupported": "Tipo de arquivo não suportado. Use PNG, JPEG ou GIF.",
+      "tooLarge": "O arquivo é grande demais para pré-visualizar.",
+      "notFile": "O caminho da mídia não é um arquivo.",
+      "io": "Falha ao ler o arquivo de mídia ({{detail}})."
     }
   },
   "onboarding": {

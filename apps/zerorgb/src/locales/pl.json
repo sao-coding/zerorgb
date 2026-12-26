@@ -1130,6 +1130,13 @@
       "engineDownloadFailed": "Nie udało się pobrać silnika renderowania HTML.",
       "engineVerifyFailed": "Weryfikacja podpisu silnika renderowania HTML nie powiodła się.",
       "engineInstallFailed": "Nie udało się zainstalować silnika renderowania HTML."
+    },
+    "media": {
+      "missing": "Nie znaleziono pliku multimedialnego ({{detail}}).",
+      "unsupported": "Nieobsługiwany typ pliku. Użyj PNG, JPEG lub GIF.",
+      "tooLarge": "Plik jest za duży do podglądu.",
+      "notFile": "Ścieżka multimediów nie wskazuje pliku.",
+      "io": "Nie udało się odczytać pliku multimedialnego ({{detail}})."
     }
   },
   "onboarding": {

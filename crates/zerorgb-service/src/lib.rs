@@ -35,7 +35,9 @@ pub use profiles::{
 pub use secrets::{
     FileSecretStore, KeyringWithFileFallback, MemorySecretStore, SecretKey, SecretStore,
 };
-pub use service::ProfileService;
+pub use service::{
+    AppSettings, AutoProfileConfig, DisplayPreviewRequest, OnboardingView, ProfileService,
+};
 pub use watchers::{
     DisplayPowerWatcher, ForegroundHook, ForegroundWatcher, NoopDisplayPowerWatcher,
     NoopForegroundWatcher,

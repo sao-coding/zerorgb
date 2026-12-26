@@ -1094,6 +1094,13 @@
       "engineDownloadFailed": "No se pudo descargar el motor de renderizado HTML.",
       "engineVerifyFailed": "Error al verificar la firma del motor de renderizado HTML.",
       "engineInstallFailed": "No se pudo instalar el motor de renderizado HTML."
+    },
+    "media": {
+      "missing": "Archivo multimedia no encontrado ({{detail}}).",
+      "unsupported": "Tipo de archivo no compatible. Usa PNG, JPEG o GIF.",
+      "tooLarge": "El archivo es demasiado grande para previsualizarlo.",
+      "notFile": "La ruta multimedia no es un archivo.",
+      "io": "Error al leer el archivo multimedia ({{detail}})."
     }
   },
   "onboarding": {

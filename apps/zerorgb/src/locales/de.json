@@ -1094,6 +1094,13 @@
       "engineDownloadFailed": "Download der HTML-Render-Engine fehlgeschlagen.",
       "engineVerifyFailed": "Signaturprüfung der HTML-Render-Engine fehlgeschlagen.",
       "engineInstallFailed": "Installation der HTML-Render-Engine fehlgeschlagen."
+    },
+    "media": {
+      "missing": "Mediendatei nicht gefunden ({{detail}}).",
+      "unsupported": "Nicht unterstützter Dateityp. Verwende PNG, JPEG oder GIF.",
+      "tooLarge": "Die Datei ist für die Vorschau zu groß.",
+      "notFile": "Der Medienpfad ist keine Datei.",
+      "io": "Mediendatei konnte nicht gelesen werden ({{detail}})."
     }
   },
   "onboarding": {

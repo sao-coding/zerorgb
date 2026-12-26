@@ -1094,6 +1094,13 @@
       "engineDownloadFailed": "HTML 描画エンジンのダウンロードに失敗しました。",
       "engineVerifyFailed": "HTML 描画エンジンの署名検証に失敗しました。",
       "engineInstallFailed": "HTML 描画エンジンのインストールに失敗しました。"
+    },
+    "media": {
+      "missing": "メディアファイルが見つかりません（{{detail}}）。",
+      "unsupported": "このファイル形式には対応していません。PNG、JPEG、GIF を使用してください。",
+      "tooLarge": "ファイルサイズが大きすぎるためプレビューできません。",
+      "notFile": "メディアパスがファイルではありません。",
+      "io": "メディアファイルの読み込みに失敗しました（{{detail}}）。"
     }
   },
   "onboarding": {

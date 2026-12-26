@@ -362,6 +362,84 @@ fn validate_ref_in_json(
     validate_managed_asset_ref(paths, trimmed)
 }
 
+fn read_media_file(path: &Path) -> Result<Vec<u8>, ApiError> {
+    if !is_allowed_ext(path) {
+        return Err(ApiError::with_key(
+            ErrorCode::InvalidArgument,
+            "errors.media.unsupported",
+            "unsupported media type (allowed: png, jpg, jpeg, gif)",
+        ));
+    }
+    let meta = std::fs::metadata(path).map_err(|e| {
+        if e.kind() == std::io::ErrorKind::NotFound {
+            ApiError::with_key(
+                ErrorCode::NotFound,
+                "errors.media.missing",
+                format!("media file not found: {}", path.display()),
+            )
+            .with_param("detail", path.display().to_string())
+        } else {
+            ApiError::with_key(ErrorCode::Internal, "errors.media.io", e.to_string())
+                .with_param("detail", e.to_string())
+        }
+    })?;
+    if !meta.is_file() {
+        return Err(ApiError::with_key(
+            ErrorCode::InvalidArgument,
+            "errors.media.notFile",
+            "media path is not a file",
+        ));
+    }
+    if meta.len() > MAX_ASSET_BYTES as u64 {
+        return Err(ApiError::with_key(
+            ErrorCode::InvalidArgument,
+            "errors.media.tooLarge",
+            "media file exceeds 32 MiB",
+        ));
+    }
+    let bytes = std::fs::read(path).map_err(|e| {
+        if e.kind() == std::io::ErrorKind::NotFound {
+            ApiError::with_key(
+                ErrorCode::NotFound,
+                "errors.media.missing",
+                format!("media file not found: {}", path.display()),
+            )
+            .with_param("detail", path.display().to_string())
+        } else {
+            ApiError::with_key(ErrorCode::Internal, "errors.media.io", e.to_string())
+                .with_param("detail", e.to_string())
+        }
+    })?;
+    if bytes.len() > MAX_ASSET_BYTES {
+        return Err(ApiError::with_key(
+            ErrorCode::InvalidArgument,
+            "errors.media.tooLarge",
+            "media file exceeds 32 MiB",
+        ));
+    }
+    Ok(bytes)
+}
+
+/// Read raw bytes of a local or server-managed media file (`png`, `jpg`, `jpeg`, `gif`, `<= 32 MiB`)
+/// for desktop preview.
+pub fn read_media_preview(paths: &AppPaths, raw_path: &str) -> Result<Vec<u8>, ApiError> {
+    let resolved =
+        resolve_managed_asset_path(paths, raw_path).unwrap_or_else(|| PathBuf::from(raw_path));
+    read_media_file(&resolved)
+}
+
+/// Read raw bytes of a server-managed asset reference (`assets/...` or `designs/<id>/assets/...`).
+pub fn read_managed_asset_bytes(paths: &AppPaths, asset_ref: &str) -> Result<Vec<u8>, ApiError> {
+    let Some(resolved) = resolve_managed_asset_path(paths, asset_ref) else {
+        return Err(ApiError::with_key(
+            ErrorCode::InvalidArgument,
+            "errors.media.unsupported",
+            format!("media path must be a managed asset reference: {asset_ref}"),
+        ));
+    };
+    read_media_file(&resolved)
+}
+
 /// Validate media path references inside a `design.json` or `SavedCanvasDesign` JSON value.
 /// When `allow_bundle_assets` is true (zip imports), relative `"assets/..."` refs are permitted
 /// alongside existing server-managed refs; otherwise only existing managed refs are permitted.
@@ -513,5 +591,58 @@ mod tests {
             "widgets": []
         });
         assert!(validate_design_json_refs(&paths, &evil_zip_design, true).is_err());
+    }
+
+    #[test]
+    fn read_media_preview_and_managed_asset_bytes_return_localized_errors() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = AppPaths::with_config_dir(dir.path());
+        let png = sample_png_bytes();
+        let imported = import_canvas_asset_bytes(&paths, "bg.png", &png).unwrap();
+
+        assert_eq!(
+            read_media_preview(&paths, &imported.asset_ref).unwrap(),
+            png
+        );
+        assert_eq!(
+            read_managed_asset_bytes(&paths, &imported.asset_ref).unwrap(),
+            png
+        );
+
+        let local_png = dir.path().join("local.png");
+        std::fs::write(&local_png, &png).unwrap();
+        let local_str = local_png.to_string_lossy().into_owned();
+        assert_eq!(read_media_preview(&paths, &local_str).unwrap(), png);
+        assert_eq!(
+            read_managed_asset_bytes(&paths, &local_str)
+                .unwrap_err()
+                .key
+                .as_deref(),
+            Some("errors.media.unsupported")
+        );
+
+        let missing_err = read_media_preview(&paths, "assets/picked/000000000000/nope.png").unwrap_err();
+        assert_eq!(missing_err.code, ErrorCode::NotFound);
+        assert_eq!(missing_err.key.as_deref(), Some("errors.media.missing"));
+
+        let txt = dir.path().join("notes.txt");
+        std::fs::write(&txt, b"hello").unwrap();
+        assert_eq!(
+            read_media_preview(&paths, &txt.to_string_lossy())
+                .unwrap_err()
+                .key
+                .as_deref(),
+            Some("errors.media.unsupported")
+        );
+
+        let subdir_png = dir.path().join("folder.png");
+        std::fs::create_dir_all(&subdir_png).unwrap();
+        assert_eq!(
+            read_media_preview(&paths, &subdir_png.to_string_lossy())
+                .unwrap_err()
+                .key
+                .as_deref(),
+            Some("errors.media.notFile")
+        );
     }
 }

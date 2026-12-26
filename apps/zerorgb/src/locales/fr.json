@@ -1094,6 +1094,13 @@
       "engineDownloadFailed": "Échec du téléchargement du moteur de rendu HTML.",
       "engineVerifyFailed": "Échec de la vérification de signature du moteur de rendu HTML.",
       "engineInstallFailed": "Échec de l'installation du moteur de rendu HTML."
+    },
+    "media": {
+      "missing": "Fichier média introuvable ({{detail}}).",
+      "unsupported": "Type de fichier non pris en charge. Utilisez PNG, JPEG ou GIF.",
+      "tooLarge": "Le fichier est trop volumineux pour être prévisualisé.",
+      "notFile": "Le chemin du média n'est pas un fichier.",
+      "io": "Échec de la lecture du fichier média ({{detail}})."
     }
   },
   "onboarding": {

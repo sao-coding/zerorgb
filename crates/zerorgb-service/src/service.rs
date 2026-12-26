@@ -1,27 +1,67 @@
 //! Service orchestrator owning profiles, auto-profile switching, power management,
 //! debounced config persistence, and the `AppEvent` broadcast loop.
 
+use base64::Engine as _;
+use serde::{Deserialize, Serialize};
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::{broadcast, watch, Notify};
-use zerorgb_api::{ApiError, ControlPlane, ErrorCode, Query, Response};
+use zerorgb_api::{ApiError, Command, ControlPlane, ErrorCode, Origin, Query, Response};
 use zerorgb_core::device::DeviceId;
-use zerorgb_core::AppPaths;
+use zerorgb_core::display::{DisplayMode, FitMode};
+use zerorgb_core::{AppPaths, Rgb};
 use zerorgb_runtime::Runtime;
 
 use crate::auto_profile::{AutoProfileContext, AutoProfileManager};
 use crate::capabilities::PlatformCapabilities;
-use crate::error::Result;
+use crate::error::{internal_key, invalid_key, not_found_key, Result};
 use crate::events::AppEvent;
 use crate::i18n::{self, Catalog, PluginDir};
 use crate::power::PowerManager;
 use crate::profiles::apply::{self, EventSyncOutcome};
 use crate::profiles::capture;
-use crate::profiles::types::{AutoProfileRule, ProfileMeta};
-use crate::profiles::{self, ProfileStore};
+use crate::profiles::types::{AutoProfileRule, Onboarding, ProfileMeta};
+use crate::profiles::{self, affected_devices, ProfileStore};
 use crate::watchers::{DisplayPowerWatcher, ForegroundWatcher};
+
+/// Wire shape of the app preferences stored in `config.json`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AppSettings {
+    pub version: u32,
+    pub saved_colors: Vec<String>,
+    pub recent_colors: Vec<String>,
+}
+
+/// Wire shape of the onboarding state returned to the UI.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OnboardingView {
+    #[serde(flatten)]
+    pub state: Onboarding,
+    /// The guide is never opened on its own after a minimized start.
+    pub minimized: bool,
+}
+
+/// Auto-profile rules and display-off lighting configuration.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AutoProfileConfig {
+    pub rules: Vec<AutoProfileRule>,
+    pub off_on_display_sleep: bool,
+}
+
+/// Parameters for rendering a display preview image.
+#[derive(Debug, Clone)]
+pub struct DisplayPreviewRequest {
+    pub device: String,
+    pub display: String,
+    pub path: String,
+    pub fit: FitMode,
+    pub rotation: u16,
+    pub mode: Option<DisplayMode>,
+    pub max_edge: Option<u32>,
+}
 
 const EVENT_CHANNEL_CAPACITY: usize = 256;
 const AUTOSAVE_DEBOUNCE: Duration = Duration::from_millis(500);
@@ -335,25 +375,153 @@ impl ProfileService {
         self.profiles.export_config(path)
     }
 
-    pub fn get_auto_profile_config(&self) -> (Vec<AutoProfileRule>, bool) {
-        self.profiles.auto_profile_config()
+    pub fn get_app_settings(&self) -> AppSettings {
+        let (saved_colors, recent_colors) = self.profiles.colors();
+        AppSettings {
+            version: 1,
+            saved_colors,
+            recent_colors,
+        }
     }
 
-    pub fn set_auto_profile_config(
-        &self,
-        rules: &[AutoProfileRule],
-        off_on_display_sleep: bool,
-    ) -> Result<(Vec<AutoProfileRule>, bool)> {
+    pub fn update_app_settings(&self, settings: AppSettings) -> Result<AppSettings> {
+        self.profiles
+            .set_colors(&settings.saved_colors, &settings.recent_colors)?;
+        Ok(self.get_app_settings())
+    }
+
+    pub fn get_onboarding(&self, minimized: bool) -> OnboardingView {
+        OnboardingView {
+            state: self.profiles.onboarding(),
+            minimized,
+        }
+    }
+
+    pub fn set_onboarding(&self, onboarding: Onboarding) -> Result<()> {
+        self.profiles.set_onboarding(onboarding)
+    }
+
+    pub fn get_auto_profile_config(&self) -> AutoProfileConfig {
+        let (rules, off_on_display_sleep) = self.profiles.auto_profile_config();
+        AutoProfileConfig {
+            rules,
+            off_on_display_sleep,
+        }
+    }
+
+    pub fn set_auto_profile_config(&self, config: AutoProfileConfig) -> Result<AutoProfileConfig> {
         let (rules, off_on_display_sleep) = self
             .profiles
-            .set_auto_profile_config(rules, off_on_display_sleep)?;
+            .set_auto_profile_config(&config.rules, config.off_on_display_sleep)?;
         if self.runtime.is_some() {
             self.auto_profile.sync_rules(rules.clone());
             if let Some(power) = &self.power {
                 power.set_display_off_enabled(off_on_display_sleep);
             }
         }
-        Ok((rules, off_on_display_sleep))
+        Ok(AutoProfileConfig {
+            rules,
+            off_on_display_sleep,
+        })
+    }
+
+    pub fn query(&self, q: Query) -> Result<Response> {
+        self.require_runtime()?.query(q)
+    }
+
+    pub fn execute(&self, mut cmd: Command, origin: Origin) -> Result<()> {
+        if let Command::SetDisplay { state, .. } = &mut cmd {
+            crate::assets::resolve_mode_asset_paths(&self.paths, &mut state.mode);
+        }
+        let rt = self.require_runtime()?;
+        let devices = affected_devices(&cmd);
+        let res = rt.execute(cmd, origin);
+        // The runtime emits `state_changed` on most successes, but not for no-op settings
+        // changes and nothing on failure; re-emit the real snapshot so the UI never keeps a
+        // stale view.
+        self.emit_device_states(&devices);
+        res
+    }
+
+    pub fn startup_error(&self) -> Option<String> {
+        self.startup_error.clone()
+    }
+
+    pub fn read_zone_colors(&self, device: &str, zone: &str) -> Result<Option<Vec<Rgb>>> {
+        let rt = self.require_runtime()?;
+        let id = DeviceId(device.to_owned());
+        rt.read_direct(&id, zone).map_err(|e| {
+            internal_key("errors.device.readColorsFailed", e.to_string())
+                .with_param("detail", e.to_string())
+        })
+    }
+
+    pub fn display_preview(&self, req: DisplayPreviewRequest) -> Result<String> {
+        let rt = self.require_runtime()?;
+        let Response::Devices(devices) = rt.query(Query::Devices)? else {
+            return Err(internal_key(
+                "errors.runtime.unexpectedResponse",
+                "unexpected response",
+            ));
+        };
+        let info = devices
+            .iter()
+            .find(|d| d.info.id.as_str() == req.device)
+            .and_then(|d| d.info.displays.iter().find(|x| x.id == req.display))
+            .cloned()
+            .ok_or_else(|| {
+                not_found_key(
+                    "errors.display.notFound",
+                    format!("no such display: {}#{}", req.device, req.display),
+                )
+                .with_param("device", req.device.clone())
+                .with_param("display", req.display.clone())
+            })?;
+        let mut mode = req.mode;
+        if let Some(m) = mode.as_mut() {
+            crate::assets::resolve_mode_asset_paths(&self.paths, m);
+        }
+        let media_path = crate::assets::resolve_asset_str(&self.paths, &req.path);
+        let sensors = rt.sensors();
+        let widgets_dir = rt.config().widgets_dir.as_deref();
+        let png = (|| -> std::result::Result<Vec<u8>, String> {
+            if let Some(mode) = mode.as_ref().filter(|m| {
+                matches!(
+                    m,
+                    DisplayMode::Gauge { .. }
+                        | DisplayMode::Panel { .. }
+                        | DisplayMode::Canvas { .. }
+                )
+            }) {
+                if let Some(png) = zerorgb_runtime::preview_live_png_in(
+                    sensors,
+                    &info,
+                    mode,
+                    req.rotation,
+                    req.max_edge,
+                    widgets_dir,
+                )
+                .map_err(|e| e.to_string())?
+                {
+                    return Ok(png);
+                }
+            }
+            zerorgb_display::render_preview_png(
+                &info,
+                &media_path,
+                req.fit,
+                req.rotation,
+                req.max_edge,
+            )
+            .map_err(|e| e.to_string())
+        })()
+        .map_err(|detail| {
+            invalid_key("errors.display.renderFailed", detail.clone()).with_param("detail", detail)
+        })?;
+        Ok(format!(
+            "data:image/png;base64,{}",
+            base64::engine::general_purpose::STANDARD.encode(png)
+        ))
     }
 
     pub fn list_running_processes(&self) -> Vec<String> {
@@ -720,5 +888,78 @@ mod tests {
         svc.set_locale("zh-TW").unwrap();
         assert_eq!(svc.get_locale().as_deref(), Some("zh-TW"));
         svc.shutdown();
+    }
+
+    #[tokio::test]
+    async fn service_manages_settings_onboarding_auto_profile_and_runtime_helpers() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = AppPaths::with_config_dir(dir.path());
+        let rt = start_rt(&paths);
+        let secrets = Arc::new(MemorySecretStore::new());
+        let profiles = Arc::new(ProfileStore::from_paths(&paths, secrets));
+        let svc = ProfileService::start(
+            paths,
+            Some(Arc::clone(&rt)),
+            None,
+            profiles,
+            Arc::new(NoopForegroundWatcher),
+            Arc::new(crate::watchers::NoopDisplayPowerWatcher),
+            PlatformCapabilities::default(),
+        );
+
+        let updated = svc
+            .update_app_settings(AppSettings {
+                version: 1,
+                saved_colors: vec!["#112233".into(), "invalid".into()],
+                recent_colors: vec!["#445566".into()],
+            })
+            .unwrap();
+        assert_eq!(updated.saved_colors, vec!["#112233"]);
+        assert_eq!(updated.recent_colors, vec!["#445566"]);
+        assert_eq!(svc.get_app_settings(), updated);
+
+        assert!(!svc.get_onboarding(true).state.completed);
+        assert!(svc.get_onboarding(true).minimized);
+        svc.set_onboarding(Onboarding {
+            completed: true,
+            step: crate::profiles::OnboardingStep::Finish,
+        })
+        .unwrap();
+        assert!(svc.get_onboarding(false).state.completed);
+
+        let ap = svc
+            .set_auto_profile_config(AutoProfileConfig {
+                rules: vec![AutoProfileRule {
+                    exe: "game.exe".into(),
+                    profile_id: "default".into(),
+                }],
+                off_on_display_sleep: true,
+            })
+            .unwrap();
+        assert_eq!(svc.get_auto_profile_config(), ap);
+
+        assert!(svc.startup_error().is_none());
+        let Response::Devices(devs) = svc.query(Query::Devices).unwrap() else {
+            panic!("expected devices response");
+        };
+        assert_eq!(devs.len(), 1);
+        assert!(svc.read_zone_colors(DEV_ID, "z0").unwrap().is_none());
+
+        let missing_display = svc
+            .display_preview(DisplayPreviewRequest {
+                device: DEV_ID.into(),
+                display: "missing".into(),
+                path: String::new(),
+                fit: FitMode::Cover,
+                rotation: 0,
+                mode: None,
+                max_edge: None,
+            })
+            .unwrap_err();
+        assert_eq!(missing_display.code, ErrorCode::NotFound);
+        assert_eq!(missing_display.key.as_deref(), Some("errors.display.notFound"));
+
+        svc.shutdown();
+        rt.shutdown();
     }
 }

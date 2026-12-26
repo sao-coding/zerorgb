@@ -1094,6 +1094,13 @@
       "engineDownloadFailed": "下載 HTML 繪製引擎失敗。",
       "engineVerifyFailed": "HTML 繪製引擎數位簽章驗證失敗。",
       "engineInstallFailed": "安裝 HTML 繪製引擎失敗。"
+    },
+    "media": {
+      "missing": "找不到媒體檔案（{{detail}}）。",
+      "unsupported": "不支援此檔案格式，請使用 PNG、JPEG 或 GIF。",
+      "tooLarge": "檔案太大，無法預覽。",
+      "notFile": "媒體路徑不是檔案。",
+      "io": "讀取媒體檔案失敗（{{detail}}）。"
     }
   },
   "onboarding": {
