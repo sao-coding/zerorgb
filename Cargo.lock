@@ -8994,9 +8994,14 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
+ "tracing",
+ "tracing-appender",
+ "tracing-subscriber",
  "zerorgb-api",
  "zerorgb-core",
  "zerorgb-pipe",
+ "zerorgb-runtime",
+ "zerorgb-service",
 ]
 
 [[package]]

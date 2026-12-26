@@ -11,15 +11,34 @@ repository.workspace = true
 name = "zerorgb"
 path = "src/main.rs"
 
+[features]
+default = ["daemon"]
+daemon = [
+    "dep:zerorgb-runtime",
+    "dep:zerorgb-service",
+    "dep:tracing",
+    "dep:tracing-subscriber",
+    "dep:tracing-appender",
+    "tokio/rt-multi-thread",
+    "tokio/signal",
+]
+# Reserved for Phase 3 web UI embedding (no UI embedded yet).
+embed-ui = []
+
 [dependencies]
 zerorgb-core.workspace = true
 zerorgb-api.workspace = true
 zerorgb-pipe.workspace = true
+zerorgb-runtime = { workspace = true, optional = true }
+zerorgb-service = { workspace = true, optional = true }
 clap.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
 comfy-table = { version = "7.2", default-features = false }
+tracing = { workspace = true, optional = true }
+tracing-subscriber = { workspace = true, optional = true }
+tracing-appender = { workspace = true, optional = true }
 
 [lints]
 workspace = true
