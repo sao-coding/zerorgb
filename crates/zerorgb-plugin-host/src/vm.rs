@@ -300,6 +300,14 @@ impl Vm {
         out
     }
 
+    /// Run a full garbage-collection cycle to release dead buffers (e.g. after display
+    /// streaming stops).
+    pub fn gc_collect(&self) {
+        if let Err(e) = self.lua.gc_collect() {
+            tracing::debug!(plugin = %self.plugin, "gc_collect failed: {e}");
+        }
+    }
+
     /// Convert a Lua error: HID disconnect/timeout errors pass through, the rest become
     /// `Error::Plugin` carrying the Luau message (which includes chunk:line and traceback).
     pub fn map_err(&self, what: &str, e: &mlua::Error) -> Error {

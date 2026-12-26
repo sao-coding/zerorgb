@@ -10,7 +10,7 @@
   </p>
 </div>
 
-zerorgb stellt die Beleuchtung in den Mittelpunkt. Welche Geräte gesteuert werden können, hängt von den installierten Plugins ab; die derzeit verfügbaren sind unten aufgeführt. Beim Schließen des Fensters wird die WebView beendet und es bleibt nur ein ~5 MB großer Tray-Prozess übrig, der Beleuchtung, Lüfterkurven und LCD-Anzeigen weiterbetreibt und nach dem Ruhezustand wiederherstellt.
+zerorgb stellt die Beleuchtung in den Mittelpunkt. Welche Geräte gesteuert werden können, hängt von den installierten Plugins ab; die derzeit verfügbaren sind unten aufgeführt. Beim Schließen des Fensters wird die WebView beendet und es bleibt nur ein etwa 45 MB großer Tray-Prozess übrig (etwa 70 MB, nachdem LCD-Displays genutzt wurden), der Beleuchtung, Lüfterkurven und LCD-Anzeigen weiterbetreibt und nach dem Ruhezustand wiederherstellt.
 
 <p align="center"><img src="docs/images/demo.gif" alt="Effekte wechseln, gerätespezifische Einstellungen und LCD-Designer" width="100%" /></p>
 
