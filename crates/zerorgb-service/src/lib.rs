@@ -24,6 +24,7 @@ pub mod secrets;
 pub mod service;
 pub mod store;
 pub mod watchers;
+pub mod window;
 
 pub use auto_profile::{AutoProfileContext, AutoProfileManager, AutoSwitchState, SwitchAction};
 pub use capabilities::PlatformCapabilities;

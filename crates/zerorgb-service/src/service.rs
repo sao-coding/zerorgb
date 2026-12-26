@@ -4,8 +4,8 @@
 use base64::Engine as _;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, OnceLock, PoisonError, RwLock};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError, RwLock};
 use std::time::Duration;
 use tokio::sync::{broadcast, watch, Notify};
 use zerorgb_api::{ApiError, Command, ControlPlane, ErrorCode, Origin, Query, Response};
@@ -118,6 +118,9 @@ pub struct ProfileService {
     session_lock_watcher: Arc<dyn SessionLockWatcher>,
     base_capabilities: PlatformCapabilities,
     shutdown_tx: watch::Sender<bool>,
+    shutdown_requested: Arc<AtomicBool>,
+    end_session_tx: watch::Sender<bool>,
+    end_session_guard: Mutex<Option<crate::platform::EndSessionGuard>>,
 }
 
 impl ProfileService {
@@ -166,6 +169,8 @@ impl ProfileService {
     ) -> Arc<Self> {
         let (events, _) = broadcast::channel(EVENT_CHANNEL_CAPACITY);
         let (shutdown_tx, shutdown_rx) = watch::channel(false);
+        let shutdown_requested = Arc::new(AtomicBool::new(false));
+        let (end_session_tx, _) = watch::channel(false);
         let apply_depth = Arc::new(AtomicUsize::new(0));
         let auto_profile = AutoProfileManager::new(foreground_watcher);
         let (auto_rules, off_on_display_sleep, off_on_lock) = profiles.auto_profile_config();
@@ -292,6 +297,16 @@ impl ProfileService {
             )
         });
 
+        let end_session_notify = end_session_tx.clone();
+        let end_session_flag = Arc::clone(&shutdown_requested);
+        let end_session_guard =
+            crate::platform::register_end_session_handler(Arc::new(move || {
+                end_session_flag.store(true, Ordering::Release);
+                let has_listener = end_session_notify.receiver_count() > 0;
+                let _ = end_session_notify.send_replace(true);
+                has_listener
+            }));
+
         let svc = Arc::new(Self {
             paths,
             runtime,
@@ -308,6 +323,9 @@ impl ProfileService {
             session_lock_watcher,
             base_capabilities,
             shutdown_tx,
+            shutdown_requested,
+            end_session_tx,
+            end_session_guard: Mutex::new(Some(end_session_guard)),
         });
 
         if let Some(rt) = &svc.runtime {
@@ -819,6 +837,30 @@ impl ProfileService {
         crate::assets::delete_managed_asset(&self.paths, id)
     }
 
+    /// Ask any host running this service (e.g. `zerorgb daemon`) to shut down cleanly.
+    pub fn request_shutdown(&self) {
+        self.shutdown_requested.store(true, Ordering::Release);
+        let _ = self.end_session_tx.send_replace(true);
+    }
+
+    /// True if a shutdown was requested via `WM_ENDSESSION` or [`Self::request_shutdown`].
+    pub fn is_shutdown_requested(&self) -> bool {
+        self.shutdown_requested.load(Ordering::Acquire)
+    }
+
+    /// Wait until a clean shutdown is requested (for example, Windows `WM_ENDSESSION`).
+    pub async fn wait_for_shutdown_request(&self) {
+        let mut rx = self.end_session_tx.subscribe();
+        if self.is_shutdown_requested() || *rx.borrow_and_update() {
+            return;
+        }
+        while rx.changed().await.is_ok() {
+            if self.is_shutdown_requested() || *rx.borrow_and_update() {
+                return;
+            }
+        }
+    }
+
     /// Flush deferred config writes and stop network services, watchers, and background tasks.
     pub fn shutdown(&self) {
         if let Some(mqtt) = &self.mqtt {
@@ -836,6 +878,14 @@ impl ProfileService {
             power.shutdown();
         }
         let _ = self.profiles.flush();
+        if let Some(guard) = self
+            .end_session_guard
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take()
+        {
+            guard.signal_shutdown_complete();
+        }
     }
 }
 

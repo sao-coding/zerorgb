@@ -10,6 +10,8 @@ use zerorgb_runtime::Runtime;
 pub use display::{connectors_off, drm_available, SystemDisplayPowerWatcher};
 pub use lock::SystemSessionLockWatcher;
 
-pub(super) fn spawn_sleep_listener(rt: Arc<Runtime>) {
+pub(super) type SleepListenerGuard = ();
+
+pub(super) fn spawn_sleep_listener(rt: Arc<Runtime>) -> SleepListenerGuard {
     logind::spawn(rt);
 }

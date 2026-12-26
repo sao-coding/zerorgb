@@ -47,6 +47,7 @@ pub struct PowerManager {
     state: Arc<Mutex<PowerState>>,
     display_watcher: Arc<dyn DisplayPowerWatcher>,
     lock_watcher: Arc<dyn SessionLockWatcher>,
+    sleep_guard: Mutex<Option<platform::SleepListenerGuard>>,
 }
 
 impl PowerManager {
@@ -59,7 +60,7 @@ impl PowerManager {
         off_on_display_sleep: bool,
         off_on_lock: bool,
     ) -> Arc<Self> {
-        platform::spawn_sleep_listener(Arc::clone(&rt));
+        let sleep_guard = platform::spawn_sleep_listener(Arc::clone(&rt));
         let mgr = Arc::new(Self {
             state: Arc::new(Mutex::new(PowerState {
                 lighting: DisplayPowerLighting::new(rt),
@@ -70,6 +71,7 @@ impl PowerManager {
             })),
             display_watcher,
             lock_watcher,
+            sleep_guard: Mutex::new(Some(sleep_guard)),
         });
         mgr.set_display_off_enabled(off_on_display_sleep);
         mgr.set_lock_off_enabled(off_on_lock);
@@ -155,6 +157,12 @@ impl PowerManager {
     pub fn shutdown(&self) {
         self.set_display_off_enabled(false);
         self.set_lock_off_enabled(false);
+        drop(
+            self.sleep_guard
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .take(),
+        );
     }
 }
 
