@@ -367,7 +367,11 @@ pub fn init_logging() -> Option<tracing_appender::non_blocking::WorkerGuard> {
         .max_log_files(7)
         .build(&dir)
         .ok()?;
-    let (writer, guard) = tracing_appender::non_blocking(appender);
+    // The default queue holds 128,000 lines and preallocates about 4 MB up front; a tray app
+    // logs a few lines a minute, so 1,024 is plenty (lossy: a burst beyond it is dropped).
+    let (writer, guard) = tracing_appender::non_blocking::NonBlockingBuilder::default()
+        .buffered_lines_limit(1024)
+        .finish(appender);
     let filter =
         EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(DEFAULT_LOG_FILTER));
     tracing_subscriber::registry()
