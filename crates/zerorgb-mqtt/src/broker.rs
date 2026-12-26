@@ -410,18 +410,23 @@ async fn proxy_connection(
 // ------------------------------------------------------------------------------------------
 
 /// Program and arguments used to start the broker child process.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Launcher {
     pub program: PathBuf,
     pub args: Vec<OsString>,
 }
 
 impl Launcher {
-    fn default_self() -> Option<Self> {
-        Some(Self {
-            program: std::env::current_exe().ok()?,
+    /// Start `program` with [`CHILD_ARG`] (`--mqtt-broker`) as the broker child process.
+    pub fn for_executable(program: impl Into<PathBuf>) -> Self {
+        Self {
+            program: program.into(),
             args: vec![OsString::from(CHILD_ARG)],
-        })
+        }
+    }
+
+    fn default_self() -> Option<Self> {
+        Some(Self::for_executable(std::env::current_exe().ok()?))
     }
 }
 
@@ -436,6 +441,15 @@ pub fn set_launcher(launcher: Launcher) {
     *launcher_slot()
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(launcher);
+}
+
+/// Override the executable path used to spawn the built-in broker child process with [`CHILD_ARG`].
+/// Passing `None` restores the default (`std::env::current_exe()`).
+pub fn set_executable(program: Option<PathBuf>) {
+    *launcher_slot()
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) =
+        program.map(Launcher::for_executable);
 }
 
 #[cfg(windows)]
@@ -832,4 +846,33 @@ pub fn status(own_client_id: &str) -> BrokerStatus {
     list.sort_by(|a, b| (a.connected_at, &a.client_id).cmp(&(b.connected_at, &b.client_id)));
     st.clients = list;
     st
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn launcher_for_executable_uses_child_arg_and_set_executable_updates_slot() {
+        let exe = PathBuf::from("zerorgb-daemon-test");
+        let launcher = Launcher::for_executable(&exe);
+        assert_eq!(launcher.program, exe);
+        assert_eq!(launcher.args, vec![OsString::from(CHILD_ARG)]);
+
+        set_executable(Some(exe.clone()));
+        assert_eq!(
+            *launcher_slot()
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+            Some(Launcher::for_executable(&exe))
+        );
+
+        set_executable(None);
+        assert_eq!(
+            *launcher_slot()
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+            None
+        );
+    }
 }
