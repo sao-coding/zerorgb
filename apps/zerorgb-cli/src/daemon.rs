@@ -319,6 +319,8 @@ where
             async move { zerorgb_service::rpc::dispatch(&svc, &method, params, origin).await }
         })
         .with_app_event_subscriber(move || subscribe_app_event_frames(&svc_events));
+    #[cfg(feature = "tray")]
+    let ui_subscribers = pipe_server.ui_subscriber_count();
     let pipe_task = tokio::spawn(async move {
         if let Err(e) = pipe_server.serve(cp).await {
             tracing::error!("pipe server stopped: {e}");
@@ -327,7 +329,7 @@ where
 
     #[cfg(feature = "tray")]
     let tray_handle = if enable_tray {
-        Some(crate::tray::TrayHandle::start(Arc::clone(&service)).await)
+        Some(crate::tray::TrayHandle::start(Arc::clone(&service), ui_subscribers).await)
     } else {
         None
     };

@@ -27,7 +27,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     GetWindowThreadProcessId, PostMessageW, RegisterWindowMessageW, SetForegroundWindow,
     TrackPopupMenuEx, ASFW_ANY, HICON, HMENU, LR_DEFAULTCOLOR, MF_CHECKED, MF_GRAYED, MF_POPUP,
     MF_SEPARATOR, MF_STRING, MF_UNCHECKED, MSGFLT_ALLOW, SM_CXSMICON, TPM_NONOTIFY, TPM_RETURNCMD,
-    TPM_RIGHTBUTTON, WM_APP, WM_CONTEXTMENU, WM_DESTROY, WM_LBUTTONUP, WM_NULL, WM_RBUTTONUP,
+    TPM_RIGHTBUTTON, WM_APP, WM_CONTEXTMENU, WM_DESTROY, WM_NULL,
 };
 use zerorgb_service::window::{HandlerGuard, MessageWindow};
 
@@ -37,6 +37,23 @@ const APP_ICON_ICO: &[u8] = include_bytes!("../../../zerorgb/src-tauri/icons/ico
 const WM_TRAY_CALLBACK: u32 = WM_APP + 42;
 const TRAY_ICON_ID: u32 = 1;
 const NIN_KEYSELECT: u32 = NIN_SELECT + 1;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum TrayCallback {
+    Open,
+    ContextMenu,
+}
+
+/// Maps `NOTIFYICON_VERSION_4` tray callback events to at most one UI action. Windows emits
+/// both `WM_LBUTTONUP` and `NIN_SELECT` on a single left-click (and `WM_RBUTTONUP` + `WM_CONTEXTMENU`
+/// on right-click), so handling only the canonical v4 notifications ensures one click = one action.
+fn tray_callback_action(event: u32) -> Option<TrayCallback> {
+    match event {
+        x if x == NIN_SELECT || x == NIN_KEYSELECT => Some(TrayCallback::Open),
+        x if x == WM_CONTEXTMENU => Some(TrayCallback::ContextMenu),
+        _ => None,
+    }
+}
 
 fn encode_wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
@@ -316,19 +333,19 @@ pub async fn start(
         }
         if msg == WM_TRAY_CALLBACK {
             let event = (lparam as usize & 0xFFFF) as u32;
-            match event {
-                x if x == WM_LBUTTONUP || x == NIN_SELECT || x == NIN_KEYSELECT => {
+            match tray_callback_action(event) {
+                Some(TrayCallback::Open) => {
                     unsafe {
                         AllowSetForegroundWindow(ASFW_ANY);
                     }
                     on_action(TrayAction::OpenApp);
                     return Some(0);
                 }
-                x if x == WM_RBUTTONUP || x == WM_CONTEXTMENU => {
+                Some(TrayCallback::ContextMenu) => {
                     show_popup_menu(hwnd, &model_handler, &on_action);
                     return Some(0);
                 }
-                _ => {}
+                None => {}
             }
         }
         if msg == WM_DESTROY {
@@ -563,5 +580,29 @@ mod tests {
             p,
             Some(PathBuf::from(r"C:\Program Files\zerorgb\zerorgb-app.exe"))
         );
+    }
+
+    #[test]
+    fn one_tray_click_maps_to_exactly_one_callback_action() {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{WM_LBUTTONUP, WM_RBUTTONUP};
+
+        let left_click_sequence = [WM_LBUTTONUP, NIN_SELECT];
+        let open_actions: Vec<_> = left_click_sequence
+            .into_iter()
+            .filter_map(tray_callback_action)
+            .collect();
+        assert_eq!(open_actions, vec![TrayCallback::Open]);
+
+        assert_eq!(
+            tray_callback_action(NIN_KEYSELECT),
+            Some(TrayCallback::Open)
+        );
+
+        let right_click_sequence = [WM_RBUTTONUP, WM_CONTEXTMENU];
+        let menu_actions: Vec<_> = right_click_sequence
+            .into_iter()
+            .filter_map(tray_callback_action)
+            .collect();
+        assert_eq!(menu_actions, vec![TrayCallback::ContextMenu]);
     }
 }

@@ -11,12 +11,60 @@ use self::linux as backend;
 use self::windows as backend;
 
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
 use zerorgb_service::profiles::ProfileMeta;
 use zerorgb_service::{tray_i18n, AppEvent, ProfileService};
+
+const OPEN_COOLDOWN: Duration = Duration::from_millis(500);
+
+struct OpenCooldown {
+    window: Duration,
+    last: Mutex<Option<Instant>>,
+}
+
+impl OpenCooldown {
+    fn new(window: Duration) -> Self {
+        Self {
+            window,
+            last: Mutex::new(None),
+        }
+    }
+
+    fn try_acquire(&self, now: Instant) -> bool {
+        let mut guard = self.last.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(prev) = *guard {
+            if now.saturating_duration_since(prev) < self.window {
+                return false;
+            }
+        }
+        *guard = Some(now);
+        true
+    }
+}
+
+fn dispatch_open_action<F>(
+    service: &ProfileService,
+    ui_subscribers: &AtomicUsize,
+    cooldown: &OpenCooldown,
+    now: Instant,
+    launch_fn: F,
+) where
+    F: FnOnce(),
+{
+    if !cooldown.try_acquire(now) {
+        return;
+    }
+    if ui_subscribers.load(Ordering::Acquire) > 0 {
+        service.emit(AppEvent::OpenWindow);
+    } else {
+        launch_fn();
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TrayAction {
@@ -104,7 +152,7 @@ pub struct TrayHandle {
 }
 
 impl TrayHandle {
-    pub async fn start(service: Arc<ProfileService>) -> Self {
+    pub async fn start(service: Arc<ProfileService>, ui_subscribers: Arc<AtomicUsize>) -> Self {
         let locales_dir = service.paths().locales_dir.clone();
         let mut locale = service.tray_locale();
         let mut profiles = service.profile_list();
@@ -118,12 +166,21 @@ impl TrayHandle {
 
         let tokio_handle = tokio::runtime::Handle::current();
         let svc_action = Arc::clone(&service);
+        let open_cooldown = Arc::new(OpenCooldown::new(OPEN_COOLDOWN));
         let on_action: Arc<dyn Fn(TrayAction) + Send + Sync> = Arc::new(move |action| {
             let svc = Arc::clone(&svc_action);
             let handle = tokio_handle.clone();
             match action {
                 TrayAction::OpenApp => {
-                    std::thread::spawn(backend::launch_app);
+                    dispatch_open_action(
+                        &svc,
+                        &ui_subscribers,
+                        &open_cooldown,
+                        Instant::now(),
+                        || {
+                            std::thread::spawn(backend::launch_app);
+                        },
+                    );
                 }
                 TrayAction::ApplyProfile(id) => {
                     handle.spawn_blocking(move || {
@@ -294,6 +351,69 @@ mod tests {
                 action: TrayAction::Quit,
             }
         );
+    }
+
+    #[tokio::test]
+    async fn open_action_broadcasts_open_window_when_ui_connected_and_launches_only_when_absent() {
+        use zerorgb_service::secrets::MemorySecretStore;
+        use zerorgb_service::watchers::{
+            NoopDisplayPowerWatcher, NoopForegroundWatcher, NoopSessionLockWatcher,
+        };
+        use zerorgb_service::{AppPaths, PlatformCapabilities, ProfileStore};
+
+        let dir = tempfile::tempdir().unwrap();
+        let paths = AppPaths::with_config_dir(dir.path());
+        let profiles = Arc::new(ProfileStore::from_paths(
+            &paths,
+            Arc::new(MemorySecretStore::default()),
+        ));
+        let svc = ProfileService::start(
+            paths,
+            None,
+            None,
+            profiles,
+            Arc::new(NoopForegroundWatcher),
+            Arc::new(NoopDisplayPowerWatcher),
+            Arc::new(NoopSessionLockWatcher),
+            PlatformCapabilities::default(),
+        );
+        let mut events = svc.subscribe_events();
+        let cooldown = OpenCooldown::new(Duration::from_millis(500));
+        let ui_subs = AtomicUsize::new(0);
+        let launches = AtomicUsize::new(0);
+        let t0 = Instant::now();
+
+        // Duplicate click inside cooldown is suppressed completely.
+        dispatch_open_action(&svc, &ui_subs, &cooldown, t0, || {
+            launches.fetch_add(1, Ordering::AcqRel);
+        });
+        dispatch_open_action(
+            &svc,
+            &ui_subs,
+            &cooldown,
+            t0 + Duration::from_millis(100),
+            || {
+                launches.fetch_add(1, Ordering::AcqRel);
+            },
+        );
+        assert_eq!(launches.load(Ordering::Acquire), 1);
+        assert!(events.try_recv().is_err());
+
+        // When a UI subscriber is connected, Open broadcasts OpenWindow instead of spawning.
+        ui_subs.store(1, Ordering::Release);
+        dispatch_open_action(
+            &svc,
+            &ui_subs,
+            &cooldown,
+            t0 + Duration::from_millis(600),
+            || {
+                launches.fetch_add(1, Ordering::AcqRel);
+            },
+        );
+        assert_eq!(launches.load(Ordering::Acquire), 1);
+        assert_eq!(events.try_recv().unwrap(), AppEvent::OpenWindow);
+
+        svc.shutdown();
     }
 
     #[test]
