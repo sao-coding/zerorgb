@@ -423,12 +423,26 @@ pub struct Runtime {
 impl Runtime {
     /// Load plugins, enumerate devices, start worker threads. Returns immediately.
     pub fn start(config: RuntimeConfig) -> anyhow::Result<Arc<Runtime>> {
+        let total_t0 = Instant::now();
         let mut backends: Vec<Arc<dyn HidBackend>> = Vec::new();
         if config.enable_hidapi {
-            match zerorgb_transport::HidApiBackend::new() {
-                Ok(b) => backends.push(Arc::new(b)),
-                Err(e) => tracing::error!("hidapi backend unavailable: {e}"),
-            }
+            let t0 = Instant::now();
+            tracing::debug!("initializing hidapi backend");
+            let ok = match zerorgb_transport::HidApiBackend::new() {
+                Ok(b) => {
+                    backends.push(Arc::new(b));
+                    true
+                }
+                Err(e) => {
+                    tracing::error!("hidapi backend unavailable: {e}");
+                    false
+                }
+            };
+            tracing::debug!(
+                elapsed_ms = t0.elapsed().as_millis() as u64,
+                ok,
+                "hidapi backend init finished"
+            );
         }
         if config.enable_virtual_demo {
             let (backend, _handle) = zerorgb_transport::VirtualBackend::with_demo_device();
@@ -440,10 +454,23 @@ impl Runtime {
         };
         let mut usb_backends: Vec<Arc<dyn UsbBackend>> = Vec::new();
         if config.enable_usb {
-            match zerorgb_transport::NusbBackend::new() {
-                Ok(b) => usb_backends.push(Arc::new(b)),
-                Err(e) => tracing::error!("USB backend unavailable: {e}"),
-            }
+            let t0 = Instant::now();
+            tracing::debug!("initializing USB backend");
+            let ok = match zerorgb_transport::NusbBackend::new() {
+                Ok(b) => {
+                    usb_backends.push(Arc::new(b));
+                    true
+                }
+                Err(e) => {
+                    tracing::error!("USB backend unavailable: {e}");
+                    false
+                }
+            };
+            tracing::debug!(
+                elapsed_ms = t0.elapsed().as_millis() as u64,
+                ok,
+                "USB backend init finished"
+            );
         }
         let dirs = config.plugin_dirs.clone();
         let demo = config.enable_virtual_demo;
@@ -465,7 +492,15 @@ impl Runtime {
             }
             (loaded.factories, loaded.summaries)
         });
+        let t0 = Instant::now();
+        tracing::debug!("loading plugins");
         let (factories, summaries) = loader();
+        tracing::debug!(
+            elapsed_ms = t0.elapsed().as_millis() as u64,
+            plugins = summaries.len(),
+            drivers = factories.len(),
+            "plugin loading finished"
+        );
         let mut i2c_backends: Vec<Arc<dyn I2cBackend>> = Vec::new();
         if config.enable_gpu_i2c {
             i2c_backends.push(zerorgb_transport::default_gpu_i2c_backend());
@@ -478,7 +513,15 @@ impl Runtime {
         if config.enable_smbus_ram {
             smbus_backends.push(zerorgb_transport::default_smbus_backend());
         }
-        Self::start_inner(
+        let t0 = Instant::now();
+        tracing::debug!("initializing sensor sources");
+        let sensor_sources = sensors::default_sources();
+        tracing::debug!(
+            elapsed_ms = t0.elapsed().as_millis() as u64,
+            sources = sensor_sources.len(),
+            "sensor sources init finished"
+        );
+        let rt = Self::start_inner(
             config,
             backends,
             usb_backends,
@@ -488,8 +531,13 @@ impl Runtime {
             factories,
             summaries,
             Some(loader),
-            sensors::default_sources(),
-        )
+            sensor_sources,
+        )?;
+        tracing::debug!(
+            elapsed_ms = total_t0.elapsed().as_millis() as u64,
+            "runtime start finished"
+        );
+        Ok(rt)
     }
 
     /// Start with explicit backends and driver factories (embedding and tests).
