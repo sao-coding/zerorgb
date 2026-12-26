@@ -918,3 +918,8 @@ export interface OnboardingView extends Onboarding {
   /** The app was started with `--minimized`. */
   minimized: boolean;
 }
+export interface DaemonStatus {
+  ready: boolean;
+  starting: boolean;
+  startup_error: string | null;
+}

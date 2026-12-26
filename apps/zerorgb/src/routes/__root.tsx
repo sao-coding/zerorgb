@@ -16,6 +16,7 @@ function RootLayout() {
   const { t } = useTranslation();
   const startupError = useAppStore((s) => s.startupError);
   const daemonDisconnected = useAppStore((s) => s.daemonDisconnected);
+  const daemonStarting = useAppStore((s) => s.daemonStarting);
   const router = useRouter();
   const inSetup = useRouterState({ select: (s) => s.location.pathname === "/onboarding" });
   // Results of the background startup checks (plugin index, app version).
@@ -44,6 +45,15 @@ function RootLayout() {
               >
                 <Loader2 className="size-3.5 shrink-0 animate-spin" />
                 <span>{t("daemon.reconnecting")}</span>
+              </div>
+            )}
+            {!daemonDisconnected && daemonStarting && (
+              <div
+                role="status"
+                className="flex shrink-0 items-center gap-2 border-b bg-muted/50 px-4 py-2 text-xs text-muted-foreground"
+              >
+                <Loader2 className="size-3.5 shrink-0 animate-spin" />
+                <span>{t("daemon.starting")}</span>
               </div>
             )}
             {startupError && (

@@ -28,7 +28,8 @@
     "noDevices": "Nie wykryto urządzeń"
   },
   "daemon": {
-    "reconnecting": "Usługa w tle rozłączona — ponowne łączenie…"
+    "reconnecting": "Usługa w tle rozłączona — ponowne łączenie…",
+    "starting": "Uruchamianie usługi w tle…"
   },
   "startup": {
     "failed": "Nie udało się uruchomić usługi podstawowej"
@@ -1060,7 +1061,8 @@
       "permissionDenied": "Odmowa dostępu podczas łączenia z usługą w tle ({{detail}}).",
       "versionMismatch": "Wersja usługi w tle ({{server}}) nie zgadza się z wersją aplikacji ({{app}}).",
       "startFailed": "Nie udało się uruchomić usługi w tle ({{detail}}).",
-      "connectionLost": "Utracono połączenie z usługą w tle ({{detail}})."
+      "connectionLost": "Utracono połączenie z usługą w tle ({{detail}}).",
+      "starting": "Usługa w tle nadal się uruchamia ({{detail}})."
     },
     "autostart": {
       "requiresAdmin": "Uruchom ponownie jako administrator przed włączeniem autostartu z podwyższonymi uprawnieniami.",

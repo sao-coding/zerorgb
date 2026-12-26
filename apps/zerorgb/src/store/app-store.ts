@@ -17,6 +17,7 @@ export interface AppState {
   telemetry: Record<string, Record<string, FanState>>;
   startupError: string | null;
   daemonDisconnected: boolean;
+  daemonStarting: boolean;
   platform: PlatformCapabilities;
   loaded: boolean;
   profiles: ProfileMeta[];
@@ -41,6 +42,7 @@ export const useAppStore = create<AppState>((set) => ({
   telemetry: {},
   startupError: null,
   daemonDisconnected: false,
+  daemonStarting: false,
   platform: { elevation: false, pawnio: false, foreground_helper: false, session_lock_watch: false },
   loaded: false,
   profiles: [],

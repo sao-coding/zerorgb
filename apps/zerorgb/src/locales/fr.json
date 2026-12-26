@@ -28,7 +28,8 @@
     "noDevices": "Aucun appareil détecté"
   },
   "daemon": {
-    "reconnecting": "Service en arrière-plan déconnecté — reconnexion…"
+    "reconnecting": "Service en arrière-plan déconnecté — reconnexion…",
+    "starting": "Le service en arrière-plan démarre…"
   },
   "startup": {
     "failed": "Échec du démarrage du service principal"
@@ -1024,7 +1025,8 @@
       "permissionDenied": "Permission refusée lors de la connexion au service en arrière-plan ({{detail}}).",
       "versionMismatch": "La version du service en arrière-plan ({{server}}) ne correspond pas à la version de l'application ({{app}}).",
       "startFailed": "Impossible de démarrer le service en arrière-plan ({{detail}}).",
-      "connectionLost": "Connexion au service en arrière-plan perdue ({{detail}})."
+      "connectionLost": "Connexion au service en arrière-plan perdue ({{detail}}).",
+      "starting": "Le service en arrière-plan est encore en cours de démarrage ({{detail}})."
     },
     "autostart": {
       "requiresAdmin": "Veuillez redémarrer en tant qu'administrateur avant d'activer le démarrage automatique avec élévation.",

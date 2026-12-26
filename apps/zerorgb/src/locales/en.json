@@ -28,7 +28,8 @@
     "noDevices": "No devices detected"
   },
   "daemon": {
-    "reconnecting": "Background service disconnected — reconnecting…"
+    "reconnecting": "Background service disconnected — reconnecting…",
+    "starting": "Background service is starting…"
   },
   "startup": {
     "failed": "Core service failed to start"
@@ -1024,7 +1025,8 @@
       "permissionDenied": "Permission denied connecting to the background service ({{detail}}).",
       "versionMismatch": "Background service version ({{server}}) does not match app version ({{app}}).",
       "startFailed": "Failed to start background service ({{detail}}).",
-      "connectionLost": "Lost connection to the background service ({{detail}})."
+      "connectionLost": "Lost connection to the background service ({{detail}}).",
+      "starting": "Background service is still starting ({{detail}})."
     },
     "autostart": {
       "requiresAdmin": "Please restart as administrator before enabling elevated autostart.",

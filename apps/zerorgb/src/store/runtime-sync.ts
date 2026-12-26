@@ -2,12 +2,15 @@ import { notify } from "@/lib/notify";
 import { refreshSavedColors } from "@/hooks/use-saved-colors";
 import { refreshCatalog } from "@/lib/i18n";
 import {
+  daemonStatus,
   formatAlert,
   formatApiError,
   formatApiErrorWithDetail,
   getPlatformCapabilities,
   onDaemonDisconnected,
+  onDaemonReady,
   onDaemonReconnected,
+  onDaemonStarting,
   onEvent,
   onProfiles,
   profileActive,
@@ -84,11 +87,26 @@ export function initRuntimeSync(): void {
     });
 
   onProfiles((p) => useAppStore.getState().setProfiles(p.active, p.profiles)).catch(() => {});
+  daemonStatus()
+    .then((st) => useAppStore.setState({ daemonStarting: st.starting }))
+    .catch(() => {});
+  onDaemonStarting(() => {
+    useAppStore.setState({ daemonStarting: true });
+  }).catch(() => {});
+  onDaemonReady(() => {
+    useAppStore.setState({ daemonStarting: false });
+    syncDaemonState();
+    void refreshCatalog();
+    void refreshSavedColors();
+  }).catch(() => {});
   onDaemonDisconnected(() => {
-    useAppStore.setState({ daemonDisconnected: true });
+    useAppStore.setState({ daemonDisconnected: true, daemonStarting: false });
   }).catch(() => {});
   onDaemonReconnected(() => {
     useAppStore.setState({ daemonDisconnected: false });
+    daemonStatus()
+      .then((st) => useAppStore.setState({ daemonStarting: st.starting }))
+      .catch(() => {});
     syncDaemonState();
     void refreshCatalog();
     void refreshSavedColors();

@@ -28,7 +28,8 @@
     "noDevices": "尚未检测到设备"
   },
   "daemon": {
-    "reconnecting": "后台服务已断开连接 — 正在重新连接…"
+    "reconnecting": "后台服务已断开连接 — 正在重新连接…",
+    "starting": "后台服务正在启动…"
   },
   "startup": {
     "failed": "核心服务启动失败"
@@ -1024,7 +1025,8 @@
       "permissionDenied": "无权限连接到后台服务（{{detail}}）。",
       "versionMismatch": "后台服务版本（{{server}}）与应用程序版本（{{app}}）不匹配。",
       "startFailed": "无法启动后台服务（{{detail}}）。",
-      "connectionLost": "与后台服务的连接已断开（{{detail}}）。"
+      "connectionLost": "与后台服务的连接已断开（{{detail}}）。",
+      "starting": "后台服务仍在启动中（{{detail}}）。"
     },
     "autostart": {
       "requiresAdmin": "开启管理员开机启动前，请先以管理员身份重启。",

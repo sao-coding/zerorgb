@@ -28,7 +28,8 @@
     "noDevices": "デバイスが検出されていません"
   },
   "daemon": {
-    "reconnecting": "バックグラウンドサービスが切断されました — 再接続しています…"
+    "reconnecting": "バックグラウンドサービスが切断されました — 再接続しています…",
+    "starting": "バックグラウンドサービスを起動しています…"
   },
   "startup": {
     "failed": "コアサービスの起動に失敗しました"
@@ -1024,7 +1025,8 @@
       "permissionDenied": "バックグラウンドサービスへの接続権限がありません（{{detail}}）。",
       "versionMismatch": "バックグラウンドサービスのバージョン（{{server}}）がアプリのバージョン（{{app}}）と一致しません。",
       "startFailed": "バックグラウンドサービスを開始できませんでした（{{detail}}）。",
-      "connectionLost": "バックグラウンドサービスへの接続が失われました（{{detail}}）。"
+      "connectionLost": "バックグラウンドサービスへの接続が失われました（{{detail}}）。",
+      "starting": "バックグラウンドサービスは起動中です（{{detail}}）。"
     },
     "autostart": {
       "requiresAdmin": "管理者権限での自動起動を有効にする前に、管理者として再起動してください。",

@@ -8,6 +8,7 @@ import type {
   AutoProfileConfig,
   CanvasLayer,
   Command,
+  DaemonStatus,
   SavedCanvasDesign,
   SavedCanvasSummary,
   DeviceSnapshot,
@@ -62,6 +63,8 @@ export const MQTT_DISCOVERED_EVENT = "zerorgb://mqtt-discovered";
 export const MQTT_BROKER_EVENT = "zerorgb://mqtt-broker";
 export const DAEMON_DISCONNECTED_EVENT = "zerorgb://daemon-disconnected";
 export const DAEMON_RECONNECTED_EVENT = "zerorgb://daemon-reconnected";
+export const DAEMON_STARTING_EVENT = "zerorgb://daemon-starting";
+export const DAEMON_READY_EVENT = "zerorgb://daemon-ready";
 
 export function formatApiError(err: unknown, translate: TFunction = i18n.t.bind(i18n)): string {
   if (err && typeof err === "object" && "message" in err) {
@@ -224,6 +227,16 @@ export function onDaemonDisconnected(cb: () => void): Promise<UnlistenFn> {
 export function onDaemonReconnected(cb: () => void): Promise<UnlistenFn> {
   return listen(DAEMON_RECONNECTED_EVENT, () => cb());
 }
+
+export function onDaemonStarting(cb: () => void): Promise<UnlistenFn> {
+  return listen(DAEMON_STARTING_EVENT, () => cb());
+}
+
+export function onDaemonReady(cb: (status: DaemonStatus) => void): Promise<UnlistenFn> {
+  return listen<DaemonStatus>(DAEMON_READY_EVENT, (e) => cb(e.payload));
+}
+
+export const daemonStatus = () => daemonCall<DaemonStatus>("daemon_status");
 
 // ---- profiles & config ----
 export const profileList = () => daemonCall<ProfileMeta[]>("profile_list");

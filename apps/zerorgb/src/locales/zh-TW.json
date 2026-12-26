@@ -28,7 +28,8 @@
     "noDevices": "尚未偵測到裝置"
   },
   "daemon": {
-    "reconnecting": "背景服務已中斷連線 — 正在重新連線…"
+    "reconnecting": "背景服務已中斷連線 — 正在重新連線…",
+    "starting": "背景服務正在啟動…"
   },
   "startup": {
     "failed": "核心服務啟動失敗"
@@ -1024,7 +1025,8 @@
       "permissionDenied": "無權限連線至背景服務（{{detail}}）。",
       "versionMismatch": "背景服務版本（{{server}}）與應用程式版本（{{app}}）不相符。",
       "startFailed": "無法啟動背景服務（{{detail}}）。",
-      "connectionLost": "與背景服務的連線已中斷（{{detail}}）。"
+      "connectionLost": "與背景服務的連線已中斷（{{detail}}）。",
+      "starting": "背景服務仍在啟動中（{{detail}}）。"
     },
     "autostart": {
       "requiresAdmin": "開啟管理員開機啟動前，請先以系統管理員身分重新啟動。",

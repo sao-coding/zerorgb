@@ -28,7 +28,8 @@
     "noDevices": "Keine Geräte erkannt"
   },
   "daemon": {
-    "reconnecting": "Verbindung zum Hintergrunddienst unterbrochen – Verbindung wird wiederhergestellt…"
+    "reconnecting": "Verbindung zum Hintergrunddienst unterbrochen – Verbindung wird wiederhergestellt…",
+    "starting": "Hintergrunddienst wird gestartet…"
   },
   "startup": {
     "failed": "Kerndienst konnte nicht gestartet werden"
@@ -1024,7 +1025,8 @@
       "permissionDenied": "Zugriff auf den Hintergrunddienst verweigert ({{detail}}).",
       "versionMismatch": "Version des Hintergrunddienstes ({{server}}) stimmt nicht mit der App-Version ({{app}}) überein.",
       "startFailed": "Hintergrunddienst konnte nicht gestartet werden ({{detail}}).",
-      "connectionLost": "Verbindung zum Hintergrunddienst verloren ({{detail}})."
+      "connectionLost": "Verbindung zum Hintergrunddienst verloren ({{detail}}).",
+      "starting": "Hintergrunddienst wird noch gestartet ({{detail}})."
     },
     "autostart": {
       "requiresAdmin": "Bitte zuerst als Administrator neu starten, bevor der erhöhte Autostart aktiviert wird.",

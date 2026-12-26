@@ -28,7 +28,8 @@
     "noDevices": "Nenhum dispositivo detectado"
   },
   "daemon": {
-    "reconnecting": "Serviço em segundo plano desconectado — reconectando…"
+    "reconnecting": "Serviço em segundo plano desconectado — reconectando…",
+    "starting": "O serviço em segundo plano está iniciando…"
   },
   "startup": {
     "failed": "Falha ao iniciar o serviço principal"
@@ -1024,7 +1025,8 @@
       "permissionDenied": "Permissão negada ao conectar ao serviço em segundo plano ({{detail}}).",
       "versionMismatch": "A versão do serviço em segundo plano ({{server}}) não corresponde à versão do aplicativo ({{app}}).",
       "startFailed": "Falha ao iniciar o serviço em segundo plano ({{detail}}).",
-      "connectionLost": "Conexão perdida com o serviço em segundo plano ({{detail}})."
+      "connectionLost": "Conexão perdida com o serviço em segundo plano ({{detail}}).",
+      "starting": "O serviço em segundo plano ainda está iniciando ({{detail}})."
     },
     "autostart": {
       "requiresAdmin": "Reinicie como administrador antes de ativar a inicialização automática elevada.",

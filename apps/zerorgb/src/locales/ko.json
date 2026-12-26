@@ -28,7 +28,8 @@
     "noDevices": "감지된 장치 없음"
   },
   "daemon": {
-    "reconnecting": "백그라운드 서비스 연결이 끊어졌습니다 — 다시 연결하는 중…"
+    "reconnecting": "백그라운드 서비스 연결이 끊어졌습니다 — 다시 연결하는 중…",
+    "starting": "백그라운드 서비스를 시작하는 중…"
   },
   "startup": {
     "failed": "코어 서비스를 시작하지 못했습니다"
@@ -1024,7 +1025,8 @@
       "permissionDenied": "백그라운드 서비스에 연결할 권한이 없습니다 ({{detail}}).",
       "versionMismatch": "백그라운드 서비스 버전({{server}})이 앱 버전({{app}})과 일치하지 않습니다.",
       "startFailed": "백그라운드 서비스를 시작하지 못했습니다 ({{detail}}).",
-      "connectionLost": "백그라운드 서비스와의 연결이 끊어졌습니다 ({{detail}})."
+      "connectionLost": "백그라운드 서비스와의 연결이 끊어졌습니다 ({{detail}}).",
+      "starting": "백그라운드 서비스가 아직 시작 중입니다 ({{detail}})."
     },
     "autostart": {
       "requiresAdmin": "권한이 상승된 자동 시작을 활성화하기 전에 관리자로 다시 시작하세요.",
