@@ -248,7 +248,7 @@ mod tests {
         });
 
         // Connect as a CLI client over the local pipe.
-        let mut client = {
+        let client = {
             let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
             loop {
                 match PipeClient::connect(&pipe, CLI_CLIENT_NAME).await {
