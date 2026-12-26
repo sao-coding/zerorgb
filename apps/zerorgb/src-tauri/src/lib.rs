@@ -6,9 +6,10 @@ mod state;
 mod system;
 
 use serde::Deserialize;
-use tauri::{Emitter, Manager};
+use std::sync::Arc;
+use tauri::Manager;
 
-use crate::daemon::DaemonManager;
+use crate::daemon::{DaemonHost, DaemonManager};
 use crate::state::AppState;
 
 /// Delay of the startup app update check, so it never competes with startup.
@@ -53,7 +54,7 @@ fn spawn_startup_checks(app: tauri::AppHandle) {
                     .and_then(|v| serde_json::from_value::<Option<String>>(v).ok())
                     .flatten();
                 if skipped.as_deref() != Some(update.version.as_str()) {
-                    let _ = app.emit("zerorgb://app-update-available", update);
+                    let _ = tauri::Emitter::emit(&app, "zerorgb://app-update-available", update);
                 }
             }
             Ok(None) => {}
@@ -124,7 +125,8 @@ pub fn run() {
         ])
         .setup(move |app| {
             let daemon = tauri::async_runtime::block_on(DaemonManager::connect_on_startup());
-            tauri::async_runtime::block_on(daemon.spawn_event_bridge(app.handle().clone()));
+            let host: Arc<dyn DaemonHost> = Arc::new(app.handle().clone());
+            tauri::async_runtime::block_on(daemon.spawn_event_bridge(host));
 
             app.manage(commands::app_update::AppUpdateState::default());
             app.manage(AppState { daemon });

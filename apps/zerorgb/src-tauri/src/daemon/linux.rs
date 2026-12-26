@@ -127,3 +127,16 @@ pub fn permission_denied_detail(pipe: &str, raw: &str) -> String {
         "permission denied connecting to {pipe} ({raw}); ensure your user has access to the zerorgb socket"
     )
 }
+
+#[cfg(test)]
+pub fn test_pipe_name(tag: &str) -> String {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    format!(
+        "{}/zerorgb-app-{tag}-{}-{nanos}.sock",
+        std::env::temp_dir().display(),
+        std::process::id()
+    )
+}

@@ -80,3 +80,12 @@ pub fn is_access_denied(err: &std::io::Error) -> bool {
     err.kind() == std::io::ErrorKind::PermissionDenied
         || err.raw_os_error() == Some(ERROR_ACCESS_DENIED as i32)
 }
+
+#[cfg(test)]
+pub fn test_pipe_name(tag: &str) -> String {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    format!("zerorgb-app-{tag}-{}-{nanos}", std::process::id())
+}

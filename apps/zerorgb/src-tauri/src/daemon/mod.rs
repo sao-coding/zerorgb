@@ -1,4 +1,5 @@
-//! Thin-client daemon connection, auto-start lifecycle, version lockstep, and event bridge.
+//! Thin-client daemon connection, auto-start lifecycle, version lockstep, reconnect loop, and
+//! event bridge.
 
 #[cfg(target_os = "linux")]
 mod linux;
@@ -15,6 +16,7 @@ pub use self::linux::systemd_user_unit_exists;
 pub use self::platform::run_start_daemon;
 
 use std::io;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter};
@@ -26,11 +28,33 @@ use zerorgb_core::AppPaths;
 use zerorgb_pipe::{PipeClient, UI_CLIENT_NAME};
 
 pub const START_DAEMON_ARG: &str = "--start-daemon";
+pub const DAEMON_DISCONNECTED_EVENT: &str = "zerorgb://daemon-disconnected";
+pub const DAEMON_RECONNECTED_EVENT: &str = "zerorgb://daemon-reconnected";
+pub const DAEMON_SHUTDOWN_EVENT: &str = "zerorgb://daemon-shutdown";
 
 const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 const DAEMON_START_TIMEOUT: Duration = Duration::from_secs(10);
 const DAEMON_STOP_TIMEOUT: Duration = Duration::from_secs(10);
+const RECONNECT_INTERVAL: Duration = Duration::from_secs(2);
+const RECONNECT_START_AFTER: Duration = Duration::from_secs(10);
 const POLL_INTERVAL: Duration = Duration::from_millis(50);
+
+/// Host abstraction over `tauri::AppHandle` so reconnect and shutdown exit behavior can be tested
+/// without a live WebView/Tauri runtime.
+pub trait DaemonHost: Send + Sync + 'static {
+    fn emit(&self, event: &str, payload: serde_json::Value);
+    fn exit(&self);
+}
+
+impl DaemonHost for AppHandle {
+    fn emit(&self, event: &str, payload: serde_json::Value) {
+        let _ = Emitter::emit(self, event, payload);
+    }
+
+    fn exit(&self) {
+        AppHandle::exit(self, 0);
+    }
+}
 
 /// Check whether `--start-daemon` was passed on the command line (before logging or Tauri init).
 pub fn should_start_daemon<I>(args: I) -> bool
@@ -98,6 +122,16 @@ fn connection_lost_err(detail: impl Into<String>) -> ApiError {
         format!("lost connection to background service ({detail})"),
     )
     .with_param("detail", detail)
+}
+
+fn is_connection_io_error(err: &io::Error) -> bool {
+    matches!(
+        err.kind(),
+        io::ErrorKind::NotFound
+            | io::ErrorKind::ConnectionRefused
+            | io::ErrorKind::BrokenPipe
+            | io::ErrorKind::UnexpectedEof
+    )
 }
 
 fn map_connect_io(err: &io::Error) -> ConnectError {
@@ -218,16 +252,6 @@ where
     }
 }
 
-async fn connect_or_start_clients(pipe_name: &str) -> Result<PipeClient, ApiError> {
-    connect_or_start_with(
-        pipe_name,
-        DAEMON_START_TIMEOUT,
-        DAEMON_STOP_TIMEOUT,
-        platform::start_daemon,
-    )
-    .await
-}
-
 /// Map a daemon [`AppEventFrame`] to the existing `(event_name, payload)` pair expected by the
 /// frontend. Returns `None` for desktop-only or unknown events.
 pub fn app_event_frame_to_tauri(frame: AppEventFrame) -> Option<(&'static str, serde_json::Value)> {
@@ -246,29 +270,70 @@ pub fn app_event_frame_to_tauri(frame: AppEventFrame) -> Option<(&'static str, s
         "openrgb_clients" => Some(("zerorgb://openrgb-clients", data)),
         "store_updates" => Some(("zerorgb://store", data)),
         "html_engine_progress" => Some(("zerorgb://html-engine", data)),
+        "daemon_shutdown" => Some((DAEMON_SHUTDOWN_EVENT, data)),
         _ => None,
     }
 }
 
-/// Shared daemon RPC client, cached paths, startup error state, and AppEvent bridge.
+/// Shared daemon RPC client, cached paths, startup error state, background reconnect loop, and
+/// `AppEvent` bridge.
 pub struct DaemonManager {
     pipe_name: String,
     client: RwLock<Option<PipeClient>>,
     paths: RwLock<Option<AppPaths>>,
     startup_connect_error: RwLock<Option<ApiError>>,
+    has_connected: AtomicBool,
+    reconnecting: AtomicBool,
+    suppress_disconnect: AtomicBool,
+    host: RwLock<Option<Arc<dyn DaemonHost>>>,
     event_task: Mutex<Option<JoinHandle<()>>>,
+    reconnect_task: Mutex<Option<JoinHandle<()>>>,
+    start_fn: Arc<dyn Fn() -> Result<(), String> + Send + Sync>,
+    reconnect_interval: Duration,
+    start_after: Duration,
+    start_timeout: Duration,
+    stop_timeout: Duration,
 }
 
 impl DaemonManager {
     /// Connect to the running daemon or start it, respecting version lockstep.
     /// Never fails hard so the UI window can open and render connection errors clearly.
     pub async fn connect_on_startup() -> Arc<Self> {
+        Self::connect_with_config(
+            PIPE_NAME.to_owned(),
+            Arc::new(platform::start_daemon),
+            RECONNECT_INTERVAL,
+            RECONNECT_START_AFTER,
+            DAEMON_START_TIMEOUT,
+            DAEMON_STOP_TIMEOUT,
+        )
+        .await
+    }
+
+    async fn connect_with_config(
+        pipe_name: String,
+        start_fn: Arc<dyn Fn() -> Result<(), String> + Send + Sync>,
+        reconnect_interval: Duration,
+        start_after: Duration,
+        start_timeout: Duration,
+        stop_timeout: Duration,
+    ) -> Arc<Self> {
         let mgr = Arc::new(Self {
-            pipe_name: PIPE_NAME.to_owned(),
+            pipe_name,
             client: RwLock::new(None),
             paths: RwLock::new(None),
             startup_connect_error: RwLock::new(None),
+            has_connected: AtomicBool::new(false),
+            reconnecting: AtomicBool::new(false),
+            suppress_disconnect: AtomicBool::new(false),
+            host: RwLock::new(None),
             event_task: Mutex::new(None),
+            reconnect_task: Mutex::new(None),
+            start_fn,
+            reconnect_interval,
+            start_after,
+            start_timeout,
+            stop_timeout,
         });
         match mgr.connect_internal().await {
             Ok(()) => {}
@@ -281,7 +346,14 @@ impl DaemonManager {
     }
 
     async fn connect_internal(&self) -> Result<(), ApiError> {
-        let client = connect_or_start_clients(&self.pipe_name).await?;
+        let start_fn = Arc::clone(&self.start_fn);
+        let client = connect_or_start_with(
+            &self.pipe_name,
+            self.start_timeout,
+            self.stop_timeout,
+            move || start_fn(),
+        )
+        .await?;
         let paths = match client.call("get_paths", serde_json::json!({})).await {
             Ok(Ok(val)) => serde_json::from_value::<AppPaths>(val).ok(),
             _ => None,
@@ -289,11 +361,17 @@ impl DaemonManager {
         *self.client.write().await = Some(client);
         *self.paths.write().await = paths;
         *self.startup_connect_error.write().await = None;
+        self.has_connected.store(true, Ordering::Release);
         Ok(())
     }
 
-    /// Start (or restart) the `SubscribeAppEvents` listener forwarding frames to Tauri events.
-    pub async fn spawn_event_bridge(self: &Arc<Self>, app: AppHandle) {
+    /// Attach the host event/exit sink and start (or restart) the `SubscribeAppEvents` bridge.
+    pub async fn spawn_event_bridge(self: &Arc<Self>, host: Arc<dyn DaemonHost>) {
+        *self.host.write().await = Some(host);
+        self.spawn_event_bridge_inner().await;
+    }
+
+    async fn spawn_event_bridge_inner(self: &Arc<Self>) {
         let mut guard = self.event_task.lock().await;
         if let Some(old) = guard.take() {
             old.abort();
@@ -302,34 +380,61 @@ impl DaemonManager {
             return;
         }
         let pipe_name = self.pipe_name.clone();
+        let conn = match PipeClient::connect(&pipe_name, UI_CLIENT_NAME).await {
+            Ok(c) => c,
+            Err(e) => {
+                tracing::warn!("app event pipe connect failed: {e}");
+                drop(guard);
+                if !self.suppress_disconnect.load(Ordering::Acquire) {
+                    self.handle_unexpected_disconnect(false).await;
+                }
+                return;
+            }
+        };
+        let mut stream = match conn.subscribe_app_events().await {
+            Ok(s) => s,
+            Err(e) => {
+                tracing::warn!("subscribe_app_events failed: {e}");
+                drop(guard);
+                if !self.suppress_disconnect.load(Ordering::Acquire) {
+                    self.handle_unexpected_disconnect(false).await;
+                }
+                return;
+            }
+        };
+
+        let mgr = Arc::clone(self);
         let handle = tokio::spawn(async move {
-            let conn = match PipeClient::connect(&pipe_name, UI_CLIENT_NAME).await {
-                Ok(c) => c,
-                Err(e) => {
-                    tracing::warn!("app event pipe connect failed: {e}");
-                    return;
-                }
-            };
-            let mut stream = match conn.subscribe_app_events().await {
-                Ok(s) => s,
-                Err(e) => {
-                    tracing::warn!("subscribe_app_events failed: {e}");
-                    return;
-                }
-            };
             loop {
                 match stream.next().await {
                     Ok(Some(frame)) => {
+                        if frame.event == "daemon_shutdown" {
+                            tracing::info!("received daemon_shutdown event; exiting UI");
+                            mgr.suppress_disconnect.store(true, Ordering::Release);
+                            *mgr.client.write().await = None;
+                            if let Some(host) = mgr.host.read().await.as_ref() {
+                                host.exit();
+                            }
+                            break;
+                        }
                         if let Some((name, payload)) = app_event_frame_to_tauri(frame) {
-                            let _ = app.emit(name, payload);
+                            if let Some(host) = mgr.host.read().await.as_ref() {
+                                host.emit(name, payload);
+                            }
                         }
                     }
                     Ok(None) => {
                         tracing::info!("daemon app event stream closed");
+                        if !mgr.suppress_disconnect.load(Ordering::Acquire) {
+                            mgr.handle_unexpected_disconnect(false).await;
+                        }
                         break;
                     }
                     Err(e) => {
                         tracing::warn!("daemon app event stream error: {e}");
+                        if !mgr.suppress_disconnect.load(Ordering::Acquire) {
+                            mgr.handle_unexpected_disconnect(false).await;
+                        }
                         break;
                     }
                 }
@@ -338,9 +443,84 @@ impl DaemonManager {
         *guard = Some(handle);
     }
 
+    fn handle_unexpected_disconnect<'a>(
+        self: &'a Arc<Self>,
+        abort_event_task: bool,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + 'a>> {
+        Box::pin(async move {
+            if self.suppress_disconnect.load(Ordering::Acquire) {
+                return;
+            }
+            *self.client.write().await = None;
+            if abort_event_task {
+                if let Some(old) = self.event_task.lock().await.take() {
+                    old.abort();
+                }
+            }
+            if self.reconnecting.swap(true, Ordering::AcqRel) {
+                return;
+            }
+
+            if let Some(host) = self.host.read().await.as_ref() {
+                host.emit(DAEMON_DISCONNECTED_EVENT, serde_json::Value::Null);
+            }
+
+            let mgr = Arc::clone(self);
+            let task = tokio::spawn(async move {
+                let started_at = tokio::time::Instant::now();
+                let mut started_daemon_once = false;
+
+                loop {
+                    tokio::time::sleep(mgr.reconnect_interval).await;
+                    if mgr.suppress_disconnect.load(Ordering::Acquire) {
+                        mgr.reconnecting.store(false, Ordering::Release);
+                        break;
+                    }
+
+                    match try_connect_lockstep(&mgr.pipe_name).await {
+                        Ok(new_client) => {
+                            let paths =
+                                match new_client.call("get_paths", serde_json::json!({})).await {
+                                    Ok(Ok(val)) => serde_json::from_value::<AppPaths>(val).ok(),
+                                    _ => None,
+                                };
+                            *mgr.client.write().await = Some(new_client);
+                            if paths.is_some() {
+                                *mgr.paths.write().await = paths;
+                            }
+                            *mgr.startup_connect_error.write().await = None;
+                            mgr.has_connected.store(true, Ordering::Release);
+                            mgr.reconnecting.store(false, Ordering::Release);
+                            mgr.spawn_event_bridge_inner().await;
+                            if let Some(host) = mgr.host.read().await.as_ref() {
+                                host.emit(DAEMON_RECONNECTED_EVENT, serde_json::Value::Null);
+                            }
+                            tracing::info!("reconnected to zerorgb daemon");
+                            break;
+                        }
+                        Err(ConnectError::NotRunning(_) | ConnectError::Other(_)) => {
+                            if !started_daemon_once && started_at.elapsed() >= mgr.start_after {
+                                started_daemon_once = true;
+                                if let Err(e) = (mgr.start_fn)() {
+                                    tracing::warn!("reconnect start_daemon failed: {e}");
+                                }
+                            }
+                        }
+                        Err(
+                            ConnectError::VersionMismatch { .. }
+                            | ConnectError::PermissionDenied(_),
+                        ) => {}
+                    }
+                }
+            });
+            *self.reconnect_task.lock().await = Some(task);
+        })
+    }
+
     /// Invoke a daemon RPC method over the persistent request pipe.
+    /// Fails fast with `errors.daemon.connectionLost` while disconnected.
     pub async fn call(
-        &self,
+        self: &Arc<Self>,
         method: &str,
         params: serde_json::Value,
     ) -> Result<serde_json::Value, ApiError> {
@@ -349,6 +529,11 @@ impl DaemonManager {
             guard.clone()
         };
         let Some(client) = client else {
+            if self.reconnecting.load(Ordering::Acquire)
+                || self.has_connected.load(Ordering::Acquire)
+            {
+                return Err(connection_lost_err("background service disconnected"));
+            }
             return Err(self
                 .startup_connect_error
                 .read()
@@ -359,25 +544,18 @@ impl DaemonManager {
         match client.call(method, params).await {
             Ok(res) => res,
             Err(io_err) => {
-                *self.client.write().await = None;
-                let err = if matches!(
-                    io_err.kind(),
-                    io::ErrorKind::NotFound
-                        | io::ErrorKind::ConnectionRefused
-                        | io::ErrorKind::BrokenPipe
-                        | io::ErrorKind::UnexpectedEof
-                ) {
-                    connection_lost_err(io_err.to_string())
+                if is_connection_io_error(&io_err) {
+                    self.handle_unexpected_disconnect(true).await;
+                    Err(connection_lost_err(io_err.to_string()))
                 } else {
-                    ApiError::new(ErrorCode::Internal, io_err.to_string())
-                };
-                Err(err)
+                    Err(ApiError::new(ErrorCode::Internal, io_err.to_string()))
+                }
             }
         }
     }
 
     /// Cached `AppPaths` reported by the daemon, querying `get_paths` if not yet cached.
-    pub async fn paths(&self) -> Result<AppPaths, ApiError> {
+    pub async fn paths(self: &Arc<Self>) -> Result<AppPaths, ApiError> {
         if let Some(p) = self.paths.read().await.clone() {
             return Ok(p);
         }
@@ -391,10 +569,16 @@ impl DaemonManager {
     /// Send `Shutdown` over the pipe and wait for the daemon pipe to disappear.
     /// Returns `Ok(())` immediately if the daemon is already not running.
     pub async fn shutdown_and_wait(&self) -> Result<(), ApiError> {
-        let client = self.client.write().await.take();
+        self.suppress_disconnect.store(true, Ordering::Release);
+        if let Some(old) = self.reconnect_task.lock().await.take() {
+            old.abort();
+        }
+        self.reconnecting.store(false, Ordering::Release);
         if let Some(old) = self.event_task.lock().await.take() {
             old.abort();
         }
+
+        let client = self.client.write().await.take();
         let target_client = match client {
             Some(c) => Some(c),
             None => match PipeClient::connect(&self.pipe_name, UI_CLIENT_NAME).await {
@@ -421,19 +605,23 @@ impl DaemonManager {
                 ) {
                     return Err(connection_lost_err(e.to_string()));
                 }
-            } else {
-                // Ignore API error if shutdown already requested; wait for pipe to close.
             }
             drop(c);
-            wait_for_pipe_gone(&self.pipe_name, DAEMON_STOP_TIMEOUT).await?;
+            wait_for_pipe_gone(&self.pipe_name, self.stop_timeout).await?;
         }
         Ok(())
     }
 
     /// Wait for the daemon to come up (after restarting it externally) and rebind the client +
     /// event bridge.
-    pub async fn wait_and_reconnect(self: &Arc<Self>, app: AppHandle) -> Result<(), ApiError> {
-        let client = wait_for_pipe_up(&self.pipe_name, DAEMON_START_TIMEOUT)
+    pub async fn wait_and_reconnect(
+        self: &Arc<Self>,
+        host: Arc<dyn DaemonHost>,
+    ) -> Result<(), ApiError> {
+        self.suppress_disconnect.store(false, Ordering::Release);
+        *self.host.write().await = Some(host);
+
+        let client = wait_for_pipe_up(&self.pipe_name, self.start_timeout)
             .await
             .map_err(|e| connect_error_to_api(&self.pipe_name, e))?;
         let paths = match client.call("get_paths", serde_json::json!({})).await {
@@ -443,7 +631,12 @@ impl DaemonManager {
         *self.client.write().await = Some(client);
         *self.paths.write().await = paths;
         *self.startup_connect_error.write().await = None;
-        self.spawn_event_bridge(app).await;
+        self.has_connected.store(true, Ordering::Release);
+        self.reconnecting.store(false, Ordering::Release);
+        self.spawn_event_bridge_inner().await;
+        if let Some(h) = self.host.read().await.as_ref() {
+            h.emit(DAEMON_RECONNECTED_EVENT, serde_json::Value::Null);
+        }
         Ok(())
     }
 }
@@ -451,6 +644,11 @@ impl DaemonManager {
 impl Drop for DaemonManager {
     fn drop(&mut self) {
         if let Ok(mut guard) = self.event_task.try_lock() {
+            if let Some(handle) = guard.take() {
+                handle.abort();
+            }
+        }
+        if let Ok(mut guard) = self.reconnect_task.try_lock() {
             if let Some(handle) = guard.take() {
                 handle.abort();
             }
@@ -463,6 +661,105 @@ mod tests {
     use super::*;
     use serde_json::json;
     use std::ffi::OsString;
+    use std::sync::atomic::AtomicUsize;
+    use tokio::sync::{broadcast, Mutex as AsyncMutex};
+    use zerorgb_api::{Command, ControlPlane, Event, Origin, Query, Response};
+    use zerorgb_pipe::PipeServer;
+
+    struct DummyCp(broadcast::Sender<Event>);
+    impl ControlPlane for DummyCp {
+        fn execute(&self, _cmd: Command, _origin: Origin) -> Result<(), ApiError> {
+            Ok(())
+        }
+        fn query(&self, _q: Query) -> Result<Response, ApiError> {
+            Err(ApiError::new(ErrorCode::Internal, "unused"))
+        }
+        fn subscribe(&self) -> broadcast::Receiver<Event> {
+            self.0.subscribe()
+        }
+    }
+
+    struct MockHost {
+        events: AsyncMutex<Vec<(String, serde_json::Value)>>,
+        exit_count: AtomicUsize,
+    }
+
+    impl MockHost {
+        fn new() -> Arc<Self> {
+            Arc::new(Self {
+                events: AsyncMutex::new(Vec::new()),
+                exit_count: AtomicUsize::new(0),
+            })
+        }
+
+        async fn has_event(&self, name: &str) -> bool {
+            self.events.lock().await.iter().any(|(n, _)| n == name)
+        }
+
+        async fn count_event(&self, name: &str) -> usize {
+            self.events
+                .lock()
+                .await
+                .iter()
+                .filter(|(n, _)| n == name)
+                .count()
+        }
+
+        fn exits(&self) -> usize {
+            self.exit_count.load(Ordering::Acquire)
+        }
+    }
+
+    impl DaemonHost for MockHost {
+        fn emit(&self, event: &str, payload: serde_json::Value) {
+            if let Ok(mut g) = self.events.try_lock() {
+                g.push((event.to_owned(), payload));
+            } else {
+                let mut g = futures_block_on_or_spin(&self.events);
+                g.push((event.to_owned(), payload));
+            }
+        }
+
+        fn exit(&self) {
+            self.exit_count.fetch_add(1, Ordering::Release);
+        }
+    }
+
+    fn futures_block_on_or_spin<T>(m: &AsyncMutex<T>) -> tokio::sync::MutexGuard<'_, T> {
+        loop {
+            if let Ok(g) = m.try_lock() {
+                return g;
+            }
+            std::thread::yield_now();
+        }
+    }
+
+    fn unique_test_pipe(tag: &str) -> String {
+        platform::test_pipe_name(tag)
+    }
+
+    async fn spawn_fake_pipe_server(
+        pipe: &str,
+        tag: &'static str,
+    ) -> (JoinHandle<()>, broadcast::Sender<AppEventFrame>) {
+        let (ev_tx, _) = broadcast::channel::<Event>(8);
+        let (app_tx, _) = broadcast::channel::<AppEventFrame>(32);
+        let cp: Arc<dyn ControlPlane> = Arc::new(DummyCp(ev_tx));
+        let server = PipeServer::bind(pipe)
+            .await
+            .expect("bind fake pipe server")
+            .with_call_handler(move |method, _params, _origin| match method.as_str() {
+                "get_paths" => serde_json::to_value(AppPaths::with_config_dir("/tmp/zrgb-test"))
+                    .map_err(|e| ApiError::new(ErrorCode::Internal, e.to_string())),
+                "ping" => Ok(json!({ "server": tag })),
+                other => Err(ApiError::new(ErrorCode::NotFound, other)),
+            })
+            .with_app_events(app_tx.clone());
+        let handle = tokio::spawn(async move {
+            let _ = server.serve(cp).await;
+        });
+        (handle, app_tx)
+    }
 
     #[test]
     fn detects_start_daemon_arg_only_after_argv0() {
@@ -566,6 +863,12 @@ mod tests {
                 "zerorgb://html-engine",
                 json!({ "downloaded": 50, "total": 100 }),
             ),
+            (
+                "daemon_shutdown",
+                serde_json::Value::Null,
+                DAEMON_SHUTDOWN_EVENT,
+                serde_json::Value::Null,
+            ),
         ];
 
         for (event, data, expected_name, expected_payload) in cases {
@@ -587,14 +890,7 @@ mod tests {
 
     #[tokio::test]
     async fn connect_or_start_reports_not_running_after_timeout() {
-        let pipe = format!(
-            "zerorgb-app-test-timeout-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        );
+        let pipe = unique_test_pipe("timeout");
         let mut starts = 0usize;
         let Err(err) = connect_or_start_with(
             &pipe,
@@ -617,9 +913,6 @@ mod tests {
     async fn version_mismatch_restarts_at_most_once() {
         use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
         use zerorgb_api::wire::{ClientBody, ClientMessage, ServerMessage, WIRE_VERSION};
-
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        drop(listener);
 
         let (c1, s1) = tokio::io::duplex(4096);
         let server_task = tokio::spawn(async move {
@@ -655,5 +948,183 @@ mod tests {
         assert_eq!(client.server_version(), "0.0.0-old");
         client.shutdown().await.unwrap().unwrap();
         server_task.await.unwrap();
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn unexpected_drop_emits_disconnected_fails_fast_rebinds_and_resumes_events() {
+        let pipe = unique_test_pipe("reconnect");
+        let (srv1, app_tx1) = spawn_fake_pipe_server(&pipe, "one").await;
+
+        let host = MockHost::new();
+        let mgr = DaemonManager::connect_with_config(
+            pipe.clone(),
+            Arc::new(|| Ok(())),
+            Duration::from_millis(25),
+            Duration::from_secs(30),
+            Duration::from_secs(2),
+            Duration::from_secs(2),
+        )
+        .await;
+        mgr.spawn_event_bridge(Arc::clone(&host) as Arc<dyn DaemonHost>)
+            .await;
+
+        assert_eq!(
+            mgr.call("ping", json!({})).await.unwrap(),
+            json!({ "server": "one" })
+        );
+
+        app_tx1
+            .send(AppEventFrame {
+                event: "profiles_changed".into(),
+                data: json!({ "active": "p1", "profiles": [] }),
+            })
+            .unwrap();
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
+        while !host.has_event("zerorgb://profiles").await {
+            assert!(tokio::time::Instant::now() < deadline);
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+
+        // Drop server 1 unexpectedly (no daemon_shutdown event).
+        srv1.abort();
+        let _ = srv1.await;
+
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
+        while !host.has_event(DAEMON_DISCONNECTED_EVENT).await {
+            assert!(tokio::time::Instant::now() < deadline);
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert_eq!(host.exits(), 0);
+
+        // Calls made while disconnected must fail fast with errors.daemon.connectionLost.
+        let started = std::time::Instant::now();
+        let err = mgr.call("ping", json!({})).await.unwrap_err();
+        assert_eq!(err.key.as_deref(), Some("errors.daemon.connectionLost"));
+        assert!(started.elapsed() < Duration::from_millis(500));
+
+        // Bring server 2 up on the same pipe; background loop must rebind client & event bridge.
+        let (srv2, app_tx2) = spawn_fake_pipe_server(&pipe, "two").await;
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(3);
+        while !host.has_event(DAEMON_RECONNECTED_EVENT).await {
+            assert!(tokio::time::Instant::now() < deadline);
+            tokio::time::sleep(Duration::from_millis(15)).await;
+        }
+
+        assert_eq!(
+            mgr.call("ping", json!({})).await.unwrap(),
+            json!({ "server": "two" })
+        );
+
+        // Event bridge resumed on server 2.
+        app_tx2
+            .send(AppEventFrame {
+                event: "store_updates".into(),
+                data: json!({ "updates": 3, "recommendations": 0 }),
+            })
+            .unwrap();
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
+        while !host.has_event("zerorgb://store").await {
+            assert!(tokio::time::Instant::now() < deadline);
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert_eq!(host.count_event(DAEMON_DISCONNECTED_EVENT).await, 1);
+        assert_eq!(host.exits(), 0);
+
+        srv2.abort();
+        let _ = srv2.await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn reconnect_starts_daemon_once_after_delay_and_rebinds() {
+        let pipe = unique_test_pipe("autostart-reconnect");
+        let (srv1, _app_tx1) = spawn_fake_pipe_server(&pipe, "initial").await;
+
+        let host = MockHost::new();
+        let start_calls = Arc::new(AtomicUsize::new(0));
+        let start_calls_cb = Arc::clone(&start_calls);
+        let pipe_cb = pipe.clone();
+        let spawned_srv2 = Arc::new(std::sync::Mutex::new(None::<JoinHandle<()>>));
+        let spawned_srv2_cb = Arc::clone(&spawned_srv2);
+        let rt_handle = tokio::runtime::Handle::current();
+
+        let mgr = DaemonManager::connect_with_config(
+            pipe.clone(),
+            Arc::new(move || {
+                if start_calls_cb.fetch_add(1, Ordering::AcqRel) == 0 {
+                    let p = pipe_cb.clone();
+                    let slot = Arc::clone(&spawned_srv2_cb);
+                    rt_handle.spawn(async move {
+                        let (srv2, _) = spawn_fake_pipe_server(&p, "restarted").await;
+                        *slot.lock().unwrap() = Some(srv2);
+                    });
+                }
+                Ok(())
+            }),
+            Duration::from_millis(20),
+            Duration::from_millis(60),
+            Duration::from_secs(2),
+            Duration::from_secs(2),
+        )
+        .await;
+        mgr.spawn_event_bridge(Arc::clone(&host) as Arc<dyn DaemonHost>)
+            .await;
+
+        srv1.abort();
+        let _ = srv1.await;
+
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(3);
+        while !host.has_event(DAEMON_RECONNECTED_EVENT).await {
+            assert!(tokio::time::Instant::now() < deadline);
+            tokio::time::sleep(Duration::from_millis(15)).await;
+        }
+        assert_eq!(start_calls.load(Ordering::Acquire), 1);
+        assert_eq!(
+            mgr.call("ping", json!({})).await.unwrap(),
+            json!({ "server": "restarted" })
+        );
+
+        let srv2 = spawned_srv2.lock().unwrap().take();
+        if let Some(h) = srv2 {
+            h.abort();
+            let _ = h.await;
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn daemon_shutdown_event_requests_host_exit_without_disconnect_banner() {
+        let pipe = unique_test_pipe("shutdown-exit");
+        let (srv, app_tx) = spawn_fake_pipe_server(&pipe, "one").await;
+        let host = MockHost::new();
+
+        let mgr = DaemonManager::connect_with_config(
+            pipe.clone(),
+            Arc::new(|| Ok(())),
+            Duration::from_millis(25),
+            Duration::from_secs(30),
+            Duration::from_secs(2),
+            Duration::from_secs(2),
+        )
+        .await;
+        mgr.spawn_event_bridge(Arc::clone(&host) as Arc<dyn DaemonHost>)
+            .await;
+
+        app_tx
+            .send(AppEventFrame {
+                event: "daemon_shutdown".into(),
+                data: serde_json::Value::Null,
+            })
+            .unwrap();
+
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
+        while host.exits() == 0 {
+            assert!(tokio::time::Instant::now() < deadline);
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        srv.abort();
+        let _ = srv.await;
+        tokio::time::sleep(Duration::from_millis(50)).await;
+
+        assert_eq!(host.exits(), 1);
+        assert!(!host.has_event(DAEMON_DISCONNECTED_EVENT).await);
     }
 }

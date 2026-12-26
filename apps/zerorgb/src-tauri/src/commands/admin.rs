@@ -2,8 +2,10 @@
 //! and PawnIO installation.
 
 use serde::{Deserialize, Serialize};
+use std::sync::Arc;
 use tauri::{AppHandle, State};
 
+use crate::daemon::DaemonHost;
 use crate::error::{internal_key, Result};
 use crate::platform;
 use crate::state::AppState;
@@ -153,7 +155,8 @@ pub async fn relaunch_as_admin(app: AppHandle, state: State<'_, AppState>) -> Re
     } else {
         admin::start_daemon_elevated_uac()?;
     }
-    state.daemon.wait_and_reconnect(app).await?;
+    let host: Arc<dyn DaemonHost> = Arc::new(app);
+    state.daemon.wait_and_reconnect(host).await?;
     Ok(())
 }
 
