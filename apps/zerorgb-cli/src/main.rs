@@ -1280,7 +1280,9 @@ fn describe_event(ev: &Event) -> String {
             parts.sort();
             format!("fans            {device} {}", parts.join(", "))
         }
-        Event::Alert { level, message } => format!("alert {level:?}     {message}").to_lowercase(),
+        Event::Alert { level, message, .. } => {
+            format!("alert {level:?}     {message}").to_lowercase()
+        }
     }
 }
 

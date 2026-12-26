@@ -521,13 +521,20 @@ fn sync_displays(
                             ctx.info.id,
                             d.id
                         );
-                        let _ = ctx.events.send(Event::Alert {
-                            level: AlertLevel::Warning,
-                            message: format!(
-                                "{} display {}: brightness failed: {e}",
-                                ctx.info.id, d.id
-                            ),
-                        });
+                        let device = ctx.info.id.to_string();
+                        let err_s = e.to_string();
+                        let _ = ctx.events.send(
+                            Event::alert_with_key(
+                                AlertLevel::Warning,
+                                "alerts.display.brightnessFailed",
+                                format!("{device} display {}: brightness failed: {err_s}", d.id),
+                            )
+                            .with_params([
+                                ("device", device.as_str()),
+                                ("display", d.id.as_str()),
+                                ("error", err_s.as_str()),
+                            ]),
+                        );
                     }
                 }
             }
@@ -547,13 +554,22 @@ fn fallback_to_single_layer(
         "{}: display {screen}: hardware layers failed ({err}), falling back to full-frame JPEG",
         ctx.info.id
     );
-    let _ = ctx.events.send(Event::Alert {
-        level: AlertLevel::Warning,
-        message: format!(
-            "{} display {screen}: hardware layers failed ({err}), falling back to full-frame JPEG",
-            ctx.info.id
-        ),
-    });
+    let device = ctx.info.id.to_string();
+    let err_s = err.to_string();
+    let _ = ctx.events.send(
+        Event::alert_with_key(
+            AlertLevel::Warning,
+            "alerts.display.hardwareLayersFallback",
+            format!(
+                "{device} display {screen}: hardware layers failed ({err_s}), falling back to full-frame JPEG"
+            ),
+        )
+        .with_params([
+            ("device", device.as_str()),
+            ("display", screen),
+            ("error", err_s.as_str()),
+        ]),
+    );
     run.layers_fallback = true;
     run.h264 = None;
     run.pending_overlay = None;
@@ -621,10 +637,20 @@ fn pump_displays(
                     if !run.failing {
                         run.failing = true;
                         tracing::warn!("{}: display {screen}: frame failed: {e}", ctx.info.id);
-                        let _ = ctx.events.send(Event::Alert {
-                            level: AlertLevel::Warning,
-                            message: format!("{} display {screen}: {e}", ctx.info.id),
-                        });
+                        let device = ctx.info.id.to_string();
+                        let err_s = e.to_string();
+                        let _ = ctx.events.send(
+                            Event::alert_with_key(
+                                AlertLevel::Warning,
+                                "alerts.display.frameFailed",
+                                format!("{device} display {screen}: {err_s}"),
+                            )
+                            .with_params([
+                                ("device", device.as_str()),
+                                ("display", screen),
+                                ("error", err_s.as_str()),
+                            ]),
+                        );
                     }
                 }
             }
@@ -885,12 +911,19 @@ fn sync_zones(
             continue;
         }
         let device = ctx.info.id.clone();
-        let alert = |ctx: &WorkerCtx, message: String| {
+        let alert = |ctx: &WorkerCtx, key: &str, message: String, error: Option<&str>| {
             tracing::warn!("{device}: zone {zone_id}: {message}");
-            let _ = ctx.events.send(Event::Alert {
-                level: AlertLevel::Warning,
-                message: format!("{device} zone {zone_id}: {message}"),
-            });
+            let dev_s = device.to_string();
+            let mut ev = Event::alert_with_key(
+                AlertLevel::Warning,
+                key,
+                format!("{dev_s} zone {zone_id}: {message}"),
+            )
+            .with_params([("device", dev_s.as_str()), ("zone", zone_id.as_str())]);
+            if let Some(error) = error {
+                ev = ev.with_param("error", error);
+            }
+            let _ = ctx.events.send(ev);
         };
         touched = true;
         let is_hw_id = matches!(&mode, LightingMode::Effect { effect, .. } if effect.starts_with(HARDWARE_EFFECT_PREFIX));
@@ -905,25 +938,29 @@ fn sync_zones(
                     force_off = true;
                     alert(
                         ctx,
+                        "alerts.lighting.hardwareEffectRejected",
                         "device did not accept its hardware effect (invalid argument), turning off"
                             .into(),
+                        None,
                     );
                 }
                 Ok(false) => {}
                 Err(Error::Disconnected) => return Err(Error::Disconnected),
                 Err(e) => {
                     force_off = is_hw_id;
-                    alert(
-                        ctx,
-                        format!(
-                            "hardware mode failed: {e}{}",
-                            if is_hw_id {
-                                ", turning off"
-                            } else {
-                                ", rendering in software"
-                            }
-                        ),
-                    );
+                    let err_s = e.to_string();
+                    let (key, msg) = if is_hw_id {
+                        (
+                            "alerts.lighting.hardwareModeFailedOff",
+                            format!("hardware mode failed: {err_s}, turning off"),
+                        )
+                    } else {
+                        (
+                            "alerts.lighting.hardwareModeFallback",
+                            format!("hardware mode failed: {err_s}, rendering in software"),
+                        )
+                    };
+                    alert(ctx, key, msg, Some(err_s.as_str()));
                 }
             }
         }
@@ -984,10 +1021,16 @@ fn sync_zones(
             Err(Error::Disconnected) => return Err(Error::Disconnected),
             Err(e) => {
                 tracing::warn!("{}: flush_lighting failed: {e}", ctx.info.id);
-                let _ = ctx.events.send(Event::Alert {
-                    level: AlertLevel::Warning,
-                    message: format!("{}: applying lighting failed: {e}", ctx.info.id),
-                });
+                let device = ctx.info.id.to_string();
+                let err_s = e.to_string();
+                let _ = ctx.events.send(
+                    Event::alert_with_key(
+                        AlertLevel::Warning,
+                        "alerts.lighting.flushFailed",
+                        format!("{device}: applying lighting failed: {err_s}"),
+                    )
+                    .with_params([("device", device.as_str()), ("error", err_s.as_str())]),
+                );
             }
         }
     }
@@ -1118,18 +1161,33 @@ fn fan_tick(ctx: &mut WorkerCtx, fans: &mut HashMap<String, FanChan>, now: Insta
 
         let fallback = decision.reason.starts_with("fallback:");
         if fallback && !st.in_fallback {
-            let _ = ctx.events.send(Event::Alert {
-                level: AlertLevel::Warning,
-                message: format!("{} fan {}: {}", ctx.info.id, ch.id, decision.reason),
-            });
+            let device = ctx.info.id.to_string();
+            let _ = ctx.events.send(
+                Event::alert_with_key(
+                    AlertLevel::Warning,
+                    "alerts.fan.fallback",
+                    format!("{device} fan {}: {}", ch.id, decision.reason),
+                )
+                .with_params([
+                    ("device", device.as_str()),
+                    ("channel", ch.id.as_str()),
+                    ("reason", decision.reason.as_str()),
+                ]),
+            );
         } else if !fallback && st.in_fallback {
-            let _ = ctx.events.send(Event::Alert {
-                level: AlertLevel::Info,
-                message: format!(
-                    "{} fan {}: recovered ({})",
-                    ctx.info.id, ch.id, decision.reason
-                ),
-            });
+            let device = ctx.info.id.to_string();
+            let _ = ctx.events.send(
+                Event::alert_with_key(
+                    AlertLevel::Info,
+                    "alerts.fan.recovered",
+                    format!("{device} fan {}: recovered ({})", ch.id, decision.reason),
+                )
+                .with_params([
+                    ("device", device.as_str()),
+                    ("channel", ch.id.as_str()),
+                    ("reason", decision.reason.as_str()),
+                ]),
+            );
         }
         st.in_fallback = fallback;
         st.reason = Some(decision.reason.clone());

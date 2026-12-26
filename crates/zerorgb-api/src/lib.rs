@@ -174,7 +174,59 @@ pub enum Event {
     Alert {
         level: AlertLevel,
         message: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        key: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        params: Option<BTreeMap<String, String>>,
     },
+}
+
+impl Event {
+    pub fn alert(level: AlertLevel, message: impl Into<String>) -> Self {
+        Self::Alert {
+            level,
+            message: message.into(),
+            key: None,
+            params: None,
+        }
+    }
+
+    pub fn alert_with_key(
+        level: AlertLevel,
+        key: impl Into<String>,
+        message: impl Into<String>,
+    ) -> Self {
+        Self::Alert {
+            level,
+            message: message.into(),
+            key: Some(key.into()),
+            params: None,
+        }
+    }
+
+    #[must_use]
+    pub fn with_param(mut self, k: impl Into<String>, v: impl Into<String>) -> Self {
+        if let Self::Alert { params, .. } = &mut self {
+            params
+                .get_or_insert_with(BTreeMap::new)
+                .insert(k.into(), v.into());
+        }
+        self
+    }
+
+    #[must_use]
+    pub fn with_params(
+        mut self,
+        entries: impl IntoIterator<Item = (impl Into<String>, impl Into<String>)>,
+    ) -> Self {
+        if let Self::Alert { params, .. } = &mut self {
+            let map = params.get_or_insert_with(BTreeMap::new);
+            for (k, v) in entries {
+                map.insert(k.into(), v.into());
+            }
+        }
+        self
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

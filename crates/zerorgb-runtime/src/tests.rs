@@ -1274,7 +1274,7 @@ fn permission_denied_alerts_once_and_retries() {
         matches!(e, Event::Alert { .. })
     });
     assert!(
-        matches!(&first, Event::Alert { level: AlertLevel::Warning, message } if message.contains("another program")),
+        matches!(&first, Event::Alert { level: AlertLevel::Warning, message, key: Some(k), .. } if message.contains("another program") && k.starts_with("alerts.device.")),
         "{first:?}"
     );
     assert_eq!(devices(&h.rt), [] as [zerorgb_api::DeviceSnapshot; 0]);

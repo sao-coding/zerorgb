@@ -274,6 +274,8 @@ mod tests {
                     lan: false,
                     clients: vec![],
                     error: None,
+                    error_key: None,
+                    error_params: None,
                 }),
                 "zerorgb://mqtt-broker",
                 json!({
@@ -412,13 +414,28 @@ mod tests {
         }
 
         // Also check another Runtime variant serializes with its inner event tag.
-        let alert = AppEvent::Runtime(Box::new(Event::Alert {
-            level: AlertLevel::Warning,
-            message: "test".into(),
-        }));
+        let alert = AppEvent::Runtime(Box::new(Event::alert(AlertLevel::Warning, "test")));
         assert_eq!(
             serde_json::to_value(&alert).unwrap(),
             json!({ "event": "alert", "data": { "level": "warning", "message": "test" } })
+        );
+
+        let keyed_alert = AppEvent::Runtime(Box::new(
+            Event::alert_with_key(AlertLevel::Warning, "alerts.device.inUseWindows", "busy")
+                .with_param("plugin", "p")
+                .with_param("path", "usb:1"),
+        ));
+        assert_eq!(
+            serde_json::to_value(&keyed_alert).unwrap(),
+            json!({
+                "event": "alert",
+                "data": {
+                    "level": "warning",
+                    "message": "busy",
+                    "key": "alerts.device.inUseWindows",
+                    "params": { "path": "usb:1", "plugin": "p" }
+                }
+            })
         );
     }
 }

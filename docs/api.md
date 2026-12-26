@@ -214,8 +214,10 @@ Then one frame per runtime `Event`:
 {"event":"device_added","data":{ "...DeviceSnapshot..." }}
 {"event":"device_removed","data":{"id":"lian_li_tl/0123"}}
 {"event":"fan_telemetry","data":{"device":"lian_li_tl/0123","channels":{"fan1":{"policy":{"mode":"hardware"},"overridden":false,"percent":55,"rpm":1210,"reason":null}}}}
-{"event":"alert","data":{"level":"warning","message":"..."}}
+{"event":"alert","data":{"level":"warning","message":"...","key":"alerts.device.inUseWindows","params":{"plugin":"...","path":"...","error":"..."}}}
 ```
+
+For `alert` frames, `key` and `params` are omitted when the alert has no translation key (for example plugin-originated text); `message` is always present as an English fallback.
 
 If a slow client misses events the server sends `{"event":"resync","data":{"missed":12}}`
 followed by a fresh `devices` frame. Treat `devices` as authoritative state at any time.

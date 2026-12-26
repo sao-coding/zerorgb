@@ -215,10 +215,7 @@ async fn round_trip_and_events() {
     // Two clients at once, second one streams events.
     let mut watcher = connect(&name, "test-watcher").await;
     watcher.subscribe().await.unwrap();
-    let ev = Event::Alert {
-        level: AlertLevel::Info,
-        message: "hi".into(),
-    };
+    let ev = Event::alert(AlertLevel::Info, "hi");
     events.send(ev.clone()).unwrap();
     let got = tokio::time::timeout(Duration::from_secs(5), watcher.next_event())
         .await

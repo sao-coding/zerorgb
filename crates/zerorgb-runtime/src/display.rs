@@ -555,12 +555,30 @@ impl Runner {
         }
     }
 
-    fn alert(&self, screen: &str, message: String) {
+    fn alert(&self, screen: &str, key: &str, message: impl Into<String>, error: Option<&str>) {
+        let message = message.into();
         tracing::warn!("{}: display {screen}: {message}", self.device);
-        let _ = self.events.send(Event::Alert {
-            level: AlertLevel::Warning,
-            message: format!("{} display {screen}: {message}", self.device),
-        });
+        let device = self.device.to_string();
+        let mut ev = Event::alert_with_key(
+            AlertLevel::Warning,
+            key,
+            format!("{device} display {screen}: {message}"),
+        )
+        .with_params([("device", device.as_str()), ("display", screen)]);
+        if let Some(error) = error {
+            ev = ev.with_param("error", error);
+        }
+        let _ = self.events.send(ev);
+    }
+
+    fn alert_render_failed(&self, screen: &str, error: &impl std::fmt::Display) {
+        let err_s = error.to_string();
+        self.alert(
+            screen,
+            "alerts.display.renderFailed",
+            &err_s,
+            Some(err_s.as_str()),
+        );
     }
 
     fn publish(&self, display: &str, frame: &Arc<EncodedImage>) {
@@ -769,9 +787,12 @@ impl Runner {
                     self.publish_overlay(display, &png);
                 }
                 Err(e) => {
+                    let err_s = e.to_string();
                     self.alert(
                         display,
-                        format!("overlay render failed ({e}), falling back to full-frame JPEG"),
+                        "alerts.display.overlayFallback",
+                        format!("overlay render failed ({err_s}), falling back to full-frame JPEG"),
+                        Some(err_s.as_str()),
                     );
                     if let Some(slot) = self.layer_slots.get(display) {
                         slot.clear();
@@ -793,7 +814,7 @@ impl Runner {
                 let first = !live.failing;
                 live.failing = true;
                 if first {
-                    self.alert(display, e.to_string());
+                    self.alert_render_failed(display, &e);
                 }
             }
         }
@@ -830,7 +851,7 @@ impl Runner {
             Ok(Some(design)) => spec.mode = design,
             Ok(None) => {}
             Err(e) => {
-                self.alert(display, e.to_string());
+                self.alert_render_failed(display, &e);
                 self.plays.remove(display);
                 self.plays.shrink_to_fit();
                 self.drop_unused_gauges();
@@ -848,7 +869,7 @@ impl Runner {
             let params = match CanvasParams::new(*background_color, layers.clone()) {
                 Ok(p) => p.with_background(background.as_deref()),
                 Err(e) => {
-                    self.alert(display, e.to_string());
+                    self.alert_render_failed(display, &e);
                     self.plays.remove(display);
                     self.plays.shrink_to_fit();
                     self.drop_unused_gauges();
@@ -906,9 +927,12 @@ impl Runner {
                         }
                         Err(RenderError::Cancelled) => return Err(RenderError::Cancelled),
                         Err(e) => {
+                            let err_s = e.to_string();
                             self.alert(
                                 display,
-                                format!("hardware background failed ({e}), falling back to full-frame JPEG"),
+                                "alerts.display.hardwareBackgroundFallback",
+                                format!("hardware background failed ({err_s}), falling back to full-frame JPEG"),
+                                Some(err_s.as_str()),
                             );
                             spec.hardware_layers = false;
                         }
@@ -937,6 +961,7 @@ impl Runner {
             slot.clear();
         }
         let cancel = || !rx.is_empty();
+        let mut animation_warning = None;
         let rendered = match &spec.mode {
             DisplayMode::Off => zerorgb_display::render_solid(&info, Rgb::BLACK).map(single),
             DisplayMode::Color { color } => {
@@ -954,12 +979,29 @@ impl Runner {
                 &cancel,
             )
             .map(|m| {
-                if let Some(w) = &m.warning {
-                    self.alert(display, w.clone());
-                }
+                animation_warning = m.warning;
                 m.frames
             }),
         };
+        if let Some(w) = animation_warning {
+            let device = self.device.to_string();
+            let screen = display;
+            let msg = &w.message;
+            tracing::warn!("{device}: display {screen}: {msg}");
+            let _ = self.events.send(
+                Event::alert_with_key(
+                    AlertLevel::Warning,
+                    "alerts.display.animationTooLarge",
+                    format!("{device} display {screen}: {msg}"),
+                )
+                .with_params([
+                    ("device", device.as_str()),
+                    ("display", screen),
+                    ("limitMb", &w.limit_mb.to_string()),
+                    ("maxFrames", &w.max_frames.to_string()),
+                ]),
+            );
+        }
         match rendered {
             Ok(frames) => {
                 let keepalive = info
@@ -982,7 +1024,7 @@ impl Runner {
             }
             Err(RenderError::Cancelled) => Err(RenderError::Cancelled),
             Err(e) => {
-                self.alert(display, e.to_string());
+                self.alert_render_failed(display, &e);
                 Ok(())
             }
         }
@@ -1031,7 +1073,9 @@ impl Runner {
                     Err(e) => {
                         self.alert(
                             display,
+                            "alerts.display.h264TranscodeFallback",
                             format!("H.264 background transcode failed ({e}), falling back to full-frame JPEG"),
+                            Some(e.as_str()),
                         );
                         Ok(None)
                     }
@@ -1074,7 +1118,7 @@ impl Runner {
                     self.gauges.insert(renderer.clone(), r);
                 }
                 Err(e) => {
-                    self.alert(display, e.to_string());
+                    self.alert_render_failed(display, &e);
                     self.plays.remove(display);
                     self.plays.shrink_to_fit();
                     self.drop_unused_gauges();

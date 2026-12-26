@@ -810,12 +810,7 @@ async fn websocket_telemetry_can_be_turned_off() {
             channels: Default::default(),
         })
         .unwrap();
-    mock.tx
-        .send(Event::Alert {
-            level: AlertLevel::Info,
-            message: "hi".into(),
-        })
-        .unwrap();
+    mock.tx.send(Event::alert(AlertLevel::Info, "hi")).unwrap();
     // the telemetry frame is skipped; the next frame is the alert
     assert_eq!(next_json(&mut ws).await["event"], "alert");
 }

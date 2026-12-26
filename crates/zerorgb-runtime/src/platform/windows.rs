@@ -8,6 +8,7 @@ use windows::Win32::System::JobObjects::{
     SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
     JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
 };
+use zerorgb_api::{AlertLevel, Event};
 use zerorgb_core::Error;
 
 pub const RENDERER_EXE_NAME: &str = "zerorgb-html-renderer.exe";
@@ -15,12 +16,35 @@ pub const RENDERER_EXE_NAME: &str = "zerorgb-html-renderer.exe";
 /// Shown once when RAM RGB detection has no access to the SMBus.
 pub const SMBUS_DENIED_ALERT: &str = "RAM RGB control via PawnIO requires administrator privileges";
 
+/// Alert when RAM RGB detection has no SMBus access.
+pub fn smbus_denied_alert(detail: &str) -> Event {
+    let mut ev = Event::alert_with_key(
+        AlertLevel::Warning,
+        "alerts.smbus.adminRequired",
+        SMBUS_DENIED_ALERT,
+    );
+    if !detail.is_empty() {
+        ev = ev.with_param("error", detail);
+    }
+    ev
+}
+
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const BELOW_NORMAL_PRIORITY_CLASS: u32 = 0x0000_4000;
 
 /// Alert for a device that the system does not let us open.
-pub fn device_denied_alert(plugin: &str, path: &str, err: &Error) -> String {
-    format!("{plugin}: {path} is in use by another program ({err})")
+pub fn device_denied_alert(plugin: &str, path: &str, err: &Error) -> Event {
+    let err_s = err.to_string();
+    Event::alert_with_key(
+        AlertLevel::Warning,
+        "alerts.device.inUseWindows",
+        format!("{plugin}: {path} is in use by another program ({err_s})"),
+    )
+    .with_params([
+        ("plugin", plugin),
+        ("path", path),
+        ("error", err_s.as_str()),
+    ])
 }
 
 /// Keeps a console program from opening a window.

@@ -1608,10 +1608,7 @@ impl Manager {
                     {
                         self.smbus_denied = true;
                         tracing::warn!("no permission for SMBus RAM detection: {msg}");
-                        self.inner.emit(Event::Alert {
-                            level: AlertLevel::Warning,
-                            message: platform::SMBUS_DENIED_ALERT.into(),
-                        });
+                        self.inner.emit(platform::smbus_denied_alert(&msg));
                     }
                 }
                 Ok(ManagerMsg::Worker(WorkerNote::StatusChanged(id))) => {
@@ -2190,10 +2187,8 @@ impl Manager {
         if matches!(err, Error::PermissionDenied(_)) {
             if self.denied.insert(failing.to_owned()) {
                 tracing::warn!("{plugin}: cannot open {failing} ({err}); retrying every so often");
-                self.inner.emit(Event::Alert {
-                    level: AlertLevel::Warning,
-                    message: platform::device_denied_alert(plugin, failing, err),
-                });
+                self.inner
+                    .emit(platform::device_denied_alert(plugin, failing, err));
             } else {
                 tracing::debug!(
                     "{plugin}: {failing} still unavailable ({err}); retry #{attempts} in {secs}s"
@@ -2521,10 +2516,18 @@ impl Manager {
                     }
                     if hot_plug && i == 0 && idx < attempts.len() {
                         tracing::warn!("{id}: cannot use the changed companions: {e}; trying the previous endpoints");
-                        inner.emit(Event::Alert {
-                            level: AlertLevel::Warning,
-                            message: format!("{id}: a newly connected part could not be opened ({e}); keeping the previous setup"),
-                        });
+                        let dev_s = id.to_string();
+                        let err_s = e.to_string();
+                        inner.emit(
+                            Event::alert_with_key(
+                                AlertLevel::Warning,
+                                "alerts.device.companionOpenFailed",
+                                format!(
+                                    "{dev_s}: a newly connected part could not be opened ({err_s}); keeping the previous setup"
+                                ),
+                            )
+                            .with_params([("device", dev_s.as_str()), ("error", err_s.as_str())]),
+                        );
                     }
                     first_ok = false;
                     last_err = Some(e);
@@ -2538,10 +2541,21 @@ impl Manager {
             "after a settings change"
         };
         tracing::warn!("{id}: cannot reinitialize {what}: {e}");
-        inner.emit(Event::Alert {
-            level: AlertLevel::Warning,
-            message: format!("{id}: reinitializing {what} failed: {e}"),
-        });
+        let key = if hot_plug {
+            "alerts.device.reinitAfterCompanionFailed"
+        } else {
+            "alerts.device.reinitAfterSettingsFailed"
+        };
+        let dev_s = id.to_string();
+        let err_s = e.to_string();
+        inner.emit(
+            Event::alert_with_key(
+                AlertLevel::Warning,
+                key,
+                format!("{dev_s}: reinitializing {what} failed: {err_s}"),
+            )
+            .with_params([("device", dev_s.as_str()), ("error", err_s.as_str())]),
+        );
         // The worker is already stopped; drop the entry and let the scan bring it back.
         inner.stop_device(id);
         false

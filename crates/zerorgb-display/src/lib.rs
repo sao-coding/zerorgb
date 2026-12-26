@@ -94,6 +94,20 @@ pub struct MediaFrame {
     pub delay: Duration,
 }
 
+/// Non-fatal degradation while rendering media for a display.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MediaWarning {
+    pub limit_mb: usize,
+    pub max_frames: usize,
+    pub message: String,
+}
+
+impl std::fmt::Display for MediaWarning {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
 /// Result of [`render_media`].
 #[derive(Debug, Clone)]
 pub struct RenderedMedia {
@@ -102,7 +116,7 @@ pub struct RenderedMedia {
     /// More than one frame: the caller should loop through `frames` honoring each `delay`.
     pub animated: bool,
     /// Set when an animation had to be replaced by its first frame.
-    pub warning: Option<String>,
+    pub warning: Option<MediaWarning>,
 }
 
 /// Knobs of [`render_media_with`].
@@ -562,10 +576,14 @@ pub fn render_media_with(
             delay,
         });
         if total > options.cache_limit || frames.len() > MAX_FRAMES {
-            warning = Some(format!(
-                "animation is too large to cache (limit {} MB / {MAX_FRAMES} frames), showing its first frame only",
-                options.cache_limit / (1024 * 1024)
-            ));
+            let limit_mb = options.cache_limit / (1024 * 1024);
+            warning = Some(MediaWarning {
+                limit_mb,
+                max_frames: MAX_FRAMES,
+                message: format!(
+                    "animation is too large to cache (limit {limit_mb} MB / {MAX_FRAMES} frames), showing its first frame only"
+                ),
+            });
             frames.truncate(1);
             break;
         }
