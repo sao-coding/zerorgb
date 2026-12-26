@@ -10,7 +10,7 @@
   </p>
 </div>
 
-zerorgb está centrado en la iluminación. Los dispositivos que controla dependen de los plugins; los disponibles actualmente se enumeran a continuación. Al cerrar la ventana, el WebView se destruye y solo permanece un proceso en la bandeja de ~5 MB, que mantiene en funcionamiento la iluminación, las curvas de ventiladores y los medidores LCD, y los restaura tras la suspensión.
+zerorgb está centrado en la iluminación. Los dispositivos que controla dependen de los plugins; los disponibles actualmente se enumeran a continuación. Al cerrar la ventana, el WebView se destruye y solo permanece un proceso en la bandeja de unos 45 MB (unos 70 MB despuÃ©s de usar pantallas LCD), que mantiene en funcionamiento la iluminación, las curvas de ventiladores y los medidores LCD, y los restaura tras la suspensión.
 
 <p align="center"><img src="docs/images/demo.gif" alt="Cambio de efectos, ajustes por dispositivo y diseñador de LCD" width="100%" /></p>
 

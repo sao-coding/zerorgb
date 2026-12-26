@@ -11,7 +11,7 @@
   </p>
 </div>
 
-zerorgb is lighting-first. Which devices it controls depends on the plugins; the ones available today are listed below. When you close the window the WebView is destroyed and only a ~5 MB tray process remains, which keeps lighting, fan curves and LCD gauges running and restores them after sleep.
+zerorgb is lighting-first. Which devices it controls depends on the plugins; the ones available today are listed below. When you close the window the WebView is destroyed and only a tray process of about 45 MB remains (about 70 MB after LCD screens have been used), which keeps lighting, fan curves and LCD gauges running and restores them after sleep.
 
 <p align="center"><img src="docs/images/demo.gif" alt="Switching effects, per-device settings and the LCD designer" width="100%" /></p>
 
