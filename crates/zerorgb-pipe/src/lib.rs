@@ -16,7 +16,7 @@ use std::collections::HashMap;
 use std::future::Future;
 use std::io;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use tokio::io::{
     AsyncBufRead, AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader,
@@ -58,6 +58,8 @@ pub struct ServerHooks {
     pub app_events: Option<AppEventSubscriber>,
     pub shutdown_tx: Option<watch::Sender<bool>>,
     pub shutdown_hook: Option<Arc<dyn Fn() + Send + Sync>>,
+    /// Live count of active `SubscribeAppEvents` connections from [`UI_CLIENT_NAME`].
+    pub ui_app_event_subscribers: Arc<AtomicUsize>,
 }
 
 impl ServerHooks {
@@ -176,6 +178,14 @@ impl PipeServer {
     /// its acknowledgement.
     pub fn shutdown_rx(&self) -> watch::Receiver<bool> {
         self.shutdown_rx.clone()
+    }
+
+    /// Shared counter of active `SubscribeAppEvents` connections whose `Hello` named
+    /// [`UI_CLIENT_NAME`]. Incremented after acknowledging subscription and decremented immediately
+    /// when the stream closes or the server task is aborted.
+    #[must_use]
+    pub fn ui_subscriber_count(&self) -> Arc<AtomicUsize> {
+        Arc::clone(&self.hooks.ui_app_event_subscribers)
     }
 
     /// Attach a synchronous `Call` handler; each call runs inside `tokio::task::spawn_blocking`.
@@ -1009,6 +1019,20 @@ where
                     break;
                 }
                 let _ = ack_rx.await;
+                struct UiSubscriberGuard(Option<Arc<AtomicUsize>>);
+                impl Drop for UiSubscriberGuard {
+                    fn drop(&mut self) {
+                        if let Some(c) = &self.0 {
+                            c.fetch_sub(1, Ordering::AcqRel);
+                        }
+                    }
+                }
+                let _ui_sub_guard = UiSubscriberGuard((origin == Origin::Ui).then(|| {
+                    hooks
+                        .ui_app_event_subscribers
+                        .fetch_add(1, Ordering::AcqRel);
+                    Arc::clone(&hooks.ui_app_event_subscribers)
+                }));
                 let res =
                     stream_events(rx, reader, writer_tx.clone(), ServerMessage::AppEvent).await;
                 while tasks.join_next().await.is_some() {}

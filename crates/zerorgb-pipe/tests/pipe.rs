@@ -830,3 +830,49 @@ async fn non_consuming_subscriber_keeps_client_buffer_bounded() {
 
     server_task.abort();
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn tracks_active_ui_app_event_subscribers_across_connect_and_drop() {
+    let (events, _) = broadcast::channel(8);
+    let (app_tx, _) = broadcast::channel::<AppEventFrame>(8);
+    let cp: Arc<dyn ControlPlane> = Arc::new(FakeCp {
+        events,
+        executed: Mutex::new(vec![]),
+    });
+    let name = unique_pipe();
+    let server = PipeServer::bind(&name)
+        .await
+        .unwrap()
+        .with_app_events(app_tx);
+    let ui_subs = server.ui_subscriber_count();
+    assert_eq!(ui_subs.load(std::sync::atomic::Ordering::Acquire), 0);
+
+    let server_task = tokio::spawn(async move { server.serve(cp).await });
+
+    // CLI subscriber does not count as a UI subscriber.
+    let cli = connect(&name, CLI_CLIENT_NAME).await;
+    let cli_stream = cli.subscribe_app_events().await.unwrap();
+    assert_eq!(ui_subs.load(std::sync::atomic::Ordering::Acquire), 0);
+
+    // UI request connection alone (not subscribed) also stays 0.
+    let ui_req = connect(&name, UI_CLIENT_NAME).await;
+    assert_eq!(ui_subs.load(std::sync::atomic::Ordering::Acquire), 0);
+
+    // UI SubscribeAppEvents increments immediately and decrements immediately on drop.
+    let ui_ev = connect(&name, UI_CLIENT_NAME).await;
+    let ui_stream = ui_ev.subscribe_app_events().await.unwrap();
+    assert_eq!(ui_subs.load(std::sync::atomic::Ordering::Acquire), 1);
+
+    drop(ui_stream);
+    drop(ui_ev);
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
+    while ui_subs.load(std::sync::atomic::Ordering::Acquire) > 0 {
+        assert!(tokio::time::Instant::now() < deadline);
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+
+    drop(cli_stream);
+    drop(cli);
+    drop(ui_req);
+    server_task.abort();
+}
