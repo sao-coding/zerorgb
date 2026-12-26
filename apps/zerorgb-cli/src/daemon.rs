@@ -94,9 +94,9 @@ pub fn run(args: DaemonArgs, pipe: String, pipe_is_default: bool) -> ExitCode {
     };
 
     let rt_config = RuntimeConfig::from_paths(&paths).with_exe_plugins_dir();
-    match tokio_rt.block_on(run_with_runtime_result(
+    match tokio_rt.block_on(run_with_runtime_start(
         paths,
-        Runtime::start(rt_config).map_err(|e| format!("{e:#}")),
+        move || Runtime::start(rt_config).map_err(|e| format!("{e:#}")),
         pipe_name,
         allow_group,
         platform::wait_for_shutdown_signal(),
@@ -217,42 +217,19 @@ async fn wait_for_pipe_shutdown(rx: &mut tokio::sync::watch::Receiver<bool>) {
     }
 }
 
-struct UnavailableControlPlane {
-    startup_error: Option<String>,
-    events: broadcast::Sender<Event>,
-}
+struct ServiceControlPlane(Arc<ProfileService>);
 
-impl UnavailableControlPlane {
-    fn new(startup_error: Option<String>) -> Self {
-        let (events, _) = broadcast::channel(8);
-        Self {
-            startup_error,
-            events,
-        }
+impl ControlPlane for ServiceControlPlane {
+    fn execute(&self, cmd: Command, origin: Origin) -> Result<(), ApiError> {
+        self.0.execute(cmd, origin)
     }
 
-    fn err(&self) -> ApiError {
-        ApiError::with_key(
-            ErrorCode::Internal,
-            "errors.runtime.unavailable",
-            self.startup_error
-                .clone()
-                .unwrap_or_else(|| "runtime not running".into()),
-        )
-    }
-}
-
-impl ControlPlane for UnavailableControlPlane {
-    fn execute(&self, _cmd: Command, _origin: Origin) -> Result<(), ApiError> {
-        Err(self.err())
-    }
-
-    fn query(&self, _q: Query) -> Result<Response, ApiError> {
-        Err(self.err())
+    fn query(&self, q: Query) -> Result<Response, ApiError> {
+        self.0.query(q)
     }
 
     fn subscribe(&self) -> broadcast::Receiver<Event> {
-        self.events.subscribe()
+        self.0.subscribe_runtime_events()
     }
 }
 
@@ -273,9 +250,9 @@ pub async fn run_with_shutdown<F>(
 where
     F: Future<Output = ()>,
 {
-    run_with_runtime_result(
+    run_with_runtime_start(
         paths,
-        Runtime::start(rt_config).map_err(|e| format!("{e:#}")),
+        move || Runtime::start(rt_config).map_err(|e| format!("{e:#}")),
         pipe_name,
         allow_group,
         shutdown,
@@ -285,9 +262,9 @@ where
     .await
 }
 
-async fn run_with_runtime_result<F>(
+async fn run_with_runtime_start<F, R>(
     paths: AppPaths,
-    runtime_res: Result<Arc<Runtime>, String>,
+    start_runtime: R,
     pipe_name: String,
     allow_group: bool,
     shutdown: F,
@@ -296,20 +273,13 @@ async fn run_with_runtime_result<F>(
 ) -> Result<(), String>
 where
     F: Future<Output = ()>,
+    R: FnOnce() -> Result<Arc<Runtime>, String> + Send + 'static,
 {
     // Claim the local control pipe first so a second daemon/desktop app never touches devices.
     let pipe_server = PipeServer::bind_with_options(&pipe_name, PipeOptions { allow_group })
         .await
         .map_err(|e| format_bind_error(&pipe_name, &e))?;
     platform::notify_ready();
-
-    let (runtime, startup_error) = match runtime_res {
-        Ok(rt) => (Some(rt), None),
-        Err(msg) => {
-            tracing::error!("runtime failed to start: {msg}");
-            (None, Some(msg))
-        }
-    };
 
     let secrets: Arc<dyn SecretStore> = Arc::new(KeyringWithFileFallback::from_paths(&paths));
     let profiles = Arc::new(ProfileStore::from_paths(&paths, secrets));
@@ -319,10 +289,8 @@ where
         session_lock,
         capabilities,
     } = watchers_and_capabilities();
-    let service = ProfileService::start_with_options(
+    let service = ProfileService::start_deferred(
         paths,
-        runtime.clone(),
-        startup_error.clone(),
         profiles,
         foreground,
         display_power,
@@ -341,10 +309,7 @@ where
         let _ = tx.send(Arc::clone(&service));
     }
 
-    let cp: Arc<dyn ControlPlane> = match &runtime {
-        Some(rt) => Arc::clone(rt) as Arc<dyn ControlPlane>,
-        None => Arc::new(UnavailableControlPlane::new(startup_error)),
-    };
+    let cp: Arc<dyn ControlPlane> = Arc::new(ServiceControlPlane(Arc::clone(&service)));
     let mut pipe_shutdown_rx = pipe_server.shutdown_rx();
     let svc_rpc = Arc::clone(&service);
     let svc_events = Arc::clone(&service);
@@ -368,6 +333,16 @@ where
     };
     #[cfg(not(feature = "tray"))]
     let _ = enable_tray;
+
+    let svc_rt = Arc::clone(&service);
+    let rt_init = tokio::task::spawn_blocking(start_runtime);
+    let attach_task = tokio::spawn(async move {
+        let res = match rt_init.await {
+            Ok(r) => r,
+            Err(e) => Err(format!("runtime startup task panicked: {e}")),
+        };
+        svc_rt.attach_runtime(res);
+    });
 
     tokio::select! {
         () = shutdown => {}
@@ -393,6 +368,11 @@ where
         tray.shutdown().await;
     }
 
+    service.request_shutdown();
+    if attach_task.is_finished() {
+        let _ = attach_task.await;
+    }
+    let runtime = service.current_runtime();
     let _ = tokio::task::spawn_blocking(move || {
         service.shutdown();
         if let Some(rt) = runtime {
@@ -483,8 +463,21 @@ mod tests {
             }
         };
 
-        let Response::Status(status) = client.query(Query::Status).await.unwrap().unwrap() else {
-            panic!("expected status");
+        let status = {
+            let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+            loop {
+                match client.query(Query::Status).await.unwrap() {
+                    Ok(Response::Status(s)) => break s,
+                    Ok(_) => panic!("expected status"),
+                    Err(e)
+                        if e.key.as_deref() == Some("errors.daemon.starting")
+                            && tokio::time::Instant::now() < deadline =>
+                    {
+                        tokio::time::sleep(Duration::from_millis(20)).await;
+                    }
+                    Err(e) => panic!("expected status or starting state, got {e:?}"),
+                }
+            }
         };
         assert_eq!(status.version, env!("CARGO_PKG_VERSION"));
 
@@ -552,9 +545,9 @@ mod tests {
         let pipe_clone = pipe.clone();
 
         let daemon_task = tokio::spawn(async move {
-            run_with_runtime_result(
+            run_with_runtime_start(
                 paths,
-                Err("simulated driver init failure".into()),
+                || Err("simulated driver init failure".into()),
                 pipe_clone,
                 false,
                 std::future::pending(),
@@ -565,6 +558,11 @@ mod tests {
         });
 
         let service = started_rx.await.unwrap();
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+        while !service.daemon_status().ready {
+            assert!(tokio::time::Instant::now() < deadline);
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
         assert_eq!(
             service.startup_error().as_deref(),
             Some("simulated driver init failure")
@@ -619,9 +617,9 @@ mod tests {
         let paths_clone = paths.clone();
 
         let daemon_task = tokio::spawn(async move {
-            run_with_runtime_result(
+            run_with_runtime_start(
                 paths_clone,
-                Runtime::start(rt_cfg).map_err(|e| format!("{e:#}")),
+                move || Runtime::start(rt_cfg).map_err(|e| format!("{e:#}")),
                 pipe_clone,
                 false,
                 std::future::pending(),
@@ -632,6 +630,11 @@ mod tests {
         });
 
         let service = started_rx.await.unwrap();
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+        while !service.daemon_status().ready {
+            assert!(tokio::time::Instant::now() < deadline);
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
         // Emit a startup StoreUpdates summary before the UI connects so replay is exercised.
         service.emit(AppEvent::StoreUpdates(StoreSummaryPayload {
             updates: 2,
@@ -787,5 +790,145 @@ mod tests {
         assert!(paths.state_file().is_file());
         assert!(paths.config_file().is_file());
         assert!(PipeClient::connect(&pipe, CLI_CLIENT_NAME).await.is_err());
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn pipe_is_bound_before_runtime_start_and_serves_starting_state_until_ready() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        let dir = TempDir::new("deferred-start");
+        let paths = AppPaths::with_config_dir(&dir.0);
+        let pipe = platform::test_pipe_name("deferred-start");
+        let rt_cfg = RuntimeConfig {
+            plugin_dirs: vec![],
+            state_path: paths.state_file(),
+            cache_dir: Some(paths.cache_dir.clone()),
+            widgets_dir: Some(paths.widgets_dir.clone()),
+            bin_dir: Some(paths.bin_dir.clone()),
+            dump_frames_dir: Some(paths.dump_frames_dir.clone()),
+            screencast_tokens_path: Some(paths.screencast_tokens_file()),
+            enable_hidapi: false,
+            enable_usb: false,
+            enable_gpu_i2c: false,
+            enable_serial: false,
+            enable_smbus_ram: false,
+            enable_virtual_demo: true,
+        };
+
+        let (release_tx, release_rx) = std::sync::mpsc::channel::<()>();
+        let (started_tx, started_rx) = tokio::sync::oneshot::channel();
+        let pipe_clone = pipe.clone();
+        let paths_clone = paths.clone();
+
+        let daemon_task = tokio::spawn(async move {
+            run_with_runtime_start(
+                paths_clone,
+                move || {
+                    let _ = release_rx.recv();
+                    Runtime::start(rt_cfg).map_err(|e| format!("{e:#}"))
+                },
+                pipe_clone,
+                false,
+                std::future::pending(),
+                Some(started_tx),
+                false,
+            )
+            .await
+        });
+
+        let service = started_rx.await.unwrap();
+
+        // While Runtime::start is still blocked, the pipe already accepts Hello and metadata RPCs.
+        let connect_ui = || async {
+            let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+            loop {
+                match PipeClient::connect(&pipe, UI_CLIENT_NAME).await {
+                    Ok(c) => return c,
+                    Err(_) if tokio::time::Instant::now() < deadline => {
+                        tokio::time::sleep(Duration::from_millis(10)).await;
+                    }
+                    Err(e) => panic!("daemon pipe did not bind before runtime start: {e}"),
+                }
+            }
+        };
+
+        let rpc_client = connect_ui().await;
+        let event_client = connect_ui().await;
+        let mut app_events = event_client.subscribe_app_events().await.unwrap();
+
+        let status = rpc_client
+            .call("daemon_status", serde_json::Value::Null)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            status,
+            json!({ "ready": false, "starting": true, "startup_error": null })
+        );
+
+        // Runtime calls while starting return errors.daemon.starting instead of hanging.
+        let q_err = rpc_client.query(Query::Devices).await.unwrap().unwrap_err();
+        assert_eq!(q_err.key.as_deref(), Some("errors.daemon.starting"));
+        let rpc_err = rpc_client
+            .call("query", json!({ "q": Query::Devices }))
+            .await
+            .unwrap()
+            .unwrap_err();
+        assert_eq!(rpc_err.key.as_deref(), Some("errors.daemon.starting"));
+
+        // A second daemon launched now fails on the pipe without ever running its start_runtime.
+        let second_started_runtime = Arc::new(AtomicBool::new(false));
+        let spy = Arc::clone(&second_started_runtime);
+        let dup_err = run_with_runtime_start(
+            paths.clone(),
+            move || {
+                spy.store(true, Ordering::Release);
+                Err("should not run".into())
+            },
+            pipe.clone(),
+            false,
+            std::future::pending(),
+            None,
+            false,
+        )
+        .await
+        .unwrap_err();
+        assert!(dup_err.contains("already running"), "{dup_err}");
+        assert!(!second_started_runtime.load(Ordering::Acquire));
+
+        // Release Runtime::start and expect the daemon_ready AppEvent + working queries.
+        release_tx.send(()).unwrap();
+        let ready_frame = tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                match app_events.next().await {
+                    Ok(Some(f)) if f.event == "daemon_ready" => return f,
+                    Ok(Some(_)) => {}
+                    other => panic!("unexpected app_events item: {other:?}"),
+                }
+            }
+        })
+        .await
+        .unwrap();
+        assert_eq!(
+            ready_frame.data,
+            json!({ "ready": true, "starting": false, "startup_error": null })
+        );
+
+        let status_after = rpc_client
+            .call("daemon_status", serde_json::Value::Null)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            status_after,
+            json!({ "ready": true, "starting": false, "startup_error": null })
+        );
+        assert!(rpc_client.query(Query::Devices).await.unwrap().is_ok());
+
+        drop(rpc_client);
+        drop(app_events);
+        drop(event_client);
+        service.request_shutdown();
+        daemon_task.await.unwrap().unwrap();
     }
 }
