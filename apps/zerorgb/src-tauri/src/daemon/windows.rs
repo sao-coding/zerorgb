@@ -6,7 +6,9 @@ use std::process::{Command, Stdio};
 
 use windows_sys::Win32::Foundation::ERROR_ACCESS_DENIED;
 
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+/// Starts the console-subsystem daemon with no console, so no hidden `conhost.exe` stays alive
+/// next to it.
+const DETACHED_PROCESS: u32 = 0x0000_0008;
 
 fn daemon_executable() -> Result<PathBuf, String> {
     let current = std::env::current_exe()
@@ -23,7 +25,7 @@ fn spawn_daemon_hidden(exe: &Path) -> Result<(), String> {
     }
     let mut cmd = Command::new(exe);
     cmd.arg("daemon")
-        .creation_flags(CREATE_NO_WINDOW)
+        .creation_flags(DETACHED_PROCESS)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
@@ -49,7 +51,7 @@ pub fn run_start_daemon() -> i32 {
 
 /// Start the daemon from the UI: run the registered logon task if present (its ACL grants
 /// `GRGX` to the owning user so an unelevated UI can start an elevated task without UAC),
-/// otherwise spawn sibling `zerorgb.exe daemon` with `CREATE_NO_WINDOW`.
+/// otherwise spawn sibling `zerorgb.exe daemon` with `DETACHED_PROCESS`.
 pub fn start_daemon() -> Result<(), String> {
     if crate::system::admin::schtasks_exists() {
         match crate::system::admin::schtasks_run() {

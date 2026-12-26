@@ -82,7 +82,10 @@ pub fn run(args: DaemonArgs, pipe: String, pipe_is_default: bool) -> ExitCode {
         paths.config_dir.display()
     );
 
+    // The async side only serves the pipe, the tray and the watchers; device work has its own
+    // threads. One worker per CPU core would only add idle threads.
     let tokio_rt = match tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
         .enable_all()
         .build()
     {

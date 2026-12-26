@@ -29,7 +29,9 @@ pub fn smbus_denied_alert(detail: &str) -> Event {
     ev
 }
 
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+/// No console at all, so Windows does not start a `conhost.exe` for the child. Stdio still works
+/// through the pipes the caller sets up.
+const DETACHED_PROCESS: u32 = 0x0000_0008;
 const BELOW_NORMAL_PRIORITY_CLASS: u32 = 0x0000_4000;
 
 /// Alert for a device that the system does not let us open.
@@ -49,13 +51,13 @@ pub fn device_denied_alert(plugin: &str, path: &str, err: &Error) -> Event {
 
 /// Keeps a console program from opening a window.
 pub fn without_console(cmd: &mut Command) {
-    cmd.creation_flags(CREATE_NO_WINDOW);
+    cmd.creation_flags(DETACHED_PROCESS);
 }
 
 /// Starts a helper with a lower priority than the programs the user works with. It ends when this
 /// process does, even after a crash.
 pub fn spawn_in_background(cmd: &mut Command) -> std::io::Result<Child> {
-    cmd.creation_flags(CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS);
+    cmd.creation_flags(DETACHED_PROCESS | BELOW_NORMAL_PRIORITY_CLASS);
     let child = cmd.spawn()?;
     if !end_with_this_process(&child) {
         tracing::debug!("no job object for process {}", child.id());
