@@ -13,6 +13,7 @@ pub mod capabilities;
 pub mod error;
 pub mod events;
 pub mod html_widgets;
+pub mod i18n;
 mod platform;
 pub mod power;
 pub mod profiles;

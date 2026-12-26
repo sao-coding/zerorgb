@@ -1,6 +1,5 @@
 mod commands;
 mod error;
-mod i18n;
 mod mqtt;
 mod platform;
 mod state;

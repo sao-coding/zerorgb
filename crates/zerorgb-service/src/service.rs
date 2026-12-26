@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::{broadcast, watch, Notify};
-use zerorgb_api::{ApiError, ControlPlane, ErrorCode};
+use zerorgb_api::{ApiError, ControlPlane, ErrorCode, Query, Response};
 use zerorgb_core::device::DeviceId;
 use zerorgb_core::AppPaths;
 use zerorgb_runtime::Runtime;
@@ -15,6 +15,7 @@ use crate::auto_profile::{AutoProfileContext, AutoProfileManager};
 use crate::capabilities::PlatformCapabilities;
 use crate::error::Result;
 use crate::events::AppEvent;
+use crate::i18n::{self, Catalog, PluginDir};
 use crate::power::PowerManager;
 use crate::profiles::apply::{self, EventSyncOutcome};
 use crate::profiles::capture;
@@ -359,6 +360,33 @@ impl ProfileService {
         self.auto_profile.list_processes()
     }
 
+    pub fn i18n_catalog(&self) -> Catalog {
+        let plugins: Vec<PluginDir> = match self
+            .runtime
+            .as_ref()
+            .and_then(|rt| rt.query(Query::Plugins).ok())
+        {
+            Some(Response::Plugins(list)) => list
+                .into_iter()
+                .map(|p| PluginDir {
+                    id: p.id,
+                    dir: p.path.into(),
+                })
+                .collect(),
+            _ => Vec::new(),
+        };
+        i18n::scan_catalog(Some(&self.paths.locales_dir), &plugins)
+    }
+
+    pub fn get_locale(&self) -> Option<String> {
+        self.profiles.locale()
+    }
+
+    pub fn set_locale(&self, tag: &str) -> Result<()> {
+        i18n::validate_tag(tag)?;
+        self.profiles.set_locale(Some(tag.to_owned()))
+    }
+
     /// Flush deferred config writes and stop background watchers/tasks.
     pub fn shutdown(&self) {
         let _ = self.shutdown_tx.send(true);
@@ -655,5 +683,42 @@ mod tests {
         expected.insert("z0".to_owned(), red);
         assert_eq!(saved.devices[0].lighting, expected);
         rt.shutdown();
+    }
+
+    #[tokio::test]
+    async fn service_manages_i18n_catalog_and_locale() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = AppPaths::with_config_dir(dir.path());
+        std::fs::create_dir_all(&paths.locales_dir).unwrap();
+        std::fs::write(
+            paths.locales_dir.join("fr.json"),
+            r#"{"_meta":{"name":"Français"},"app":{"hello":"bonjour"}}"#,
+        )
+        .unwrap();
+        let secrets = Arc::new(MemorySecretStore::new());
+        let profiles = Arc::new(ProfileStore::from_paths(&paths, secrets));
+        let svc = ProfileService::start(
+            paths,
+            None,
+            None,
+            profiles,
+            Arc::new(NoopForegroundWatcher),
+            Arc::new(crate::watchers::NoopDisplayPowerWatcher),
+            PlatformCapabilities::default(),
+        );
+
+        let cat = svc.i18n_catalog();
+        assert_eq!(cat.app_user.len(), 1);
+        assert_eq!(cat.languages.len(), 1);
+        assert_eq!(cat.languages[0].tag, "fr");
+        assert_eq!(svc.get_locale(), None);
+
+        let err = svc.set_locale("../bad").unwrap_err();
+        assert_eq!(err.key.as_deref(), Some("errors.settings.invalidLanguage"));
+        assert_eq!(svc.get_locale(), None);
+
+        svc.set_locale("zh-TW").unwrap();
+        assert_eq!(svc.get_locale().as_deref(), Some("zh-TW"));
+        svc.shutdown();
     }
 }

@@ -3,10 +3,13 @@
 //! Layout: `<config dir>/locales/<tag>.json` (app) and `<plugin dir>/locales/<tag>.json`
 //! (plugin). A file is a JSON object (flat or nested, i18next format) with an optional
 //! `"_meta": {"name": "<language display name>"}`. See `docs/i18n.md`.
+
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+
+use crate::error::{invalid_key, Result};
 
 type Bundles = BTreeMap<String, Value>;
 
@@ -28,6 +31,7 @@ pub struct Catalog {
 }
 
 /// A plugin whose `locales/` directory should be scanned.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PluginDir {
     pub id: String,
     pub dir: PathBuf,
@@ -40,6 +44,18 @@ pub fn valid_tag(tag: &str) -> bool {
         && tag
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
+/// Validate a locale tag, returning a localized `ApiError` when invalid.
+pub fn validate_tag(tag: &str) -> Result<()> {
+    if !valid_tag(tag) {
+        return Err(invalid_key(
+            "errors.settings.invalidLanguage",
+            format!("invalid language tag: {tag:?}"),
+        )
+        .with_param("tag", tag));
+    }
+    Ok(())
 }
 
 /// Read every `<tag>.json` in `dir`. Invalid files are skipped with a warning.
@@ -129,19 +145,10 @@ pub fn scan_catalog(user_dir: Option<&Path>, plugins: &[PluginDir]) -> Catalog {
 mod tests {
     use super::*;
 
-    fn tmp(name: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!(
-            "zerorgb-i18n-{name}-{}",
-            zerorgb_service::profiles::store::now_ms()
-        ));
-        std::fs::create_dir_all(&d).unwrap();
-        d
-    }
-
     #[test]
     fn scans_user_and_plugin_locales_and_skips_bad_files() {
-        let root = tmp("scan");
-        let user = root.join("locales");
+        let root = tempfile::tempdir().unwrap();
+        let user = root.path().join("locales");
         std::fs::create_dir_all(&user).unwrap();
         std::fs::write(
             user.join("fr.json"),
@@ -152,7 +159,7 @@ mod tests {
         std::fs::write(user.join("list.json"), "[1]").unwrap();
         std::fs::write(user.join("notes.txt"), "x").unwrap();
 
-        let plugin = root.join("plug");
+        let plugin = root.path().join("plug");
         std::fs::create_dir_all(plugin.join("locales")).unwrap();
         std::fs::write(
             plugin.join("locales/fr.json"),
@@ -170,7 +177,7 @@ mod tests {
                 },
                 PluginDir {
                     id: "p.none".into(),
-                    dir: root.join("missing"),
+                    dir: root.path().join("missing"),
                 },
             ],
         );
@@ -185,7 +192,6 @@ mod tests {
             .map(|l| (l.tag.as_str(), l.name.as_str()))
             .collect();
         assert_eq!(langs, vec![("de", "de"), ("fr", "Français")]);
-        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]
@@ -193,5 +199,12 @@ mod tests {
         assert!(valid_tag("zh-TW"));
         assert!(!valid_tag(""));
         assert!(!valid_tag("../x"));
+        assert!(validate_tag("zh-TW").is_ok());
+        let err = validate_tag("../x").unwrap_err();
+        assert_eq!(err.key.as_deref(), Some("errors.settings.invalidLanguage"));
+        assert_eq!(
+            err.params.as_ref().and_then(|p| p.get("tag")).map(String::as_str),
+            Some("../x")
+        );
     }
 }

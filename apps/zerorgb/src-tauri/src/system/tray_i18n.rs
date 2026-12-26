@@ -39,7 +39,7 @@ fn lookup(v: &Value, key: &str) -> Option<String> {
 }
 
 fn user_file(tag: &str) -> Option<Value> {
-    if !crate::i18n::valid_tag(tag) {
+    if !zerorgb_service::i18n::valid_tag(tag) {
         return None;
     }
     let path = super::app_paths().locales_dir.join(format!("{tag}.json"));
