@@ -34,7 +34,6 @@ import type {
   AppUpdateInfo,
   AppUpdateProgress,
   AvailableUpdate,
-  StoreCmdError,
   StoreEntry,
   StoreIndexView,
   StoreInstalled,
@@ -86,6 +85,14 @@ export function formatApiError(err: unknown, translate: TFunction = i18n.t.bind(
 
 export function errorMessage(e: unknown): string {
   return formatApiError(e);
+}
+
+export function apiErrorKey(err: unknown): string | undefined {
+  if (err && typeof err === "object" && "key" in err) {
+    const key = (err as Partial<ApiError>).key;
+    return typeof key === "string" && key.length > 0 ? key : undefined;
+  }
+  return undefined;
 }
 
 export const query = (q: Query) => invoke<Response>("query", { q });
@@ -219,12 +226,7 @@ export const STORE_EVENT = "zerorgb://store";
 export const APP_UPDATE_EVENT = "zerorgb://app-update";
 export const APP_UPDATE_AVAILABLE_EVENT = "zerorgb://app-update-available";
 
-/** Store / updater errors are `{kind, message}`; ApiError-shaped ones have no `kind`. */
-export function storeErrorKind(e: unknown): string {
-  return e && typeof e === "object" && "kind" in e ? (e as StoreCmdError).kind : "unknown";
-}
-
-/** `refresh = false` reads the verified cache (error kind `not_found` when empty). */
+/** `refresh = false` reads the verified cache (`errors.store.not_found` when empty). */
 export const storeIndex = (refresh: boolean) => invoke<StoreIndexView>("store_index", { refresh });
 export const storeUpdates = () => invoke<StoreUpdate[]>("store_updates");
 export const storeRecommendations = () => invoke<{ entry: StoreEntry }[]>("store_recommendations");

@@ -36,6 +36,8 @@ function parseMediaError(raw: unknown): { errorCode: MediaPreviewErrorCode; erro
         return { errorCode: "not_file", error };
       case "errors.media.io":
         return { errorCode: "io", error };
+      default:
+        break;
     }
   }
   return { errorCode: "io", error };

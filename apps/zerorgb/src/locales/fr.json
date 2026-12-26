@@ -210,20 +210,7 @@
       "toastUpdates_one": "{{count}} mise à jour de plugin disponible",
       "toastUpdates_other": "{{count}} mises à jour de plugins disponibles",
       "toastRecommended_one": "{{count}} appareil connecté peut utiliser un plugin de la boutique",
-      "toastRecommended_other": "{{count}} appareils connectés peuvent utiliser des plugins de la boutique",
-      "errors": {
-        "not_configured": "La boutique de plugins n'est pas configurée dans cette version.",
-        "network": "Impossible de joindre le serveur de plugins.",
-        "signature": "L'index des plugins n'est pas signé correctement et a été rejeté.",
-        "index": "L'index des plugins est invalide.",
-        "package": "Le paquet du plugin a été rejeté.",
-        "checksum": "Le téléchargement ne correspond pas à l'index signé.",
-        "incompatible": "Ce plugin n'est pas compatible avec cette version.",
-        "not_found": "Introuvable.",
-        "io": "Impossible d'écrire les fichiers du plugin.",
-        "runtime": "Le service principal a signalé une erreur.",
-        "internal": "Erreur interne."
-      }
+      "toastRecommended_other": "{{count}} appareils connectés peuvent utiliser des plugins de la boutique"
     }
   },
   "settings": {
@@ -434,15 +421,6 @@
       "releasePage": "Ouvrir la page des publications",
       "notConfigured": "Les mises à jour ne sont pas configurées dans cette version.",
       "toastAvailable": "zerorgb {{version}} est disponible (Paramètres → Général → Mises à jour de l'app)",
-      "errors": {
-        "not_configured": "Les mises à jour ne sont pas configurées dans cette version.",
-        "network": "Impossible de joindre le serveur de mises à jour.",
-        "updater": "L'outil de mise à jour n'a pas pu démarrer.",
-        "portable": "Les copies portables ne sont jamais remplacées sur place.",
-        "no_update": "Vérifiez d'abord s'il y a des mises à jour.",
-        "not_downloaded": "Téléchargez d'abord la mise à jour.",
-        "internal": "Erreur interne."
-      },
       "autoDescription": "Vérifier les nouvelles versions en arrière-plan après le démarrage.",
       "noNotes": "Aucune note de version fournie.",
       "skipVersion": "Ignorer cette version",
@@ -1101,6 +1079,26 @@
       "tooLarge": "Le fichier est trop volumineux pour être prévisualisé.",
       "notFile": "Le chemin du média n'est pas un fichier.",
       "io": "Échec de la lecture du fichier média ({{detail}})."
+    },
+    "store": {
+      "not_configured": "La boutique de plugins n'est pas configurée dans cette version.",
+      "network": "Impossible de joindre le serveur de plugins ({{detail}}).",
+      "signature": "L'index des plugins n'est pas signé correctement et a été rejeté ({{detail}}).",
+      "index": "L'index des plugins est invalide ({{detail}}).",
+      "package": "Le paquet du plugin a été rejeté ({{detail}}).",
+      "checksum": "Le téléchargement ne correspond pas à l'index signé ({{detail}}).",
+      "incompatible": "Ce plugin n'est pas compatible avec cette version ({{detail}}).",
+      "not_found": "Introuvable ({{detail}}).",
+      "io": "Impossible d'écrire les fichiers du plugin ({{detail}})."
+    },
+    "appUpdate": {
+      "not_configured": "Les mises à jour ne sont pas configurées dans cette version.",
+      "network": "Impossible de joindre le serveur de mises à jour.",
+      "updater": "L'outil de mise à jour n'a pas pu démarrer.",
+      "portable": "Les copies portables ne sont jamais remplacées sur place.",
+      "no_update": "Vérifiez d'abord s'il y a des mises à jour.",
+      "not_downloaded": "Téléchargez d'abord la mise à jour.",
+      "internal": "Erreur interne."
     }
   },
   "onboarding": {

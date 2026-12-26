@@ -210,20 +210,7 @@
       "toastUpdates_one": "有 {{count}} 个插件更新可用",
       "toastUpdates_other": "有 {{count}} 个插件更新可用",
       "toastRecommended_one": "有 {{count}} 个已连接的设备可使用商店插件",
-      "toastRecommended_other": "有 {{count}} 个已连接的设备可使用商店插件",
-      "errors": {
-        "not_configured": "此版本尚未配置插件商店。",
-        "network": "无法连接到插件服务器。",
-        "signature": "插件索引的签名不正确，已被拒绝。",
-        "index": "插件索引无效。",
-        "package": "插件包被拒绝。",
-        "checksum": "下载内容与已签名的索引不符。",
-        "incompatible": "此插件与当前版本不兼容。",
-        "not_found": "未找到。",
-        "io": "无法写入插件文件。",
-        "runtime": "核心服务报告了错误。",
-        "internal": "内部错误。"
-      }
+      "toastRecommended_other": "有 {{count}} 个已连接的设备可使用商店插件"
     }
   },
   "settings": {
@@ -434,15 +421,6 @@
       "releasePage": "打开发布页面",
       "notConfigured": "此版本尚未配置更新功能。",
       "toastAvailable": "zerorgb {{version}} 可用（设置 → 常规 → 应用更新）",
-      "errors": {
-        "not_configured": "此版本尚未配置更新功能。",
-        "network": "无法连接到更新服务器。",
-        "updater": "无法启动更新程序。",
-        "portable": "便携版不会被原地替换。",
-        "no_update": "请先检查更新。",
-        "not_downloaded": "请先下载更新。",
-        "internal": "内部错误。"
-      },
       "autoDescription": "启动后在后台自动检查新版本。",
       "noNotes": "此版本未提供更新说明。",
       "skipVersion": "跳过此版本",
@@ -1101,6 +1079,26 @@
       "tooLarge": "文件过大，无法预览。",
       "notFile": "媒体路径不是文件。",
       "io": "读取媒体文件失败（{{detail}}）。"
+    },
+    "store": {
+      "not_configured": "此版本尚未配置插件商店。",
+      "network": "无法连接到插件服务器（{{detail}}）。",
+      "signature": "插件索引的签名不正确，已被拒绝（{{detail}}）。",
+      "index": "插件索引无效（{{detail}}）。",
+      "package": "插件包被拒绝（{{detail}}）。",
+      "checksum": "下载内容与已签名的索引不符（{{detail}}）。",
+      "incompatible": "此插件与当前版本不兼容（{{detail}}）。",
+      "not_found": "未找到（{{detail}}）。",
+      "io": "无法写入插件文件（{{detail}}）。"
+    },
+    "appUpdate": {
+      "not_configured": "此版本尚未配置更新功能。",
+      "network": "无法连接到更新服务器。",
+      "updater": "无法启动更新程序。",
+      "portable": "便携版不会被原地替换。",
+      "no_update": "请先检查更新。",
+      "not_downloaded": "请先下载更新。",
+      "internal": "内部错误。"
     }
   },
   "onboarding": {

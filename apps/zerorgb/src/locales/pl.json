@@ -230,20 +230,7 @@
       "toastRecommended_one": "{{count}} podłączone urządzenie może używać wtyczki ze sklepu",
       "toastRecommended_few": "{{count}} podłączone urządzenia mogą używać wtyczek ze sklepu",
       "toastRecommended_many": "{{count}} podłączonych urządzeń może używać wtyczek ze sklepu",
-      "toastRecommended_other": "{{count}} podłączonych urządzeń może używać wtyczek ze sklepu",
-      "errors": {
-        "not_configured": "Sklep z wtyczkami nie jest skonfigurowany w tej kompilacji.",
-        "network": "Nie udało się połączyć z serwerem wtyczek.",
-        "signature": "Indeks wtyczek nie jest poprawnie podpisany i został odrzucony.",
-        "index": "Indeks wtyczek jest nieprawidłowy.",
-        "package": "Pakiet wtyczki został odrzucony.",
-        "checksum": "Pobrany plik nie zgadza się z podpisanym indeksem.",
-        "incompatible": "Ta wtyczka nie jest zgodna z tą wersją.",
-        "not_found": "Nie znaleziono.",
-        "io": "Nie można zapisać plików wtyczki.",
-        "runtime": "Usługa podstawowa zgłosiła błąd.",
-        "internal": "Błąd wewnętrzny."
-      }
+      "toastRecommended_other": "{{count}} podłączonych urządzeń może używać wtyczek ze sklepu"
     }
   },
   "settings": {
@@ -454,15 +441,6 @@
       "releasePage": "Otwórz stronę wydań",
       "notConfigured": "Aktualizacje nie są skonfigurowane w tej kompilacji.",
       "toastAvailable": "Dostępna jest wersja zerorgb {{version}} (Ustawienia → Ogólne → Aktualizacje aplikacji)",
-      "errors": {
-        "not_configured": "Aktualizacje nie są skonfigurowane w tej kompilacji.",
-        "network": "Nie udało się połączyć z serwerem aktualizacji.",
-        "updater": "Nie udało się uruchomić aktualizatora.",
-        "portable": "Wersje przenośne nigdy nie są zastępowane na miejscu.",
-        "no_update": "Najpierw sprawdź dostępność aktualizacji.",
-        "not_downloaded": "Najpierw pobierz aktualizację.",
-        "internal": "Błąd wewnętrzny."
-      },
       "autoDescription": "Sprawdzaj nowe wersje w tle po uruchomieniu.",
       "noNotes": "Nie podano opisu zmian.",
       "skipVersion": "Pomiń tę wersję",
@@ -1137,6 +1115,26 @@
       "tooLarge": "Plik jest za duży do podglądu.",
       "notFile": "Ścieżka multimediów nie wskazuje pliku.",
       "io": "Nie udało się odczytać pliku multimedialnego ({{detail}})."
+    },
+    "store": {
+      "not_configured": "Sklep z wtyczkami nie jest skonfigurowany w tej kompilacji.",
+      "network": "Nie udało się połączyć z serwerem wtyczek ({{detail}}).",
+      "signature": "Indeks wtyczek nie jest poprawnie podpisany i został odrzucony ({{detail}}).",
+      "index": "Indeks wtyczek jest nieprawidłowy ({{detail}}).",
+      "package": "Pakiet wtyczki został odrzucony ({{detail}}).",
+      "checksum": "Pobrany plik nie zgadza się z podpisanym indeksem ({{detail}}).",
+      "incompatible": "Ta wtyczka nie jest zgodna z tą wersją ({{detail}}).",
+      "not_found": "Nie znaleziono ({{detail}}).",
+      "io": "Nie można zapisać plików wtyczki ({{detail}})."
+    },
+    "appUpdate": {
+      "not_configured": "Aktualizacje nie są skonfigurowane w tej kompilacji.",
+      "network": "Nie udało się połączyć z serwerem aktualizacji.",
+      "updater": "Nie udało się uruchomić aktualizatora.",
+      "portable": "Wersje przenośne nigdy nie są zastępowane na miejscu.",
+      "no_update": "Najpierw sprawdź dostępność aktualizacji.",
+      "not_downloaded": "Najpierw pobierz aktualizację.",
+      "internal": "Błąd wewnętrzny."
     }
   },
   "onboarding": {

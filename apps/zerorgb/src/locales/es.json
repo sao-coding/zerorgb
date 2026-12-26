@@ -210,20 +210,7 @@
       "toastUpdates_one": "{{count}} actualización de plugin disponible",
       "toastUpdates_other": "{{count}} actualizaciones de plugins disponibles",
       "toastRecommended_one": "{{count}} dispositivo conectado puede usar un plugin de la tienda",
-      "toastRecommended_other": "{{count}} dispositivos conectados pueden usar plugins de la tienda",
-      "errors": {
-        "not_configured": "La tienda de plugins no está configurada en esta compilación.",
-        "network": "No se pudo conectar con el servidor de plugins.",
-        "signature": "El índice de plugins no tiene una firma válida y fue rechazado.",
-        "index": "El índice de plugins no es válido.",
-        "package": "El paquete del plugin fue rechazado.",
-        "checksum": "La descarga no coincide con el índice firmado.",
-        "incompatible": "Este plugin no es compatible con esta versión.",
-        "not_found": "No encontrado.",
-        "io": "No se pudieron escribir los archivos del plugin.",
-        "runtime": "El servicio principal informó de un error.",
-        "internal": "Error interno."
-      }
+      "toastRecommended_other": "{{count}} dispositivos conectados pueden usar plugins de la tienda"
     }
   },
   "settings": {
@@ -434,15 +421,6 @@
       "releasePage": "Abrir página de lanzamientos",
       "notConfigured": "Las actualizaciones no están configuradas en esta compilación.",
       "toastAvailable": "zerorgb {{version}} está disponible (Ajustes → General → Actualizaciones de la app)",
-      "errors": {
-        "not_configured": "Las actualizaciones no están configuradas en esta compilación.",
-        "network": "No se pudo conectar con el servidor de actualizaciones.",
-        "updater": "No se pudo iniciar el actualizador.",
-        "portable": "Las copias portátiles nunca se reemplazan en el sitio.",
-        "no_update": "Busca actualizaciones primero.",
-        "not_downloaded": "Descarga la actualización primero.",
-        "internal": "Error interno."
-      },
       "autoDescription": "Buscar nuevas versiones en segundo plano después de iniciar.",
       "noNotes": "No se proporcionaron notas de lanzamiento.",
       "skipVersion": "Omitir esta versión",
@@ -1101,6 +1079,26 @@
       "tooLarge": "El archivo es demasiado grande para previsualizarlo.",
       "notFile": "La ruta multimedia no es un archivo.",
       "io": "Error al leer el archivo multimedia ({{detail}})."
+    },
+    "store": {
+      "not_configured": "La tienda de plugins no está configurada en esta compilación.",
+      "network": "No se pudo conectar con el servidor de plugins ({{detail}}).",
+      "signature": "El índice de plugins no tiene una firma válida y fue rechazado ({{detail}}).",
+      "index": "El índice de plugins no es válido ({{detail}}).",
+      "package": "El paquete del plugin fue rechazado ({{detail}}).",
+      "checksum": "La descarga no coincide con el índice firmado ({{detail}}).",
+      "incompatible": "Este plugin no es compatible con esta versión ({{detail}}).",
+      "not_found": "No encontrado ({{detail}}).",
+      "io": "No se pudieron escribir los archivos del plugin ({{detail}})."
+    },
+    "appUpdate": {
+      "not_configured": "Las actualizaciones no están configuradas en esta compilación.",
+      "network": "No se pudo conectar con el servidor de actualizaciones.",
+      "updater": "No se pudo iniciar el actualizador.",
+      "portable": "Las copias portátiles nunca se reemplazan en el sitio.",
+      "no_update": "Busca actualizaciones primero.",
+      "not_downloaded": "Descarga la actualización primero.",
+      "internal": "Error interno."
     }
   },
   "onboarding": {

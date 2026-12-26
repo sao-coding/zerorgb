@@ -203,7 +203,10 @@ mod tests {
         let err = validate_tag("../x").unwrap_err();
         assert_eq!(err.key.as_deref(), Some("errors.settings.invalidLanguage"));
         assert_eq!(
-            err.params.as_ref().and_then(|p| p.get("tag")).map(String::as_str),
+            err.params
+                .as_ref()
+                .and_then(|p| p.get("tag"))
+                .map(String::as_str),
             Some("../x")
         );
     }

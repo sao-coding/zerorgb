@@ -19,6 +19,7 @@ pub mod power;
 pub mod profiles;
 pub mod secrets;
 pub mod service;
+pub mod store;
 pub mod watchers;
 
 pub use auto_profile::{AutoProfileContext, AutoProfileManager, AutoSwitchState, SwitchAction};

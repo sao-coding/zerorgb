@@ -2,12 +2,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { useTranslation } from "react-i18next";
 import {
+  apiErrorKey,
   errorMessage,
   fetchPlugins,
   importPackageZip,
   listLocalDesigns,
   onStoreEvent,
-  storeErrorKind,
   storeIndex,
   storeInstall,
   storeInstallDesign,
@@ -22,7 +22,6 @@ import { notify } from "@/lib/notify";
 import { refreshCatalog } from "@/lib/i18n";
 import { refreshDevices } from "@/store/app-store";
 import type { LocalDesignSummary, PluginSummary, StoreIndexView, StoreInstalled } from "@/types/api";
-import { storeErrorText } from "./store-utils";
 
 export type Busy = "install" | "update" | "uninstall";
 
@@ -36,7 +35,7 @@ export function usePluginStore({ autoLoad = true }: { autoLoad?: boolean } = {})
   const [view, setView] = useState<StoreIndexView | null>(null);
   const [loading, setLoading] = useState(false);
   /** Why the index could not be loaded (translated), null when it loaded. */
-  const [indexError, setIndexError] = useState<{ kind: string; text: string } | null>(null);
+  const [indexError, setIndexError] = useState<{ notConfigured: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState<Record<string, Busy>>({});
   const [packageBusy, setPackageBusy] = useState<Record<string, Busy>>({});
   /** Last install / uninstall error per plugin id. */
@@ -68,18 +67,23 @@ export function usePluginStore({ autoLoad = true }: { autoLoad?: boolean } = {})
         setView(v);
         setIndexError(null);
       } catch (e) {
-        const kind = storeErrorKind(e);
-        if (!refresh && kind === "not_found") {
+        const key = apiErrorKey(e);
+        if (!refresh && key === "errors.store.not_found") {
           // Nothing cached yet: fetch once.
           await loadIndex(true);
           return;
         }
-        if (alive.current) setIndexError({ kind, text: storeErrorText(t, e) });
+        if (alive.current) {
+          setIndexError({
+            notConfigured: key === "errors.store.not_configured",
+            text: errorMessage(e),
+          });
+        }
       } finally {
         if (alive.current) setLoading(false);
       }
     },
-    [t],
+    [],
   );
 
   useEffect(() => {
@@ -109,12 +113,12 @@ export function usePluginStore({ autoLoad = true }: { autoLoad?: boolean } = {})
         notify.success(done);
         await afterChange();
       } catch (e) {
-        setFailed((f) => ({ ...f, [id]: storeErrorText(t, e) }));
+        setFailed((f) => ({ ...f, [id]: errorMessage(e) }));
       } finally {
         setBusy(({ [id]: _drop, ...rest }) => rest);
       }
     },
-    [afterChange, t],
+    [afterChange],
   );
 
   const runPackage = useCallback(
@@ -126,12 +130,12 @@ export function usePluginStore({ autoLoad = true }: { autoLoad?: boolean } = {})
         notify.success(doneMsg);
         await afterChange();
       } catch (e) {
-        setPackageFailed((f) => ({ ...f, [pkgKey]: storeErrorText(t, e) }));
+        setPackageFailed((f) => ({ ...f, [pkgKey]: errorMessage(e) }));
       } finally {
         setPackageBusy(({ [pkgKey]: _drop, ...rest }) => rest);
       }
     },
-    [afterChange, t],
+    [afterChange],
   );
 
   const install = (id: string, name: string, update = false) =>

@@ -210,20 +210,7 @@
       "toastUpdates_one": "사용 가능한 플러그인 업데이트 {{count}}개",
       "toastUpdates_other": "사용 가능한 플러그인 업데이트 {{count}}개",
       "toastRecommended_one": "연결된 장치 {{count}}개에서 스토어 플러그인을 사용할 수 있습니다",
-      "toastRecommended_other": "연결된 장치 {{count}}개에서 스토어 플러그인을 사용할 수 있습니다",
-      "errors": {
-        "not_configured": "이 빌드에는 플러그인 스토어가 설정되어 있지 않습니다.",
-        "network": "플러그인 서버에 연결할 수 없습니다.",
-        "signature": "플러그인 인덱스의 서명이 올바르지 않아 거부되었습니다.",
-        "index": "플러그인 인덱스가 올바르지 않습니다.",
-        "package": "플러그인 패키지가 거부되었습니다.",
-        "checksum": "다운로드한 파일이 서명된 인덱스와 일치하지 않습니다.",
-        "incompatible": "이 플러그인은 현재 버전과 호환되지 않습니다.",
-        "not_found": "찾을 수 없습니다.",
-        "io": "플러그인 파일을 쓸 수 없습니다.",
-        "runtime": "코어 서비스에서 오류가 발생했습니다.",
-        "internal": "내부 오류입니다."
-      }
+      "toastRecommended_other": "연결된 장치 {{count}}개에서 스토어 플러그인을 사용할 수 있습니다"
     }
   },
   "settings": {
@@ -434,15 +421,6 @@
       "releasePage": "릴리스 페이지 열기",
       "notConfigured": "이 빌드에는 업데이트가 설정되어 있지 않습니다.",
       "toastAvailable": "zerorgb {{version}} 사용 가능 (설정 → 일반 → 앱 업데이트)",
-      "errors": {
-        "not_configured": "이 빌드에는 업데이트가 설정되어 있지 않습니다.",
-        "network": "업데이트 서버에 연결할 수 없습니다.",
-        "updater": "업데이터를 시작할 수 없습니다.",
-        "portable": "포터블 사본은 인플레이스로 교체되지 않습니다.",
-        "no_update": "먼저 업데이트를 확인하세요.",
-        "not_downloaded": "먼저 업데이트를 다운로드하세요.",
-        "internal": "내부 오류입니다."
-      },
       "autoDescription": "시작 후 백그라운드에서 새 버전을 확인합니다.",
       "noNotes": "제공된 릴리스 노트가 없습니다.",
       "skipVersion": "이 버전 건너뛰기",
@@ -1101,6 +1079,26 @@
       "tooLarge": "파일이 너무 커서 미리볼 수 없습니다.",
       "notFile": "미디어 경로가 파일이 아닙니다.",
       "io": "미디어 파일을 읽지 못했습니다({{detail}})."
+    },
+    "store": {
+      "not_configured": "이 빌드에는 플러그인 스토어가 설정되어 있지 않습니다.",
+      "network": "플러그인 서버에 연결할 수 없습니다({{detail}}).",
+      "signature": "플러그인 인덱스의 서명이 올바르지 않아 거부되었습니다({{detail}}).",
+      "index": "플러그인 인덱스가 올바르지 않습니다({{detail}}).",
+      "package": "플러그인 패키지가 거부되었습니다({{detail}}).",
+      "checksum": "다운로드한 파일이 서명된 인덱스와 일치하지 않습니다({{detail}}).",
+      "incompatible": "이 플러그인은 현재 버전과 호환되지 않습니다({{detail}}).",
+      "not_found": "찾을 수 없습니다({{detail}}).",
+      "io": "플러그인 파일을 쓸 수 없습니다({{detail}})."
+    },
+    "appUpdate": {
+      "not_configured": "이 빌드에는 업데이트가 설정되어 있지 않습니다.",
+      "network": "업데이트 서버에 연결할 수 없습니다.",
+      "updater": "업데이터를 시작할 수 없습니다.",
+      "portable": "포터블 사본은 인플레이스로 교체되지 않습니다.",
+      "no_update": "먼저 업데이트를 확인하세요.",
+      "not_downloaded": "먼저 업데이트를 다운로드하세요.",
+      "internal": "내부 오류입니다."
     }
   },
   "onboarding": {

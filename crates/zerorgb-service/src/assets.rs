@@ -621,7 +621,8 @@ mod tests {
             Some("errors.media.unsupported")
         );
 
-        let missing_err = read_media_preview(&paths, "assets/picked/000000000000/nope.png").unwrap_err();
+        let missing_err =
+            read_media_preview(&paths, "assets/picked/000000000000/nope.png").unwrap_err();
         assert_eq!(missing_err.code, ErrorCode::NotFound);
         assert_eq!(missing_err.key.as_deref(), Some("errors.media.missing"));
 

@@ -957,7 +957,10 @@ mod tests {
             })
             .unwrap_err();
         assert_eq!(missing_display.code, ErrorCode::NotFound);
-        assert_eq!(missing_display.key.as_deref(), Some("errors.display.notFound"));
+        assert_eq!(
+            missing_display.key.as_deref(),
+            Some("errors.display.notFound")
+        );
 
         svc.shutdown();
         rt.shutdown();

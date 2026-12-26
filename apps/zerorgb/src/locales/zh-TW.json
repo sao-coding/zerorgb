@@ -210,20 +210,7 @@
       "toastUpdates_one": "有 {{count}} 個外掛更新可用",
       "toastUpdates_other": "有 {{count}} 個外掛更新可用",
       "toastRecommended_one": "有 {{count}} 個已連接的裝置可使用商店外掛",
-      "toastRecommended_other": "有 {{count}} 個已連接的裝置可使用商店外掛",
-      "errors": {
-        "not_configured": "此版本尚未設定外掛商店。",
-        "network": "無法連線到外掛伺服器。",
-        "signature": "外掛索引的簽章不正確，已被拒絕。",
-        "index": "外掛索引無效。",
-        "package": "外掛封包被拒絕。",
-        "checksum": "下載內容與已簽署的索引不符。",
-        "incompatible": "此外掛與目前版本不相容。",
-        "not_found": "找不到。",
-        "io": "無法寫入外掛檔案。",
-        "runtime": "核心服務回報錯誤。",
-        "internal": "內部錯誤。"
-      }
+      "toastRecommended_other": "有 {{count}} 個已連接的裝置可使用商店外掛"
     }
   },
   "settings": {
@@ -434,15 +421,6 @@
       "releasePage": "開啟發行頁面",
       "notConfigured": "此版本尚未設定更新功能。",
       "toastAvailable": "zerorgb {{version}} 可用（設定 → 一般 → 應用程式更新）",
-      "errors": {
-        "not_configured": "此版本尚未設定更新功能。",
-        "network": "無法連線到更新伺服器。",
-        "updater": "無法啟動更新程式。",
-        "portable": "可攜版不會就地取代。",
-        "no_update": "請先檢查更新。",
-        "not_downloaded": "請先下載更新。",
-        "internal": "內部錯誤。"
-      },
       "autoDescription": "啟動後在背景自動檢查是否有新版本。",
       "noNotes": "此版本未提供更新說明。",
       "skipVersion": "跳過此版本",
@@ -1101,6 +1079,26 @@
       "tooLarge": "檔案太大，無法預覽。",
       "notFile": "媒體路徑不是檔案。",
       "io": "讀取媒體檔案失敗（{{detail}}）。"
+    },
+    "store": {
+      "not_configured": "此版本尚未設定外掛商店。",
+      "network": "無法連線到外掛伺服器（{{detail}}）。",
+      "signature": "外掛索引的簽章不正確，已被拒絕（{{detail}}）。",
+      "index": "外掛索引無效（{{detail}}）。",
+      "package": "外掛封包被拒絕（{{detail}}）。",
+      "checksum": "下載內容與已簽署的索引不符（{{detail}}）。",
+      "incompatible": "此外掛與目前版本不相容（{{detail}}）。",
+      "not_found": "找不到（{{detail}}）。",
+      "io": "無法寫入外掛檔案（{{detail}}）。"
+    },
+    "appUpdate": {
+      "not_configured": "此版本尚未設定更新功能。",
+      "network": "無法連線到更新伺服器。",
+      "updater": "無法啟動更新程式。",
+      "portable": "可攜版不會就地取代。",
+      "no_update": "請先檢查更新。",
+      "not_downloaded": "請先下載更新。",
+      "internal": "內部錯誤。"
     }
   },
   "onboarding": {

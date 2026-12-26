@@ -53,7 +53,7 @@ export function StoreTab({ store }: { store: PluginStore }) {
           <div className="min-w-0">
             <p className="font-medium">
               {t(
-                store.indexError.kind === "not_configured"
+                store.indexError.notConfigured
                   ? "plugins.store.notConfigured"
                   : "plugins.store.unavailable",
               )}

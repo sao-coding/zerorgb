@@ -210,20 +210,7 @@
       "toastUpdates_one": "{{count}} Plugin-Update verfügbar",
       "toastUpdates_other": "{{count}} Plugin-Updates verfügbar",
       "toastRecommended_one": "{{count}} verbundenes Gerät kann ein Store-Plugin nutzen",
-      "toastRecommended_other": "{{count}} verbundene Geräte können Store-Plugins nutzen",
-      "errors": {
-        "not_configured": "Der Plugin-Store ist in diesem Build nicht eingerichtet.",
-        "network": "Plugin-Server konnte nicht erreicht werden.",
-        "signature": "Der Plugin-Index ist nicht korrekt signiert und wurde abgelehnt.",
-        "index": "Der Plugin-Index ist ungültig.",
-        "package": "Das Plugin-Paket wurde abgelehnt.",
-        "checksum": "Der Download stimmt nicht mit dem signierten Index überein.",
-        "incompatible": "Dieses Plugin ist mit dieser Version nicht kompatibel.",
-        "not_found": "Nicht gefunden.",
-        "io": "Plugin-Dateien konnten nicht geschrieben werden.",
-        "runtime": "Der Kerndienst hat einen Fehler gemeldet.",
-        "internal": "Interner Fehler."
-      }
+      "toastRecommended_other": "{{count}} verbundene Geräte können Store-Plugins nutzen"
     }
   },
   "settings": {
@@ -434,15 +421,6 @@
       "releasePage": "Release-Seite öffnen",
       "notConfigured": "Updates sind in diesem Build nicht konfiguriert.",
       "toastAvailable": "zerorgb {{version}} ist verfügbar (Einstellungen → Allgemein → App-Updates)",
-      "errors": {
-        "not_configured": "Updates sind in diesem Build nicht konfiguriert.",
-        "network": "Update-Server konnte nicht erreicht werden.",
-        "updater": "Der Updater konnte nicht gestartet werden.",
-        "portable": "Portable Kopien werden nie direkt überschrieben.",
-        "no_update": "Zuerst nach Updates suchen.",
-        "not_downloaded": "Update zuerst herunterladen.",
-        "internal": "Interner Fehler."
-      },
       "autoDescription": "Nach dem Start im Hintergrund nach neuen Versionen suchen.",
       "noNotes": "Keine Versionshinweise angegeben.",
       "skipVersion": "Diese Version überspringen",
@@ -1101,6 +1079,26 @@
       "tooLarge": "Die Datei ist für die Vorschau zu groß.",
       "notFile": "Der Medienpfad ist keine Datei.",
       "io": "Mediendatei konnte nicht gelesen werden ({{detail}})."
+    },
+    "store": {
+      "not_configured": "Der Plugin-Store ist in diesem Build nicht eingerichtet.",
+      "network": "Plugin-Server konnte nicht erreicht werden ({{detail}}).",
+      "signature": "Der Plugin-Index ist nicht korrekt signiert und wurde abgelehnt ({{detail}}).",
+      "index": "Der Plugin-Index ist ungültig ({{detail}}).",
+      "package": "Das Plugin-Paket wurde abgelehnt ({{detail}}).",
+      "checksum": "Der Download stimmt nicht mit dem signierten Index überein ({{detail}}).",
+      "incompatible": "Dieses Plugin ist mit dieser Version nicht kompatibel ({{detail}}).",
+      "not_found": "Nicht gefunden ({{detail}}).",
+      "io": "Plugin-Dateien konnten nicht geschrieben werden ({{detail}})."
+    },
+    "appUpdate": {
+      "not_configured": "Updates sind in diesem Build nicht konfiguriert.",
+      "network": "Update-Server konnte nicht erreicht werden.",
+      "updater": "Der Updater konnte nicht gestartet werden.",
+      "portable": "Portable Kopien werden nie direkt überschrieben.",
+      "no_update": "Zuerst nach Updates suchen.",
+      "not_downloaded": "Update zuerst herunterladen.",
+      "internal": "Interner Fehler."
     }
   },
   "onboarding": {

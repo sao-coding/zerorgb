@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import i18n, { APP_NS } from "@/lib/i18n";
-import { formatApiError } from "@/lib/api";
+import { apiErrorKey, formatApiError } from "@/lib/api";
 import en from "@/locales/en.json";
 import zhCN from "@/locales/zh-CN.json";
 import zhTW from "@/locales/zh-TW.json";
@@ -105,5 +105,35 @@ describe("ApiError i18n", () => {
         tw,
       ),
     ).toBe("內部錯誤：something failed");
+  });
+
+  it("formats store, appUpdate, and media ApiErrors and extracts keys", () => {
+    const enT = i18n.getFixedT("en", APP_NS);
+    const storeErr = {
+      code: "internal",
+      message: "network: timeout",
+      key: "errors.store.network",
+      params: { detail: "network: timeout" },
+    };
+    expect(apiErrorKey(storeErr)).toBe("errors.store.network");
+    expect(formatApiError(storeErr, enT)).toBe("Could not reach the plugin server (network: timeout).");
+
+    const updateErr = {
+      code: "unsupported",
+      message: "portable copy",
+      key: "errors.appUpdate.portable",
+    };
+    expect(apiErrorKey(updateErr)).toBe("errors.appUpdate.portable");
+    expect(formatApiError(updateErr, enT)).toBe("Portable copies are never replaced in place.");
+
+    const mediaErr = {
+      code: "not_found",
+      message: "media file not found: C:/missing.png",
+      key: "errors.media.missing",
+      params: { detail: "C:/missing.png" },
+    };
+    expect(apiErrorKey(mediaErr)).toBe("errors.media.missing");
+    expect(formatApiError(mediaErr, enT)).toBe("Media file not found (C:/missing.png).");
+    expect(apiErrorKey("plain")).toBeUndefined();
   });
 });

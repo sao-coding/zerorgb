@@ -14,8 +14,8 @@ use serde::Serialize;
 use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_updater::{Update, UpdaterExt};
+use zerorgb_api::{ApiError, ErrorCode};
 
-use super::store::CmdError;
 use crate::platform;
 
 pub const APP_UPDATE_EVENT: &str = "zerorgb://app-update";
@@ -126,21 +126,31 @@ pub fn app_update_skip(
 }
 
 /// Ask the update endpoint for a newer version.
-pub async fn check(app: &AppHandle) -> Result<Option<AvailableUpdate>, CmdError> {
+pub async fn check(app: &AppHandle) -> Result<Option<AvailableUpdate>, ApiError> {
     if !is_configured(app) {
-        return Err(CmdError::new(
-            "not_configured",
+        return Err(ApiError::with_key(
+            ErrorCode::Internal,
+            "errors.appUpdate.not_configured",
             "updates are not configured (no updater public key in this build)",
         ));
     }
     let state = app.state::<AppUpdateState>();
-    let updater = app
-        .updater()
-        .map_err(|e| CmdError::new("updater", e.to_string()))?;
-    let found = updater
-        .check()
-        .await
-        .map_err(|e| CmdError::new("network", e.to_string()))?;
+    let updater = app.updater().map_err(|e| {
+        ApiError::with_key(
+            ErrorCode::Internal,
+            "errors.appUpdate.updater",
+            e.to_string(),
+        )
+        .with_param("detail", e.to_string())
+    })?;
+    let found = updater.check().await.map_err(|e| {
+        ApiError::with_key(
+            ErrorCode::Internal,
+            "errors.appUpdate.network",
+            e.to_string(),
+        )
+        .with_param("detail", e.to_string())
+    })?;
     *state.bytes.lock().unwrap() = None;
     let out = match found.as_ref() {
         Some(u) => Some(available_async(u, false).await),
@@ -151,7 +161,7 @@ pub async fn check(app: &AppHandle) -> Result<Option<AvailableUpdate>, CmdError>
 }
 
 #[tauri::command]
-pub async fn app_update_check(app: AppHandle) -> Result<Option<AvailableUpdate>, CmdError> {
+pub async fn app_update_check(app: AppHandle) -> Result<Option<AvailableUpdate>, ApiError> {
     check(&app).await
 }
 
@@ -161,19 +171,21 @@ pub async fn app_update_check(app: AppHandle) -> Result<Option<AvailableUpdate>,
 pub async fn app_update_download(
     app: AppHandle,
     state: State<'_, AppUpdateState>,
-) -> Result<AvailableUpdate, CmdError> {
+) -> Result<AvailableUpdate, ApiError> {
     if platform::is_portable() {
-        return Err(CmdError::new(
-            "portable",
+        return Err(ApiError::with_key(
+            ErrorCode::Unsupported,
+            "errors.appUpdate.portable",
             "this is a portable copy: download the new version from the release page",
         ));
     }
-    let update = state
-        .found
-        .lock()
-        .unwrap()
-        .clone()
-        .ok_or_else(|| CmdError::new("no_update", "check for updates first"))?;
+    let update = state.found.lock().unwrap().clone().ok_or_else(|| {
+        ApiError::with_key(
+            ErrorCode::InvalidArgument,
+            "errors.appUpdate.no_update",
+            "check for updates first",
+        )
+    })?;
     let mut downloaded: u64 = 0;
     let handle = app.clone();
     let bytes = update
@@ -185,7 +197,14 @@ pub async fn app_update_download(
             || {},
         )
         .await
-        .map_err(|e| CmdError::new("network", e.to_string()))?;
+        .map_err(|e| {
+            ApiError::with_key(
+                ErrorCode::Internal,
+                "errors.appUpdate.network",
+                e.to_string(),
+            )
+            .with_param("detail", e.to_string())
+        })?;
     *state.bytes.lock().unwrap() = Some(bytes);
     Ok(available_async(&update, true).await)
 }
@@ -197,25 +216,28 @@ pub async fn app_update_download(
 pub async fn app_update_install(
     app: AppHandle,
     state: State<'_, AppUpdateState>,
-) -> Result<(), CmdError> {
+) -> Result<(), ApiError> {
     if platform::is_portable() {
-        return Err(CmdError::new(
-            "portable",
+        return Err(ApiError::with_key(
+            ErrorCode::Unsupported,
+            "errors.appUpdate.portable",
             "portable copies are never replaced in place",
         ));
     }
-    let update = state
-        .found
-        .lock()
-        .unwrap()
-        .clone()
-        .ok_or_else(|| CmdError::new("no_update", "check for updates first"))?;
-    let bytes = state
-        .bytes
-        .lock()
-        .unwrap()
-        .take()
-        .ok_or_else(|| CmdError::new("not_downloaded", "download the update first"))?;
+    let update = state.found.lock().unwrap().clone().ok_or_else(|| {
+        ApiError::with_key(
+            ErrorCode::InvalidArgument,
+            "errors.appUpdate.no_update",
+            "check for updates first",
+        )
+    })?;
+    let bytes = state.bytes.lock().unwrap().take().ok_or_else(|| {
+        ApiError::with_key(
+            ErrorCode::InvalidArgument,
+            "errors.appUpdate.not_downloaded",
+            "download the update first",
+        )
+    })?;
     let handle = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
         crate::system::shutdown_services(&handle);
@@ -227,6 +249,13 @@ pub async fn app_update_install(
         platform::restart(&handle)
     })
     .await
-    .map_err(|e| CmdError::new("internal", e.to_string()))?;
+    .map_err(|e| {
+        ApiError::with_key(
+            ErrorCode::Internal,
+            "errors.appUpdate.internal",
+            e.to_string(),
+        )
+        .with_param("detail", e.to_string())
+    })?;
     Ok(())
 }

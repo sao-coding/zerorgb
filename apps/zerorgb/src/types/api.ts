@@ -714,12 +714,7 @@ export interface OpenRgbInfo {
   clients: OpenRgbClient[];
 }
 
-// ---- plugin store (crates/zerorgb-store, src-tauri/src/commands/{store,app_update}.rs) ----
-/** Error of a store / app-update command: a stable `kind` to translate plus the English detail. */
-export interface StoreCmdError {
-  kind: string;
-  message: string;
-}
+// ---- plugin store (crates/zerorgb-store, crates/zerorgb-service/src/store.rs) ----
 export type PluginSource = "bundled" | "store" | "local";
 export type StoreCompat =
   | { state: "ok" }

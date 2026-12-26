@@ -210,20 +210,7 @@
       "toastUpdates_one": "{{count}} plugin update available",
       "toastUpdates_other": "{{count}} plugin updates available",
       "toastRecommended_one": "{{count}} connected device can use a store plugin",
-      "toastRecommended_other": "{{count}} connected devices can use store plugins",
-      "errors": {
-        "not_configured": "The plugin store is not set up in this build.",
-        "network": "Could not reach the plugin server.",
-        "signature": "The plugin index is not signed correctly and was rejected.",
-        "index": "The plugin index is invalid.",
-        "package": "The plugin package was rejected.",
-        "checksum": "The download does not match the signed index.",
-        "incompatible": "This plugin is not compatible with this version.",
-        "not_found": "Not found.",
-        "io": "Could not write the plugin files.",
-        "runtime": "The core service reported an error.",
-        "internal": "Internal error."
-      }
+      "toastRecommended_other": "{{count}} connected devices can use store plugins"
     }
   },
   "settings": {
@@ -434,15 +421,6 @@
       "releasePage": "Open release page",
       "notConfigured": "Updates are not configured in this build.",
       "toastAvailable": "zerorgb {{version}} is available (Settings → General → App updates)",
-      "errors": {
-        "not_configured": "Updates are not configured in this build.",
-        "network": "Could not reach the update server.",
-        "updater": "The updater could not start.",
-        "portable": "Portable copies are never replaced in place.",
-        "no_update": "Check for updates first.",
-        "not_downloaded": "Download the update first.",
-        "internal": "Internal error."
-      },
       "autoDescription": "Check for new versions in the background after startup.",
       "noNotes": "No release notes provided.",
       "skipVersion": "Skip this version",
@@ -1101,6 +1079,26 @@
       "tooLarge": "File is too large to preview.",
       "notFile": "Media path is not a file.",
       "io": "Failed to read media file ({{detail}})."
+    },
+    "store": {
+      "not_configured": "The plugin store is not set up in this build.",
+      "network": "Could not reach the plugin server ({{detail}}).",
+      "signature": "The plugin index is not signed correctly and was rejected ({{detail}}).",
+      "index": "The plugin index is invalid ({{detail}}).",
+      "package": "The plugin package was rejected ({{detail}}).",
+      "checksum": "The download does not match the signed index ({{detail}}).",
+      "incompatible": "This plugin is not compatible with this version ({{detail}}).",
+      "not_found": "Not found ({{detail}}).",
+      "io": "Could not write the plugin files ({{detail}})."
+    },
+    "appUpdate": {
+      "not_configured": "Updates are not configured in this build.",
+      "network": "Could not reach the update server.",
+      "updater": "The updater could not start.",
+      "portable": "Portable copies are never replaced in place.",
+      "no_update": "Check for updates first.",
+      "not_downloaded": "Download the update first.",
+      "internal": "Internal error."
     }
   },
   "onboarding": {

@@ -11,7 +11,7 @@ use zerorgb_api::ControlPlane;
 use zerorgb_runtime::{Runtime, RuntimeConfig};
 use zerorgb_service::{
     AppEvent, AvailableUpdatePayload, KeyringWithFileFallback, ProfileService, ProfileStore,
-    SecretStore, StoreSummaryPayload,
+    SecretStore,
 };
 
 use crate::state::AppState;
@@ -27,25 +27,22 @@ fn spawn_startup_checks(app: tauri::AppHandle) {
         let store = app.state::<commands::store::StoreState>().0.clone();
         let settings = store.settings();
         if settings.check_updates_on_startup && store.is_configured() {
-            let s = store.clone();
-            match tauri::async_runtime::spawn_blocking(move || s.refresh()).await {
-                Ok(Ok(loaded)) => {
-                    if let Some(rt) = app.state::<AppState>().runtime.clone() {
-                        if let Ok(plugins) = commands::store::loaded_plugins(&rt) {
-                            let view = store.view(&loaded, &plugins, &rt.present_endpoints());
-                            if !view.updates.is_empty() || !view.recommendations.is_empty() {
-                                app.state::<AppState>().service.emit(AppEvent::StoreUpdates(
-                                    StoreSummaryPayload {
-                                        updates: view.updates.len(),
-                                        recommendations: view.recommendations.len(),
-                                    },
-                                ));
-                            }
-                        }
+            if let Some(rt) = app.state::<AppState>().runtime.clone() {
+                let s = store.clone();
+                match tauri::async_runtime::spawn_blocking(move || {
+                    zerorgb_service::store::startup_store_summary(&s, &rt)
+                })
+                .await
+                {
+                    Ok(Ok(Some(summary))) => {
+                        app.state::<AppState>()
+                            .service
+                            .emit(AppEvent::StoreUpdates(summary));
                     }
+                    Ok(Ok(None)) => {}
+                    Ok(Err(e)) => tracing::info!("plugin index check: {}", e.message),
+                    Err(e) => tracing::warn!("plugin index check failed: {e}"),
                 }
-                Ok(Err(e)) => tracing::info!("plugin index check: {e}"),
-                Err(e) => tracing::warn!("plugin index check failed: {e}"),
             }
         }
         if settings.auto_check_app_updates && commands::app_update::is_configured(&app) {
@@ -384,29 +381,14 @@ pub fn run() {
                     )
                 })
             });
-            let built_in_widgets = zerorgb_html::example_widgets()
-                .into_iter()
-                .filter_map(|w| {
-                    zerorgb_html::load_example_widget(w.id).map(|pkg| {
-                        zerorgb_store::BuiltInPackage {
-                            id: pkg.manifest.id,
-                            version: pkg.manifest.version,
-                        }
-                    })
-                })
-                .collect();
-            let built_in_designs = zerorgb_service::canvases::built_in_design_packages();
-            app.manage(commands::store::StoreState(Arc::new(
-                zerorgb_store::Store::new(
-                    zerorgb_store::StoreConfig::from_paths(
-                        &paths,
-                        env!("CARGO_PKG_VERSION"),
-                        zerorgb_plugin_host::HOST_API_VERSION,
-                    )
-                    .with_exe_plugins_dir(exe_plugins_dir)
-                    .with_built_ins(built_in_widgets, built_in_designs),
+            app.manage(commands::store::StoreState(
+                zerorgb_service::store::open_store(
+                    &paths,
+                    env!("CARGO_PKG_VERSION"),
+                    zerorgb_plugin_host::HOST_API_VERSION,
+                    exe_plugins_dir,
                 ),
-            )));
+            ));
             app.manage(commands::app_update::AppUpdateState::default());
             app.manage(AppState {
                 runtime,
