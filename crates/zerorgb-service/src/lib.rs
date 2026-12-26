@@ -34,7 +34,8 @@ pub use auto_profile::{AutoProfileContext, AutoProfileManager, AutoSwitchState, 
 pub use capabilities::PlatformCapabilities;
 pub use error::Result;
 pub use events::{
-    AppEvent, AvailableUpdatePayload, DownloadProgress, ProfilesChanged, StoreSummaryPayload,
+    AppEvent, AvailableUpdatePayload, DaemonStatusPayload, DownloadProgress, ProfilesChanged,
+    StoreSummaryPayload,
 };
 #[cfg(feature = "desktop")]
 pub use foreground::DesktopForegroundWatcher;

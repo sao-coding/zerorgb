@@ -26,7 +26,7 @@ use crate::canvases::{
 };
 use crate::capabilities::PlatformCapabilities;
 use crate::error::{internal_key, invalid_key, not_found_key, Result};
-use crate::events::{AppEvent, StoreSummaryPayload};
+use crate::events::{AppEvent, DaemonStatusPayload, StoreSummaryPayload};
 use crate::html_widgets::{
     self, HtmlPreviewRequest, HtmlPreviewResult, HtmlWidgetSource, HtmlWidgetSummary,
 };
@@ -133,29 +133,43 @@ impl Default for ServiceOptions {
 /// Alias used by transport-independent RPC dispatch.
 pub type AppService = ProfileService;
 
+enum RuntimeSlot {
+    Starting,
+    Ready(Arc<Runtime>),
+    Failed(Option<String>),
+}
+
+enum RuntimeInit {
+    Starting,
+    Ready(Arc<Runtime>),
+    Failed(Option<String>),
+}
+
 /// Coordinates [`ProfileStore`], [`Store`], [`AutoProfileManager`], [`PowerManager`], network
 /// services (MQTT, OpenRGB SDK server, HTTP API control), and runtime event synchronization
 /// without any GUI or Tauri dependency.
 pub struct ProfileService {
     paths: AppPaths,
-    runtime: Option<Arc<Runtime>>,
-    startup_error: Option<String>,
+    runtime: RwLock<RuntimeSlot>,
+    options: ServiceOptions,
     profiles: Arc<ProfileStore>,
     store: Arc<Store>,
     store_summary: Mutex<Option<StoreSummaryPayload>>,
     tray_locale_tx: watch::Sender<Option<String>>,
     auto_profile: Arc<AutoProfileManager>,
-    power: Option<Arc<PowerManager>>,
-    mqtt: Option<MqttManagerHandle>,
+    power: OnceLock<Arc<PowerManager>>,
+    mqtt: OnceLock<MqttManagerHandle>,
     openrgb: OnceLock<OpenRgbServerHandle>,
     http: RwLock<Option<Arc<dyn HttpControl>>>,
     apply_depth: Arc<AtomicUsize>,
     events: broadcast::Sender<AppEvent>,
+    runtime_events: broadcast::Sender<zerorgb_api::Event>,
     display_power_watcher: Arc<dyn DisplayPowerWatcher>,
     session_lock_watcher: Arc<dyn SessionLockWatcher>,
     base_capabilities: PlatformCapabilities,
     shutdown_tx: watch::Sender<bool>,
     shutdown_requested: Arc<AtomicBool>,
+    shutdown_started: AtomicBool,
     end_session_tx: watch::Sender<bool>,
     end_session_guard: Mutex<Option<crate::platform::EndSessionGuard>>,
 }
@@ -204,8 +218,61 @@ impl ProfileService {
         base_capabilities: PlatformCapabilities,
         options: ServiceOptions,
     ) -> Arc<Self> {
+        let init = match runtime {
+            Some(rt) => RuntimeInit::Ready(rt),
+            None => RuntimeInit::Failed(startup_error),
+        };
+        Self::start_internal(
+            paths,
+            init,
+            profiles,
+            foreground_watcher,
+            display_power_watcher,
+            session_lock_watcher,
+            base_capabilities,
+            options,
+        )
+    }
+
+    /// Start the service before `Runtime::start` has finished so a local daemon can claim pipe
+    /// ownership and serve `Hello` / metadata RPCs immediately while the runtime starts. Call
+    /// [`Self::attach_runtime`] once `Runtime::start` finishes.
+    #[allow(clippy::too_many_arguments)]
+    pub fn start_deferred(
+        paths: AppPaths,
+        profiles: Arc<ProfileStore>,
+        foreground_watcher: Arc<dyn ForegroundWatcher>,
+        display_power_watcher: Arc<dyn DisplayPowerWatcher>,
+        session_lock_watcher: Arc<dyn SessionLockWatcher>,
+        base_capabilities: PlatformCapabilities,
+        options: ServiceOptions,
+    ) -> Arc<Self> {
+        Self::start_internal(
+            paths,
+            RuntimeInit::Starting,
+            profiles,
+            foreground_watcher,
+            display_power_watcher,
+            session_lock_watcher,
+            base_capabilities,
+            options,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn start_internal(
+        paths: AppPaths,
+        init: RuntimeInit,
+        profiles: Arc<ProfileStore>,
+        foreground_watcher: Arc<dyn ForegroundWatcher>,
+        display_power_watcher: Arc<dyn DisplayPowerWatcher>,
+        session_lock_watcher: Arc<dyn SessionLockWatcher>,
+        base_capabilities: PlatformCapabilities,
+        options: ServiceOptions,
+    ) -> Arc<Self> {
         let (events, _) = broadcast::channel(EVENT_CHANNEL_CAPACITY);
-        let (shutdown_tx, shutdown_rx) = watch::channel(false);
+        let (runtime_events, _) = broadcast::channel(EVENT_CHANNEL_CAPACITY);
+        let (shutdown_tx, _) = watch::channel(false);
         let shutdown_requested = Arc::new(AtomicBool::new(false));
         let (end_session_tx, _) = watch::channel(false);
         let (tray_locale_tx, _) = watch::channel(profiles.locale());
@@ -217,129 +284,12 @@ impl ProfileService {
         );
         let apply_depth = Arc::new(AtomicUsize::new(0));
         let auto_profile = AutoProfileManager::new(foreground_watcher);
-        let (auto_rules, off_on_display_sleep, off_on_lock) = profiles.auto_profile_config();
 
-        let power = runtime.as_ref().map(|rt| {
-            let p = PowerManager::start(
-                Arc::clone(rt),
-                Arc::clone(&display_power_watcher),
-                Arc::clone(&session_lock_watcher),
-                off_on_display_sleep,
-                off_on_lock,
-            );
-
-            auto_profile.attach(AutoProfileContext {
-                runtime: Arc::clone(rt),
-                profiles: Arc::clone(&profiles),
-                apply_depth: Arc::clone(&apply_depth),
-                paths: paths.clone(),
-                events: events.clone(),
-                tokio_handle: tokio::runtime::Handle::current(),
-            });
-
-            // Debounced (500 ms trailing) auto-save writer for config.json.
-            let autosave_notify = Arc::new(Notify::new());
-            {
-                let profiles_ref = Arc::clone(&profiles);
-                let notify = Arc::clone(&autosave_notify);
-                let mut stop_rx = shutdown_rx.clone();
-                tokio::spawn(async move {
-                    loop {
-                        tokio::select! {
-                            () = notify.notified() => {}
-                            _ = stop_rx.changed() => {
-                                if *stop_rx.borrow() {
-                                    break;
-                                }
-                            }
-                        }
-                        loop {
-                            tokio::select! {
-                                () = tokio::time::sleep(AUTOSAVE_DEBOUNCE) => break,
-                                () = notify.notified() => {}
-                                _ = stop_rx.changed() => {
-                                    if *stop_rx.borrow() {
-                                        let _ = profiles_ref.flush();
-                                        return;
-                                    }
-                                }
-                            }
-                        }
-                        if let Err(e) = profiles_ref.flush() {
-                            tracing::warn!("profile auto-save failed: {}", e.message);
-                        }
-                    }
-                });
-            }
-
-            // Forward runtime events and keep profiles in sync.
-            {
-                let rt_ref = Arc::clone(rt);
-                let profiles_ref = Arc::clone(&profiles);
-                let auto_ref = Arc::clone(&auto_profile);
-                let depth_ref = Arc::clone(&apply_depth);
-                let paths_ref = paths.clone();
-                let events_tx = events.clone();
-                let mut stop_rx = shutdown_rx;
-                let mut rx = rt.subscribe();
-                tokio::spawn(async move {
-                    use tokio::sync::broadcast::error::RecvError;
-                    loop {
-                        tokio::select! {
-                            res = rx.recv() => match res {
-                                Ok(ev) => {
-                                    let (outcome, emit_dev) = apply::handle_runtime_event(
-                                        &rt_ref,
-                                        &profiles_ref,
-                                        &auto_ref,
-                                        &depth_ref,
-                                        &paths_ref,
-                                        &ev,
-                                    );
-                                    if let Some(dev_id) = emit_dev {
-                                        profiles::emit_device_states(
-                                            &events_tx,
-                                            &rt_ref,
-                                            std::slice::from_ref(&dev_id),
-                                        );
-                                    }
-                                    if let EventSyncOutcome::ProfilesChanged { schedule_autosave } =
-                                        outcome
-                                    {
-                                        if schedule_autosave {
-                                            autosave_notify.notify_one();
-                                        }
-                                        let _ = events_tx.send(AppEvent::ProfilesChanged(
-                                            profiles_ref.changed_payload(),
-                                        ));
-                                    }
-                                    let _ = events_tx.send(AppEvent::Runtime(Box::new(ev)));
-                                }
-                                Err(RecvError::Lagged(_)) => {}
-                                Err(RecvError::Closed) => break,
-                            },
-                            _ = stop_rx.changed() => {
-                                if *stop_rx.borrow() {
-                                    break;
-                                }
-                            }
-                        }
-                    }
-                });
-            }
-
-            auto_profile.sync_rules(auto_rules);
-            p
-        });
-
-        let mqtt = runtime.as_ref().map(|rt| {
-            mqtt::start_manager(
-                profiles.mqtt_config(),
-                Arc::clone(rt),
-                events.clone(),
-                options.broker_executable,
-            )
-        });
+        let initial_slot = match &init {
+            RuntimeInit::Starting => RuntimeSlot::Starting,
+            RuntimeInit::Ready(rt) => RuntimeSlot::Ready(Arc::clone(rt)),
+            RuntimeInit::Failed(err) => RuntimeSlot::Failed(err.clone()),
+        };
 
         let end_session_notify = end_session_tx.clone();
         let end_session_flag = Arc::clone(&shutdown_requested);
@@ -353,36 +303,198 @@ impl ProfileService {
 
         let svc = Arc::new(Self {
             paths,
-            runtime,
-            startup_error,
+            runtime: RwLock::new(initial_slot),
+            options,
             profiles,
             store,
             store_summary: Mutex::new(None),
             tray_locale_tx,
             auto_profile,
-            power,
-            mqtt,
+            power: OnceLock::new(),
+            mqtt: OnceLock::new(),
             openrgb: OnceLock::new(),
             http: RwLock::new(None),
             apply_depth,
             events,
+            runtime_events,
             display_power_watcher,
             session_lock_watcher,
             base_capabilities,
             shutdown_tx,
             shutdown_requested,
+            shutdown_started: AtomicBool::new(false),
             end_session_tx,
             end_session_guard: Mutex::new(Some(end_session_guard)),
         });
 
-        if options.check_store_on_startup
-            && svc.runtime.is_some()
-            && svc.store.is_configured()
-            && svc.store.settings().check_updates_on_startup
+        if let RuntimeInit::Ready(rt) = init {
+            svc.activate_runtime(&rt);
+        }
+
+        svc
+    }
+
+    /// Complete deferred runtime initialization started via [`Self::start_deferred`] and broadcast
+    /// [`AppEvent::DaemonReady`]. Must be called inside a Tokio runtime.
+    pub fn attach_runtime(self: &Arc<Self>, result: std::result::Result<Arc<Runtime>, String>) {
+        if self.shutdown_requested.load(Ordering::Acquire)
+            || self.shutdown_started.load(Ordering::Acquire)
         {
-            let svc_ref = Arc::clone(&svc);
-            let mut stop_rx = svc.shutdown_tx.subscribe();
-            let delay = options.startup_store_check_delay;
+            if let Ok(rt) = result {
+                rt.shutdown();
+            }
+            *self.runtime.write().unwrap_or_else(PoisonError::into_inner) =
+                RuntimeSlot::Failed(None);
+            return;
+        }
+
+        match result {
+            Ok(rt) => {
+                *self.runtime.write().unwrap_or_else(PoisonError::into_inner) =
+                    RuntimeSlot::Ready(Arc::clone(&rt));
+                self.activate_runtime(&rt);
+            }
+            Err(msg) => {
+                tracing::error!("runtime failed to start: {msg}");
+                *self.runtime.write().unwrap_or_else(PoisonError::into_inner) =
+                    RuntimeSlot::Failed(Some(msg));
+            }
+        }
+        self.emit(AppEvent::DaemonReady(self.daemon_status()));
+    }
+
+    fn activate_runtime(self: &Arc<Self>, rt: &Arc<Runtime>) {
+        let (auto_rules, off_on_display_sleep, off_on_lock) = self.profiles.auto_profile_config();
+        let shutdown_rx = self.shutdown_tx.subscribe();
+
+        let p = PowerManager::start(
+            Arc::clone(rt),
+            Arc::clone(&self.display_power_watcher),
+            Arc::clone(&self.session_lock_watcher),
+            off_on_display_sleep,
+            off_on_lock,
+        );
+        let _ = self.power.set(p);
+
+        self.auto_profile.attach(AutoProfileContext {
+            runtime: Arc::clone(rt),
+            profiles: Arc::clone(&self.profiles),
+            apply_depth: Arc::clone(&self.apply_depth),
+            paths: self.paths.clone(),
+            events: self.events.clone(),
+            tokio_handle: tokio::runtime::Handle::current(),
+        });
+
+        // Debounced (500 ms trailing) auto-save writer for config.json.
+        let autosave_notify = Arc::new(Notify::new());
+        {
+            let profiles_ref = Arc::clone(&self.profiles);
+            let notify = Arc::clone(&autosave_notify);
+            let mut stop_rx = shutdown_rx.clone();
+            tokio::spawn(async move {
+                loop {
+                    tokio::select! {
+                        () = notify.notified() => {}
+                        _ = stop_rx.changed() => {
+                            if *stop_rx.borrow() {
+                                break;
+                            }
+                        }
+                    }
+                    loop {
+                        tokio::select! {
+                            () = tokio::time::sleep(AUTOSAVE_DEBOUNCE) => break,
+                            () = notify.notified() => {}
+                            _ = stop_rx.changed() => {
+                                if *stop_rx.borrow() {
+                                    let _ = profiles_ref.flush();
+                                    return;
+                                }
+                            }
+                        }
+                    }
+                    if let Err(e) = profiles_ref.flush() {
+                        tracing::warn!("profile auto-save failed: {}", e.message);
+                    }
+                }
+            });
+        }
+
+        // Forward runtime events and keep profiles in sync.
+        {
+            let rt_ref = Arc::clone(rt);
+            let profiles_ref = Arc::clone(&self.profiles);
+            let auto_ref = Arc::clone(&self.auto_profile);
+            let depth_ref = Arc::clone(&self.apply_depth);
+            let paths_ref = self.paths.clone();
+            let events_tx = self.events.clone();
+            let runtime_events_tx = self.runtime_events.clone();
+            let mut stop_rx = shutdown_rx;
+            let mut rx = rt.subscribe();
+            tokio::spawn(async move {
+                use tokio::sync::broadcast::error::RecvError;
+                loop {
+                    tokio::select! {
+                        res = rx.recv() => match res {
+                            Ok(ev) => {
+                                let (outcome, emit_dev) = apply::handle_runtime_event(
+                                    &rt_ref,
+                                    &profiles_ref,
+                                    &auto_ref,
+                                    &depth_ref,
+                                    &paths_ref,
+                                    &ev,
+                                );
+                                if let Some(dev_id) = emit_dev {
+                                    profiles::emit_device_states(
+                                        &events_tx,
+                                        &rt_ref,
+                                        std::slice::from_ref(&dev_id),
+                                    );
+                                }
+                                if let EventSyncOutcome::ProfilesChanged { schedule_autosave } =
+                                    outcome
+                                {
+                                    if schedule_autosave {
+                                        autosave_notify.notify_one();
+                                    }
+                                    let _ = events_tx.send(AppEvent::ProfilesChanged(
+                                        profiles_ref.changed_payload(),
+                                    ));
+                                }
+                                let _ = runtime_events_tx.send(ev.clone());
+                                let _ = events_tx.send(AppEvent::Runtime(Box::new(ev)));
+                            }
+                            Err(RecvError::Lagged(_)) => {}
+                            Err(RecvError::Closed) => break,
+                        },
+                        _ = stop_rx.changed() => {
+                            if *stop_rx.borrow() {
+                                break;
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        self.auto_profile.sync_rules(auto_rules);
+
+        let mqtt_handle = mqtt::start_manager(
+            self.profiles.mqtt_config(),
+            Arc::clone(rt),
+            self.events.clone(),
+            self.options.broker_executable.clone(),
+        );
+        let _ = self.mqtt.set(mqtt_handle);
+
+        if self.options.check_store_on_startup
+            && self.store.is_configured()
+            && self.store.settings().check_updates_on_startup
+        {
+            let svc_ref = Arc::clone(self);
+            let mut stop_rx = self.shutdown_tx.subscribe();
+            let delay = self.options.startup_store_check_delay;
             tokio::spawn(async move {
                 tokio::select! {
                     () = tokio::time::sleep(delay) => {}
@@ -392,7 +504,7 @@ impl ProfileService {
                         }
                     }
                 }
-                let Some(rt) = svc_ref.runtime.clone() else {
+                let Some(rt) = svc_ref.current_runtime() else {
                     return;
                 };
                 let store = Arc::clone(&svc_ref.store);
@@ -413,39 +525,66 @@ impl ProfileService {
             });
         }
 
-        if let Some(rt) = &svc.runtime {
-            let openrgb_handle = openrgb::start_server(
-                svc.profiles.openrgb_config(),
+        let openrgb_handle = openrgb::start_server(
+            self.profiles.openrgb_config(),
+            Arc::clone(rt) as Arc<dyn ControlPlane>,
+            Some(Arc::clone(self) as Arc<dyn zerorgb_openrgb::ProfileProvider>),
+            self.events.clone(),
+        );
+        let _ = self.openrgb.set(openrgb_handle);
+
+        if self.options.start_http {
+            let http_cfg = self.profiles.http_config();
+            let token = if http_cfg.enabled {
+                self.profiles.ensure_http_token().unwrap_or_else(|e| {
+                    tracing::warn!("cannot persist API token: {e:?}");
+                    http_api::generate_token()
+                })
+            } else {
+                self.profiles.http_token().unwrap_or_default()
+            };
+            let handle = http_api::start_server(
+                http_cfg,
+                token,
                 Arc::clone(rt) as Arc<dyn ControlPlane>,
-                Some(Arc::clone(&svc) as Arc<dyn zerorgb_openrgb::ProfileProvider>),
-                svc.events.clone(),
+                Some(Arc::clone(self) as Arc<dyn zerorgb_http::ProfileProvider>),
+                Some(Arc::clone(self) as Arc<dyn zerorgb_http::AssetProvider>),
+                http_api::ServerInfo::detect(self.options.app_version.clone()),
+                self.events.clone(),
             );
-            let _ = svc.openrgb.set(openrgb_handle);
-
-            if options.start_http {
-                let http_cfg = svc.profiles.http_config();
-                let token = if http_cfg.enabled {
-                    svc.profiles.ensure_http_token().unwrap_or_else(|e| {
-                        tracing::warn!("cannot persist API token: {e:?}");
-                        http_api::generate_token()
-                    })
-                } else {
-                    svc.profiles.http_token().unwrap_or_default()
-                };
-                let handle = http_api::start_server(
-                    http_cfg,
-                    token,
-                    Arc::clone(rt) as Arc<dyn ControlPlane>,
-                    Some(Arc::clone(&svc) as Arc<dyn zerorgb_http::ProfileProvider>),
-                    Some(Arc::clone(&svc) as Arc<dyn zerorgb_http::AssetProvider>),
-                    http_api::ServerInfo::detect(options.app_version),
-                    svc.events.clone(),
-                );
-                svc.attach_http(Arc::new(handle));
-            }
+            self.attach_http(Arc::new(handle));
         }
+    }
 
-        svc
+    pub fn current_runtime(&self) -> Option<Arc<Runtime>> {
+        match &*self.runtime.read().unwrap_or_else(PoisonError::into_inner) {
+            RuntimeSlot::Ready(rt) => Some(Arc::clone(rt)),
+            RuntimeSlot::Starting | RuntimeSlot::Failed(_) => None,
+        }
+    }
+
+    pub fn daemon_status(&self) -> DaemonStatusPayload {
+        match &*self.runtime.read().unwrap_or_else(PoisonError::into_inner) {
+            RuntimeSlot::Starting => DaemonStatusPayload {
+                ready: false,
+                starting: true,
+                startup_error: None,
+            },
+            RuntimeSlot::Ready(_) => DaemonStatusPayload {
+                ready: true,
+                starting: false,
+                startup_error: None,
+            },
+            RuntimeSlot::Failed(err) => DaemonStatusPayload {
+                ready: true,
+                starting: false,
+                startup_error: err.clone(),
+            },
+        }
+    }
+
+    pub fn subscribe_runtime_events(&self) -> broadcast::Receiver<zerorgb_api::Event> {
+        self.runtime_events.subscribe()
     }
 
     pub fn paths(&self) -> &AppPaths {
@@ -479,7 +618,7 @@ impl ProfileService {
     }
 
     pub fn power(&self) -> Option<&Arc<PowerManager>> {
-        self.power.as_ref()
+        self.power.get()
     }
 
     pub fn subscribe_events(&self) -> broadcast::Receiver<AppEvent> {
@@ -513,8 +652,8 @@ impl ProfileService {
     }
 
     pub fn emit_device_states(&self, ids: &[DeviceId]) {
-        if let Some(rt) = &self.runtime {
-            profiles::emit_device_states(&self.events, rt, ids);
+        if let Some(rt) = self.current_runtime() {
+            profiles::emit_device_states(&self.events, &rt, ids);
         }
     }
 
@@ -544,16 +683,20 @@ impl ProfileService {
         Ok(self.daemon_elevation_status())
     }
 
-    fn require_runtime(&self) -> Result<&Arc<Runtime>> {
-        self.runtime.as_ref().ok_or_else(|| {
-            ApiError::with_key(
+    fn require_runtime(&self) -> Result<Arc<Runtime>> {
+        match &*self.runtime.read().unwrap_or_else(PoisonError::into_inner) {
+            RuntimeSlot::Ready(rt) => Ok(Arc::clone(rt)),
+            RuntimeSlot::Starting => Err(ApiError::with_key(
+                ErrorCode::Internal,
+                "errors.daemon.starting",
+                "background service is still starting",
+            )),
+            RuntimeSlot::Failed(err) => Err(ApiError::with_key(
                 ErrorCode::Internal,
                 "errors.runtime.unavailable",
-                self.startup_error
-                    .clone()
-                    .unwrap_or_else(|| "runtime not running".into()),
-            )
-        })
+                err.clone().unwrap_or_else(|| "runtime not running".into()),
+            )),
+        }
     }
 
     pub fn profile_list(&self) -> Vec<ProfileMeta> {
@@ -566,7 +709,7 @@ impl ProfileService {
 
     pub fn profile_save(&self, name: String, id: Option<String>) -> Result<ProfileMeta> {
         let rt = self.require_runtime()?;
-        let devices = capture::capture(rt)?;
+        let devices = capture::capture(&rt)?;
         let meta = self.profiles.save(name, id, devices)?;
         self.emit_profiles_changed();
         Ok(meta)
@@ -580,8 +723,8 @@ impl ProfileService {
         self.profiles.set_active(Some(id.to_owned()))?;
         self.apply_depth.fetch_add(1, Ordering::Acquire);
         let _guard = ApplyGuard(&self.apply_depth);
-        let touched = apply::apply(rt, &profile, &self.paths);
-        profiles::emit_device_states(&self.events, rt, &touched);
+        let touched = apply::apply(&rt, &profile, &self.paths);
+        profiles::emit_device_states(&self.events, &rt, &touched);
         self.emit_profiles_changed();
         Ok(())
     }
@@ -681,9 +824,9 @@ impl ProfileService {
             config.off_on_display_sleep,
             config.off_on_lock,
         )?;
-        if self.runtime.is_some() {
+        if self.current_runtime().is_some() {
             self.auto_profile.sync_rules(rules.clone());
-            if let Some(power) = &self.power {
+            if let Some(power) = self.power.get() {
                 power.set_display_off_enabled(off_on_display_sleep);
                 power.set_lock_off_enabled(off_on_lock);
             }
@@ -714,7 +857,10 @@ impl ProfileService {
     }
 
     pub fn startup_error(&self) -> Option<String> {
-        self.startup_error.clone()
+        match &*self.runtime.read().unwrap_or_else(PoisonError::into_inner) {
+            RuntimeSlot::Failed(err) => err.clone(),
+            RuntimeSlot::Starting | RuntimeSlot::Ready(_) => None,
+        }
     }
 
     pub fn read_zone_colors(&self, device: &str, zone: &str) -> Result<Option<Vec<Rgb>>> {
@@ -811,8 +957,7 @@ impl ProfileService {
 
     pub fn i18n_catalog(&self) -> Catalog {
         let plugins: Vec<PluginDir> = match self
-            .runtime
-            .as_ref()
+            .current_runtime()
             .and_then(|rt| rt.query(Query::Plugins).ok())
         {
             Some(Response::Plugins(list)) => list
@@ -887,7 +1032,7 @@ impl ProfileService {
     pub fn set_mqtt_config(&self, config: MqttConfig) -> Result<MqttConfig> {
         let normalized = mqtt::validate_config(config)?;
         self.profiles.set_mqtt_config(&normalized)?;
-        if let Some(mqtt) = &self.mqtt {
+        if let Some(mqtt) = self.mqtt.get() {
             mqtt.update_config(normalized.clone());
         }
         Ok(normalized)
@@ -895,13 +1040,13 @@ impl ProfileService {
 
     pub fn get_mqtt_status(&self) -> MqttStatus {
         self.mqtt
-            .as_ref()
+            .get()
             .map_or(MqttStatus::Disconnected, MqttManagerHandle::status)
     }
 
     pub fn get_mqtt_broker_status(&self) -> BrokerStatus {
         self.mqtt
-            .as_ref()
+            .get()
             .map(MqttManagerHandle::broker_status)
             .unwrap_or_default()
     }
@@ -912,13 +1057,13 @@ impl ProfileService {
 
     pub fn get_discovered_mqtt_lights(&self) -> Vec<DiscoveredMqttLight> {
         self.mqtt
-            .as_ref()
+            .get()
             .map(MqttManagerHandle::discovered_lights)
             .unwrap_or_default()
     }
 
     pub fn scan_mqtt_mdns(&self) {
-        if let Some(mqtt) = &self.mqtt {
+        if let Some(mqtt) = self.mqtt.get() {
             mqtt.scan_mdns();
         }
     }
@@ -927,7 +1072,7 @@ impl ProfileService {
     pub fn scan_mqtt(&self, config: MqttConfig) -> Result<MqttConfig> {
         let normalized = mqtt::prepare_scan_config(config)?;
         self.profiles.set_mqtt_config(&normalized)?;
-        if let Some(mqtt) = &self.mqtt {
+        if let Some(mqtt) = self.mqtt.get() {
             mqtt.update_config(normalized.clone());
             mqtt.rescan();
         }
@@ -936,7 +1081,7 @@ impl ProfileService {
 
     pub fn get_mqtt_subscriptions(&self) -> Vec<String> {
         self.mqtt
-            .as_ref()
+            .get()
             .map(MqttManagerHandle::subscribed_topics)
             .unwrap_or_default()
     }
@@ -1013,32 +1158,32 @@ impl ProfileService {
 
     pub fn store_index(&self, refresh: bool) -> Result<IndexView> {
         let rt = self.require_runtime()?;
-        crate::store::store_index(&self.store, rt, refresh)
+        crate::store::store_index(&self.store, &rt, refresh)
     }
 
     pub fn store_updates(&self) -> Result<Vec<UpdateInfo>> {
         let rt = self.require_runtime()?;
-        crate::store::store_updates(&self.store, rt)
+        crate::store::store_updates(&self.store, &rt)
     }
 
     pub fn store_recommendations(&self) -> Result<Vec<Recommendation>> {
         let rt = self.require_runtime()?;
-        crate::store::store_recommendations(&self.store, rt)
+        crate::store::store_recommendations(&self.store, &rt)
     }
 
     pub fn store_install(&self, id: &str) -> Result<InstalledRecord> {
         let rt = self.require_runtime()?;
-        crate::store::store_install(&self.store, rt, id)
+        crate::store::store_install(&self.store, &rt, id)
     }
 
     pub fn store_uninstall(&self, id: &str) -> Result<()> {
         let rt = self.require_runtime()?;
-        crate::store::store_uninstall(&self.store, rt, id)
+        crate::store::store_uninstall(&self.store, &rt, id)
     }
 
     pub fn store_installed(&self) -> Result<Vec<InstalledView>> {
         let rt = self.require_runtime()?;
-        crate::store::store_installed(&self.store, rt)
+        crate::store::store_installed(&self.store, &rt)
     }
 
     pub fn store_get_settings(&self) -> StoreSettingsView {
@@ -1161,7 +1306,8 @@ impl ProfileService {
     // ---- HTML Widgets ----
 
     pub fn list_html_widgets(&self) -> Vec<HtmlWidgetSummary> {
-        let sensors = self.runtime.as_ref().map(|r| r.sensors().as_ref());
+        let rt = self.current_runtime();
+        let sensors = rt.as_ref().map(|r| r.sensors().as_ref());
         html_widgets::list_html_widgets(&self.paths, sensors, &self.store)
     }
 
@@ -1214,12 +1360,14 @@ impl ProfileService {
     }
 
     pub fn preview_html(&self, req: HtmlPreviewRequest) -> Result<HtmlPreviewResult> {
-        let sensors = self.runtime.as_ref().map(|r| r.sensors().as_ref());
+        let rt = self.current_runtime();
+        let sensors = rt.as_ref().map(|r| r.sensors().as_ref());
         html_widgets::preview_html(&self.paths, sensors, req)
     }
 
     pub fn html_context_sample(&self) -> TemplateContext {
-        let sensors = self.runtime.as_ref().map(|r| r.sensors().as_ref());
+        let rt = self.current_runtime();
+        let sensors = rt.as_ref().map(|r| r.sensors().as_ref());
         html_widgets::html_context_sample(sensors)
     }
 
@@ -1266,7 +1414,8 @@ impl ProfileService {
 
     /// Flush deferred config writes and stop network services, watchers, and background tasks.
     pub fn shutdown(&self) {
-        if let Some(mqtt) = &self.mqtt {
+        self.shutdown_started.store(true, Ordering::Release);
+        if let Some(mqtt) = self.mqtt.get() {
             mqtt.shutdown();
         }
         if let Some(http) = self.http_control() {
@@ -1277,7 +1426,7 @@ impl ProfileService {
         }
         let _ = self.shutdown_tx.send(true);
         self.auto_profile.shutdown();
-        if let Some(power) = &self.power {
+        if let Some(power) = self.power.get() {
             power.shutdown();
         }
         let _ = self.profiles.flush();

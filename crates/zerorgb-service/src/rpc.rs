@@ -362,6 +362,7 @@ define_rpc! {
     query(QueryParams, sync) => |svc, p, _origin| svc.query(p.q),
     execute(ExecuteParams, sync) => |svc, p, origin| svc.execute(p.cmd, origin),
     startup_error(EmptyParams, sync) => |svc, _p, _origin| Ok(svc.startup_error()),
+    daemon_status(EmptyParams, sync) => |svc, _p, _origin| Ok(svc.daemon_status()),
     display_preview(DisplayPreviewParams, blocking) => |svc, p, _origin| svc.display_preview(DisplayPreviewRequest {
         device: p.device,
         display: p.display,
@@ -747,6 +748,7 @@ mod tests {
             "query",
             "execute",
             "startup_error",
+            "daemon_status",
             "display_preview",
             "read_zone_colors",
             // Canvases & Designs

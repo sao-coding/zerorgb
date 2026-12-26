@@ -35,6 +35,14 @@ pub struct AvailableUpdatePayload {
     pub downloaded: bool,
 }
 
+/// Payload of `zerorgb://daemon-ready` and `daemon_status` RPC.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DaemonStatusPayload {
+    pub ready: bool,
+    pub starting: bool,
+    pub startup_error: Option<String>,
+}
+
 /// Service-level broadcast events emitted by `AppService` (plus desktop update events).
 #[derive(Debug, Clone, PartialEq)]
 pub enum AppEvent {
@@ -63,6 +71,8 @@ pub enum AppEvent {
     AppUpdateProgress(DownloadProgress),
     /// Desktop app update available (`zerorgb://app-update-available`, desktop-only).
     AppUpdateAvailable(AvailableUpdatePayload),
+    /// Daemon finished runtime initialization (`zerorgb://daemon-ready`).
+    DaemonReady(DaemonStatusPayload),
     /// Daemon is shutting down cleanly (`zerorgb://daemon-shutdown`, e.g. tray Quit / Shutdown).
     DaemonShutdown,
 }
@@ -129,6 +139,10 @@ impl AppEvent {
                 "zerorgb://app-update-available",
                 ser(serde_json::to_value(u).expect("AvailableUpdatePayload serializes to JSON")),
             ),
+            Self::DaemonReady(st) => (
+                "zerorgb://daemon-ready",
+                ser(serde_json::to_value(st).expect("DaemonStatusPayload serializes to JSON")),
+            ),
             Self::DaemonShutdown => ("zerorgb://daemon-shutdown", Value::Null),
         }
     }
@@ -150,6 +164,7 @@ enum TaggedRef<'a> {
     HtmlEngineProgress(&'a DownloadProgress),
     AppUpdateProgress(&'a DownloadProgress),
     AppUpdateAvailable(&'a AvailableUpdatePayload),
+    DaemonReady(&'a DaemonStatusPayload),
     DaemonShutdown(&'a ()),
 }
 
@@ -169,6 +184,7 @@ enum TaggedOwned {
     HtmlEngineProgress(DownloadProgress),
     AppUpdateProgress(DownloadProgress),
     AppUpdateAvailable(AvailableUpdatePayload),
+    DaemonReady(DaemonStatusPayload),
     DaemonShutdown(()),
 }
 
@@ -187,6 +203,7 @@ impl Serialize for AppEvent {
             Self::HtmlEngineProgress(v) => TaggedRef::HtmlEngineProgress(v).serialize(serializer),
             Self::AppUpdateProgress(v) => TaggedRef::AppUpdateProgress(v).serialize(serializer),
             Self::AppUpdateAvailable(v) => TaggedRef::AppUpdateAvailable(v).serialize(serializer),
+            Self::DaemonReady(v) => TaggedRef::DaemonReady(v).serialize(serializer),
             Self::DaemonShutdown => TaggedRef::DaemonShutdown(&()).serialize(serializer),
         }
     }
@@ -221,6 +238,7 @@ impl<'de> Deserialize<'de> for AppEvent {
             TaggedOwned::HtmlEngineProgress(v) => Self::HtmlEngineProgress(v),
             TaggedOwned::AppUpdateProgress(v) => Self::AppUpdateProgress(v),
             TaggedOwned::AppUpdateAvailable(v) => Self::AppUpdateAvailable(v),
+            TaggedOwned::DaemonReady(v) => Self::DaemonReady(v),
             TaggedOwned::DaemonShutdown(()) => Self::DaemonShutdown,
         })
     }
@@ -404,6 +422,21 @@ mod tests {
                 "app_update_available",
             ),
             (
+                AppEvent::DaemonReady(DaemonStatusPayload {
+                    ready: true,
+                    starting: false,
+                    startup_error: None,
+                }),
+                "zerorgb://daemon-ready",
+                json!({
+                    "ready": true,
+                    "starting": false,
+                    "startup_error": null
+                }),
+                false,
+                "daemon_ready",
+            ),
+            (
                 AppEvent::DaemonShutdown,
                 "zerorgb://daemon-shutdown",
                 Value::Null,
@@ -412,7 +445,7 @@ mod tests {
             ),
         ];
 
-        assert_eq!(cases.len(), 13);
+        assert_eq!(cases.len(), 14);
         let mut seen_names = std::collections::HashSet::new();
         for (ev, expected_name, expected_payload, desktop_only, expected_wire_tag) in cases {
             let (name, payload) = ev.to_tauri_event();
