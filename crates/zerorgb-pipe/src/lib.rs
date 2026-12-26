@@ -3,7 +3,9 @@
 //!
 //! Server ACL:
 //! - On Windows, grants access to `SYSTEM`, `Administrators`, and the current process user's SID
-//!   (never `IU`, so other interactive users or unelevated processes when elevated cannot reach it).
+//!   (never `IU`, so other interactive users cannot reach it) plus a Medium mandatory integrity
+//!   label (`S:(ML;;NW;;;ME)`) so an unelevated UI/CLI of the same user can still connect when
+//!   the daemon runs elevated.
 //! - On Unix, defaults to current UID only (`0o700` dir / `0o600` socket), or group access
 //!   (`0o750` dir / `0o660` socket) when `allow_group` is set.
 //!
@@ -542,13 +544,16 @@ mod windows {
     fn build_sddl() -> String {
         use std::fmt::Write as _;
         // Protected DACL granting full control to SYSTEM, Administrators, and the current process
-        // user's SID (never IU, so only the owning user, SYSTEM, and Administrators can connect).
+        // user's SID (never IU, so only the owning user, SYSTEM, and Administrators can connect),
+        // plus a Medium mandatory integrity label so an unelevated UI/CLI of the same user can
+        // still connect when the daemon runs elevated.
         let mut sddl = String::from("D:P(A;;GA;;;SY)(A;;GA;;;BA)");
         if let Some(sid) = current_user_sid_string() {
             if sid != "S-1-5-18" && sid != "S-1-5-32-544" {
                 let _ = write!(sddl, "(A;;GA;;;{sid})");
             }
         }
+        sddl.push_str("S:(ML;;NW;;;ME)");
         sddl
     }
 
@@ -639,7 +644,9 @@ mod windows {
         use windows_sys::Win32::Security::Authorization::{
             ConvertSecurityDescriptorToStringSecurityDescriptorW, SDDL_REVISION_1,
         };
-        use windows_sys::Win32::Security::DACL_SECURITY_INFORMATION;
+        use windows_sys::Win32::Security::{
+            DACL_SECURITY_INFORMATION, LABEL_SECURITY_INFORMATION,
+        };
 
         #[test]
         fn pipe_security_descriptor_includes_system_admins_and_owner_without_iu() {
@@ -650,7 +657,7 @@ mod windows {
                 ConvertSecurityDescriptorToStringSecurityDescriptorW(
                     sec.sa.lpSecurityDescriptor,
                     SDDL_REVISION_1,
-                    DACL_SECURITY_INFORMATION,
+                    DACL_SECURITY_INFORMATION | LABEL_SECURITY_INFORMATION,
                     &raw mut sddl_ptr,
                     &raw mut sddl_len,
                 )
@@ -676,6 +683,10 @@ mod windows {
                     "missing owner SID ACE ({owner_sid}): {sddl}"
                 );
             }
+            assert!(
+                sddl.contains("S:(ML;;NW;;;ME)"),
+                "missing Medium mandatory integrity label ACE: {sddl}"
+            );
         }
     }
 }
