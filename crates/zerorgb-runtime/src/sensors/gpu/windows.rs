@@ -6,53 +6,37 @@
 //! references a `gpu*:power` key, and unloaded after 30 s without consumers.
 
 use std::collections::HashSet;
-#[cfg(windows)]
 use std::ffi::c_void;
 use std::time::{Duration, Instant};
 
-#[cfg(windows)]
 use libloading::Library;
 use zerorgb_core::sensor::{SensorKey, SensorSnapshot, SensorSource};
-#[cfg(windows)]
 use zerorgb_core::sensor::{SensorReading, SensorUnit};
 
-#[cfg(windows)]
-use super::nvml::gpu_key;
-use super::nvml::{gpu_label, NvmlApi};
-use super::{DemandAction, DemandGate};
+use super::nvml::{gpu_key, gpu_label, NvmlApi};
 
-#[cfg(all(windows, target_pointer_width = "64"))]
+#[cfg(target_pointer_width = "64")]
 const LIBRARY: &str = "nvapi64.dll";
-#[cfg(all(windows, target_pointer_width = "32"))]
+#[cfg(target_pointer_width = "32")]
 const LIBRARY: &str = "nvapi.dll";
 
 // NvAPI interface ids (public SDK `nvapi_interface.h` + `ClientFanCoolersGetStatus`).
-#[cfg(windows)]
 const ID_INITIALIZE: u32 = 0x0150_E828;
-#[cfg(windows)]
 const ID_UNLOAD: u32 = 0xD22B_DD7E;
-#[cfg(windows)]
 const ID_ENUM_PHYSICAL_GPUS: u32 = 0xE5AC_921F;
-#[cfg(windows)]
 const ID_GET_THERMAL_SETTINGS: u32 = 0xE364_0A56;
-#[cfg(windows)]
 const ID_GET_DYNAMIC_PSTATES_INFO_EX: u32 = 0x60DE_D2ED;
-#[cfg(windows)]
 const ID_CLIENT_FAN_COOLERS_GET_STATUS: u32 = 0x35AE_D5E8;
-#[cfg(windows)]
 const ID_GET_COOLER_SETTINGS: u32 = 0xDA14_1340;
 
-#[cfg(windows)]
 const NVAPI_MAX_PHYSICAL_GPUS: usize = 64;
 const NVAPI_MAX_THERMAL_SENSORS_PER_GPU: usize = 3;
 const NVAPI_THERMAL_TARGET_GPU: i32 = 1;
-#[cfg(windows)]
 const NVAPI_THERMAL_TARGET_ALL: u32 = 15;
 const NVAPI_MAX_GPU_UTILIZATIONS: usize = 8;
 const NVAPI_UTILIZATION_DOMAIN_GPU: usize = 0;
 const NVAPI_MAX_FAN_COOLERS_STATUS_ITEMS: usize = 32;
 const NVAPI_MAX_COOLERS_PER_GPU: usize = 20;
-#[cfg(windows)]
 const NVAPI_COOLER_TARGET_ALL: u32 = 7;
 
 /// Consecutive failed polls after a working poll before falling back to NVML.
@@ -61,7 +45,6 @@ const MAX_CONSECUTIVE_FAILURES: u32 = 3;
 /// Grace period before unloading on-demand NVML once no `gpu*:power` consumer remains.
 pub(crate) const POWER_IDLE_TIMEOUT: Duration = Duration::from_secs(30);
 /// Retry backoff if `NvmlApi::load()` fails while a consumer wants `gpu*:power`.
-#[cfg(windows)]
 const POWER_LOAD_RETRY: Duration = Duration::from_secs(30);
 
 pub(crate) fn is_gpu_power_key(key: &str) -> bool {
@@ -322,27 +305,18 @@ pub(crate) fn decide_on_poll_result(
     }
 }
 
-#[cfg(windows)]
 type QueryInterfaceFn = unsafe extern "C" fn(u32) -> *mut c_void;
-#[cfg(windows)]
 type InitializeFn = unsafe extern "C" fn() -> i32;
-#[cfg(windows)]
 type UnloadFn = unsafe extern "C" fn() -> i32;
-#[cfg(windows)]
 type EnumPhysicalGpusFn = unsafe extern "C" fn(*mut *mut c_void, *mut u32) -> i32;
-#[cfg(windows)]
 type GetThermalSettingsFn =
     unsafe extern "C" fn(*mut c_void, u32, *mut NvGpuThermalSettingsV2) -> i32;
-#[cfg(windows)]
 type GetDynamicPstatesInfoExFn =
     unsafe extern "C" fn(*mut c_void, *mut NvGpuDynamicPstatesInfoEx) -> i32;
-#[cfg(windows)]
 type ClientFanCoolersGetStatusFn =
     unsafe extern "C" fn(*mut c_void, *mut NvFanCoolersStatus) -> i32;
-#[cfg(windows)]
 type GetCoolerSettingsFn = unsafe extern "C" fn(*mut c_void, u32, *mut NvCoolerSettings) -> i32;
 
-#[cfg(windows)]
 struct NvApi {
     _lib: Library,
     unload: Option<UnloadFn>,
@@ -355,10 +329,8 @@ struct NvApi {
 
 // SAFETY: handles came from NvAPI_EnumPhysicalGPUs and are only used from the polling thread;
 // `Library` stays loaded until after `Drop` calls `NvAPI_Unload`.
-#[cfg(windows)]
 unsafe impl Send for NvApi {}
 
-#[cfg(windows)]
 impl Drop for NvApi {
     fn drop(&mut self) {
         if let Some(unload) = self.unload {
@@ -368,7 +340,6 @@ impl Drop for NvApi {
     }
 }
 
-#[cfg(windows)]
 impl NvApi {
     fn load() -> Option<Self> {
         // SAFETY: loading NVIDIA's user-mode driver DLL; DllMain has no preconditions.
@@ -507,9 +478,74 @@ impl NvApi {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DemandAction {
+    /// No active consumer and never loaded (or already unloaded).
+    Idle,
+    /// At least one active consumer right now.
+    Active,
+    /// No active consumer, still within the idle grace window.
+    Grace,
+    /// Grace window elapsed without any consumer: unload now.
+    Unload,
+}
+
+/// Tracks whether an expensive optional backend should be loaded, kept warm during a short
+/// grace window, or unloaded once no consumer has needed it for `idle_timeout`.
+#[derive(Debug, Clone)]
+pub(crate) struct DemandGate {
+    idle_timeout: Duration,
+    last_wanted: Option<Instant>,
+}
+
+impl DemandGate {
+    pub(crate) fn new(idle_timeout: Duration) -> Self {
+        Self {
+            idle_timeout,
+            last_wanted: None,
+        }
+    }
+
+    pub(crate) fn update(&mut self, wanted: bool, now: Instant) -> DemandAction {
+        if wanted {
+            self.last_wanted = Some(now);
+            return DemandAction::Active;
+        }
+        let Some(t) = self.last_wanted else {
+            return DemandAction::Idle;
+        };
+        if now.saturating_duration_since(t) >= self.idle_timeout {
+            self.last_wanted = None;
+            DemandAction::Unload
+        } else {
+            DemandAction::Grace
+        }
+    }
+}
+
+/// Poll only the wanted `gpu<N>:power` keys from an on-demand NVML instance.
+fn poll_nvml_power(nvml: &NvmlApi, out: &mut SensorSnapshot, wanted: &HashSet<SensorKey>) {
+    let at = Instant::now();
+    for i in 0..nvml.gpu_count() {
+        let key = gpu_key(i, "power");
+        if !wanted.contains(&key) {
+            continue;
+        }
+        if let Some(value) = nvml.power_watts(i) {
+            out.readings.insert(
+                key,
+                SensorReading {
+                    value,
+                    unit: SensorUnit::Watts,
+                    at,
+                },
+            );
+        }
+    }
+}
+
 enum Backend {
     Uninitialized,
-    #[cfg(windows)]
     NvApi {
         api: NvApi,
         ever_succeeded: bool,
@@ -519,13 +555,13 @@ enum Backend {
     Unavailable,
 }
 
+pub use self::NvapiSource as GpuSource;
+
 pub struct NvapiSource {
     backend: Backend,
     wanted_power_keys: HashSet<SensorKey>,
     power_demand: DemandGate,
-    #[cfg(windows)]
     power_nvml: Option<NvmlApi>,
-    #[cfg(windows)]
     next_power_load_try: Option<Instant>,
 }
 
@@ -535,15 +571,12 @@ impl NvapiSource {
             backend: Backend::Uninitialized,
             wanted_power_keys: HashSet::new(),
             power_demand: DemandGate::new(POWER_IDLE_TIMEOUT),
-            #[cfg(windows)]
             power_nvml: None,
-            #[cfg(windows)]
             next_power_load_try: None,
         }
     }
 
     fn init_backend(&mut self) {
-        #[cfg(windows)]
         {
             let nvapi = NvApi::load();
             let nvapi_gpus = nvapi.as_ref().map(|a| a.gpus.len());
@@ -574,26 +607,8 @@ impl NvapiSource {
                 }
             }
         }
-        #[cfg(not(windows))]
-        {
-            let mut nvml = None;
-            match select_initial_backend(None, || {
-                nvml = NvmlApi::load();
-                nvml.is_some()
-            }) {
-                BackendChoice::NvmlFallback => {
-                    let api = nvml.expect("NVML loaded when BackendChoice::NvmlFallback");
-                    tracing::info!("NVML: {} GPU(s)", api.gpu_count());
-                    self.backend = Backend::Nvml(api);
-                }
-                BackendChoice::NvApi | BackendChoice::Unavailable => {
-                    self.backend = Backend::Unavailable;
-                }
-            }
-        }
     }
 
-    #[cfg(windows)]
     fn poll_power_on_demand(&mut self, out: &mut SensorSnapshot, now: Instant) {
         let wanted = !self.wanted_power_keys.is_empty();
         let can_retry = self.next_power_load_try.is_none_or(|t| now >= t);
@@ -615,7 +630,7 @@ impl NvapiSource {
                         "NVML loaded on demand for gpu*:power ({} GPU(s))",
                         nvml.gpu_count()
                     );
-                    nvml.poll_power_only(out, &self.wanted_power_keys);
+                    poll_nvml_power(&nvml, out, &self.wanted_power_keys);
                     self.power_nvml = Some(nvml);
                     self.next_power_load_try = None;
                 } else {
@@ -625,7 +640,7 @@ impl NvapiSource {
             }
             PowerAction::PollExisting => {
                 if let Some(nvml) = &self.power_nvml {
-                    nvml.poll_power_only(out, &self.wanted_power_keys);
+                    poll_nvml_power(nvml, out, &self.wanted_power_keys);
                 }
             }
             PowerAction::Unload => {
@@ -640,18 +655,13 @@ impl NvapiSource {
         }
     }
 
-    fn poll_at(
-        &mut self,
-        out: &mut SensorSnapshot,
-        #[cfg_attr(not(windows), allow(unused))] now: Instant,
-    ) {
+    fn poll_at(&mut self, out: &mut SensorSnapshot, now: Instant) {
         if matches!(self.backend, Backend::Uninitialized) {
             self.init_backend();
         }
         match &mut self.backend {
             Backend::Uninitialized | Backend::Unavailable => {}
             Backend::Nvml(api) => api.poll(out),
-            #[cfg(windows)]
             Backend::NvApi {
                 api,
                 ever_succeeded,
@@ -710,7 +720,6 @@ impl SensorSource for NvapiSource {
 
     fn optional_keys(&self) -> Vec<SensorKey> {
         match &self.backend {
-            #[cfg(windows)]
             Backend::NvApi { api, .. } => {
                 (0..api.gpus.len()).map(|i| gpu_key(i, "power")).collect()
             }
@@ -729,6 +738,97 @@ impl SensorSource for NvapiSource {
     fn poll(&mut self, out: &mut SensorSnapshot) {
         self.poll_at(out, Instant::now());
     }
+}
+
+pub(super) fn load_nvml_library() -> Option<Library> {
+    // Prefer the DriverStore NVML implementation over System32\nvml.dll: NVIDIA's System32 stub
+    // pins itself on nvmlInit_v2(), preventing FreeLibrary from ever unmapping NVML.
+    let mut candidates = Vec::new();
+    if let Some(p) = active_driver_nvml_path() {
+        candidates.push(p);
+    }
+    candidates.push(std::path::PathBuf::from(
+        r"C:\Program Files\NVIDIA Corporation\NVSMI\nvml.dll",
+    ));
+    candidates.push(std::path::PathBuf::from("nvml.dll"));
+    candidates
+        .into_iter()
+        // SAFETY: loading NVIDIA's own library; its initializers are benign.
+        .find_map(|p| unsafe { Library::new(p) }.ok())
+}
+
+fn resolve_nvlddmkm_nvml_path(
+    image_path: &str,
+    system_root: Option<&std::ffi::OsStr>,
+) -> Option<std::path::PathBuf> {
+    let trimmed = image_path.trim().trim_matches('"');
+    if trimmed.is_empty() {
+        return None;
+    }
+    let resolved = if let Some(rest) = trimmed
+        .strip_prefix(r"\SystemRoot\")
+        .or_else(|| trimmed.strip_prefix(r"\systemroot\"))
+        .or_else(|| {
+            (trimmed.len() > 12 && trimmed[..12].eq_ignore_ascii_case(r"\SystemRoot\"))
+                .then(|| &trimmed[12..])
+        }) {
+        let root = system_root
+            .filter(|s| !s.is_empty())
+            .map_or_else(|| std::path::PathBuf::from(r"C:\Windows"), Into::into);
+        root.join(rest)
+    } else if let Some(rest) = trimmed.strip_prefix(r"\??\") {
+        std::path::PathBuf::from(rest)
+    } else {
+        std::path::PathBuf::from(trimmed)
+    };
+    Some(resolved.parent()?.join("nvml.dll"))
+}
+
+fn active_driver_nvml_path() -> Option<std::path::PathBuf> {
+    #[link(name = "advapi32")]
+    extern "system" {
+        fn RegGetValueW(
+            hkey: isize,
+            lp_sub_key: *const u16,
+            lp_value: *const u16,
+            dw_flags: u32,
+            pdw_type: *mut u32,
+            pv_data: *mut u16,
+            pcb_data: *mut u32,
+        ) -> i32;
+    }
+    const HKEY_LOCAL_MACHINE: isize = -2_147_483_646;
+    const RRF_RT_REG_SZ: u32 = 0x0000_0002;
+    const RRF_RT_REG_EXPAND_SZ: u32 = 0x0000_0004;
+    const RRF_NOEXPAND: u32 = 0x1000_0000;
+
+    let subkey: Vec<u16> = "SYSTEM\\CurrentControlSet\\Services\\nvlddmkm\0"
+        .encode_utf16()
+        .collect();
+    let value: Vec<u16> = "ImagePath\0".encode_utf16().collect();
+    let mut buf = [0u16; 512];
+    let mut bytes = (buf.len() * 2) as u32;
+    // SAFETY: valid HKEY, NUL-terminated UTF-16 strings, and valid output buffer length in bytes.
+    let rc = unsafe {
+        RegGetValueW(
+            HKEY_LOCAL_MACHINE,
+            subkey.as_ptr(),
+            value.as_ptr(),
+            RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ | RRF_NOEXPAND,
+            std::ptr::null_mut(),
+            buf.as_mut_ptr(),
+            &raw mut bytes,
+        )
+    };
+    if rc != 0 {
+        return None;
+    }
+    let words = (bytes as usize / 2).min(buf.len());
+    let raw = String::from_utf16_lossy(&buf[..words])
+        .trim_end_matches('\0')
+        .to_owned();
+    let candidate = resolve_nvlddmkm_nvml_path(&raw, std::env::var_os("SystemRoot").as_deref())?;
+    candidate.is_file().then_some(candidate)
 }
 
 #[cfg(test)]
@@ -780,9 +880,9 @@ mod tests {
     fn key_and_label_mapping_matches_nvml() {
         let src = NvapiSource::new();
         assert_eq!(src.id(), "nvml");
-        assert_eq!(super::super::nvml::gpu_key(0, "temp"), "gpu0:temp");
-        assert_eq!(super::super::nvml::gpu_key(1, "load"), "gpu1:load");
-        assert_eq!(super::super::nvml::gpu_key(0, "fan"), "gpu0:fan");
+        assert_eq!(gpu_key(0, "temp"), "gpu0:temp");
+        assert_eq!(gpu_key(1, "load"), "gpu1:load");
+        assert_eq!(gpu_key(0, "fan"), "gpu0:fan");
 
         assert_eq!(src.label("gpu0:temp"), "GPU 0 temperature");
         assert_eq!(src.label("gpu1:load"), "GPU 1 load");
@@ -893,7 +993,6 @@ mod tests {
         );
     }
 
-    #[cfg(windows)]
     #[test]
     #[ignore = "requires an NVIDIA GPU with nvapi64.dll"]
     fn live_nvapi_reads_without_loading_nvml() {
@@ -994,7 +1093,6 @@ mod tests {
         );
     }
 
-    #[cfg(windows)]
     #[test]
     #[ignore = "requires an NVIDIA GPU with nvapi64.dll and nvml.dll"]
     fn live_nvml_loads_on_demand_for_power_and_unloads_after_idle() {
@@ -1138,5 +1236,21 @@ mod tests {
             unloaded_private as f64 / (1024.0 * 1024.0),
             (unloaded_private as f64 - loaded_private as f64) / (1024.0 * 1024.0),
         );
+    }
+
+    #[test]
+    fn resolves_nvlddmkm_driverstore_nvml_path() {
+        let p = resolve_nvlddmkm_nvml_path(
+            r"\SystemRoot\System32\DriverStore\FileRepository\nv_dispi.inf_amd64_abc\nvlddmkm.sys",
+            Some(std::ffi::OsStr::new(r"C:\Windows")),
+        )
+        .unwrap();
+        assert_eq!(
+            p,
+            std::path::PathBuf::from(
+                r"C:\Windows\System32\DriverStore\FileRepository\nv_dispi.inf_amd64_abc\nvml.dll"
+            )
+        );
+        assert!(resolve_nvlddmkm_nvml_path("", None).is_none());
     }
 }

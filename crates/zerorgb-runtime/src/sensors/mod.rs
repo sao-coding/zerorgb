@@ -6,15 +6,13 @@
 //! All providers are in-process (Win32 / procfs / hwmon / NVML / PawnIO); nothing spawns a process.
 
 mod cpu_temp;
+mod gpu;
 mod mobo_fans;
-mod nvapi;
-mod nvml;
 mod system;
 
 pub use cpu_temp::CpuTempSource;
+pub use gpu::GpuSource;
 pub use mobo_fans::MoboFanSource;
-pub use nvapi::NvapiSource;
-pub use nvml::NvmlSource;
 pub use system::SystemSource;
 
 use crossbeam_channel::{Receiver, RecvTimeoutError, Sender};
@@ -24,7 +22,7 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::thread::JoinHandle;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use zerorgb_core::sensor::{
     SensorInfo, SensorKey, SensorSnapshot, SensorSource, SensorSourceStatus, SourceStatus,
 };
@@ -32,61 +30,13 @@ use zerorgb_core::Error;
 
 pub const DEFAULT_POLL_INTERVAL: Duration = Duration::from_secs(1);
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum DemandAction {
-    /// No active consumer and never loaded (or already unloaded).
-    Idle,
-    /// At least one active consumer right now.
-    Active,
-    /// No active consumer, still within the idle grace window.
-    Grace,
-    /// Grace window elapsed without any consumer: unload now.
-    Unload,
-}
-
-/// Tracks whether an expensive optional backend should be loaded, kept warm during a short
-/// grace window, or unloaded once no consumer has needed it for `idle_timeout`.
-#[derive(Debug, Clone)]
-pub(crate) struct DemandGate {
-    idle_timeout: Duration,
-    last_wanted: Option<Instant>,
-}
-
-impl DemandGate {
-    pub(crate) fn new(idle_timeout: Duration) -> Self {
-        Self {
-            idle_timeout,
-            last_wanted: None,
-        }
-    }
-
-    pub(crate) fn update(&mut self, wanted: bool, now: Instant) -> DemandAction {
-        if wanted {
-            self.last_wanted = Some(now);
-            return DemandAction::Active;
-        }
-        let Some(t) = self.last_wanted else {
-            return DemandAction::Idle;
-        };
-        if now.saturating_duration_since(t) >= self.idle_timeout {
-            self.last_wanted = None;
-            DemandAction::Unload
-        } else {
-            DemandAction::Grace
-        }
-    }
-}
-
 /// The providers enabled by default: system load, NVIDIA GPUs (NvAPI with NVML fallback on
 /// Windows; NVML on Linux), CPU temperature and motherboard fan speeds.
 /// Each one stays silent when its backend is not present.
 pub fn default_sources() -> Vec<Box<dyn SensorSource>> {
     vec![
         Box::new(SystemSource::new()),
-        #[cfg(windows)]
-        Box::new(NvapiSource::new()),
-        #[cfg(not(windows))]
-        Box::new(NvmlSource::new()),
+        Box::new(GpuSource::new()),
         Box::new(CpuTempSource::new()),
         Box::new(MoboFanSource::new()),
     ]
