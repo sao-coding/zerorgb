@@ -29,10 +29,6 @@ mod unsupported {
 
     use crate::error::{internal_key, Result};
 
-    pub fn is_elevated() -> bool {
-        false
-    }
-
     pub fn run_admin_helper_if_requested() -> Option<i32> {
         None
     }
