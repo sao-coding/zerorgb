@@ -3,7 +3,7 @@
 > Status: Phase 0 (design & contracts only; no behavior or code changes).
 > Baseline: `origin/main` (`apps/zerorgb`, `crates/*`).
 
-This document defines the contracts for splitting the Tauri desktop application (`apps/zerorgb`) so that a headless daemon (`apps/zerorgbd`) and the desktop shell share a single GUI-free service crate (`crates/zerorgb-service`, exposing `AppService`). `apps/zerorgb-cli` continues to run on the same machine as the daemon and talks exclusively over `zerorgb-pipe` (named pipe / Unix domain socket, peer-UID checked), while `crates/zerorgb-http` serves the Phase 3 web UI and external integrations.
+This document defines the contracts for splitting the Tauri desktop application (`apps/zerorgb`) so that a headless daemon (`zerorgb daemon` inside `apps/zerorgb-cli`, binary `zerorgb`) and the desktop shell share a single GUI-free service crate (`crates/zerorgb-service`, exposing `AppService`). `apps/zerorgb-cli` continues to run on the same machine as the active instance and talks exclusively over `zerorgb-pipe` (named pipe / Unix domain socket, peer-UID checked), while `crates/zerorgb-http` serves the Phase 3 web UI and external integrations.
 
 ---
 
@@ -13,7 +13,7 @@ All **101** Tauri commands registered in `apps/zerorgb/src-tauri/src/lib.rs:124-
 
 | Class | Count | Meaning |
 |---|---:|---|
-| `shared` | 64 | Identical logic in `AppService` for both `zerorgb` (Tauri) and `zerorgbd` (HTTP/headless). |
+| `shared` | 64 | Identical logic in `AppService` for both `zerorgb` (Tauri) and `zerorgb daemon` (`apps/zerorgb-cli`). |
 | `desktop-only` | 18 | GUI, tray, windowing, OS file manager, UAC/autostart/PawnIO, Tauri app updater, or desktop compositor helper; excluded from `zerorgb-service` and HTTP. |
 | `differs-per-platform` | 19 | Exposed in both or differs in I/O/behavior between desktop and headless (e.g., local paths replaced by byte/asset APIs, platform capabilities, headless self-lockout/session rules, onboarding `minimized`). |
 | **Total** | **101** | Verified against `#[tauri::command]` definitions and `tauri::generate_handler!`. |
@@ -156,7 +156,7 @@ All **101** Tauri commands registered in `apps/zerorgb/src-tauri/src/lib.rs:124-
 | group | command | class | proposed AppService method | proposed HTTP route | notes |
 |---|---|---|---|---|---|
 | http_api | `get_http_api` | `shared` | `get_http_config(&self)` / `get_http_token(&self)` | `GET /v1/http-api` | Reads `HttpConfig`, `HttpStatus`, and token (`http_api.rs:29`). `HttpServerHandle` status is supplied by host layer above `AppService`. |
-| http_api | `set_http_api_config` | `differs-per-platform` | `set_http_api_config(&self, config: HttpConfig)` | `PUT /v1/http-api` | Saves config & ensures token (`http_api.rs:35`), notifies host `HttpServerHandle`. `zerorgbd` rejects `enabled: false` when the request comes over HTTP. |
+| http_api | `set_http_api_config` | `differs-per-platform` | `set_http_api_config(&self, config: HttpConfig)` | `PUT /v1/http-api` | Saves config & ensures token (`http_api.rs:35`), notifies host `HttpServerHandle`. `zerorgb daemon` rejects `enabled: false` when the request comes over HTTP. |
 | http_api | `regenerate_http_token` | `differs-per-platform` | `regenerate_http_token(&self)` | `POST /v1/http-api/regenerate-token` | Generates 32-byte token, saves via `SecretStore`, updates `HttpServerHandle` (`http_api.rs:57`). Over HTTP/headless, must also invalidate active web session cookies. |
 | http_api | `get_http_api_status` | `shared` | `http_status(&self)` (via host adapter) | `GET /v1/http-api/status` | Returns `HttpStatus` (`http_api.rs:67`). |
 
@@ -483,7 +483,7 @@ pub trait SecretStore: Send + Sync {
 1. `KeyringWithFileFallback` (desktop & optional headless):
    - Reads/writes OS keyring (`keyring::Entry::new("zerorgb", key.as_str())`) first.
    - If the keyring backend is unavailable (`PlatformFailure`, `NoStorageAccess`, headless Linux without Secret Service D-Bus), transparently falls back to `FileSecretStore` at `AppPaths::secrets_file()`.
-2. `FileSecretStore` (headless `zerorgbd` default):
+2. `FileSecretStore` (headless `zerorgb daemon` default):
    - Stores a JSON map `{ "<key>": "<secret>" }` in `AppPaths::secrets_file()`.
    - Writes atomically to a `.tmp` file opened with mode **`0o600`** (`std::os::unix::fs::OpenOptionsExt::mode(0o600)` + explicit `set_permissions(0o600)` on Unix; parent dir `0o700`), then renames over `secrets.json`. On Windows, creates the file under `%APPDATA%` / user profile (or sets restrictive DACL).
    - Never logs secret values.
@@ -535,8 +535,8 @@ pub struct PlatformCapabilities {
 ```
 
 - **Desktop Tauri**: sets `elevation`/`pawnio`/`foreground_helper` per OS as today, plus `autostart = true`, `auto_profile = true`, `app_update = true`, `region_picker = true`, `local_file_dialogs = true`, `open_local_folders = true`, `tray = true`; `screen_capture` and `audio_capture` reflect Cargo features and runtime availability; `display_power_watch = display_power_watcher.is_available()`.
-- **Headless `zerorgbd`**: sets all desktop-only UI/OS flags to `false`; `screen_capture` and `audio_capture` become Cargo features in `zerorgb-runtime` and also probe runtime availability (display session / PulseAudio socket present); `display_power_watch` is `true` only when at least one display connector/console state is available (`false` when no display is connected, so the UI hides the option).
-- **Web UI connected to desktop HTTP vs `zerorgbd`**: In Phase 3, the browser SPA intersects server capabilities with browser reality (`local_file_dialogs = false`, `region_picker = false`, `open_local_folders = false`, `app_update = false`, `tray = false`), while keeping `AppService` capability queries unified on `PlatformCapabilities` / `GET /v1/capabilities`.
+- **Headless `zerorgb daemon`**: sets all desktop-only UI/OS flags to `false`; `screen_capture` and `audio_capture` become Cargo features in `zerorgb-runtime` and also probe runtime availability (display session / PulseAudio socket present); `display_power_watch` is `true` only when at least one display connector/console state is available (`false` when no display is connected, so the UI hides the option).
+- **Web UI connected to desktop HTTP vs `zerorgb daemon`**: In Phase 3, the browser SPA intersects server capabilities with browser reality (`local_file_dialogs = false`, `region_picker = false`, `open_local_folders = false`, `app_update = false`, `tray = false`), while keeping `AppService` capability queries unified on `PlatformCapabilities` / `GET /v1/capabilities`.
 
 ### 4.3 `ForegroundWatcher`
 
@@ -565,7 +565,7 @@ pub trait ForegroundWatcher: Send + Sync {
 ```
 
 - **Desktop (`apps/zerorgb`)**: `DesktopForegroundWatcher` delegates to `system::auto_profile::{windows,linux}::{start_hook, list_processes}`.
-- **Headless (`apps/zerorgbd`)**: `NoopForegroundWatcher` returns `None` from `start()` and `Vec::new()` from `list_processes()`. `AutoProfileManager` still lives in `zerorgb-service` (with zero Tauri dependency), keeps `auto_profile_rules` in `config.json` intact across headless edits, and never starts a background watcher thread.
+- **Headless (`zerorgb daemon` in `apps/zerorgb-cli`)**: `NoopForegroundWatcher` returns `None` from `start()` and `Vec::new()` from `list_processes()`. `AutoProfileManager` still lives in `zerorgb-service` (with zero Tauri dependency), keeps `auto_profile_rules` in `config.json` intact across headless edits, and never starts a background watcher thread.
 
 ### 4.4 `DisplayPowerWatcher`
 
@@ -593,7 +593,7 @@ pub trait DisplayPowerWatcher: Send + Sync {
 ```
 
 - **Desktop (`apps/zerorgb`)**: keeps today's implementation (hidden top-level window `GUID_CONSOLE_DISPLAY_STATE` on Windows; X11 DPMS + `/sys/class/drm` polling on Linux).
-- **Headless (`apps/zerorgbd`)**:
+- **Headless (`zerorgb daemon` in `apps/zerorgb-cli`)**:
   - **Linux**: polls `/sys/class/drm/card*-*/dpms` (`connectors_off` in `display.rs:94-110`) every 1–2 s — works from a `systemd` system service with no graphical session. Returns `is_available() == false` when `/sys/class/drm` has no `connected` connector.
   - **Windows**: receives `GUID_CONSOLE_DISPLAY_STATE` via the Windows service control handler (`SERVICE_CONTROL_POWEREVENT` / `RegisterPowerSettingNotification`). Returns `is_available() == false` when no display is attached.
 
@@ -602,7 +602,7 @@ pub trait DisplayPowerWatcher: Send + Sync {
 ## 5. Path-Based APIs → Bytes
 
 **Deployment model split**:
-- **Local CLI (`apps/zerorgb-cli`)**: runs on the same machine as `zerorgb` / `zerorgbd` (users SSH in) and talks **only** over `zerorgb-pipe` (named pipe / Unix domain socket, peer-UID checked). There is **no** remote CLI (`--server`, `zerorgb login`, `cli.toml`), **no** CLI asset upload, and **no** fallback to `localhost` HTTP. Local CLI keeps sending local paths over the pipe (`Origin::Cli`).
+- **Local CLI (`apps/zerorgb-cli`)**: runs on the same machine as `zerorgb` / `zerorgb daemon` (users SSH in) and talks **only** over `zerorgb-pipe` (named pipe / Unix domain socket, peer-UID checked). There is **no** remote CLI (`--server`, `zerorgb login`, `cli.toml`), **no** CLI asset upload, and **no** fallback to `localhost` HTTP. Local CLI keeps sending local paths over the pipe (`Origin::Cli`).
 - **HTTP (`crates/zerorgb-http`)**: is for the Phase 3 web UI and external integrations. Exposing local filesystem paths over HTTP allows any authenticated client to probe file existence, read arbitrary images/JSON/zips from the server, or overwrite arbitrary server files. All HTTP path-based operations use bytes/stream payloads and server-managed asset IDs, with **no** fallback for legacy absolute media paths on HTTP.
 
 ### 5.1 Complete List of Commands Taking or Returning Local Paths
@@ -787,11 +787,11 @@ pub struct ApiError {
      - The **500 ms trailing debounced auto-save task** (`autosave_notify: Arc<tokio::sync::Notify>` calling `st.profiles.flush()`).
      - The **runtime event task** (`rt.subscribe()`) calling `profiles::apply::handle_runtime_event(rt, &st.profiles, &st.auto_profile, &st.apply_depth, &ev)` (`profiles/apply.rs:95-185`), emitting `DeviceAdded` snapshots (`emit_device_states`), triggering `autosave_notify.notify_one()`, and forwarding `PROFILES_EVENT` and `EVENT_NAME`.
    - `apply_depth: AtomicUsize` (`state.rs:18, 30-33`) prevents `StateChanged` events emitted during `apply_profile`, `AutoProfileManager`, or hot-plug `apply_device` from overwriting the active profile via `upsert_device_deferred`.
-   - **Move together**: All of `handle_runtime_event`, `apply_depth` / `ApplyGuard`, the 500 ms debounced flush task, and final `profiles.flush()` on `AppService::shutdown()` move into `AppService::start(...)` so `zerorgbd` shares the exact same auto-save, migration seeding, and hot-plug profile behavior.
+   - **Move together**: All of `handle_runtime_event`, `apply_depth` / `ApplyGuard`, the 500 ms debounced flush task, and final `profiles.flush()` on `AppService::shutdown()` move into `AppService::start(...)` so `zerorgb daemon` shares the exact same auto-save, migration seeding, and hot-plug profile behavior.
 
 4. **Keeping `HttpServerHandle` above `AppService`**:
    - `zerorgb-http` takes `Arc<dyn ControlPlane>` and `Option<Arc<dyn ProfileProvider>>` (`crates/zerorgb-http/src/manager.rs:42-48`).
-   - Placing `HttpServerHandle` above `AppService` (owned by `zerorgb` and `zerorgbd`, not inside `zerorgb-service`) prevents a crate dependency cycle (`zerorgb-http` ↔ `zerorgb-service`).
+   - Placing `HttpServerHandle` above `AppService` (owned by `apps/zerorgb` and `zerorgb daemon` in `apps/zerorgb-cli`, not inside `zerorgb-service`) prevents a crate dependency cycle (`zerorgb-http` ↔ `zerorgb-service`).
    - `AppService` owns `http_config` + `http_token` in `ProfileStore` + `SecretStore`, and accepts an optional `HttpControl` trait (`update_config(&self, HttpConfig)`, `set_token(&self, String)`, `status(&self) -> HttpStatus`) injected after `HttpServerHandle::start` (or updated via a late-bound `OnceLock` / `Arc<Mutex<Option<...>>>`).
 
 ### 7.2 Proposed Order of Small Phase 1 PRs
@@ -812,8 +812,10 @@ pub struct ApiError {
    - Unify `CmdError` into `ApiError` (`errors.store.*` + i18n locale keys).
    - Desktop keeps `app_update`, `admin`, `region`, `open_*_dir`, `i18n_apply_tray`, and `foreground_helper` commands.
 5. **PR 5 — Extract `mqtt`, `openrgb`, and `http_api` management into `zerorgb-service` & wire Tauri `AppEvent` bridge**:
-   - `AppService` owns `MqttManagerHandle` and `OpenRgbServerHandle`, emits their events onto `AppEvent`, and coordinates `HttpControl` (with `zerorgbd` rejecting HTTP-initiated `enabled: false`).
+   - `AppService` owns `MqttManagerHandle` and `OpenRgbServerHandle`, emits their events onto `AppEvent`, and coordinates `HttpControl` (with `zerorgb daemon` rejecting HTTP-initiated `enabled: false`).
    - Verify `cargo tree -p zerorgb-service` contains **zero** `tauri` dependencies and all existing Rust/frontend tests pass with unchanged desktop behavior.
+6. **Phase 2 integration in `apps/zerorgb-cli` (`zerorgb daemon`)**:
+   - Wire `Cmd::Daemon` under the `daemon` feature in `apps/zerorgb-cli`, refactor `fn main()` for lazy initialization and `CHILD_ARG` interception, split capture features in `zerorgb-runtime`, add Windows elevated pipe ACLs and `PermissionDenied` handling, and ship the `zerorgb-headless` Linux package alongside client-only Windows `zerorgb.exe` bundles (see Section 9).
 
 ---
 
@@ -821,9 +823,45 @@ pub struct ApiError {
 
 All Phase 0 design questions have been resolved:
 
-1. **Deployment & CLI scope**: `apps/zerorgb-cli` runs on the same machine as `zerorgb` / `zerorgbd` (via SSH) and talks **only** over `zerorgb-pipe` (peer-UID checked), keeping local path arguments over the pipe with **no** `localhost` HTTP fallback, **no** `--server`, **no** `zerorgb login`, and **no** `cli.toml`. `crates/zerorgb-http` serves the Phase 3 web UI and external integrations.
+1. **Single daemon+CLI binary & deployment scope**: The headless daemon is `zerorgb daemon` inside `apps/zerorgb-cli` (binary `zerorgb`, no separate daemon crate or binary). `apps/zerorgb-cli` runs on the same machine as `zerorgb` / `zerorgb daemon` (via SSH) and talks **only** over `zerorgb-pipe` (peer-UID checked), keeping local path arguments over the pipe with **no** `localhost` HTTP fallback, **no** `--server`, **no** `zerorgb login`, and **no** `cli.toml`. `crates/zerorgb-http` serves the Phase 3 web UI and external integrations.
 2. **No backward-compatibility shims**: No fallback for legacy absolute media paths on HTTP; no migration of secrets from `config.json` (users re-enter HTTP token / MQTT password; documented in the changeset); `/v1/events` WS frame format and `HttpError` shape update directly without compat flags.
 3. **JSON import validation over HTTP**: All paths inside JSON imported over HTTP (`config`, `profiles`, `canvases`, `designs`, `widgets`) are validated at import time to accept only server-managed asset refs, since `apply_profile` later executes server-side and skips HTTP `validate::check_command`.
-4. **Assets & paths**: Phase 2 adds `DELETE /v1/assets/{*id}` (no automatic GC yet); `list_design_templates` returns relative/asset refs rather than host paths; the remote web UI hides `config_dir` / `log_dir` paths; `zerorgbd` rejects disabling HTTP (`enabled: false`) when requested over HTTP.
-5. **Power & display-off**: Sleep/resume (`logind` / `WM_POWERBROADCAST`) moves into `zerorgb-service`. Display-off lighting moves into `zerorgb-service` behind `DisplayPowerWatcher` (desktop keeps current impl; `zerorgbd` polls `/sys/class/drm/card*-*/dpms` every 1–2 s on Linux and uses `GUID_CONSOLE_DISPLAY_STATE` via the Windows service control handler on Windows; when no display is connected, `PlatformCapabilities` reports it unsupported and UI hides the option).
-6. **Screen & audio capture features**: `ashpd`, `gstreamer*`, `pulseaudio`, and `x11rb` capture support in `zerorgb-runtime` become Cargo features, and `PlatformCapabilities` also probes runtime availability (display / PulseAudio present).
+4. **Assets & paths**: Phase 2 adds `DELETE /v1/assets/{*id}` (no automatic GC yet); `list_design_templates` returns relative/asset refs rather than host paths; the remote web UI hides `config_dir` / `log_dir` paths; `zerorgb daemon` rejects disabling HTTP (`enabled: false`) when requested over HTTP.
+5. **Power & display-off**: Sleep/resume (`logind` / `WM_POWERBROADCAST`) moves into `zerorgb-service`. Display-off lighting moves into `zerorgb-service` behind `DisplayPowerWatcher` (desktop keeps current impl; `zerorgb daemon` polls `/sys/class/drm/card*-*/dpms` every 1–2 s on Linux and uses `GUID_CONSOLE_DISPLAY_STATE` via the Windows service control handler on Windows; when no display is connected, `PlatformCapabilities` reports it unsupported and UI hides the option).
+6. **Screen & audio capture features**: `ashpd`, `gstreamer*`, `pulseaudio`, and `x11rb` capture support in `zerorgb-runtime` (and Windows DXGI / Media Foundation capture) become Cargo features, and `PlatformCapabilities` also probes runtime availability (display / PulseAudio present).
+
+---
+
+## 9. Single Binary: `zerorgb daemon`
+
+The headless daemon is a `daemon` subcommand of `apps/zerorgb-cli` (binary `zerorgb`, rather than a separate daemon crate or binary). Because the CLI is same-machine only (`zerorgb-pipe`, `WIRE_VERSION` at `crates/zerorgb-pipe/src/lib.rs:235`), a single `/usr/bin/zerorgb` binary keeps wire protocol lockstep and avoids duplicating `std`, `tokio`, `serde`, and `zerorgb-api` across two binaries. Proceeding with the merged binary requires the six conditions below:
+
+1. **Cargo feature `daemon` (default-on) + `embed-ui` / `build.rs` placeholder**:
+   - `apps/zerorgb-cli/Cargo.toml:14-22` currently depends only on `zerorgb-core`, `zerorgb-api`, `zerorgb-pipe`, `clap`, `serde`, `serde_json`, `tokio`, and `comfy-table` (yielding a `1,857,536`-byte `zerorgb.exe` vs `31,375,360`-byte `zerorgb-app.exe`).
+   - Add `default = ["daemon"]` in `apps/zerorgb-cli/Cargo.toml` gating `zerorgb-runtime`, `zerorgb-service`, `zerorgb-http`, `zerorgb-mqtt`, `zerorgb-openrgb`, `zerorgb-store`, `tracing-subscriber`, `Cmd::Daemon`, and `CHILD_ARG` interception (daemon deps add embedded effect plugins `crates/zerorgb-plugin-host/src/effect/mod.rs:167-168`, Windows PawnIO modules `crates/zerorgb-transport/src/pawnio.rs:86-94,673`, `mlua`/`luau-jit`, `rumqttd`, and `zerorgb-display`).
+   - Gate Phase 3 `rust-embed` SPA assets behind an `embed-ui` feature (or a `build.rs` placeholder when `apps/zerorgb/dist` is absent) so `cargo build -p zerorgb-cli` / `cargo test -p zerorgb-cli` in Rust-only CI (`.github/workflows/ci.yml:55-64`) never requires building the frontend.
+
+2. **Hard prerequisite — capture & media dependencies behind Cargo features in `zerorgb-runtime`**:
+   - `crates/zerorgb-runtime/Cargo.toml:62-64` unconditionally links `gstreamer`, `gstreamer-app`, and `gstreamer-video` on Linux (pulling `libgstreamer-1.0`, `libgstapp-1.0`, `libgstvideo-1.0`, `libglib-2.0`, `libgobject-2.0`, `libgio-2.0` per `Cargo.lock:2304-2481`), alongside `ashpd` (`Cargo.toml:59`), `pulseaudio` (`Cargo.toml:66`), and `x11rb` (`Cargo.toml:68`). If `gstreamer*` stayed linked into `zerorgb`, even `zerorgb status` would fail at `ld.so` load time on minimal headless Linux hosts without GStreamer.
+   - On Windows, `crates/zerorgb-runtime/Cargo.toml:42-55` imports `d3d11`/`dxgi` (`crates/zerorgb-runtime/src/screen/windows.rs:18-35`) and Media Foundation (`crates/zerorgb-runtime/src/h264/windows.rs:14-35,58`), which fail on Windows Server Core or N editions without the Media Feature Pack.
+   - Gate all Linux (`gstreamer*`, `ashpd`, `pulseaudio`, `x11rb`) and Windows (DXGI / Media Foundation) capture/transcode modules behind features in `zerorgb-runtime` that `zerorgb-cli` disables (`default-features = false`). Linux CI must verify `ldd target/release/zerorgb` contains no `libgstreamer`, `libglib`, `libgtk`, or `libwebkit`.
+
+3. **Synchronous `fn main()` with strict lazy initialization**:
+   - Remove `#[tokio::main(flavor = "current_thread")]` (`apps/zerorgb-cli/src/main.rs:265`) and defer `PipeClient::connect` (`main.rs:306-308`):
+     1. First line of synchronous `fn main()`: under `#[cfg(feature = "daemon")]`, intercept `std::env::args_os().nth(1).is_some_and(|a| a == zerorgb_mqtt::broker::CHILD_ARG)` (`crates/zerorgb-mqtt/src/broker.rs:38,420-425`) and call `std::process::exit(zerorgb_mqtt::broker::run_child())` **before** `Cli::parse()` (`main.rs:32-33`), `tracing-subscriber`, or Tokio. (`run_child()` starts its own multi-thread runtime at `broker.rs:146-150` — nesting inside `#[tokio::main]` panics — and writes JSON-lines IPC to `stdout` at `broker.rs:116-127`, which stdout logging would corrupt.) Using `nth(1)` prevents client arguments from ever triggering broker mode (tighter than `args().any(...)` in `apps/zerorgb/src-tauri/src/lib.rs:78`).
+     2. Run `Cli::parse()`. Keep global `--pipe` (`main.rs:29-31`) for both client and daemon bind override; disallow `--json` (`main.rs:27`) on `daemon` (via `conflicts_with` or making `--json` non-global).
+     3. Branch on `cli.cmd`:
+        - `Cmd::Daemon` → initialize `tracing-subscriber` and build `tokio::runtime::Builder::new_multi_thread().enable_all()` (with `tokio` `signal` feature; keep OS-specific daemon code in `platform/{mod,linux,windows}.rs` to pass `tools/check-platform-cfg.sh:21-38` enforced by `.github/workflows/ci.yml:80`).
+        - Client commands → build a `current_thread` Tokio runtime, connect `PipeClient` lazily, and distinguish `io::ErrorKind::PermissionDenied` from `CliError::NotRunning` (`main.rs:258-308`) with an actionable error message and distinct exit code/hint.
+
+4. **`AppPaths` supplies `plugin_dirs` and `bin_dir` (no `/usr/bin/plugins` assumptions)**:
+   - `RuntimeConfig::from_env()` (`crates/zerorgb-runtime/src/lib.rs:124-131`) and `StoreConfig::from_env()` (`crates/zerorgb-store/src/store.rs:92-94`) prepend `<exe_dir>/plugins`, and `html_sidecar::sibling_engine_path()` (`crates/zerorgb-runtime/src/html_sidecar.rs:102-107`) checks `<exe_dir>/zerorgb-html-renderer`.
+   - Under `/usr/bin/zerorgb`, `zerorgb daemon` must pass explicit `AppPaths` (from `--config-dir` or systemd `StateDirectory`) into `RuntimeConfig`, `StoreConfig`, and `HtmlSidecar`, never relying on `/usr/bin/plugins` (note `html_engine_download` at `apps/zerorgb/src-tauri/src/commands/html_widgets.rs:552-567` already falls back to `local_engine_dir()` when `<exe_dir>` is not writable).
+
+5. **Packaging (Windows client-only desktop bundles vs Linux `zerorgb-headless`)**:
+   - **Windows**: `.github/workflows/release.yml:108-116` bundles both `zerorgb-app.exe` and `zerorgb.exe` into `portable.zip` and ships `zerorgb.exe` in `cli.zip`. Until Phase 4, Windows desktop installer, `portable.zip`, and `cli.zip` continue building `zerorgb.exe` with `--no-default-features` (client-only, ~1.86 MB) to avoid duplicating the runtime/Luau/rumqttd/SPA inside `portable.zip`. `apps/zerorgb-cli/src/main.rs` must remain a console-subsystem binary (no `windows_subsystem = "windows"`, unlike `apps/zerorgb/src-tauri/src/main.rs:2`).
+   - **Linux**: Desktop `.deb`/`.rpm` (`apps/zerorgb/src-tauri/tauri.linux.conf.json:14-31`) depends on `libxdo3` / GStreamer / GTK / WebKitGTK and installs `/usr/lib/udev/rules.d/60-zerorgb.rules` and `/usr/lib/modules-load.d/zerorgb.conf`. Headless Linux ships a separate `zerorgb-headless` package (`/usr/bin/zerorgb` built with `daemon`, systemd unit `ExecStart=/usr/bin/zerorgb daemon`, group-accessible udev rules, `modules-load.conf`) declaring `Conflicts:` with the desktop package (`zerorgb`), enforcing the single-owner device invariant and preventing file collisions on udev/modules-load files.
+
+6. **Windows named pipe ACL for elevated `zerorgb daemon` (Phase 2)**:
+   - `crates/zerorgb-pipe/src/lib.rs:150-154` creates the Windows named pipe using `ServerOptions::new().create(pipe_name)` with the default security descriptor. When `zerorgb daemon` runs elevated (required for PawnIO SMBus/RAM/sensors on Windows), an interactive unelevated `zerorgb` CLI client receives `ERROR_ACCESS_DENIED` (which `main.rs:306-308` currently collapses into `CliError::NotRunning`).
+   - In Phase 2, update Windows pipe creation (`crates/zerorgb-pipe/src/lib.rs`) with an explicit security descriptor / DACL granting access to the interactive user SID (in addition to Administrators/SYSTEM), and surface `PermissionDenied` separately in `apps/zerorgb-cli`.
