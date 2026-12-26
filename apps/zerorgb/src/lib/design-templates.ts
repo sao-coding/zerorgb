@@ -53,7 +53,10 @@ export function presetTemplates(): DesignTemplate[] {
 
 /** Presets plus the example designs shipped with the app. */
 export async function listDesignTemplates(): Promise<DesignTemplate[]> {
-  const raw = await invoke<RawDesign[]>("list_design_templates").catch(() => [] as RawDesign[]);
+  const raw = await invoke<RawDesign[]>("daemon_call", {
+    method: "list_design_templates",
+    params: {},
+  }).catch(() => [] as RawDesign[]);
   const designs = raw.map<DesignTemplate>((d) => ({
     id: `design:${d.id}`,
     name: d.name,

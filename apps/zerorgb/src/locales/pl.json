@@ -468,6 +468,12 @@
       "pawnioInstalled": "Zainstalowano PawnIO. Wykrywanie czujników odświeży się automatycznie.",
       "pawnioInstalledReboot": "Zainstalowano PawnIO. Do działania czujników wymagane jest ponowne uruchomienie komputera."
     },
+    "backgroundService": {
+      "title": "Usługa w tle",
+      "description": "Zatrzymaj usługę w tle i przywróć stan całego oświetlenia, wentylatorów i ekranów.",
+      "quit": "Zakończ usługę w tle",
+      "quitting": "Zatrzymywanie…"
+    },
     "groups": {
       "general": "Ogólne",
       "data": "Konfiguracja i dane",
@@ -1043,7 +1049,15 @@
     },
     "admin": {
       "uacCancelled": "Anulowano podniesienie uprawnień do administratora.",
-      "relaunchFailed": "Nie udało się uruchomić ponownie jako administrator ({{detail}})."
+      "relaunchFailed": "Nie udało się uruchomić ponownie jako administrator ({{detail}}).",
+      "unsupported": "Podwyższenie uprawnień administratora jest obsługiwane tylko w systemie Windows."
+    },
+    "daemon": {
+      "notRunning": "Usługa w tle nie jest uruchomiona ({{detail}}).",
+      "permissionDenied": "Odmowa dostępu podczas łączenia z usługą w tle ({{detail}}).",
+      "versionMismatch": "Wersja usługi w tle ({{server}}) nie zgadza się z wersją aplikacji ({{app}}).",
+      "startFailed": "Nie udało się uruchomić usługi w tle ({{detail}}).",
+      "connectionLost": "Utracono połączenie z usługą w tle ({{detail}})."
     },
     "autostart": {
       "requiresAdmin": "Uruchom ponownie jako administrator przed włączeniem autostartu z podwyższonymi uprawnieniami.",

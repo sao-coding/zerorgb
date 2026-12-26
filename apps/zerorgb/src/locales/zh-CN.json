@@ -448,6 +448,12 @@
       "pawnioInstalled": "PawnIO 安装完成，传感器检测将自动重试。",
       "pawnioInstalledReboot": "PawnIO 安装完成，需要重启电脑后传感器才会生效。"
     },
+    "backgroundService": {
+      "title": "后台服务",
+      "description": "停止后台服务并还原所有灯效、风扇与屏幕状态。",
+      "quit": "退出后台服务",
+      "quitting": "正在停止…"
+    },
     "groups": {
       "general": "常规",
       "data": "配置与数据",
@@ -1007,7 +1013,15 @@
     },
     "admin": {
       "uacCancelled": "已取消管理员提权。",
-      "relaunchFailed": "无法以管理员身份重启（{{detail}}）。"
+      "relaunchFailed": "无法以管理员身份重启（{{detail}}）。",
+      "unsupported": "仅支持在 Windows 上以管理员身份运行。"
+    },
+    "daemon": {
+      "notRunning": "后台服务未运行（{{detail}}）。",
+      "permissionDenied": "无权限连接到后台服务（{{detail}}）。",
+      "versionMismatch": "后台服务版本（{{server}}）与应用程序版本（{{app}}）不匹配。",
+      "startFailed": "无法启动后台服务（{{detail}}）。",
+      "connectionLost": "与后台服务的连接已断开（{{detail}}）。"
     },
     "autostart": {
       "requiresAdmin": "开启管理员开机启动前，请先以管理员身份重启。",

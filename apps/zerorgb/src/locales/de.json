@@ -448,6 +448,12 @@
       "pawnioInstalled": "PawnIO installiert. Die Sensorerkennung wird automatisch aktualisiert.",
       "pawnioInstalledReboot": "PawnIO installiert. Ein Systemneustart ist erforderlich, bevor Sensoren verfügbar sind."
     },
+    "backgroundService": {
+      "title": "Hintergrunddienst",
+      "description": "Hintergrunddienst beenden und alle Beleuchtungs-, Lüfter- und Display-Zustände wiederherstellen.",
+      "quit": "Hintergrunddienst beenden",
+      "quitting": "Wird beendet…"
+    },
     "groups": {
       "general": "Allgemein",
       "data": "Konfiguration & Daten",
@@ -1007,7 +1013,15 @@
     },
     "admin": {
       "uacCancelled": "Die Anforderung von Administratorrechten wurde abgebrochen.",
-      "relaunchFailed": "Neustart als Administrator fehlgeschlagen ({{detail}})."
+      "relaunchFailed": "Neustart als Administrator fehlgeschlagen ({{detail}}).",
+      "unsupported": "Administrator-Erhöhung wird nur unter Windows unterstützt."
+    },
+    "daemon": {
+      "notRunning": "Hintergrunddienst wird nicht ausgeführt ({{detail}}).",
+      "permissionDenied": "Zugriff auf den Hintergrunddienst verweigert ({{detail}}).",
+      "versionMismatch": "Version des Hintergrunddienstes ({{server}}) stimmt nicht mit der App-Version ({{app}}) überein.",
+      "startFailed": "Hintergrunddienst konnte nicht gestartet werden ({{detail}}).",
+      "connectionLost": "Verbindung zum Hintergrunddienst verloren ({{detail}})."
     },
     "autostart": {
       "requiresAdmin": "Bitte zuerst als Administrator neu starten, bevor der erhöhte Autostart aktiviert wird.",

@@ -147,7 +147,7 @@ function applyCatalog(c: Catalog) {
 /** Re-scan user and plugin locale files (call after `reload_plugins`). */
 export async function refreshCatalog(): Promise<void> {
   try {
-    const c = await invoke<Catalog>("i18n_catalog");
+    const c = await invoke<Catalog>("daemon_call", { method: "i18n_catalog", params: {} });
     applyCatalog(c);
     // Re-render: bundles were replaced under the current language.
     await i18n.changeLanguage(i18n.language);
@@ -166,7 +166,10 @@ export async function initI18n(): Promise<void> {
   let languages = setLanguages([]);
   let saved: string | null = null;
   try {
-    const [c, s] = await Promise.all([invoke<Catalog>("i18n_catalog"), invoke<string | null>("i18n_get_locale")]);
+    const [c, s] = await Promise.all([
+      invoke<Catalog>("daemon_call", { method: "i18n_catalog", params: {} }),
+      invoke<string | null>("daemon_call", { method: "i18n_get_locale", params: {} }),
+    ]);
     languages = applyCatalog(c);
     saved = s;
   } catch {
@@ -178,7 +181,7 @@ export async function initI18n(): Promise<void> {
   await i18n.changeLanguage(tag);
   applyLanguage(tag);
   // The tray follows the resolved language even when it is not saved (OS default).
-  invoke("i18n_apply_tray", { tag }).catch(() => {});
+  invoke("daemon_call", { method: "i18n_apply_tray", params: { tag } }).catch(() => {});
   // Keep the store in sync with programmatic changes.
   i18n.on("languageChanged", applyLanguage);
 }
@@ -187,7 +190,7 @@ export async function initI18n(): Promise<void> {
 export async function setLanguage(tag: string): Promise<void> {
   await i18n.changeLanguage(tag);
   try {
-    await invoke("i18n_set_locale", { tag });
+    await invoke("daemon_call", { method: "i18n_set_locale", params: { tag } });
   } catch {
     /* the language still applies for this session */
   }

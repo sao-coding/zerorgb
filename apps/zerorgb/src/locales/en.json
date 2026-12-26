@@ -448,6 +448,12 @@
       "pawnioInstalled": "PawnIO installed. Sensor detection will refresh automatically.",
       "pawnioInstalledReboot": "PawnIO installed. A system reboot is required before sensors become available."
     },
+    "backgroundService": {
+      "title": "Background service",
+      "description": "Stop the background service and restore all lighting, fan, and screen states.",
+      "quit": "Quit background service",
+      "quitting": "Stopping…"
+    },
     "groups": {
       "general": "General",
       "data": "Configuration & Data",
@@ -1007,7 +1013,15 @@
     },
     "admin": {
       "uacCancelled": "Administrator elevation was cancelled.",
-      "relaunchFailed": "Failed to relaunch as administrator ({{detail}})."
+      "relaunchFailed": "Failed to relaunch as administrator ({{detail}}).",
+      "unsupported": "Administrator elevation is only supported on Windows."
+    },
+    "daemon": {
+      "notRunning": "Background service is not running ({{detail}}).",
+      "permissionDenied": "Permission denied connecting to the background service ({{detail}}).",
+      "versionMismatch": "Background service version ({{server}}) does not match app version ({{app}}).",
+      "startFailed": "Failed to start background service ({{detail}}).",
+      "connectionLost": "Lost connection to the background service ({{detail}})."
     },
     "autostart": {
       "requiresAdmin": "Please restart as administrator before enabling elevated autostart.",

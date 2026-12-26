@@ -1,6 +1,7 @@
 import { notify } from "@/lib/notify";
 import {
   formatAlert,
+  formatApiError,
   formatApiErrorWithDetail,
   getPlatformCapabilities,
   onEvent,
@@ -33,7 +34,9 @@ export function initRuntimeSync(): void {
 
   startupError()
     .then((e) => useAppStore.setState({ startupError: e }))
-    .catch(() => {});
+    .catch((e) => {
+      useAppStore.setState({ startupError: formatApiError(e) });
+    });
   getPlatformCapabilities()
     .then((platform) => useAppStore.setState({ platform }))
     .catch(() => {});

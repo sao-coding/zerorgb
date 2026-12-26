@@ -448,6 +448,12 @@
       "pawnioInstalled": "PawnIO をインストールしました。センサー検出が自動的に更新されます。",
       "pawnioInstalledReboot": "PawnIO をインストールしました。センサーを利用するにはシステムを再起動してください。"
     },
+    "backgroundService": {
+      "title": "バックグラウンドサービス",
+      "description": "バックグラウンドサービスを停止し、すべてのライティング、ファン、ディスプレイの状態を復元します。",
+      "quit": "バックグラウンドサービスを終了",
+      "quitting": "停止中…"
+    },
     "groups": {
       "general": "一般",
       "data": "設定とデータ",
@@ -1007,7 +1013,15 @@
     },
     "admin": {
       "uacCancelled": "管理者権限への昇格がキャンセルされました。",
-      "relaunchFailed": "管理者としての再起動に失敗しました（{{detail}}）。"
+      "relaunchFailed": "管理者としての再起動に失敗しました（{{detail}}）。",
+      "unsupported": "管理者権限での実行は Windows のみでサポートされています。"
+    },
+    "daemon": {
+      "notRunning": "バックグラウンドサービスが実行されていません（{{detail}}）。",
+      "permissionDenied": "バックグラウンドサービスへの接続権限がありません（{{detail}}）。",
+      "versionMismatch": "バックグラウンドサービスのバージョン（{{server}}）がアプリのバージョン（{{app}}）と一致しません。",
+      "startFailed": "バックグラウンドサービスを開始できませんでした（{{detail}}）。",
+      "connectionLost": "バックグラウンドサービスへの接続が失われました（{{detail}}）。"
     },
     "autostart": {
       "requiresAdmin": "管理者権限での自動起動を有効にする前に、管理者として再起動してください。",

@@ -448,6 +448,12 @@
       "pawnioInstalled": "PawnIO instalado. La detección de sensores se actualizará automáticamente.",
       "pawnioInstalledReboot": "PawnIO instalado. Es necesario reiniciar el sistema antes de que los sensores estén disponibles."
     },
+    "backgroundService": {
+      "title": "Servicio en segundo plano",
+      "description": "Detén el servicio en segundo plano y restaura todos los estados de iluminación, ventiladores y pantallas.",
+      "quit": "Salir del servicio en segundo plano",
+      "quitting": "Deteniendo…"
+    },
     "groups": {
       "general": "General",
       "data": "Configuración y datos",
@@ -1007,7 +1013,15 @@
     },
     "admin": {
       "uacCancelled": "Se canceló la elevación a administrador.",
-      "relaunchFailed": "No se pudo reiniciar como administrador ({{detail}})."
+      "relaunchFailed": "No se pudo reiniciar como administrador ({{detail}}).",
+      "unsupported": "La elevación de administrador solo es compatible con Windows."
+    },
+    "daemon": {
+      "notRunning": "El servicio en segundo plano no está en ejecución ({{detail}}).",
+      "permissionDenied": "Permiso denegado al conectar con el servicio en segundo plano ({{detail}}).",
+      "versionMismatch": "La versión del servicio en segundo plano ({{server}}) no coincide con la versión de la aplicación ({{app}}).",
+      "startFailed": "No se pudo iniciar el servicio en segundo plano ({{detail}}).",
+      "connectionLost": "Se perdió la conexión con el servicio en segundo plano ({{detail}})."
     },
     "autostart": {
       "requiresAdmin": "Reinicia como administrador antes de activar el inicio automático elevado.",

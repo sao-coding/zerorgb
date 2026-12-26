@@ -448,6 +448,12 @@
       "pawnioInstalled": "PawnIO installé. La détection des capteurs va s'actualiser automatiquement.",
       "pawnioInstalledReboot": "PawnIO installé. Un redémarrage du système est requis avant que les capteurs ne soient disponibles."
     },
+    "backgroundService": {
+      "title": "Service en arrière-plan",
+      "description": "Arrêter le service en arrière-plan et restaurer tous les états d'éclairage, de ventilateurs et d'écrans.",
+      "quit": "Quitter le service en arrière-plan",
+      "quitting": "Arrêt…"
+    },
     "groups": {
       "general": "Général",
       "data": "Configuration et données",
@@ -1007,7 +1013,15 @@
     },
     "admin": {
       "uacCancelled": "L'élévation des droits d'administrateur a été annulée.",
-      "relaunchFailed": "Échec du redémarrage en tant qu'administrateur ({{detail}})."
+      "relaunchFailed": "Échec du redémarrage en tant qu'administrateur ({{detail}}).",
+      "unsupported": "L'élévation administrateur est uniquement prise en charge sous Windows."
+    },
+    "daemon": {
+      "notRunning": "Le service en arrière-plan n'est pas en cours d'exécution ({{detail}}).",
+      "permissionDenied": "Permission refusée lors de la connexion au service en arrière-plan ({{detail}}).",
+      "versionMismatch": "La version du service en arrière-plan ({{server}}) ne correspond pas à la version de l'application ({{app}}).",
+      "startFailed": "Impossible de démarrer le service en arrière-plan ({{detail}}).",
+      "connectionLost": "Connexion au service en arrière-plan perdue ({{detail}})."
     },
     "autostart": {
       "requiresAdmin": "Veuillez redémarrer en tant qu'administrateur avant d'activer le démarrage automatique avec élévation.",

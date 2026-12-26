@@ -448,6 +448,12 @@
       "pawnioInstalled": "PawnIO 安裝完成，感測器偵測將自動重試。",
       "pawnioInstalledReboot": "PawnIO 安裝完成，需要重新開機後感測器才會生效。"
     },
+    "backgroundService": {
+      "title": "背景服務",
+      "description": "停止背景服務並還原所有燈效、風扇與螢幕狀態。",
+      "quit": "結束背景服務",
+      "quitting": "正在停止…"
+    },
     "groups": {
       "general": "一般",
       "data": "設定與資料",
@@ -1007,7 +1013,15 @@
     },
     "admin": {
       "uacCancelled": "已取消系統管理員提權。",
-      "relaunchFailed": "無法以系統管理員重新啟動（{{detail}}）。"
+      "relaunchFailed": "無法以系統管理員重新啟動（{{detail}}）。",
+      "unsupported": "僅支援在 Windows 上以系統管理員身分執行。"
+    },
+    "daemon": {
+      "notRunning": "背景服務未執行（{{detail}}）。",
+      "permissionDenied": "無權限連線至背景服務（{{detail}}）。",
+      "versionMismatch": "背景服務版本（{{server}}）與應用程式版本（{{app}}）不相符。",
+      "startFailed": "無法啟動背景服務（{{detail}}）。",
+      "connectionLost": "與背景服務的連線已中斷（{{detail}}）。"
     },
     "autostart": {
       "requiresAdmin": "開啟管理員開機啟動前，請先以系統管理員身分重新啟動。",

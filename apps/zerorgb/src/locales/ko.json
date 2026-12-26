@@ -448,6 +448,12 @@
       "pawnioInstalled": "PawnIO가 설치되었습니다. 센서 감지가 자동으로 새로고침됩니다.",
       "pawnioInstalledReboot": "PawnIO가 설치되었습니다. 센서를 사용하려면 시스템을 재부팅해야 합니다."
     },
+    "backgroundService": {
+      "title": "백그라운드 서비스",
+      "description": "백그라운드 서비스를 중지하고 모든 조명, 팬 및 디스플레이 상태를 복원합니다.",
+      "quit": "백그라운드 서비스 종료",
+      "quitting": "중지 중…"
+    },
     "groups": {
       "general": "일반",
       "data": "구성 및 데이터",
@@ -1007,7 +1013,15 @@
     },
     "admin": {
       "uacCancelled": "관리자 권한 상승이 취소되었습니다.",
-      "relaunchFailed": "관리자로 다시 시작하지 못했습니다 ({{detail}})."
+      "relaunchFailed": "관리자로 다시 시작하지 못했습니다 ({{detail}}).",
+      "unsupported": "관리자 권한 상승은 Windows에서만 지원됩니다."
+    },
+    "daemon": {
+      "notRunning": "백그라운드 서비스가 실행되고 있지 않습니다 ({{detail}}).",
+      "permissionDenied": "백그라운드 서비스에 연결할 권한이 없습니다 ({{detail}}).",
+      "versionMismatch": "백그라운드 서비스 버전({{server}})이 앱 버전({{app}})과 일치하지 않습니다.",
+      "startFailed": "백그라운드 서비스를 시작하지 못했습니다 ({{detail}}).",
+      "connectionLost": "백그라운드 서비스와의 연결이 끊어졌습니다 ({{detail}})."
     },
     "autostart": {
       "requiresAdmin": "권한이 상승된 자동 시작을 활성화하기 전에 관리자로 다시 시작하세요.",

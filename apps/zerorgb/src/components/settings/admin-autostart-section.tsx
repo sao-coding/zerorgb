@@ -67,8 +67,11 @@ export function AdminAutostartSection() {
     setBusy(true);
     try {
       await relaunchAsAdmin();
+      const next = await getAdminAutostartStatus();
+      setStatus(next);
     } catch (e) {
       notify.error(formatApiError(e, t));
+    } finally {
       setBusy(false);
     }
   };
