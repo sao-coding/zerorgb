@@ -20,6 +20,7 @@ pub mod openrgb;
 mod platform;
 pub mod power;
 pub mod profiles;
+pub mod rpc;
 pub mod secrets;
 pub mod service;
 pub mod store;

@@ -1095,6 +1095,10 @@
       "not_found": "Introuvable ({{detail}}).",
       "io": "Impossible d'écrire les fichiers du plugin ({{detail}})."
     },
+    "rpc": {
+      "unknownMethod": "Méthode RPC inconnue ({{method}}).",
+      "invalidParams": "Paramètres RPC invalides ({{detail}})."
+    },
     "appUpdate": {
       "not_configured": "Les mises à jour ne sont pas configurées dans cette version.",
       "network": "Impossible de joindre le serveur de mises à jour.",

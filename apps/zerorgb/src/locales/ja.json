@@ -1095,6 +1095,10 @@
       "not_found": "見つかりません（{{detail}}）。",
       "io": "プラグインファイルを書き込めませんでした（{{detail}}）。"
     },
+    "rpc": {
+      "unknownMethod": "不明な RPC メソッドです（{{method}}）。",
+      "invalidParams": "RPC パラメーターが無効です（{{detail}}）。"
+    },
     "appUpdate": {
       "not_configured": "このビルドではアップデートが設定されていません。",
       "network": "アップデートサーバーに接続できませんでした。",

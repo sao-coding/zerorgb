@@ -1,9 +1,10 @@
 //! Single source of truth for all zerorgb filesystem directories and files.
 
+use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
 /// Single source of truth for all zerorgb filesystem directories and files.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AppPaths {
     /// Holds `config.json` (and fallback `secrets.json` if `secrets_dir` == `config_dir`).
     pub config_dir: PathBuf,

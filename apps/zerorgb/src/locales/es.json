@@ -1095,6 +1095,10 @@
       "not_found": "No encontrado ({{detail}}).",
       "io": "No se pudieron escribir los archivos del plugin ({{detail}})."
     },
+    "rpc": {
+      "unknownMethod": "Método RPC desconocido ({{method}}).",
+      "invalidParams": "Parámetros RPC no válidos ({{detail}})."
+    },
     "appUpdate": {
       "not_configured": "Las actualizaciones no están configuradas en esta compilación.",
       "network": "No se pudo conectar con el servidor de actualizaciones.",

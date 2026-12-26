@@ -1095,6 +1095,10 @@
       "not_found": "找不到（{{detail}}）。",
       "io": "無法寫入外掛檔案（{{detail}}）。"
     },
+    "rpc": {
+      "unknownMethod": "未知的 RPC 方法（{{method}}）。",
+      "invalidParams": "RPC 參數無效（{{detail}}）。"
+    },
     "appUpdate": {
       "not_configured": "此版本尚未設定更新功能。",
       "network": "無法連線到更新伺服器。",

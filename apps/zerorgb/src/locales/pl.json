@@ -1131,6 +1131,10 @@
       "not_found": "Nie znaleziono ({{detail}}).",
       "io": "Nie można zapisać plików wtyczki ({{detail}})."
     },
+    "rpc": {
+      "unknownMethod": "Nieznana metoda RPC ({{method}}).",
+      "invalidParams": "Nieprawidłowe parametry RPC ({{detail}})."
+    },
     "appUpdate": {
       "not_configured": "Aktualizacje nie są skonfigurowane w tej kompilacji.",
       "network": "Nie udało się połączyć z serwerem aktualizacji.",
