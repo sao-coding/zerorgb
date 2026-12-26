@@ -1,4 +1,4 @@
-//! Headless `zerorgb daemon` runner.
+//! `zerorgb daemon` runner.
 
 use crate::platform;
 use clap::Args;
@@ -7,7 +7,8 @@ use std::io;
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
-use zerorgb_api::ControlPlane;
+use tokio::sync::broadcast;
+use zerorgb_api::{ApiError, Command, ControlPlane, ErrorCode, Event, Origin, Query, Response};
 use zerorgb_pipe::{PipeOptions, PipeServer};
 use zerorgb_runtime::{Runtime, RuntimeConfig};
 use zerorgb_service::{
@@ -91,7 +92,7 @@ pub fn run(args: DaemonArgs, pipe: String, pipe_is_default: bool) -> ExitCode {
         }
     };
 
-    let rt_config = RuntimeConfig::from_paths(&paths);
+    let rt_config = RuntimeConfig::from_paths(&paths).with_exe_plugins_dir();
     match tokio_rt.block_on(run_with_shutdown(
         paths,
         rt_config,
@@ -126,6 +127,51 @@ fn headless_capabilities() -> PlatformCapabilities {
     }
 }
 
+struct UnavailableControlPlane {
+    startup_error: Option<String>,
+    events: broadcast::Sender<Event>,
+}
+
+impl UnavailableControlPlane {
+    fn new(startup_error: Option<String>) -> Self {
+        let (events, _) = broadcast::channel(8);
+        Self {
+            startup_error,
+            events,
+        }
+    }
+
+    fn err(&self) -> ApiError {
+        ApiError::with_key(
+            ErrorCode::Internal,
+            "errors.runtime.unavailable",
+            self.startup_error
+                .clone()
+                .unwrap_or_else(|| "runtime not running".into()),
+        )
+    }
+}
+
+impl ControlPlane for UnavailableControlPlane {
+    fn execute(&self, _cmd: Command, _origin: Origin) -> Result<(), ApiError> {
+        Err(self.err())
+    }
+
+    fn query(&self, _q: Query) -> Result<Response, ApiError> {
+        Err(self.err())
+    }
+
+    fn subscribe(&self) -> broadcast::Receiver<Event> {
+        self.events.subscribe()
+    }
+}
+
+fn exe_plugins_dir() -> Option<PathBuf> {
+    std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(|d| d.join("plugins")))
+}
+
 pub async fn run_with_shutdown<F>(
     paths: AppPaths,
     rt_config: RuntimeConfig,
@@ -136,20 +182,47 @@ pub async fn run_with_shutdown<F>(
 where
     F: Future<Output = ()>,
 {
+    run_with_runtime_result(
+        paths,
+        Runtime::start(rt_config).map_err(|e| format!("{e:#}")),
+        pipe_name,
+        allow_group,
+        shutdown,
+        None,
+    )
+    .await
+}
+
+async fn run_with_runtime_result<F>(
+    paths: AppPaths,
+    runtime_res: Result<Arc<Runtime>, String>,
+    pipe_name: String,
+    allow_group: bool,
+    shutdown: F,
+    on_started: Option<tokio::sync::oneshot::Sender<Arc<ProfileService>>>,
+) -> Result<(), String>
+where
+    F: Future<Output = ()>,
+{
     // Claim the local control pipe first so a second daemon/desktop app never touches devices.
     let pipe_server = PipeServer::bind_with_options(&pipe_name, PipeOptions { allow_group })
         .await
         .map_err(|e| format_bind_error(&pipe_name, &e))?;
 
-    let runtime =
-        Runtime::start(rt_config).map_err(|e| format!("failed to start runtime: {e:#}"))?;
+    let (runtime, startup_error) = match runtime_res {
+        Ok(rt) => (Some(rt), None),
+        Err(msg) => {
+            tracing::error!("runtime failed to start: {msg}");
+            (None, Some(msg))
+        }
+    };
 
     let secrets: Arc<dyn SecretStore> = Arc::new(KeyringWithFileFallback::from_paths(&paths));
     let profiles = Arc::new(ProfileStore::from_paths(&paths, secrets));
     let service = ProfileService::start_with_options(
         paths,
-        Some(Arc::clone(&runtime)),
-        None,
+        runtime.clone(),
+        startup_error.clone(),
         profiles,
         Arc::new(NoopForegroundWatcher),
         Arc::new(SystemDisplayPowerWatcher::new()),
@@ -157,20 +230,31 @@ where
         headless_capabilities(),
         ServiceOptions {
             app_version: env!("CARGO_PKG_VERSION").to_owned(),
+            exe_plugins_dir: exe_plugins_dir(),
             broker_executable: std::env::current_exe().ok(),
             start_http: true,
             ..Default::default()
         },
     );
 
-    let cp: Arc<dyn ControlPlane> = Arc::clone(&runtime) as Arc<dyn ControlPlane>;
+    if let Some(tx) = on_started {
+        let _ = tx.send(Arc::clone(&service));
+    }
+
+    let cp: Arc<dyn ControlPlane> = match &runtime {
+        Some(rt) => Arc::clone(rt) as Arc<dyn ControlPlane>,
+        None => Arc::new(UnavailableControlPlane::new(startup_error)),
+    };
     let pipe_task = tokio::spawn(async move {
         if let Err(e) = pipe_server.serve(cp).await {
             tracing::error!("pipe server stopped: {e}");
         }
     });
 
-    shutdown.await;
+    tokio::select! {
+        () = shutdown => {}
+        () = service.wait_for_shutdown_request() => {}
+    }
     tracing::info!("shutting down zerorgb daemon");
 
     pipe_task.abort();
@@ -178,7 +262,9 @@ where
 
     let _ = tokio::task::spawn_blocking(move || {
         service.shutdown();
-        runtime.shutdown();
+        if let Some(rt) = runtime {
+            rt.shutdown();
+        }
     })
     .await;
 
@@ -320,5 +406,55 @@ mod tests {
         assert!(paths.state_file().is_file());
         assert!(paths.config_file().is_file());
         assert!(PipeClient::connect(&pipe, CLI_CLIENT_NAME).await.is_err());
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn daemon_stays_alive_with_startup_error_when_runtime_fails() {
+        let dir = TempDir::new("startup-err");
+        let paths = AppPaths::with_config_dir(&dir.0);
+        let pipe = platform::test_pipe_name("startup-err");
+        let (started_tx, started_rx) = tokio::sync::oneshot::channel();
+        let pipe_clone = pipe.clone();
+
+        let daemon_task = tokio::spawn(async move {
+            run_with_runtime_result(
+                paths,
+                Err("simulated driver init failure".into()),
+                pipe_clone,
+                false,
+                std::future::pending(),
+                Some(started_tx),
+            )
+            .await
+        });
+
+        let service = started_rx.await.unwrap();
+        assert_eq!(
+            service.startup_error().as_deref(),
+            Some("simulated driver init failure")
+        );
+        assert!(service.store_get_settings().configured);
+
+        let client = {
+            let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+            loop {
+                match PipeClient::connect(&pipe, CLI_CLIENT_NAME).await {
+                    Ok(c) => break c,
+                    Err(_) if tokio::time::Instant::now() < deadline => {
+                        tokio::time::sleep(Duration::from_millis(20)).await;
+                    }
+                    Err(e) => panic!("daemon pipe did not come up: {e}"),
+                }
+            }
+        };
+
+        let err = client.query(Query::Devices).await.unwrap().unwrap_err();
+        assert_eq!(err.code, ErrorCode::Internal);
+        assert_eq!(err.key.as_deref(), Some("errors.runtime.unavailable"));
+        assert!(err.message.contains("simulated driver init failure"));
+
+        drop(client);
+        service.request_shutdown();
+        daemon_task.await.unwrap().unwrap();
     }
 }

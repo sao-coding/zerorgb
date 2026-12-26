@@ -3,6 +3,14 @@
 #[cfg(feature = "daemon")]
 use std::path::PathBuf;
 #[cfg(feature = "daemon")]
+use std::sync::{Arc, OnceLock};
+#[cfg(feature = "daemon")]
+use tokio::sync::Notify;
+#[cfg(feature = "daemon")]
+use windows_sys::Win32::System::Console::{
+    SetConsoleCtrlHandler, CTRL_CLOSE_EVENT, CTRL_LOGOFF_EVENT, CTRL_SHUTDOWN_EVENT,
+};
+#[cfg(feature = "daemon")]
 use zerorgb_service::AppPaths;
 
 pub fn permission_denied_hint(pipe: &str) -> String {
@@ -30,12 +38,40 @@ pub fn session_lock_watcher() -> std::sync::Arc<dyn zerorgb_service::SessionLock
 }
 
 #[cfg(feature = "daemon")]
+static CONSOLE_SHUTDOWN: OnceLock<Arc<Notify>> = OnceLock::new();
+
+#[cfg(feature = "daemon")]
+unsafe extern "system" fn console_ctrl_handler(ctrl_type: u32) -> i32 {
+    match ctrl_type {
+        CTRL_CLOSE_EVENT | CTRL_LOGOFF_EVENT | CTRL_SHUTDOWN_EVENT => {
+            tracing::info!("received Windows console control event {ctrl_type}");
+            if let Some(notify) = CONSOLE_SHUTDOWN.get() {
+                notify.notify_waiters();
+            }
+            1
+        }
+        _ => 0,
+    }
+}
+
+#[cfg(feature = "daemon")]
 pub async fn wait_for_shutdown_signal() {
-    if let Err(e) = tokio::signal::ctrl_c().await {
-        tracing::warn!("cannot install Ctrl+C handler: {e}");
-        std::future::pending::<()>().await;
-    } else {
-        tracing::info!("received Ctrl+C");
+    let notify = CONSOLE_SHUTDOWN.get_or_init(|| Arc::new(Notify::new()));
+    unsafe {
+        let _ = SetConsoleCtrlHandler(Some(console_ctrl_handler), 1);
+    }
+    let notified = notify.notified();
+    tokio::pin!(notified);
+    tokio::select! {
+        res = tokio::signal::ctrl_c() => {
+            if let Err(e) = res {
+                tracing::warn!("cannot install Ctrl+C handler: {e}");
+                notified.await;
+            } else {
+                tracing::info!("received Ctrl+C");
+            }
+        }
+        () = &mut notified => {}
     }
 }
 

@@ -8997,6 +8997,7 @@ dependencies = [
  "tracing",
  "tracing-appender",
  "tracing-subscriber",
+ "windows-sys 0.61.2",
  "zerorgb-api",
  "zerorgb-core",
  "zerorgb-pipe",
@@ -9240,6 +9241,7 @@ dependencies = [
  "zerorgb-http",
  "zerorgb-mqtt",
  "zerorgb-openrgb",
+ "zerorgb-plugin-host",
  "zerorgb-runtime",
  "zerorgb-store",
 ]
