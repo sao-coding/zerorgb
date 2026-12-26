@@ -15,7 +15,11 @@ use std::sync::{Arc, Mutex, PoisonError};
 use zerorgb_runtime::Runtime;
 
 pub use self::lighting::DisplayPowerLighting;
+#[cfg(all(feature = "desktop", target_os = "linux"))]
+pub use self::linux::{DesktopDisplayPowerWatcher, DesktopSessionLockWatcher};
 pub use self::platform::{SystemDisplayPowerWatcher, SystemSessionLockWatcher};
+#[cfg(all(feature = "desktop", windows))]
+pub use self::windows::{DesktopDisplayPowerWatcher, DesktopSessionLockWatcher};
 use crate::watchers::{DisplayPowerWatcher, SessionLockWatcher};
 
 struct PowerState {

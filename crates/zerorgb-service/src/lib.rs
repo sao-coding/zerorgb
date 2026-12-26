@@ -12,6 +12,8 @@ pub mod canvases;
 pub mod capabilities;
 pub mod error;
 pub mod events;
+#[cfg(feature = "desktop")]
+pub mod foreground;
 pub mod html_widgets;
 pub mod http_api;
 pub mod i18n;
@@ -24,6 +26,7 @@ pub mod rpc;
 pub mod secrets;
 pub mod service;
 pub mod store;
+pub mod tray_i18n;
 pub mod watchers;
 pub mod window;
 
@@ -33,8 +36,12 @@ pub use error::Result;
 pub use events::{
     AppEvent, AvailableUpdatePayload, DownloadProgress, ProfilesChanged, StoreSummaryPayload,
 };
+#[cfg(feature = "desktop")]
+pub use foreground::DesktopForegroundWatcher;
 pub use http_api::{HttpApiInfo, HttpControl};
 pub use openrgb::OpenRgbInfo;
+#[cfg(feature = "desktop")]
+pub use power::{DesktopDisplayPowerWatcher, DesktopSessionLockWatcher};
 pub use power::{PowerManager, SystemDisplayPowerWatcher, SystemSessionLockWatcher};
 pub use profiles::{
     affected_devices, emit_device_states, AutoProfileRule, ConfigFile, DeviceProfile, Onboarding,

@@ -250,6 +250,12 @@ impl SessionLockWatcher for SystemSessionLockWatcher {
     }
 }
 
+#[cfg(feature = "desktop")]
+pub type DesktopDisplayPowerWatcher = SystemDisplayPowerWatcher;
+
+#[cfg(feature = "desktop")]
+pub type DesktopSessionLockWatcher = SystemSessionLockWatcher;
+
 #[cfg(test)]
 mod tests {
     use super::*;
