@@ -14,7 +14,9 @@ use zerorgb_api::{
 };
 #[cfg(unix)]
 use zerorgb_pipe::PipeOptions;
-use zerorgb_pipe::{serve, PipeClient, PipeServer, CLI_CLIENT_NAME, UI_CLIENT_NAME};
+use zerorgb_pipe::{
+    serve, PipeClient, PipeServer, CLIENT_EVENT_BUFFER_CAP, CLI_CLIENT_NAME, UI_CLIENT_NAME,
+};
 
 struct FakeCp {
     events: broadcast::Sender<Event>,
@@ -670,6 +672,158 @@ async fn oversize_frame_returns_error_and_closes_without_oom() {
         client.query(Query::Status).await.unwrap().unwrap(),
         Response::Status(_)
     ));
+
+    server_task.abort();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn request_on_subscribed_client_clone_fails_immediately() {
+    let (events, _) = broadcast::channel(8);
+    let cp: Arc<dyn ControlPlane> = Arc::new(FakeCp {
+        events,
+        executed: Mutex::new(vec![]),
+    });
+    let name = unique_pipe();
+    let (app_tx, _) = broadcast::channel(8);
+
+    let slow_started = Arc::new(Notify::new());
+    let (gate_tx, gate_rx) = std::sync::mpsc::channel::<()>();
+    let gate_rx = Arc::new(std::sync::Mutex::new(Some(gate_rx)));
+
+    let server = PipeServer::bind(&name)
+        .await
+        .unwrap()
+        .with_app_events(app_tx)
+        .with_call_handler({
+            let slow_started = Arc::clone(&slow_started);
+            let gate_rx = Arc::clone(&gate_rx);
+            move |method, _params, _origin| {
+                if method == "slow" {
+                    slow_started.notify_one();
+                    if let Some(rx) = gate_rx.lock().unwrap().take() {
+                        let _ = rx.recv();
+                    }
+                }
+                Ok(json!({ "ok": true }))
+            }
+        });
+    let server_task = tokio::spawn(async move { server.serve(cp).await });
+
+    // 1. Subscribing first makes subsequent calls on a clone fail immediately instead of hanging.
+    let client = connect(&name, UI_CLIENT_NAME).await;
+    let clone = client.clone();
+    let _stream = client.subscribe_app_events().await.unwrap();
+
+    let err = tokio::time::timeout(
+        Duration::from_millis(500),
+        clone.call("get_http_api", json!({})),
+    )
+    .await
+    .expect("call() on subscribed clone hung")
+    .unwrap_err();
+    assert_eq!(err.kind(), std::io::ErrorKind::InvalidInput);
+
+    let q_err = tokio::time::timeout(Duration::from_millis(500), clone.query(Query::Status))
+        .await
+        .expect("query() on subscribed clone hung")
+        .unwrap_err();
+    assert_eq!(q_err.kind(), std::io::ErrorKind::InvalidInput);
+
+    // 2. Any call already pending when another clone subscribes also fails immediately.
+    let client2 = connect(&name, UI_CLIENT_NAME).await;
+    let clone2 = client2.clone();
+    let pending_task = tokio::spawn(async move { clone2.call("slow", json!({})).await });
+
+    tokio::time::timeout(Duration::from_secs(2), slow_started.notified())
+        .await
+        .expect("slow call did not start");
+
+    let _stream2 = client2.subscribe_app_events().await.unwrap();
+    let pending_err = tokio::time::timeout(Duration::from_millis(500), pending_task)
+        .await
+        .expect("already-pending call hung after subscribe")
+        .unwrap()
+        .unwrap_err();
+    assert_eq!(pending_err.kind(), std::io::ErrorKind::InvalidInput);
+
+    let _ = gate_tx.send(());
+    server_task.abort();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn non_consuming_subscriber_keeps_client_buffer_bounded() {
+    let (events, _) = broadcast::channel(4096);
+    let cp: Arc<dyn ControlPlane> = Arc::new(FakeCp {
+        events: events.clone(),
+        executed: Mutex::new(vec![]),
+    });
+    let name = unique_pipe();
+    let (app_tx, _) = broadcast::channel(4096);
+    let server = PipeServer::bind(&name)
+        .await
+        .unwrap()
+        .with_app_events(app_tx.clone());
+    let server_task = tokio::spawn(async move { server.serve(cp).await });
+
+    let total = CLIENT_EVENT_BUFFER_CAP + 500;
+
+    // AppEventStream buffer cap.
+    let client = connect(&name, UI_CLIENT_NAME).await;
+    let mut app_stream = client.subscribe_app_events().await.unwrap();
+    for i in 0..total {
+        app_tx
+            .send(AppEventFrame {
+                event: "tick".into(),
+                data: json!({ "i": i }),
+            })
+            .unwrap();
+    }
+
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    while app_stream.dropped() < 500 {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "expected >= 500 dropped app events, got {}",
+            app_stream.dropped()
+        );
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+
+    for i in 0..CLIENT_EVENT_BUFFER_CAP {
+        let frame = tokio::time::timeout(Duration::from_secs(2), app_stream.next())
+            .await
+            .unwrap()
+            .unwrap()
+            .expect("expected buffered frame");
+        assert_eq!(frame.data["i"], json!(i));
+    }
+    assert!(
+        tokio::time::timeout(Duration::from_millis(50), app_stream.next())
+            .await
+            .is_err(),
+        "expected no more than CLIENT_EVENT_BUFFER_CAP buffered frames"
+    );
+    assert_eq!(app_stream.dropped(), 500);
+    drop(app_tx);
+
+    // Runtime Event buffer cap.
+    let mut ev_client = connect(&name, CLI_CLIENT_NAME).await;
+    ev_client.subscribe().await.unwrap();
+    for i in 0..total {
+        events
+            .send(Event::alert(AlertLevel::Info, format!("ev-{i}")))
+            .unwrap();
+    }
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    while ev_client.dropped_events() < 500 {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "expected >= 500 dropped runtime events, got {}",
+            ev_client.dropped_events()
+        );
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(ev_client.dropped_events(), 500);
 
     server_task.abort();
 }

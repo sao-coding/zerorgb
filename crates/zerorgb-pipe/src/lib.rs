@@ -1059,8 +1059,19 @@ where
     }
 }
 
+/// Capacity of the client-side event / app-event buffers. Excess events when a subscriber is
+/// slow or idle are dropped rather than growing memory without bound.
+pub const CLIENT_EVENT_BUFFER_CAP: usize = 1024;
+
 fn invalid_data(msg: impl Into<String>) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, msg.into())
+}
+
+fn subscribed_connection_error() -> io::Error {
+    io::Error::new(
+        io::ErrorKind::InvalidInput,
+        "connection is subscribed to an event stream; use a separate connection for requests",
+    )
 }
 
 fn map_api_error_to_io(error: ApiError) -> io::Error {
@@ -1097,8 +1108,10 @@ struct ClientInner {
     writer_tx: mpsc::Sender<ClientMessage>,
     next_id: AtomicU64,
     pending: PendingMap,
-    event_rx: tokio::sync::Mutex<Option<mpsc::UnboundedReceiver<Event>>>,
-    app_event_rx: tokio::sync::Mutex<Option<mpsc::UnboundedReceiver<AppEventFrame>>>,
+    event_rx: tokio::sync::Mutex<Option<mpsc::Receiver<Event>>>,
+    app_event_rx: tokio::sync::Mutex<Option<mpsc::Receiver<AppEventFrame>>>,
+    dropped_events: AtomicU64,
+    dropped_app_events: AtomicU64,
     read_error: Mutex<Option<String>>,
     subscribed: AtomicBool,
     reader_task: JoinHandle<()>,
@@ -1114,7 +1127,7 @@ impl Drop for ClientInner {
 
 /// Async stream of opaque [`AppEventFrame`] values from [`PipeClient::subscribe_app_events`].
 pub struct AppEventStream {
-    rx: mpsc::UnboundedReceiver<AppEventFrame>,
+    rx: mpsc::Receiver<AppEventFrame>,
     inner: Arc<ClientInner>,
 }
 
@@ -1129,12 +1142,21 @@ impl AppEventStream {
             },
         }
     }
+
+    /// Number of app events dropped because the client buffer (`CLIENT_EVENT_BUFFER_CAP`) was full.
+    pub fn dropped(&self) -> u64 {
+        self.inner.dropped_app_events.load(Ordering::Relaxed)
+    }
 }
 
 /// Multiplexed async client for the `zerorgb-pipe` wire v2 protocol.
 ///
 /// Cloning shares the underlying connection so multiple tasks can send concurrent `call`,
 /// `query`, `execute`, and `shutdown` requests without `&mut self`.
+///
+/// Note: `subscribe` and `subscribe_app_events` switch the underlying server connection into
+/// stream-only mode. Callers (such as `zerorgb-app`) must use one connection for requests and a
+/// separate connection for the event stream.
 #[derive(Clone)]
 pub struct PipeClient {
     inner: Arc<ClientInner>,
@@ -1225,10 +1247,9 @@ impl PipeClient {
             }
         });
 
-        let (event_tx, event_rx) = mpsc::unbounded_channel();
-        let (app_event_tx, app_event_rx) = mpsc::unbounded_channel();
+        let (event_tx, event_rx) = mpsc::channel(CLIENT_EVENT_BUFFER_CAP);
+        let (app_event_tx, app_event_rx) = mpsc::channel(CLIENT_EVENT_BUFFER_CAP);
 
-        // Build `inner` via `Arc::new_cyclic` or spawn reader after creating `Arc`.
         let inner = Arc::new_cyclic(|weak: &std::sync::Weak<ClientInner>| {
             let weak_reader = weak.clone();
             let reader_task = tokio::spawn(async move {
@@ -1266,10 +1287,33 @@ impl PipeClient {
                                     }
                                 }
                                 ServerMessage::Event(ev) => {
-                                    let _ = event_tx.send(ev);
+                                    if let Err(mpsc::error::TrySendError::Full(_)) =
+                                        event_tx.try_send(ev)
+                                    {
+                                        let dropped =
+                                            inner.dropped_events.fetch_add(1, Ordering::Relaxed)
+                                                + 1;
+                                        if dropped == 1 || dropped.is_power_of_two() {
+                                            tracing::warn!(
+                                                "pipe client event buffer full, dropped {dropped} event(s)"
+                                            );
+                                        }
+                                    }
                                 }
                                 ServerMessage::AppEvent(frame) => {
-                                    let _ = app_event_tx.send(frame);
+                                    if let Err(mpsc::error::TrySendError::Full(_)) =
+                                        app_event_tx.try_send(frame)
+                                    {
+                                        let dropped = inner
+                                            .dropped_app_events
+                                            .fetch_add(1, Ordering::Relaxed)
+                                            + 1;
+                                        if dropped == 1 || dropped.is_power_of_two() {
+                                            tracing::warn!(
+                                                "pipe client app-event buffer full, dropped {dropped} event(s)"
+                                            );
+                                        }
+                                    }
                                 }
                                 ServerMessage::Hello { .. } => {}
                             }
@@ -1295,6 +1339,8 @@ impl PipeClient {
                 pending: Mutex::new(HashMap::new()),
                 event_rx: tokio::sync::Mutex::new(Some(event_rx)),
                 app_event_rx: tokio::sync::Mutex::new(Some(app_event_rx)),
+                dropped_events: AtomicU64::new(0),
+                dropped_app_events: AtomicU64::new(0),
                 read_error: Mutex::new(None),
                 subscribed: AtomicBool::new(false),
                 reader_task,
@@ -1353,14 +1399,12 @@ impl PipeClient {
     }
 
     /// Switch this connection to runtime event streaming. Then call `next_event` repeatedly.
+    ///
+    /// Note: once subscribed, this connection (and any clones of this client) can no longer send
+    /// requests; use a separate connection for requests.
     pub async fn subscribe(&mut self) -> io::Result<()> {
-        if self.inner.subscribed.swap(true, Ordering::SeqCst) {
-            return Err(io::Error::new(
-                io::ErrorKind::AlreadyExists,
-                "connection is already subscribed",
-            ));
-        }
-        match self.request(ClientBody::Subscribe).await {
+        self.begin_subscribe()?;
+        match self.request_raw(ClientBody::Subscribe, false).await {
             Ok(ServerMessage::Ok { .. }) => Ok(()),
             Ok(ServerMessage::Error { error, .. }) => {
                 self.inner.subscribed.store(false, Ordering::SeqCst);
@@ -1392,15 +1436,21 @@ impl PipeClient {
         }
     }
 
+    /// Number of runtime events dropped because the client buffer (`CLIENT_EVENT_BUFFER_CAP`) was full.
+    pub fn dropped_events(&self) -> u64 {
+        self.inner.dropped_events.load(Ordering::Relaxed)
+    }
+
     /// Switch this connection to service-level app event streaming (`{ event, data }` frames).
+    ///
+    /// Note: once subscribed, this connection (and any clones of this client) can no longer send
+    /// requests; use a separate connection for requests.
     pub async fn subscribe_app_events(&self) -> io::Result<AppEventStream> {
-        if self.inner.subscribed.swap(true, Ordering::SeqCst) {
-            return Err(io::Error::new(
-                io::ErrorKind::AlreadyExists,
-                "connection is already subscribed",
-            ));
-        }
-        match self.request(ClientBody::SubscribeAppEvents).await {
+        self.begin_subscribe()?;
+        match self
+            .request_raw(ClientBody::SubscribeAppEvents, false)
+            .await
+        {
             Ok(ServerMessage::Ok { .. }) => {
                 let rx = self.inner.app_event_rx.lock().await.take().ok_or_else(|| {
                     io::Error::new(io::ErrorKind::AlreadyExists, "already subscribed")
@@ -1425,10 +1475,39 @@ impl PipeClient {
         }
     }
 
+    fn begin_subscribe(&self) -> io::Result<()> {
+        let mut pending = self.inner.pending.lock().unwrap();
+        if self.inner.subscribed.swap(true, Ordering::SeqCst) {
+            return Err(io::Error::new(
+                io::ErrorKind::AlreadyExists,
+                "connection is already subscribed",
+            ));
+        }
+        pending.clear();
+        Ok(())
+    }
+
     async fn request(&self, body: ClientBody) -> io::Result<ServerMessage> {
+        self.request_raw(body, true).await
+    }
+
+    async fn request_raw(
+        &self,
+        body: ClientBody,
+        reject_if_subscribed: bool,
+    ) -> io::Result<ServerMessage> {
+        if reject_if_subscribed && self.inner.subscribed.load(Ordering::SeqCst) {
+            return Err(subscribed_connection_error());
+        }
         let id = self.inner.next_id.fetch_add(1, Ordering::Relaxed);
         let (tx, rx) = oneshot::channel();
-        self.inner.pending.lock().unwrap().insert(id, tx);
+        {
+            let mut pending = self.inner.pending.lock().unwrap();
+            if reject_if_subscribed && self.inner.subscribed.load(Ordering::SeqCst) {
+                return Err(subscribed_connection_error());
+            }
+            pending.insert(id, tx);
+        }
         let mut guard = PendingGuard {
             id,
             pending: &self.inner.pending,
@@ -1449,15 +1528,13 @@ impl PipeClient {
         }
 
         let reply = rx.await.map_err(|_| {
-            self.inner
-                .read_error
-                .lock()
-                .unwrap()
-                .as_deref()
-                .map_or_else(
-                    || io::Error::from(io::ErrorKind::UnexpectedEof),
-                    invalid_data,
-                )
+            if let Some(msg) = self.inner.read_error.lock().unwrap().as_deref() {
+                invalid_data(msg)
+            } else if reject_if_subscribed && self.inner.subscribed.load(Ordering::SeqCst) {
+                subscribed_connection_error()
+            } else {
+                io::Error::from(io::ErrorKind::UnexpectedEof)
+            }
         });
         guard.armed = false;
         reply
