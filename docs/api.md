@@ -320,6 +320,13 @@ over a local stream transport (`zerorgb-pipe`) rather than HTTP:
 - **Multiplexed by `id`:** every `ClientMessage` carries `{ "id": <u64>, "body": ... }`. The
   server executes requests concurrently (`spawn` / `spawn_blocking`) and returns replies through a
   single writer task, echoing `id` so slow calls never block fast queries on the same connection.
+- **Separate request and event connections:** `subscribe` and `subscribe_app_events` switch a
+  connection into stream-only mode (the server ignores further client input on that stream).
+  Clients such as `zerorgb-app` must open one connection for `call` / `query` / `execute` /
+  `shutdown` requests and a second connection for `subscribe_app_events` (calling requests on a
+  subscribed `PipeClient` or its clones fails immediately instead of waiting). On the client,
+  subscription buffers are capped (`CLIENT_EVENT_BUFFER_CAP = 1024`), dropping excess events with
+  a `tracing::warn` counter when a consumer falls behind.
 
 ### Handshake (`WIRE_VERSION = 2`)
 
