@@ -54,11 +54,14 @@ impl ControlPlane for FakeCp {
 }
 
 fn unique_pipe() -> String {
+    // Parallel tests can read the same clock value, so add a per-process counter.
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let seq = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
         .as_nanos();
-    let name = format!("zerorgb-test-{}-{nanos}", std::process::id());
+    let name = format!("zerorgb-test-{}-{nanos}-{seq}", std::process::id());
     if cfg!(windows) {
         format!(r"\\.\pipe\{name}")
     } else {
