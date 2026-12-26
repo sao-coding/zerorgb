@@ -31,8 +31,9 @@ pub mod html_sidecar;
 mod platform;
 mod screen;
 pub use display::{
-    build_html_context, default_widgets_dir, html_overlays, load_widget_pkg, preview_live_jpeg,
-    preview_live_png,
+    build_html_context, default_widgets_dir, html_overlays, html_overlays_in, load_widget_pkg,
+    load_widget_pkg_in, preview_live_jpeg, preview_live_jpeg_in, preview_live_png,
+    preview_live_png_in,
 };
 pub use html_sidecar::{html_sidecar, HtmlEngineStatus, SidecarError};
 pub mod sensors;
@@ -80,12 +81,23 @@ const REPLAN_DEBOUNCE: Duration = Duration::from_secs(2);
 const REPLAN_RETRY: Duration = Duration::from_secs(30);
 const EVENT_CAPACITY: usize = 256;
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct RuntimeConfig {
     /// Searched in order; later dirs override plugins with the same id.
     pub plugin_dirs: Vec<PathBuf>,
     /// Persisted user layer (JSON).
     pub state_path: PathBuf,
+    /// Directory where transcoded H.264 backgrounds are cached (`<cache_dir>/h264`).
+    /// When `None`, derived from `state_path`'s parent directory.
+    pub cache_dir: Option<PathBuf>,
+    /// Directory where installed/custom HTML widgets live.
+    pub widgets_dir: Option<PathBuf>,
+    /// Directory for downloaded helper binaries such as `zerorgb-html-renderer`.
+    pub bin_dir: Option<PathBuf>,
+    /// Optional debug frame-dump directory (`<config_dir>/dump-frames`).
+    pub dump_frames_dir: Option<PathBuf>,
+    /// Path to Wayland ScreenCast portal restore tokens (`screencast.json`).
+    pub screencast_tokens_path: Option<PathBuf>,
     /// Enumerate real HID devices via hidapi.
     pub enable_hidapi: bool,
     /// Enumerate real USB devices via nusb (needed by plugins with the `usb` permission).
@@ -105,6 +117,9 @@ pub struct RuntimeConfig {
 impl RuntimeConfig {
     /// Directory where transcoded H.264 backgrounds are cached on disk.
     pub fn h264_cache_dir(&self) -> PathBuf {
+        if let Some(dir) = &self.cache_dir {
+            return dir.join("h264");
+        }
         self.state_path
             .parent()
             .filter(|p| !p.as_os_str().is_empty())
@@ -112,23 +127,10 @@ impl RuntimeConfig {
             .join("cache")
             .join("h264")
     }
-    /// `%APPDATA%\zerorgb\{plugins, state.json}`; virtual demo enabled if env `ZERORGB_DEMO=1`.
-    ///
-    /// Plugin dirs: `<exe dir>/plugins`, `%APPDATA%\zerorgb\plugins`, then each entry of the
-    /// env var `ZERORGB_PLUGIN_DIRS` (development; separated like `PATH`).
-    pub fn from_env() -> Self {
-        let data_dir = directories::BaseDirs::new().map_or_else(
-            || PathBuf::from("zerorgb-data"),
-            |b| b.config_dir().join("zerorgb"),
-        );
-        let mut plugin_dirs = Vec::new();
-        if let Some(exe_dir) = std::env::current_exe()
-            .ok()
-            .and_then(|p| p.parent().map(PathBuf::from))
-        {
-            plugin_dirs.push(exe_dir.join("plugins"));
-        }
-        plugin_dirs.push(data_dir.join("plugins"));
+
+    /// Build a [`RuntimeConfig`] from [`zerorgb_core::AppPaths`] without `<exe_dir>/plugins`.
+    pub fn from_paths(paths: &zerorgb_core::AppPaths) -> Self {
+        let mut plugin_dirs = vec![paths.plugins_dir.clone()];
         if let Some(extra) = std::env::var_os("ZERORGB_PLUGIN_DIRS") {
             plugin_dirs.extend(
                 std::env::split_paths(&extra)
@@ -138,7 +140,12 @@ impl RuntimeConfig {
         }
         Self {
             plugin_dirs,
-            state_path: data_dir.join("state.json"),
+            state_path: paths.state_file(),
+            cache_dir: Some(paths.cache_dir.clone()),
+            widgets_dir: Some(paths.widgets_dir.clone()),
+            bin_dir: Some(paths.bin_dir.clone()),
+            dump_frames_dir: Some(paths.dump_frames_dir.clone()),
+            screencast_tokens_path: Some(paths.screencast_tokens_file()),
             enable_hidapi: true,
             enable_usb: true,
             enable_gpu_i2c: std::env::var("ZERORGB_GPU_I2C").map_or(true, |v| v != "0"),
@@ -146,6 +153,26 @@ impl RuntimeConfig {
             enable_smbus_ram: std::env::var("ZERORGB_SMBUS_RAM").map_or(true, |v| v != "0"),
             enable_virtual_demo: std::env::var("ZERORGB_DEMO").is_ok_and(|v| v == "1"),
         }
+    }
+
+    /// Prepend `<exe_dir>/plugins` before the configured plugin directories (used by desktop).
+    #[must_use]
+    pub fn with_exe_plugins_dir(mut self) -> Self {
+        if let Some(exe_dir) = std::env::current_exe()
+            .ok()
+            .and_then(|p| p.parent().map(PathBuf::from))
+        {
+            self.plugin_dirs.insert(0, exe_dir.join("plugins"));
+        }
+        self
+    }
+
+    /// `%APPDATA%\zerorgb\{plugins, state.json}`; virtual demo enabled if env `ZERORGB_DEMO=1`.
+    ///
+    /// Plugin dirs: `<exe dir>/plugins`, `%APPDATA%\zerorgb\plugins`, then each entry of the
+    /// env var `ZERORGB_PLUGIN_DIRS` (development; separated like `PATH`).
+    pub fn from_env() -> Self {
+        Self::from_paths(&zerorgb_core::AppPaths::default_for_user()).with_exe_plugins_dir()
     }
 }
 
@@ -555,9 +582,13 @@ impl Runtime {
         loader: Option<PluginLoader>,
         sensor_sources: Vec<Box<dyn zerorgb_core::sensor::SensorSource>>,
     ) -> anyhow::Result<Arc<Runtime>> {
+        if let Some(bin_dir) = &config.bin_dir {
+            html_sidecar::html_sidecar().configure_bin_dir(bin_dir.clone());
+        }
         let user = state::load(&config.state_path);
         let (mgr_tx, mgr_rx) = crossbeam_channel::unbounded();
         let (events, _) = broadcast::channel(EVENT_CAPACITY);
+        let signals = audio::default_hub_with(config.screencast_tokens_path.clone());
         let inner = Arc::new(Inner {
             config,
             hid_backends,
@@ -581,7 +612,7 @@ impl Runtime {
                 sensor_sources,
                 sensors::DEFAULT_POLL_INTERVAL,
             )),
-            signals: audio::default_hub(),
+            signals,
             effects: worker::EffectProviders::default(),
         });
         if inner.loader.is_some() {
@@ -2175,6 +2206,8 @@ impl Manager {
             signals: inner.signals.clone(),
             effects: Arc::clone(&inner.effects),
             h264_cache_dir: inner.config.h264_cache_dir(),
+            widgets_dir: inner.config.widgets_dir.clone(),
+            dump_frames_dir: inner.config.dump_frames_dir.clone(),
         };
         let generation = ctx.generation;
         let id = &info.id;

@@ -37,20 +37,16 @@ pub struct SavedCanvasSummary {
     pub thumbnail_data_url: Option<String>,
 }
 
-fn canvases_dir() -> Result<PathBuf, ApiError> {
-    let base = system::config_dir()
-        .ok_or_else(|| ApiError::new(ErrorCode::Internal, "config directory unavailable"))?;
-    Ok(base.join("canvases"))
+fn canvases_dir() -> PathBuf {
+    system::app_paths().canvases_dir
 }
 
-pub(crate) fn designs_dir() -> Result<PathBuf, ApiError> {
-    let base = system::config_dir()
-        .ok_or_else(|| ApiError::new(ErrorCode::Internal, "config directory unavailable"))?;
-    Ok(base.join("designs"))
+pub(crate) fn designs_dir() -> PathBuf {
+    system::app_paths().designs_dir
 }
 
-fn canvases_assets_dir() -> Result<PathBuf, ApiError> {
-    Ok(canvases_dir()?.join("assets"))
+fn canvases_assets_dir() -> PathBuf {
+    canvases_dir().join("assets")
 }
 
 fn sanitize_asset_filename(src: &Path) -> String {
@@ -97,7 +93,7 @@ pub(crate) fn resolve_canvas_asset_path_in(raw: &str, base_dir: &Path) -> Option
 }
 
 pub(crate) fn resolve_canvas_asset_path(raw: &str) -> Option<PathBuf> {
-    let dir = canvases_dir().ok()?;
+    let dir = canvases_dir();
     resolve_canvas_asset_path_in(raw, &dir)
 }
 
@@ -204,7 +200,7 @@ fn import_canvas_asset_into(src_raw: &str, base_dir: &Path) -> Result<String, Ap
 #[tauri::command]
 pub async fn import_canvas_asset(source: String) -> Result<String, ApiError> {
     tauri::async_runtime::spawn_blocking(move || {
-        let dir = canvases_dir()?;
+        let dir = canvases_dir();
         import_canvas_asset_into(&source, &dir)
     })
     .await
@@ -458,9 +454,11 @@ fn render_design_with(
         params.needs_second().then_some(42),
         params.needs_date().then_some(20261218),
     );
-    let overlays = zerorgb_runtime::html_overlays(&design.layers, |screen, p| {
-        super::html_widgets::sample_context(None, screen, p)
-    });
+    let widgets_dir = system::app_paths().widgets_dir;
+    let overlays =
+        zerorgb_runtime::html_overlays_in(Some(&widgets_dir), &design.layers, |screen, p| {
+            super::html_widgets::sample_context(None, screen, p)
+        });
     encode(&info, &params, &key, &overlays)
         .map_err(|e| ApiError::from(zerorgb_core::Error::from(e)))
 }
@@ -500,7 +498,7 @@ fn read_summary(dir: &std::path::Path, id: &str) -> Result<SavedCanvasSummary, A
 #[tauri::command]
 pub async fn list_canvases() -> Result<Vec<SavedCanvasSummary>, ApiError> {
     tauri::async_runtime::spawn_blocking(move || {
-        let dir = canvases_dir()?;
+        let dir = canvases_dir();
         if !dir.exists() {
             return Ok(Vec::new());
         }
@@ -528,10 +526,10 @@ pub async fn list_canvases() -> Result<Vec<SavedCanvasSummary>, ApiError> {
 pub async fn save_canvas(mut design: SavedCanvasDesign) -> Result<SavedCanvasSummary, ApiError> {
     validate_id(&design.id)?;
     tauri::async_runtime::spawn_blocking(move || {
-        let dir = canvases_dir()?;
+        let dir = canvases_dir();
         std::fs::create_dir_all(&dir)
             .map_err(|e| ApiError::new(ErrorCode::Internal, e.to_string()))?;
-        let assets_dir = canvases_assets_dir()?.join(&design.id);
+        let assets_dir = canvases_assets_dir().join(&design.id);
         persist_design_assets(&mut design, &assets_dir);
         let png = render_thumbnail_png(&design, None)?;
         let json = serde_json::to_string_pretty(&design)
@@ -560,7 +558,7 @@ pub async fn rename_canvas(id: String, name: String) -> Result<SavedCanvasSummar
         ));
     }
     tauri::async_runtime::spawn_blocking(move || {
-        let dir = canvases_dir()?;
+        let dir = canvases_dir();
         let mut sum = read_summary(&dir, &id)?;
         sum.design.name = trimmed;
         let json = serde_json::to_string_pretty(&sum.design)
@@ -583,14 +581,14 @@ pub async fn duplicate_canvas(
     validate_id(&id)?;
     validate_id(&new_id)?;
     tauri::async_runtime::spawn_blocking(move || {
-        let dir = canvases_dir()?;
+        let dir = canvases_dir();
         let orig = read_summary(&dir, &id)?;
         let mut copy = orig.design;
         copy.id = new_id.clone();
         copy.name = new_name;
         copy.updated_at = updated_at;
-        let old_assets = canvases_assets_dir()?.join(&id);
-        let new_assets = canvases_assets_dir()?.join(&new_id);
+        let old_assets = canvases_assets_dir().join(&id);
+        let new_assets = canvases_assets_dir().join(&new_id);
         if old_assets.is_dir() {
             let _ = copy_dir_recursive(&old_assets, &new_assets);
             let rewrite = |p: &mut String| {
@@ -628,13 +626,12 @@ pub async fn duplicate_canvas(
 pub async fn delete_canvas(id: String) -> Result<(), ApiError> {
     validate_id(&id)?;
     tauri::async_runtime::spawn_blocking(move || {
-        let dir = canvases_dir()?;
+        let dir = canvases_dir();
         let _ = std::fs::remove_file(dir.join(format!("{id}.json")));
         let _ = std::fs::remove_file(dir.join(format!("{id}.png")));
         let _ = std::fs::remove_file(dir.join(format!("{id}.jpg")));
-        if let Ok(assets_dir) = canvases_assets_dir() {
-            let _ = std::fs::remove_dir_all(assets_dir.join(&id));
-        }
+        let assets_dir = canvases_assets_dir();
+        let _ = std::fs::remove_dir_all(assets_dir.join(&id));
         Ok(())
     })
     .await
@@ -649,7 +646,7 @@ pub async fn apply_canvas_to_screen(
     id: String,
 ) -> Result<(), ApiError> {
     validate_id(&id)?;
-    let dir = canvases_dir()?;
+    let dir = canvases_dir();
     let sum = read_summary(&dir, &id)?;
     let design = resolve_saved_design_assets(&sum.design);
     let runtime = state.runtime()?;
@@ -768,7 +765,7 @@ fn export_saved_design_to_zip(
 pub async fn export_canvas_zip(id: String, zip_path: String) -> Result<(), ApiError> {
     validate_id(&id)?;
     tauri::async_runtime::spawn_blocking(move || {
-        let dir = canvases_dir()?;
+        let dir = canvases_dir();
         let sum = read_summary(&dir, &id)?;
         export_saved_design_to_zip(sum.design, std::path::Path::new(&zip_path))
     })
@@ -956,19 +953,18 @@ fn resolve_design_paths(val: &mut serde_json::Value, dir: &std::path::Path) {
 #[tauri::command]
 pub fn list_design_templates() -> Vec<serde_json::Value> {
     let mut list: Vec<serde_json::Value> = Vec::new();
-    if let Ok(root) = designs_dir() {
-        if let Ok(entries) = std::fs::read_dir(&root) {
-            for entry in entries.flatten() {
-                let dir = entry.path();
-                let json_path = dir.join("design.json");
-                if !json_path.is_file() {
-                    continue;
-                }
-                if let Ok(raw) = std::fs::read_to_string(&json_path) {
-                    if let Ok(mut val) = serde_json::from_str::<serde_json::Value>(&raw) {
-                        resolve_design_paths(&mut val, &dir);
-                        list.push(val);
-                    }
+    let root = designs_dir();
+    if let Ok(entries) = std::fs::read_dir(&root) {
+        for entry in entries.flatten() {
+            let dir = entry.path();
+            let json_path = dir.join("design.json");
+            if !json_path.is_file() {
+                continue;
+            }
+            if let Ok(raw) = std::fs::read_to_string(&json_path) {
+                if let Ok(mut val) = serde_json::from_str::<serde_json::Value>(&raw) {
+                    resolve_design_paths(&mut val, &dir);
+                    list.push(val);
                 }
             }
         }
@@ -995,8 +991,8 @@ pub async fn import_design_zip(
     store: State<'_, super::store::StoreState>,
     zip_path: String,
 ) -> Result<zerorgb_html::ImportedDesign, ApiError> {
-    let d_root = designs_dir()?;
-    let w_root = super::html_widgets::widgets_dir()?;
+    let d_root = designs_dir();
+    let w_root = super::html_widgets::widgets_dir();
     let path = PathBuf::from(zip_path);
     let store = store.0.clone();
     tauri::async_runtime::spawn_blocking(move || {
@@ -1032,8 +1028,8 @@ pub async fn import_package_zip(
     store: State<'_, super::store::StoreState>,
     zip_path: String,
 ) -> Result<ImportedPackageSummary, ApiError> {
-    let d_root = designs_dir()?;
-    let w_root = super::html_widgets::widgets_dir()?;
+    let d_root = designs_dir();
+    let w_root = super::html_widgets::widgets_dir();
     let path = PathBuf::from(zip_path);
     let store = store.0.clone();
     tauri::async_runtime::spawn_blocking(move || {
@@ -1230,9 +1226,8 @@ pub async fn list_local_designs(
                 .map(|m| m.widget_deps())
                 .unwrap_or_default();
             // Prefer disk preview.png if present, else render thumbnail.
-            let disk_preview = designs_dir()
-                .ok()
-                .map(|d| d.join(&id).join("preview.png"))
+            let design_dir = designs_dir().join(&id);
+            let disk_preview = Some(design_dir.join("preview.png"))
                 .filter(|p| p.is_file())
                 .and_then(|p| std::fs::read(p).ok())
                 .map(|b| {
@@ -1241,11 +1236,8 @@ pub async fn list_local_designs(
                         base64::engine::general_purpose::STANDARD.encode(b)
                     )
                 });
-            if let Ok(d) = designs_dir() {
-                let dir = d.join(&id);
-                if dir.is_dir() {
-                    resolve_design_paths(&mut val, &dir);
-                }
+            if design_dir.is_dir() {
+                resolve_design_paths(&mut val, &design_dir);
             }
             let thumbnail_data_url = disk_preview.or_else(|| render_design_package_thumbnail(&val));
             out.push(LocalDesignSummary {

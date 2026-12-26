@@ -102,6 +102,7 @@ pub async fn display_preview(
             .with_param("display", display)
         })?;
     let sensors = std::sync::Arc::clone(runtime.sensors());
+    let widgets_dir = runtime.config().widgets_dir.clone();
     let mut mode = mode;
     if let Some(m) = mode.as_mut() {
         super::canvases::resolve_mode_asset_paths(m);
@@ -113,9 +114,14 @@ pub async fn display_preview(
                 DisplayMode::Gauge { .. } | DisplayMode::Panel { .. } | DisplayMode::Canvas { .. }
             )
         }) {
-            if let Some(png) =
-                zerorgb_runtime::preview_live_png(&sensors, &info, mode, rotation, max_edge)?
-            {
+            if let Some(png) = zerorgb_runtime::preview_live_png_in(
+                &sensors,
+                &info,
+                mode,
+                rotation,
+                max_edge,
+                widgets_dir.as_deref(),
+            )? {
                 return Ok(png);
             }
         }

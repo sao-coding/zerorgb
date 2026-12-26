@@ -553,6 +553,10 @@ fn setup(pubkey: &str) -> (tempfile::TempDir, Store, Net) {
     let net = Net::default();
     let cfg = StoreConfig {
         data_dir: dir.path().to_path_buf(),
+        store_dir: dir.path().join("store"),
+        plugins_dir: dir.path().join("plugins"),
+        widgets_dir: dir.path().join("widgets"),
+        designs_dir: dir.path().join("designs"),
         exe_plugins_dir: Some(dir.path().join("exe/plugins")),
         pubkey: pubkey.to_owned(),
         app_version: "0.1.0".into(),

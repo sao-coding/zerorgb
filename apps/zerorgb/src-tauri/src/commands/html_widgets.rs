@@ -51,15 +51,8 @@ pub struct HtmlPreviewResult {
     pub engine_missing: bool,
 }
 
-pub(crate) fn widgets_dir() -> Result<PathBuf, ApiError> {
-    let base = system::config_dir().ok_or_else(|| {
-        ApiError::with_key(
-            ErrorCode::Internal,
-            "errors.html.configUnavailable",
-            "config directory unavailable",
-        )
-    })?;
-    Ok(base.join("widgets"))
+pub(crate) fn widgets_dir() -> PathBuf {
+    system::app_paths().widgets_dir
 }
 
 fn map_html_err(err: HtmlError) -> ApiError {
@@ -163,7 +156,7 @@ pub(crate) fn sample_context(
 pub(crate) fn find_widget(id: &str) -> Result<(WidgetPackage, bool, bool), ApiError> {
     validate_widget_id(id).map_err(map_html_err)?;
     let built_in = load_example_widget(id).is_some();
-    let dir = widgets_dir()?.join(id);
+    let dir = widgets_dir().join(id);
     if dir.join("widget.html").is_file() {
         return Ok((load_widget(&dir).map_err(map_html_err)?, built_in, true));
     }
@@ -190,7 +183,7 @@ pub async fn list_html_widgets(
     state: State<'_, AppState>,
     store: State<'_, super::store::StoreState>,
 ) -> Result<Vec<HtmlWidgetSummary>, ApiError> {
-    let dir = widgets_dir()?;
+    let dir = widgets_dir();
     let rt = state.runtime.clone();
     let store = store.0.clone();
     tauri::async_runtime::spawn_blocking(move || {
@@ -292,7 +285,7 @@ pub async fn save_html_widget(
     html: String,
     css: String,
 ) -> Result<Vec<Diagnostic>, ApiError> {
-    let dir = widgets_dir()?.join(&manifest.id);
+    let dir = widgets_dir().join(&manifest.id);
     save_widget(&dir, &manifest, &html, &css).map_err(map_html_err)?;
     let _ = store.0.mark_widget_local(&manifest.id);
 
@@ -340,7 +333,7 @@ pub async fn create_html_widget(
     example_id: Option<String>,
 ) -> Result<WidgetManifest, ApiError> {
     validate_widget_id(&id).map_err(map_html_err)?;
-    let dest = widgets_dir()?.join(&id);
+    let dest = widgets_dir().join(&id);
     if dest.exists() {
         return Err(ApiError::with_key(
             ErrorCode::InvalidArgument,
@@ -371,7 +364,7 @@ pub async fn import_html_widget(
     store: State<'_, super::store::StoreState>,
     zip_path: String,
 ) -> Result<WidgetManifest, ApiError> {
-    let root = widgets_dir()?;
+    let root = widgets_dir();
     let path = PathBuf::from(zip_path);
     let store = store.0.clone();
     tauri::async_runtime::spawn_blocking(move || {
@@ -398,7 +391,7 @@ pub async fn export_html_widget(id: String, zip_path: String) -> Result<(), ApiE
 #[tauri::command]
 pub async fn delete_html_widget(id: String) -> Result<(), ApiError> {
     validate_widget_id(&id).map_err(map_html_err)?;
-    let dir = widgets_dir()?.join(&id);
+    let dir = widgets_dir().join(&id);
     if !dir.exists() {
         return Err(ApiError::with_key(
             ErrorCode::NotFound,
@@ -425,7 +418,7 @@ pub async fn preview_html(
     round: bool,
     time_ms: Option<u64>,
 ) -> Result<HtmlPreviewResult, ApiError> {
-    let dir = widgets_dir()?;
+    let dir = widgets_dir();
     let pkg = if let (Some(h), c, Some(m)) = (html, css, manifest) {
         let widget_dir = dir.join(&m.id);
         WidgetPackage {
@@ -549,22 +542,16 @@ fn dir_is_writable(dir: &std::path::Path) -> bool {
     }
 }
 
-fn pick_engine_install_path() -> Result<PathBuf, ApiError> {
+fn pick_engine_install_path() -> PathBuf {
     if let Some(sibling) = zerorgb_runtime::html_sidecar::sibling_engine_path() {
         if let Some(parent) = sibling.parent() {
             if (crate::platform::is_portable() || sibling.is_file()) && dir_is_writable(parent) {
-                return Ok(sibling);
+                return sibling;
             }
         }
     }
-    let dir = zerorgb_runtime::html_sidecar::local_engine_dir().ok_or_else(|| {
-        ApiError::with_key(
-            ErrorCode::Internal,
-            "errors.html.configUnavailable",
-            "local data directory unavailable",
-        )
-    })?;
-    Ok(dir.join(zerorgb_runtime::html_sidecar::RENDERER_EXE_NAME))
+    let dir = system::app_paths().bin_dir;
+    dir.join(zerorgb_runtime::html_sidecar::RENDERER_EXE_NAME)
 }
 
 #[tauri::command]
@@ -669,7 +656,7 @@ pub async fn html_engine_download(app: AppHandle) -> Result<HtmlEngineStatus, Ap
                 )
             })?;
 
-        let target = pick_engine_install_path()?;
+        let target = pick_engine_install_path();
         html_sidecar().shutdown();
         zerorgb_store::write_atomic(&target, &exe_bytes).map_err(|e| {
             ApiError::with_key(

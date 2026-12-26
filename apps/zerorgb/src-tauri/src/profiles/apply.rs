@@ -398,6 +398,7 @@ mod tests {
             enable_smbus_ram: false,
             enable_serial: false,
             enable_virtual_demo: false,
+            ..Default::default()
         };
         let backend: Arc<dyn HidBackend> = Arc::new(FakeHidBackend {
             devices: vec![aura_hid_descriptor()],
@@ -945,6 +946,7 @@ mod tests {
                 enable_smbus_ram: false,
                 enable_serial: false,
                 enable_virtual_demo: false,
+                ..Default::default()
             },
             vec![Arc::new(DynamicHidBackend {
                 devices: Arc::clone(&hid_devices),

@@ -2,25 +2,20 @@
 
 use crate::error::{internal_key, Result};
 
-fn dir() -> Result<std::path::PathBuf> {
-    crate::system::log_dir().ok_or_else(|| {
-        internal_key(
-            "errors.settings.logDirUnavailable",
-            "cannot resolve the log directory",
-        )
-    })
+fn dir() -> std::path::PathBuf {
+    crate::system::app_paths().log_dir
 }
 
 /// Absolute path of the log directory (`%APPDATA%\zerorgb\logs`).
 #[tauri::command]
-pub fn log_dir() -> Result<String> {
-    Ok(dir()?.display().to_string())
+pub fn log_dir() -> String {
+    dir().display().to_string()
 }
 
 /// Open the log directory in the system file manager (created first if missing).
 #[tauri::command]
 pub fn open_log_dir() -> Result<()> {
-    let dir = dir()?;
+    let dir = dir();
     std::fs::create_dir_all(&dir).map_err(|e| {
         internal_key(
             "errors.settings.createDirFailed",

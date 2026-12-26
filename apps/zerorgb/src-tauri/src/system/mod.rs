@@ -335,14 +335,9 @@ pub fn build_tray(app: &tauri::App, locale: Option<&str>) -> tauri::Result<()> {
     Ok(())
 }
 
-/// App config dir: `%APPDATA%\zerorgb`, `~/.config/zerorgb` on Linux.
-pub fn config_dir() -> Option<std::path::PathBuf> {
-    Some(directories::BaseDirs::new()?.config_dir().join("zerorgb"))
-}
-
-/// Log dir: `%APPDATA%\zerorgb\logs`.
-pub fn log_dir() -> Option<std::path::PathBuf> {
-    Some(config_dir()?.join("logs"))
+/// Single source of truth for desktop user paths.
+pub fn app_paths() -> zerorgb_core::AppPaths {
+    zerorgb_core::AppPaths::default_for_user()
 }
 
 /// Default log filter: info for every zerorgb crate (EnvFilter targets are module-path prefixes,
@@ -358,7 +353,7 @@ zerorgb_app=info,zerorgb_lib=info,zbus=error";
 /// Filter with `RUST_LOG`; default is info for zerorgb crates and plugins, warn otherwise.
 pub fn init_logging() -> Option<tracing_appender::non_blocking::WorkerGuard> {
     use tracing_subscriber::{fmt, prelude::*, EnvFilter};
-    let dir = log_dir()?;
+    let dir = app_paths().log_dir;
     // tracing-appender prunes old files at build time and prints an error if the dir is missing.
     std::fs::create_dir_all(&dir).ok()?;
     let appender = tracing_appender::rolling::Builder::new()

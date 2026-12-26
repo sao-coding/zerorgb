@@ -29,7 +29,6 @@ tracing.workspace = true
 parking_lot.workspace = true
 libloading.workspace = true
 crossbeam-channel.workspace = true
-directories.workspace = true
 tokio = { workspace = true, features = ["sync"] }
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 

@@ -20,7 +20,13 @@ pub fn list_displays() -> Vec<zerorgb_api::DisplayOption> {
     platform::list_displays()
 }
 
-/// Registers the source for `SignalKind::ScreenGrid`.
-pub fn register(sources: &mut Vec<(SignalKind, Box<dyn SignalSource>)>) {
-    sources.push((SignalKind::ScreenGrid, Box::new(platform::Capture)));
+/// Registers the source for `SignalKind::ScreenGrid` with an optional screencast token path.
+pub fn register(
+    sources: &mut Vec<(SignalKind, Box<dyn SignalSource>)>,
+    screencast_tokens_path: Option<std::path::PathBuf>,
+) {
+    sources.push((
+        SignalKind::ScreenGrid,
+        Box::new(platform::capture(screencast_tokens_path)),
+    ));
 }

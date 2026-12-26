@@ -422,6 +422,7 @@ fn start_usb(tag: &str, with_rx: bool) -> UsbHarness {
         enable_smbus_ram: false,
         enable_serial: false,
         enable_virtual_demo: false,
+        ..Default::default()
     };
     let rt = Runtime::start_with(
         config,
@@ -503,6 +504,7 @@ fn start_full(
         enable_smbus_ram: false,
         enable_serial: false,
         enable_virtual_demo: false,
+        ..Default::default()
     };
     let rt = Runtime::start_with(
         config,
@@ -1806,6 +1808,7 @@ fn demo_plugin_settings_and_displays_end_to_end() {
         enable_smbus_ram: false,
         enable_serial: false,
         enable_virtual_demo: false,
+        ..Default::default()
     };
     let rt = Runtime::start_with(
         config,
@@ -2079,6 +2082,7 @@ fn start_screens(tag: &str, screens: &[&str]) -> ScreensHarness {
         enable_smbus_ram: false,
         enable_serial: false,
         enable_virtual_demo: false,
+        ..Default::default()
     };
     let factory = ScreensFactory {
         creates: Arc::clone(&creates),
@@ -2625,6 +2629,7 @@ fn smbus_ram_driver_lifecycle_and_suspend_resume() {
         enable_smbus_ram: false,
         enable_serial: false,
         enable_virtual_demo: false,
+        ..Default::default()
     };
     let rt = Runtime::start_with_smbus(config, vec![backend as Arc<dyn SmbusBackend>]).unwrap();
     wait_until("ram device", Duration::from_secs(5), || {
@@ -2774,6 +2779,7 @@ fn fan_curve_bound_to_system_sensor_and_stale_fallback() {
         enable_smbus_ram: false,
         enable_serial: false,
         enable_virtual_demo: false,
+        ..Default::default()
     };
     let temp = Arc::new(Mutex::new(Some(75.0f32)));
     let rt = Runtime::start_with_sensors(
@@ -2885,6 +2891,7 @@ fn gauge_display_sends_frames_only_when_the_integer_changes() {
         enable_smbus_ram: false,
         enable_serial: false,
         enable_virtual_demo: false,
+        ..Default::default()
     };
     let temp = Arc::new(Mutex::new(Some(45.0f32)));
     let rt = Runtime::start_with_sensors(
@@ -3090,6 +3097,7 @@ fn panel_display_reads_several_sensors_and_resends_only_on_change() {
         enable_smbus_ram: false,
         enable_serial: false,
         enable_virtual_demo: false,
+        ..Default::default()
     };
     let values = Arc::new(Mutex::new((45.0f32, 20.0f32)));
     let rt = Runtime::start_with_sensors(
@@ -3365,6 +3373,7 @@ fn serial_port_is_probed_declined_and_removed_with_the_device() {
         enable_smbus_ram: false,
         enable_serial: false,
         enable_virtual_demo: false,
+        ..Default::default()
     };
     let rt = Runtime::start_with_serial(
         config,
@@ -3624,6 +3633,7 @@ mod two_layer_tests {
             enable_smbus_ram: false,
             enable_serial: false,
             enable_virtual_demo: false,
+            ..Default::default()
         };
         let rt = Runtime::start_with_sensors(
             config,
@@ -3941,6 +3951,7 @@ fn wanted_sensors_track_active_displays_html_widgets_and_fan_curves() {
         enable_smbus_ram: false,
         enable_serial: false,
         enable_virtual_demo: false,
+        ..Default::default()
     };
     let seen_wanted = Arc::new(Mutex::new(HashSet::new()));
     let rt = Runtime::start_with_sensors(

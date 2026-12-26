@@ -19,7 +19,7 @@ pub fn i18n_catalog(state: State<'_, AppState>) -> Catalog {
             .collect(),
         _ => vec![],
     };
-    let user = system::config_dir().map(|d| d.join("locales"));
+    let user = Some(system::app_paths().locales_dir);
     i18n::scan_catalog(user.as_deref(), &plugins)
 }
 

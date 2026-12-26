@@ -83,6 +83,10 @@ pub(crate) struct WorkerCtx {
     pub direct_cache: Arc<std::sync::RwLock<HashMap<String, Vec<Rgb>>>>,
     /// Disk cache directory for transcoded H.264 backgrounds.
     pub h264_cache_dir: PathBuf,
+    /// Directory where installed/custom HTML widgets live.
+    pub widgets_dir: Option<PathBuf>,
+    /// Optional debug frame-dump directory (`<config_dir>/dump-frames`).
+    pub dump_frames_dir: Option<PathBuf>,
 }
 
 struct BusyGuard<'a>(&'a AtomicBool);
@@ -210,7 +214,11 @@ pub(crate) fn run(mut ctx: WorkerCtx) {
             ctx.self_tx.clone(),
             ctx.events.clone(),
             Arc::clone(&ctx.sensors),
-            ctx.h264_cache_dir.clone(),
+            crate::display::DisplayPaths {
+                h264_cache: ctx.h264_cache_dir.clone(),
+                widgets: ctx.widgets_dir.clone(),
+                dump_frames: ctx.dump_frames_dir.clone(),
+            },
         )
     };
     let mut displays: HashMap<String, DisplayRun> = HashMap::new();
@@ -586,8 +594,13 @@ fn pump_displays(
             let sent_at = Instant::now();
             let result = guarded(|| ctx.driver.display_frame(screen, &frame));
             if result.is_ok() {
-                run.stats
-                    .record(screen, &ctx.info.id, frame.data.len(), sent_at.elapsed());
+                run.stats.record(
+                    screen,
+                    &ctx.info.id,
+                    frame.data.len(),
+                    sent_at.elapsed(),
+                    ctx.dump_frames_dir.as_deref(),
+                );
             }
             if run
                 .spec
@@ -722,8 +735,13 @@ fn pump_displays(
                         .max(1);
                     let gap = Duration::from_secs_f64(1.0 / f64::from(cap_fps));
                     run.next_overlay_at = Some(Instant::now() + gap);
-                    run.stats
-                        .record(screen, &ctx.info.id, png.len(), sent_at.elapsed());
+                    run.stats.record(
+                        screen,
+                        &ctx.info.id,
+                        png.len(),
+                        sent_at.elapsed(),
+                        ctx.dump_frames_dir.as_deref(),
+                    );
                 }
                 Err(Error::Disconnected) => return Err(Error::Disconnected),
                 Err(e) => {
@@ -1214,7 +1232,14 @@ impl SendStats {
         self.bg_fps = bg_fps;
     }
 
-    fn record(&mut self, screen: &str, device: &DeviceId, bytes: usize, took: Duration) {
+    fn record(
+        &mut self,
+        screen: &str,
+        device: &DeviceId,
+        bytes: usize,
+        took: Duration,
+        dump_frames_dir: Option<&std::path::Path>,
+    ) {
         let now = Instant::now();
         let since = *self.since.get_or_insert(now);
         self.frames += 1;
@@ -1223,7 +1248,7 @@ impl SendStats {
         self.max = self.max.max(took);
         let window = now.saturating_duration_since(since);
         if window >= SEND_STATS_WINDOW {
-            if !crate::display::diagnostics_enabled() {
+            if !crate::display::diagnostics_enabled_in(dump_frames_dir) {
                 *self = Self::default();
                 return;
             }

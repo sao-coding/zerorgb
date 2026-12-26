@@ -27,9 +27,14 @@ const RETRY: Duration = Duration::from_secs(1);
 
 /// Hub with every signal source this build supports.
 pub fn default_hub() -> SignalHub {
+    default_hub_with(None)
+}
+
+/// Hub with every signal source this build supports and an explicit screencast token path.
+pub fn default_hub_with(screencast_tokens_path: Option<std::path::PathBuf>) -> SignalHub {
     let mut sources: Vec<(SignalKind, Box<dyn SignalSource>)> =
         vec![(SignalKind::AudioSpectrum, Box::new(Loopback))];
-    crate::screen::register(&mut sources);
+    crate::screen::register(&mut sources, screencast_tokens_path);
     SignalHub::new(sources)
 }
 

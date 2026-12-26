@@ -19,13 +19,8 @@ pub struct AppSettings {
     pub recent_colors: Vec<String>,
 }
 
-fn dir() -> Result<std::path::PathBuf> {
-    crate::system::config_dir().ok_or_else(|| {
-        internal_key(
-            "errors.config.dirUnavailable",
-            "cannot resolve the config directory",
-        )
-    })
+fn dir() -> std::path::PathBuf {
+    crate::system::app_paths().config_dir
 }
 
 #[tauri::command]
@@ -52,14 +47,14 @@ pub fn update_app_settings(
 
 /// Absolute path of the config directory (`%APPDATA%\zerorgb`, holds `config.json`).
 #[tauri::command]
-pub fn config_dir_path() -> Result<String> {
-    Ok(dir()?.display().to_string())
+pub fn config_dir_path() -> String {
+    dir().display().to_string()
 }
 
 /// Open the config directory in the system file manager (created first if missing).
 #[tauri::command]
 pub fn open_config_dir() -> Result<()> {
-    let dir = dir()?;
+    let dir = dir();
     std::fs::create_dir_all(&dir).map_err(|e| {
         internal_key(
             "errors.settings.createDirFailed",

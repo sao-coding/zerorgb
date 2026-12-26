@@ -93,8 +93,8 @@ pub fn run() {
     }
     let minimized = std::env::args().any(|a| a == "--minimized");
 
-    let initial_profiles =
-        profiles::store::ProfileStore::load(system::config_dir().map(|d| d.join("config.json")));
+    let paths = system::app_paths();
+    let initial_profiles = profiles::store::ProfileStore::load(Some(paths.config_file()));
     let elevated = system::admin::is_elevated();
     tracing::info!(
         elevated,
@@ -238,7 +238,12 @@ pub fn run() {
         ])
         .manage(commands::app_settings::LaunchedMinimized(minimized))
         .setup(move |app| {
-            let (runtime, startup_error) = match Runtime::start(RuntimeConfig::from_env()) {
+            let exe_plugins_dir = std::env::current_exe()
+                .ok()
+                .and_then(|p| p.parent().map(|d| d.join("plugins")));
+            let (runtime, startup_error) = match Runtime::start(
+                RuntimeConfig::from_paths(&paths).with_exe_plugins_dir(),
+            ) {
                 Ok(rt) => (Some(rt), None),
                 Err(e) => {
                     tracing::error!("runtime failed to start: {e:#}");
@@ -246,9 +251,7 @@ pub fn run() {
                 }
             };
 
-            let profiles = profiles::store::ProfileStore::load(
-                system::config_dir().map(|d| d.join("config.json")),
-            );
+            let profiles = profiles::store::ProfileStore::load(Some(paths.config_file()));
             let (auto_rules, off_on_display_sleep) = profiles.auto_profile_config();
             let auto_profile = system::auto_profile::AutoProfileManager::new();
 
@@ -444,10 +447,12 @@ pub fn run() {
             let built_in_designs = commands::canvases::built_in_design_packages();
             app.manage(commands::store::StoreState(Arc::new(
                 zerorgb_store::Store::new(
-                    zerorgb_store::StoreConfig::from_env(
+                    zerorgb_store::StoreConfig::from_paths(
+                        &paths,
                         env!("CARGO_PKG_VERSION"),
                         zerorgb_plugin_host::HOST_API_VERSION,
                     )
+                    .with_exe_plugins_dir(exe_plugins_dir)
                     .with_built_ins(built_in_widgets, built_in_designs),
                 ),
             )));

@@ -42,9 +42,7 @@ fn user_file(tag: &str) -> Option<Value> {
     if !crate::i18n::valid_tag(tag) {
         return None;
     }
-    let path = super::config_dir()?
-        .join("locales")
-        .join(format!("{tag}.json"));
+    let path = super::app_paths().locales_dir.join(format!("{tag}.json"));
     serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()
 }
 
