@@ -173,6 +173,8 @@ struct DisplayRun {
     next_overlay_at: Option<Instant>,
     /// True if hardware layers were used on this screen (so switching away stops/clears them).
     layers_active: bool,
+    /// True once frames have been pushed for a non-Off mode so turning Off/None triggers VM GC.
+    needs_idle_gc: bool,
 }
 
 fn next_display_deadline(displays: &HashMap<String, DisplayRun>) -> Option<Instant> {
@@ -468,6 +470,10 @@ fn sync_displays(
                 let _ = guarded(|| ctx.driver.stop_display_h264(&d.id));
                 run.layers_active = false;
             }
+            if run.needs_idle_gc {
+                ctx.driver.display_idle(&d.id);
+                run.needs_idle_gc = false;
+            }
             run.pending_overlay = None;
             run.next_overlay_at = None;
             run.layers_fallback = false;
@@ -483,6 +489,9 @@ fn sync_displays(
             run.h264 = None;
             run.pending_overlay = None;
             run.next_overlay_at = None;
+            if !matches!(spec.mode, DisplayMode::Off) {
+                run.needs_idle_gc = true;
+            }
             engine.set(&d.id, Some(spec.clone()));
             run.spec = Some(spec);
         }
@@ -560,6 +569,13 @@ fn pump_displays(
 
     for (screen, slot) in engine.slots() {
         let run = runs.entry(screen.clone()).or_default();
+        if run.spec.is_none() {
+            let _ = slot.take();
+            if let Some(layer_slot) = engine.layer_slot(screen) {
+                layer_slot.clear();
+            }
+            continue;
+        }
         if let Some(frame) = slot.take() {
             if run.h264.take().is_some() || run.layers_active {
                 let _ = guarded(|| ctx.driver.stop_display_h264(screen));
@@ -572,6 +588,18 @@ fn pump_displays(
             if result.is_ok() {
                 run.stats
                     .record(screen, &ctx.info.id, frame.data.len(), sent_at.elapsed());
+            }
+            if run
+                .spec
+                .as_ref()
+                .is_some_and(|s| matches!(s.mode, DisplayMode::Off))
+            {
+                if run.needs_idle_gc {
+                    ctx.driver.display_idle(screen);
+                    run.needs_idle_gc = false;
+                }
+            } else {
+                run.needs_idle_gc = true;
             }
             match result {
                 Ok(()) => run.failing = false,

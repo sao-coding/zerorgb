@@ -791,6 +791,7 @@ impl Runner {
     ) -> Result<(), RenderError> {
         let Some(spec) = spec else {
             self.plays.remove(display);
+            self.plays.shrink_to_fit();
             if let Some(slot) = self.layer_slots.get(display) {
                 slot.clear();
             }
@@ -798,6 +799,7 @@ impl Runner {
                 *slot.frame.lock() = None;
             }
             self.drop_unused_gauges();
+            self.prune_html_frames();
             return Ok(());
         };
         if self.plays.get(display).is_some_and(|p| p.spec == spec) {
@@ -814,7 +816,9 @@ impl Runner {
             Err(e) => {
                 self.alert(display, e.to_string());
                 self.plays.remove(display);
+                self.plays.shrink_to_fit();
                 self.drop_unused_gauges();
+                self.prune_html_frames();
                 return Ok(());
             }
         }
@@ -830,7 +834,9 @@ impl Runner {
                 Err(e) => {
                     self.alert(display, e.to_string());
                     self.plays.remove(display);
+                    self.plays.shrink_to_fit();
                     self.drop_unused_gauges();
+                    self.prune_html_frames();
                     return Ok(());
                 }
             };
@@ -955,6 +961,7 @@ impl Runner {
                     },
                 );
                 self.drop_unused_gauges();
+                self.prune_html_frames();
                 Ok(())
             }
             Err(RenderError::Cancelled) => Err(RenderError::Cancelled),
@@ -1053,7 +1060,9 @@ impl Runner {
                 Err(e) => {
                     self.alert(display, e.to_string());
                     self.plays.remove(display);
+                    self.plays.shrink_to_fit();
                     self.drop_unused_gauges();
+                    self.prune_html_frames();
                     return false;
                 }
             }
@@ -1152,6 +1161,7 @@ impl Runner {
             },
         );
         self.drop_unused_gauges();
+        self.prune_html_frames();
         true
     }
 
@@ -1162,6 +1172,41 @@ impl Runner {
             .filter_map(|p| p.live.as_ref().map(|l| l.renderer.as_str()))
             .collect();
         self.gauges.retain(|k, _| used.contains(k.as_str()));
+        self.gauges.shrink_to_fit();
+    }
+
+    fn prune_html_frames(&mut self) {
+        let active_fps: std::collections::HashSet<u64> = self
+            .plays
+            .values()
+            .filter_map(|p| p.live.as_ref())
+            .flat_map(|l| l.canvas_html.iter().map(|c| c.fingerprint))
+            .collect();
+        if active_fps.is_empty() {
+            self.html_frames.clear();
+            self.html_frames.shrink_to_fit();
+        } else {
+            self.html_frames
+                .retain(|(fp, _), _| active_fps.contains(fp));
+            self.html_frames.shrink_to_fit();
+        }
+    }
+}
+
+impl Drop for Runner {
+    fn drop(&mut self) {
+        self.plays.clear();
+        self.plays.shrink_to_fit();
+        self.gauges.clear();
+        self.gauges.shrink_to_fit();
+        self.html_frames.clear();
+        self.html_frames.shrink_to_fit();
+        for slot in self.slots.values() {
+            *slot.frame.lock() = None;
+        }
+        for slot in self.layer_slots.values() {
+            slot.clear();
+        }
     }
 }
 
@@ -1526,5 +1571,88 @@ mod tests {
             GaugeKey::from_reading(r2),
             GaugeKey::from_reading(Some((42.0, SensorUnit::Percent)))
         );
+    }
+
+    fn test_runner() -> (
+        Runner,
+        Sender<EngineCmd>,
+        Receiver<EngineCmd>,
+        Receiver<WorkerCmd>,
+    ) {
+        let (tx, rx) = crossbeam_channel::unbounded();
+        let (notify, notify_rx) = crossbeam_channel::unbounded();
+        let (events, _) = broadcast::channel(16);
+        let sensors = Arc::new(SensorHub::start(vec![], Duration::from_secs(1)));
+        let info = DisplayInfo {
+            id: "lcd".into(),
+            name: "LCD".into(),
+            width: 48,
+            height: 48,
+            shape: Default::default(),
+            format: zerorgb_core::display::ImageFormat::Jpeg,
+            max_fps: 30,
+            max_bytes: None,
+            has_brightness: false,
+            keepalive_ms: None,
+            rotation_offset: 0,
+            layers: None,
+        };
+        let mut slots = HashMap::new();
+        slots.insert("lcd".into(), Arc::new(FrameSlot::default()));
+        let mut layer_slots = HashMap::new();
+        layer_slots.insert("lcd".into(), Arc::new(LayerSlot::default()));
+        let runner = Runner {
+            device: DeviceId::new("test", "1"),
+            infos: vec![info],
+            slots,
+            layer_slots,
+            notify,
+            events,
+            sensors,
+            h264_cache_dir: std::env::temp_dir(),
+            plays: HashMap::new(),
+            gauges: HashMap::new(),
+            html_frames: HashMap::new(),
+            html_epoch: Instant::now(),
+        };
+        (runner, tx, rx, notify_rx)
+    }
+
+    #[test]
+    fn html_frames_and_gauges_are_cleared_on_off_and_none() {
+        let (mut runner, _tx, rx, _notify_rx) = test_runner();
+        for i in 0..32u64 {
+            runner
+                .html_frames
+                .insert((1, i), Arc::new(zerorgb_html::RgbaImage::new(48, 48)));
+        }
+        assert_eq!(runner.html_frames.len(), 32);
+
+        // Switching to DisplayMode::Off clears and shrinks html_frames.
+        runner
+            .apply(
+                "lcd",
+                Some(Spec {
+                    mode: DisplayMode::Off,
+                    rotation: 0,
+                    hardware_layers: false,
+                }),
+                &rx,
+            )
+            .unwrap();
+        assert!(runner.html_frames.is_empty());
+        assert_eq!(runner.html_frames.capacity(), 0);
+
+        // Populate again and switch to None.
+        for i in 0..16u64 {
+            runner
+                .html_frames
+                .insert((2, i), Arc::new(zerorgb_html::RgbaImage::new(48, 48)));
+        }
+        runner.apply("lcd", None, &rx).unwrap();
+        assert!(runner.html_frames.is_empty());
+        assert_eq!(runner.html_frames.capacity(), 0);
+        assert!(runner.plays.is_empty());
+        assert_eq!(runner.plays.capacity(), 0);
     }
 }

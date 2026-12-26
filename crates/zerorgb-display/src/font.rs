@@ -5,22 +5,130 @@
 //! text falls back to the built-in vector font of [`crate::glyphs`].
 
 use crate::glyphs::{draw_text, text_units, GLYPH_H};
-use ab_glyph::{point, Font, FontVec, OutlinedGlyph, PxScale, ScaleFont};
+use ab_glyph::{point, Font, FontRef, OutlinedGlyph, PxScale, ScaleFont};
 use std::sync::OnceLock;
 use tiny_skia::{Color, Pixmap};
 use zerorgb_core::display::{FontFamily, TextAlign};
 
-struct Fonts {
-    bold: FontVec,
-    regular: FontVec,
-    condensed: Option<FontVec>,
-    mono_bold: Option<FontVec>,
-    mono_regular: Option<FontVec>,
-    serif_bold: Option<FontVec>,
-    serif_regular: Option<FontVec>,
-    cjk_bold: Option<FontVec>,
-    cjk_regular: Option<FontVec>,
+#[derive(Default)]
+struct FontCache {
+    bold: OnceLock<Option<FontRef<'static>>>,
+    regular: OnceLock<Option<FontRef<'static>>>,
+    condensed: OnceLock<Option<FontRef<'static>>>,
+    mono_bold: OnceLock<Option<FontRef<'static>>>,
+    mono_regular: OnceLock<Option<FontRef<'static>>>,
+    serif_bold: OnceLock<Option<FontRef<'static>>>,
+    serif_regular: OnceLock<Option<FontRef<'static>>>,
+    cjk_bold: OnceLock<Option<FontRef<'static>>>,
+    cjk_regular: OnceLock<Option<FontRef<'static>>>,
 }
+
+impl FontCache {
+    const fn new() -> Self {
+        Self {
+            bold: OnceLock::new(),
+            regular: OnceLock::new(),
+            condensed: OnceLock::new(),
+            mono_bold: OnceLock::new(),
+            mono_regular: OnceLock::new(),
+            serif_bold: OnceLock::new(),
+            serif_regular: OnceLock::new(),
+            cjk_bold: OnceLock::new(),
+            cjk_regular: OnceLock::new(),
+        }
+    }
+
+    fn sans_bold(&self) -> Option<&FontRef<'static>> {
+        self.bold
+            .get_or_init(|| {
+                load(BOLD)
+                    .or_else(|| load(REGULAR))
+                    .or_else(|| load_matching("sans-serif:bold"))
+            })
+            .as_ref()
+    }
+
+    fn sans_regular(&self) -> Option<&FontRef<'static>> {
+        self.regular
+            .get_or_init(|| {
+                load(REGULAR)
+                    .or_else(|| load(BOLD))
+                    .or_else(|| load_matching("sans-serif"))
+            })
+            .as_ref()
+    }
+
+    fn condensed(&self) -> Option<&FontRef<'static>> {
+        self.condensed.get_or_init(|| load(CONDENSED)).as_ref()
+    }
+
+    fn mono_bold(&self) -> Option<&FontRef<'static>> {
+        self.mono_bold
+            .get_or_init(|| load(MONO_BOLD).or_else(|| load(MONO_REGULAR)))
+            .as_ref()
+    }
+
+    fn mono_regular(&self) -> Option<&FontRef<'static>> {
+        self.mono_regular
+            .get_or_init(|| load(MONO_REGULAR).or_else(|| load(MONO_BOLD)))
+            .as_ref()
+    }
+
+    fn serif_bold(&self) -> Option<&FontRef<'static>> {
+        self.serif_bold
+            .get_or_init(|| load(SERIF_BOLD).or_else(|| load(SERIF_REGULAR)))
+            .as_ref()
+    }
+
+    fn serif_regular(&self) -> Option<&FontRef<'static>> {
+        self.serif_regular
+            .get_or_init(|| load(SERIF_REGULAR).or_else(|| load(SERIF_BOLD)))
+            .as_ref()
+    }
+
+    fn cjk_bold(&self) -> Option<&FontRef<'static>> {
+        self.cjk_bold
+            .get_or_init(|| {
+                load(CJK_BOLD)
+                    .or_else(|| load(CJK_REGULAR))
+                    .or_else(|| load_matching("sans-serif:bold:lang=zh-tw"))
+            })
+            .as_ref()
+    }
+
+    fn cjk_regular(&self) -> Option<&FontRef<'static>> {
+        self.cjk_regular
+            .get_or_init(|| {
+                load(CJK_REGULAR)
+                    .or_else(|| load(CJK_BOLD))
+                    .or_else(|| load_matching("sans-serif:lang=zh-tw"))
+            })
+            .as_ref()
+    }
+
+    fn pick_primary(&self, family: FontFamily, bold: bool) -> Option<&FontRef<'static>> {
+        match (family, bold) {
+            (FontFamily::Sans, true) => self.sans_bold(),
+            (FontFamily::Sans, false) => self.sans_regular(),
+            (FontFamily::Condensed, true) => self.condensed().or_else(|| self.sans_bold()),
+            (FontFamily::Condensed, false) => self.condensed().or_else(|| self.sans_regular()),
+            (FontFamily::Mono, true) => self.mono_bold().or_else(|| self.sans_bold()),
+            (FontFamily::Mono, false) => self.mono_regular().or_else(|| self.sans_regular()),
+            (FontFamily::Serif, true) => self.serif_bold().or_else(|| self.sans_bold()),
+            (FontFamily::Serif, false) => self.serif_regular().or_else(|| self.sans_regular()),
+        }
+    }
+
+    fn pick_cjk(&self, bold: bool) -> Option<&FontRef<'static>> {
+        if bold {
+            self.cjk_bold().or_else(|| self.cjk_regular())
+        } else {
+            self.cjk_regular().or_else(|| self.cjk_bold())
+        }
+    }
+}
+
+static CACHE: FontCache = FontCache::new();
 
 const BOLD: &[&str] = &[
     r"C:\Windows\Fonts\segoeuib.ttf",
@@ -82,10 +190,27 @@ const SERIF_REGULAR: &[&str] = &[
     "/System/Library/Fonts/Supplemental/Georgia.ttf",
 ];
 
-fn load(paths: &[&str]) -> Option<FontVec> {
-    paths
-        .iter()
-        .find_map(|p| FontVec::try_from_vec(std::fs::read(p).ok()?).ok())
+fn load_file(path: &str) -> Option<FontRef<'static>> {
+    let file = std::fs::File::open(path).ok()?;
+    // SAFETY: System font files are treated as read-only assets while mapped; if mapping fails
+    // we fall back to reading the bytes into a `Vec<u8>`.
+    if let Ok(mmap) = unsafe { memmap2::Mmap::map(&file) } {
+        if FontRef::try_from_slice(&mmap).is_ok() {
+            let bytes: &'static [u8] = Box::leak(Box::new(mmap));
+            return FontRef::try_from_slice(bytes).ok();
+        }
+        return None;
+    }
+    let bytes = std::fs::read(path).ok()?;
+    if FontRef::try_from_slice(&bytes).is_ok() {
+        let slice: &'static [u8] = bytes.leak();
+        return FontRef::try_from_slice(slice).ok();
+    }
+    None
+}
+
+fn load(paths: &[&str]) -> Option<FontRef<'static>> {
+    paths.iter().find_map(|p| load_file(p))
 }
 
 /// Font file fontconfig picks for `pattern`. Linux distributions keep fonts in different places.
@@ -111,49 +236,13 @@ pub fn matching_font_file(_pattern: &str) -> Option<String> {
     None
 }
 
-fn load_matching(pattern: &str) -> Option<FontVec> {
+fn load_matching(pattern: &str) -> Option<FontRef<'static>> {
     load(&[&matching_font_file(pattern)?])
-}
-
-fn fonts() -> Option<&'static Fonts> {
-    static FONTS: OnceLock<Option<Fonts>> = OnceLock::new();
-    FONTS
-        .get_or_init(|| {
-            let bold = load(BOLD)
-                .or_else(|| load(REGULAR))
-                .or_else(|| load_matching("sans-serif:bold"))?;
-            let regular = load(REGULAR)
-                .or_else(|| load(BOLD))
-                .or_else(|| load_matching("sans-serif"))?;
-            let condensed = load(CONDENSED);
-            let mono_bold = load(MONO_BOLD).or_else(|| load(MONO_REGULAR));
-            let mono_regular = load(MONO_REGULAR).or_else(|| load(MONO_BOLD));
-            let serif_bold = load(SERIF_BOLD).or_else(|| load(SERIF_REGULAR));
-            let serif_regular = load(SERIF_REGULAR).or_else(|| load(SERIF_BOLD));
-            let cjk_bold = load(CJK_BOLD)
-                .or_else(|| load(CJK_REGULAR))
-                .or_else(|| load_matching("sans-serif:bold:lang=zh-tw"));
-            let cjk_regular = load(CJK_REGULAR)
-                .or_else(|| load(CJK_BOLD))
-                .or_else(|| load_matching("sans-serif:lang=zh-tw"));
-            Some(Fonts {
-                bold,
-                regular,
-                condensed,
-                mono_bold,
-                mono_regular,
-                serif_bold,
-                serif_regular,
-                cjk_bold,
-                cjk_regular,
-            })
-        })
-        .as_ref()
 }
 
 /// Whether a real system font is in use (otherwise the vector fallback draws).
 pub fn has_system_font() -> bool {
-    fonts().is_some()
+    CACHE.sans_bold().is_some() && CACHE.sans_regular().is_some()
 }
 
 struct Laid {
@@ -164,9 +253,10 @@ struct Laid {
     bounds: (f32, f32, f32, f32),
 }
 
-fn layout(
-    primary: &FontVec,
-    fallback: Option<&FontVec>,
+fn layout<'a>(
+    cache: &'a FontCache,
+    primary: &'a FontRef<'static>,
+    cjk_bold: bool,
     text: &str,
     px: f32,
     tabular: bool,
@@ -181,7 +271,8 @@ fn layout(
         0.0
     };
     let mut pen = 0.0f32;
-    let mut prev: Option<(&FontVec, ab_glyph::GlyphId)> = None;
+    let mut prev: Option<(&FontRef<'static>, ab_glyph::GlyphId)> = None;
+    let mut fallback: Option<Option<&'a FontRef<'static>>> = None;
     let mut glyphs = Vec::new();
     let mut vectors = Vec::new();
     let mut b = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
@@ -189,11 +280,12 @@ fn layout(
         let primary_id = primary.glyph_id(c);
         let resolved = if primary_id.0 != 0 {
             Some((primary, primary_id))
-        } else if let Some(fb) = fallback {
-            let fb_id = fb.glyph_id(c);
-            (fb_id.0 != 0).then_some((fb, fb_id))
         } else {
-            None
+            let fb = *fallback.get_or_insert_with(|| cache.pick_cjk(cjk_bold));
+            fb.and_then(|fb| {
+                let fb_id = fb.glyph_id(c);
+                (fb_id.0 != 0).then_some((fb, fb_id))
+            })
         };
         let Some((active_font, id)) = resolved else {
             let s = px * 0.72 / GLYPH_H;
@@ -262,31 +354,11 @@ fn layout(
     }
 }
 
-fn pick_fonts_family(f: &Fonts, family: FontFamily, bold: bool) -> (&FontVec, Option<&FontVec>) {
-    let cjk = if bold {
-        f.cjk_bold.as_ref().or(f.cjk_regular.as_ref())
-    } else {
-        f.cjk_regular.as_ref().or(f.cjk_bold.as_ref())
-    };
-    let primary = match (family, bold) {
-        (FontFamily::Sans, true) => &f.bold,
-        (FontFamily::Sans, false) => &f.regular,
-        (FontFamily::Condensed, true) => f.condensed.as_ref().unwrap_or(&f.bold),
-        (FontFamily::Condensed, false) => f.condensed.as_ref().unwrap_or(&f.regular),
-        (FontFamily::Mono, true) => f.mono_bold.as_ref().unwrap_or(&f.bold),
-        (FontFamily::Mono, false) => f.mono_regular.as_ref().unwrap_or(&f.regular),
-        (FontFamily::Serif, true) => f.serif_bold.as_ref().unwrap_or(&f.bold),
-        (FontFamily::Serif, false) => f.serif_regular.as_ref().unwrap_or(&f.regular),
-    };
-    (primary, cjk)
-}
-
 /// Ink width of `text` at font size `px` pixels for a given [`FontFamily`].
 pub fn text_width_family(text: &str, px: f32, family: FontFamily, bold: bool) -> f32 {
-    match fonts() {
-        Some(f) => {
-            let (p, fb) = pick_fonts_family(f, family, bold);
-            let l = layout(p, fb, text, px, false);
+    match CACHE.pick_primary(family, bold) {
+        Some(p) => {
+            let l = layout(&CACHE, p, bold, text, px, false);
             (l.bounds.2 - l.bounds.0).max(0.0)
         }
         None => text_units(text) * px * 0.7 / GLYPH_H,
@@ -296,11 +368,8 @@ pub fn text_width_family(text: &str, px: f32, family: FontFamily, bold: bool) ->
 /// Advance width of `text` with fixed-width (tabular) digits.
 #[cfg(test)]
 pub fn text_advance_tabular(text: &str, px: f32, family: FontFamily, bold: bool) -> f32 {
-    match fonts() {
-        Some(f) => {
-            let (p, fb) = pick_fonts_family(f, family, bold);
-            layout(p, fb, text, px, true).advance
-        }
+    match CACHE.pick_primary(family, bold) {
+        Some(p) => layout(&CACHE, p, bold, text, px, true).advance,
         None => text_units(text) * px * 0.7 / GLYPH_H,
     }
 }
@@ -481,11 +550,32 @@ fn draw_text_aligned_inner(
     align: TextAlign,
     tabular: bool,
 ) {
+    draw_text_with_cache(
+        &CACHE, pm, text, x, y, w, h, px, color, family, bold, align, tabular,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_text_with_cache(
+    cache: &FontCache,
+    pm: &mut Pixmap,
+    text: &str,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    px: f32,
+    color: Color,
+    family: FontFamily,
+    bold: bool,
+    align: TextAlign,
+    tabular: bool,
+) {
     if text.is_empty() {
         return;
     }
     let cy = y + h / 2.0;
-    let Some(f) = fonts() else {
+    let Some(p) = cache.pick_primary(family, bold) else {
         // Vector fallback: the cap height is about 0.72 em.
         let s = px * 0.72 / GLYPH_H;
         let tw = text_units(text) * s;
@@ -497,8 +587,7 @@ fn draw_text_aligned_inner(
         draw_text(pm, text, tx, cy - GLYPH_H * s / 2.0, s, color);
         return;
     };
-    let (p, fb) = pick_fonts_family(f, family, bold);
-    let l = layout(p, fb, text, px, tabular);
+    let l = layout(cache, p, bold, text, px, tabular);
     let dx = if tabular {
         match align {
             TextAlign::Left => x,
@@ -610,13 +699,63 @@ mod tests {
         let mut pm = Pixmap::new(280, 80).unwrap();
         draw_text_centered(&mut pm, text, 140.0, 40.0, 28.0, Color::WHITE, true);
         assert!(pm.data().iter().skip(3).step_by(4).any(|&a| a > 0));
-        if let Some(f) = fonts() {
-            let (p, fb) = pick_fonts_family(f, FontFamily::Sans, true);
+        if let Some(p) = CACHE.pick_primary(FontFamily::Sans, true) {
+            let fb = CACHE.pick_cjk(true);
             for ch in text.chars() {
                 let ok = p.glyph_id(ch).0 != 0 || fb.is_some_and(|cjk| cjk.glyph_id(ch).0 != 0);
                 assert!(ok, "missing glyph for {ch:?}");
             }
         }
+    }
+
+    #[test]
+    fn latin_draw_does_not_load_other_font_families() {
+        let cache = FontCache::new();
+        let mut pm = Pixmap::new(200, 60).unwrap();
+        draw_text_with_cache(
+            &cache,
+            &mut pm,
+            "CPU 42%",
+            100.0,
+            30.0,
+            0.0,
+            0.0,
+            24.0,
+            Color::WHITE,
+            FontFamily::Sans,
+            true,
+            TextAlign::Center,
+            false,
+        );
+        assert!(cache.regular.get().is_none(), "regular must stay unloaded");
+        assert!(
+            cache.condensed.get().is_none(),
+            "condensed must stay unloaded"
+        );
+        assert!(
+            cache.mono_bold.get().is_none(),
+            "mono_bold must stay unloaded"
+        );
+        assert!(
+            cache.mono_regular.get().is_none(),
+            "mono_regular must stay unloaded"
+        );
+        assert!(
+            cache.serif_bold.get().is_none(),
+            "serif_bold must stay unloaded"
+        );
+        assert!(
+            cache.serif_regular.get().is_none(),
+            "serif_regular must stay unloaded"
+        );
+        assert!(
+            cache.cjk_bold.get().is_none(),
+            "cjk_bold must stay unloaded"
+        );
+        assert!(
+            cache.cjk_regular.get().is_none(),
+            "cjk_regular must stay unloaded"
+        );
     }
 
     #[test]

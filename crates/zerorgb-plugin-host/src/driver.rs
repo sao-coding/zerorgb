@@ -4,7 +4,7 @@ use crate::vm::{fast_budget, optional_fn, ModuleMap, Vm, SLOW_BUDGET};
 use mlua::{AnyUserData, Buffer, Function, Lua, LuaSerdeExt, Table, Value};
 use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use zerorgb_core::device::HARDWARE_EFFECT_PREFIX;
 use zerorgb_core::display::{
     DisplayInfo, DisplayLayersCapability, DisplayShape, EncodedImage, ImageFormat,
@@ -744,6 +744,9 @@ pub(crate) struct PluginDriver {
     /// One reusable buffer per zone (3 bytes per LED).
     zone_buffers: HashMap<String, Buffer>,
     scratch: Vec<u8>,
+    /// True after display buffers were allocated in the VM; cleared once a full GC runs.
+    display_dirty: bool,
+    last_display_at: Option<Instant>,
 }
 
 impl PluginDriver {
@@ -963,7 +966,21 @@ impl PluginDriver {
             frame_table,
             zone_buffers,
             scratch: Vec::new(),
+            display_dirty: false,
+            last_display_at: None,
         })
+    }
+
+    fn note_display_alloc(&mut self) {
+        self.display_dirty = true;
+        self.last_display_at = Some(Instant::now());
+    }
+
+    fn collect_display_gc(&mut self) {
+        if self.display_dirty {
+            self.vm.gc_collect();
+            self.display_dirty = false;
+        }
     }
 
     fn lua_err(&self, what: &str, e: mlua::Error) -> Error {
@@ -1134,6 +1151,13 @@ impl DeviceDriver for PluginDriver {
     }
 
     fn tick(&mut self) -> Result<()> {
+        if self.display_dirty
+            && self
+                .last_display_at
+                .is_some_and(|t| t.elapsed() >= Duration::from_secs(2))
+        {
+            self.collect_display_gc();
+        }
         let Some(f) = self.tick_fn.clone() else {
             return Ok(());
         };
@@ -1217,6 +1241,7 @@ impl DeviceDriver for PluginDriver {
             .lua
             .create_buffer(&image.data)
             .map_err(|e| self.lua_err("display", e))?;
+        self.note_display_alloc();
         self.vm.call::<_, ()>(
             "display",
             self.display_budget,
@@ -1249,6 +1274,7 @@ impl DeviceDriver for PluginDriver {
             .lua
             .create_buffer(&image.data)
             .map_err(|e| self.lua_err("display_background", e))?;
+        self.note_display_alloc();
         self.vm.call::<_, ()>(
             "display_background",
             self.display_budget,
@@ -1289,6 +1315,7 @@ impl DeviceDriver for PluginDriver {
             .lua
             .create_buffer(png)
             .map_err(|e| self.lua_err("display_overlay", e))?;
+        self.note_display_alloc();
         self.vm.call::<_, ()>(
             "display_overlay",
             self.display_budget,
@@ -1351,6 +1378,7 @@ impl DeviceDriver for PluginDriver {
             .lua
             .create_buffer(chunk)
             .map_err(|e| self.lua_err("push_h264_chunk", e))?;
+        self.note_display_alloc();
         let ret: Value = self.vm.call(
             "push_h264_chunk",
             self.display_budget,
@@ -1407,14 +1435,22 @@ impl DeviceDriver for PluginDriver {
             .iter()
             .find(|d| d.id == display)
             .ok_or_else(|| Error::NotFound(format!("display {display:?}")))?;
-        if !info.layers.as_ref().is_some_and(|l| l.h264) {
-            return Ok(());
-        }
-        let Some(f) = self.stop_h264_fn.clone() else {
-            return Ok(());
+        let res = if info.layers.as_ref().is_some_and(|l| l.h264) {
+            if let Some(f) = self.stop_h264_fn.clone() {
+                self.vm
+                    .call::<_, ()>("stop_h264", self.display_budget, &f, (&self.dev, display))
+            } else {
+                Ok(())
+            }
+        } else {
+            Ok(())
         };
-        self.vm
-            .call::<_, ()>("stop_h264", self.display_budget, &f, (&self.dev, display))
+        self.collect_display_gc();
+        res
+    }
+
+    fn display_idle(&mut self, _display: &str) {
+        self.collect_display_gc();
     }
 
     fn set_display_brightness(&mut self, display: &str, percent: u8) -> Result<()> {
@@ -1444,6 +1480,7 @@ impl DeviceDriver for PluginDriver {
                 tracing::warn!(plugin = %self.vm.plugin, "shutdown failed: {e}");
             }
         }
+        self.collect_display_gc();
     }
 }
 
@@ -1495,4 +1532,147 @@ fn mode_to_lua(lua: &Lua, mode: &LightingMode) -> mlua::Result<Table> {
         LightingMode::Direct { .. } => t.set("mode", "direct")?,
     }
     Ok(t)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use mlua::chunk::Compiler;
+    use zerorgb_core::transport::{HidDevice, HidDeviceInfo, TransportHandle};
+
+    struct DummyHid(HidDeviceInfo);
+
+    impl HidDevice for DummyHid {
+        fn info(&self) -> &HidDeviceInfo {
+            &self.0
+        }
+        fn write(&mut self, data: &[u8]) -> Result<usize> {
+            Ok(data.len())
+        }
+        fn send_feature_report(&mut self, _data: &[u8]) -> Result<()> {
+            Ok(())
+        }
+        fn get_feature_report(&mut self, _buf: &mut [u8]) -> Result<usize> {
+            Ok(0)
+        }
+        fn read_timeout(&mut self, _buf: &mut [u8], _timeout_ms: i32) -> Result<usize> {
+            Ok(0)
+        }
+    }
+
+    fn make_display_driver(script: &str) -> PluginDriver {
+        let bytecode = Compiler::new().compile(script).unwrap();
+        let modules = ModuleMap::default();
+        let hid = HidDeviceInfo {
+            path: "test:0".into(),
+            vendor_id: 0x1234,
+            product_id: 0x5678,
+            usage_page: 0xff00,
+            usage: 1,
+            interface_number: 0,
+            serial_number: Some("SN".into()),
+            manufacturer: None,
+            product: Some("TestDisplay".into()),
+        };
+        let ep = OpenedEndpoint {
+            role: PRIMARY_ROLE.into(),
+            info: TransportInfo::Hid(hid.clone()),
+            handle: TransportHandle::Hid(Box::new(DummyHid(hid))),
+        };
+        PluginDriver::create(
+            "test.gc",
+            "TestGC",
+            PluginCode {
+                entry: "main.luau",
+                bytecode: &bytecode,
+                modules: &modules,
+                multiple_roles: &[],
+                state_key: None,
+            },
+            None,
+            vec![ep],
+            &DeviceSettings::new(),
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn display_idle_and_stop_h264_collect_dead_frame_buffers() {
+        let script = r#"
+local M = {}
+function M.probe()
+    return {
+        name = "Test",
+        displays = {
+            {
+                id = "lcd",
+                width = 48,
+                height = 48,
+                format = "jpeg",
+                layers = {
+                    overlay_max_fps = 10,
+                    h264 = true,
+                    h264_chunk_bytes = 65536,
+                },
+            }
+        }
+    }
+end
+function M.display(dev, id, buf)
+    local _tmp = buffer.create(32768)
+end
+function M.display_background(dev, id, buf) end
+function M.display_overlay(dev, id, buf) end
+function M.start_h264(dev, id, fps) end
+function M.push_h264_chunk(dev, id, buf, is_last)
+    local _tmp = buffer.create(32768)
+    return true
+end
+function M.query_h264_buffer(dev, id) return true end
+function M.stop_h264(dev, id) end
+return M
+"#;
+        let mut drv = make_display_driver(script);
+        drv.vm.gc_collect();
+        let baseline = drv.vm.lua.used_memory();
+
+        let img = EncodedImage {
+            width: 48,
+            height: 48,
+            format: ImageFormat::Jpeg,
+            data: vec![0xAA; 65_536],
+        };
+        for _ in 0..40 {
+            drv.display_frame("lcd", &img).unwrap();
+        }
+        let peak = drv.vm.lua.used_memory();
+        assert!(
+            peak > baseline + 64 * 1024,
+            "expected uncollected display garbage: peak={peak} baseline={baseline}"
+        );
+
+        drv.display_idle("lcd");
+        let after_idle = drv.vm.lua.used_memory();
+        assert!(
+            after_idle <= baseline + 16 * 1024 && after_idle < peak,
+            "expected display_idle GC to reclaim dead buffers: baseline={baseline} peak={peak} after_idle={after_idle}"
+        );
+
+        let chunk = vec![0x55; 65_536];
+        for _ in 0..40 {
+            drv.push_display_h264_chunk("lcd", &chunk, false).unwrap();
+        }
+        let h264_peak = drv.vm.lua.used_memory();
+        assert!(
+            h264_peak > after_idle + 64 * 1024,
+            "expected uncollected h264 garbage: h264_peak={h264_peak} after_idle={after_idle}"
+        );
+
+        drv.stop_display_h264("lcd").unwrap();
+        let after_stop = drv.vm.lua.used_memory();
+        assert!(
+            after_stop <= after_idle + 16 * 1024 && after_stop < h264_peak,
+            "expected stop_display_h264 GC to reclaim dead buffers: after_idle={after_idle} h264_peak={h264_peak} after_stop={after_stop}"
+        );
+    }
 }

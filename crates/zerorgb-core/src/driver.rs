@@ -133,6 +133,10 @@ pub trait DeviceDriver: Send {
         Ok(())
     }
 
+    /// Called when a display stops streaming (e.g. switched to Off or None) so drivers with
+    /// per-frame allocations (such as a script VM) can reclaim dead buffers immediately.
+    fn display_idle(&mut self, _display: &str) {}
+
     /// Screen backlight, 0..=100. Only called when `DisplayInfo::has_brightness`.
     fn set_display_brightness(&mut self, _display: &str, _percent: u8) -> Result<()> {
         Err(crate::Error::Unsupported("display brightness".into()))
