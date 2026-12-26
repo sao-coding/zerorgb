@@ -1,0 +1,791 @@
+//! NVIDIA GPUs on Windows through `nvapi64.dll` via `nvapi_QueryInterface`, falling back to
+//! NVML only when NvAPI is unavailable, yields no GPUs, or fails to read sensors.
+//!
+//! Keys: `gpu<N>:temp` (°C), `gpu<N>:load` (%), `gpu<N>:fan` (%). Power (`gpu<N>:power`) is
+//! omitted on NvAPI because `ClientPowerTopologyGetStatus` reports percentage of TDP rather than
+//! Watts, and NvAPI has no reliable Watts reading.
+
+#[cfg(windows)]
+use std::ffi::c_void;
+#[cfg(windows)]
+use std::time::Instant;
+
+#[cfg(windows)]
+use libloading::Library;
+#[cfg(windows)]
+use zerorgb_core::sensor::{SensorReading, SensorUnit};
+use zerorgb_core::sensor::{SensorSnapshot, SensorSource};
+
+#[cfg(windows)]
+use super::nvml::gpu_key;
+use super::nvml::{gpu_label, NvmlApi};
+
+#[cfg(all(windows, target_pointer_width = "64"))]
+const LIBRARY: &str = "nvapi64.dll";
+#[cfg(all(windows, target_pointer_width = "32"))]
+const LIBRARY: &str = "nvapi.dll";
+
+// NvAPI interface ids (public SDK `nvapi_interface.h` + `ClientFanCoolersGetStatus`).
+#[cfg(windows)]
+const ID_INITIALIZE: u32 = 0x0150_E828;
+#[cfg(windows)]
+const ID_UNLOAD: u32 = 0xD22B_DD7E;
+#[cfg(windows)]
+const ID_ENUM_PHYSICAL_GPUS: u32 = 0xE5AC_921F;
+#[cfg(windows)]
+const ID_GET_THERMAL_SETTINGS: u32 = 0xE364_0A56;
+#[cfg(windows)]
+const ID_GET_DYNAMIC_PSTATES_INFO_EX: u32 = 0x60DE_D2ED;
+#[cfg(windows)]
+const ID_CLIENT_FAN_COOLERS_GET_STATUS: u32 = 0x35AE_D5E8;
+#[cfg(windows)]
+const ID_GET_COOLER_SETTINGS: u32 = 0xDA14_1340;
+
+#[cfg(windows)]
+const NVAPI_MAX_PHYSICAL_GPUS: usize = 64;
+const NVAPI_MAX_THERMAL_SENSORS_PER_GPU: usize = 3;
+const NVAPI_THERMAL_TARGET_GPU: i32 = 1;
+#[cfg(windows)]
+const NVAPI_THERMAL_TARGET_ALL: u32 = 15;
+const NVAPI_MAX_GPU_UTILIZATIONS: usize = 8;
+const NVAPI_UTILIZATION_DOMAIN_GPU: usize = 0;
+const NVAPI_MAX_FAN_COOLERS_STATUS_ITEMS: usize = 32;
+const NVAPI_MAX_COOLERS_PER_GPU: usize = 20;
+#[cfg(windows)]
+const NVAPI_COOLER_TARGET_ALL: u32 = 7;
+
+/// Consecutive failed polls after a working poll before falling back to NVML.
+const MAX_CONSECUTIVE_FAILURES: u32 = 3;
+
+const fn make_nvapi_version<T>(ver: u32) -> u32 {
+    (ver << 16) | (std::mem::size_of::<T>() as u32)
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+struct NvThermalSensor {
+    controller: i32,
+    default_min_temp: i32,
+    default_max_temp: i32,
+    current_temp: i32,
+    target: i32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+struct NvGpuThermalSettingsV2 {
+    version: u32,
+    count: u32,
+    sensor: [NvThermalSensor; NVAPI_MAX_THERMAL_SENSORS_PER_GPU],
+}
+
+const NV_GPU_THERMAL_SETTINGS_VER2: u32 = make_nvapi_version::<NvGpuThermalSettingsV2>(2);
+
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+struct NvGpuUtilization {
+    b_is_present: u32,
+    percentage: u32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+struct NvGpuDynamicPstatesInfoEx {
+    version: u32,
+    flags: u32,
+    utilization: [NvGpuUtilization; NVAPI_MAX_GPU_UTILIZATIONS],
+}
+
+const NV_GPU_DYNAMIC_PSTATES_INFO_EX_VER: u32 = make_nvapi_version::<NvGpuDynamicPstatesInfoEx>(1);
+
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+struct NvFanCoolersStatusItem {
+    cooler_id: u32,
+    current_rpm: u32,
+    current_min_level: u32,
+    current_max_level: u32,
+    current_level: u32,
+    reserved: [u32; 8],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct NvFanCoolersStatus {
+    version: u32,
+    count: u32,
+    reserved: [u64; 4],
+    items: [NvFanCoolersStatusItem; NVAPI_MAX_FAN_COOLERS_STATUS_ITEMS],
+}
+
+impl Default for NvFanCoolersStatus {
+    fn default() -> Self {
+        Self {
+            version: 0,
+            count: 0,
+            reserved: [0; 4],
+            items: [NvFanCoolersStatusItem::default(); NVAPI_MAX_FAN_COOLERS_STATUS_ITEMS],
+        }
+    }
+}
+
+const NV_FAN_COOLERS_STATUS_VER: u32 = make_nvapi_version::<NvFanCoolersStatus>(1);
+
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+struct NvCooler {
+    ty: i32,
+    controller: i32,
+    default_min: i32,
+    default_max: i32,
+    current_min: i32,
+    current_max: i32,
+    current_level: i32,
+    default_policy: i32,
+    current_policy: i32,
+    target: i32,
+    control_type: i32,
+    active: i32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct NvCoolerSettings {
+    version: u32,
+    count: u32,
+    cooler: [NvCooler; NVAPI_MAX_COOLERS_PER_GPU],
+}
+
+impl Default for NvCoolerSettings {
+    fn default() -> Self {
+        Self {
+            version: 0,
+            count: 0,
+            cooler: [NvCooler::default(); NVAPI_MAX_COOLERS_PER_GPU],
+        }
+    }
+}
+
+const NV_GPU_COOLER_SETTINGS_VER2: u32 = make_nvapi_version::<NvCoolerSettings>(2);
+
+// Layout checks against NVIDIA's NvAPI ABI (64-bit).
+#[cfg(target_pointer_width = "64")]
+const _: () = {
+    use std::mem::{offset_of, size_of};
+
+    assert!(size_of::<NvThermalSensor>() == 20);
+    assert!(size_of::<NvGpuThermalSettingsV2>() == 68);
+    assert!(NV_GPU_THERMAL_SETTINGS_VER2 == 0x0002_0044);
+    assert!(offset_of!(NvGpuThermalSettingsV2, count) == 4);
+    assert!(offset_of!(NvGpuThermalSettingsV2, sensor) == 8);
+    assert!(offset_of!(NvThermalSensor, current_temp) == 12);
+    assert!(offset_of!(NvThermalSensor, target) == 16);
+
+    assert!(size_of::<NvGpuUtilization>() == 8);
+    assert!(size_of::<NvGpuDynamicPstatesInfoEx>() == 72);
+    assert!(NV_GPU_DYNAMIC_PSTATES_INFO_EX_VER == 0x0001_0048);
+    assert!(offset_of!(NvGpuDynamicPstatesInfoEx, flags) == 4);
+    assert!(offset_of!(NvGpuDynamicPstatesInfoEx, utilization) == 8);
+    assert!(offset_of!(NvGpuUtilization, percentage) == 4);
+
+    assert!(size_of::<NvFanCoolersStatusItem>() == 52);
+    assert!(size_of::<NvFanCoolersStatus>() == 1704);
+    assert!(NV_FAN_COOLERS_STATUS_VER == 0x0001_06A8);
+    assert!(offset_of!(NvFanCoolersStatus, count) == 4);
+    assert!(offset_of!(NvFanCoolersStatus, reserved) == 8);
+    assert!(offset_of!(NvFanCoolersStatus, items) == 40);
+    assert!(offset_of!(NvFanCoolersStatusItem, current_rpm) == 4);
+    assert!(offset_of!(NvFanCoolersStatusItem, current_level) == 16);
+
+    assert!(size_of::<NvCooler>() == 48);
+    assert!(size_of::<NvCoolerSettings>() == 968);
+    assert!(NV_GPU_COOLER_SETTINGS_VER2 == 0x0002_03C8);
+    assert!(offset_of!(NvCoolerSettings, count) == 4);
+    assert!(offset_of!(NvCoolerSettings, cooler) == 8);
+    assert!(offset_of!(NvCooler, current_level) == 24);
+};
+
+fn extract_core_temp(settings: &NvGpuThermalSettingsV2) -> Option<f32> {
+    let count = (settings.count as usize).min(NVAPI_MAX_THERMAL_SENSORS_PER_GPU);
+    settings.sensor[..count]
+        .iter()
+        .find(|s| s.target == NVAPI_THERMAL_TARGET_GPU)
+        .map(|s| s.current_temp as f32)
+}
+
+fn extract_gpu_load(pstates: &NvGpuDynamicPstatesInfoEx) -> Option<f32> {
+    let u = pstates.utilization[NVAPI_UTILIZATION_DOMAIN_GPU];
+    ((u.b_is_present & 1) != 0 && u.percentage <= 100).then_some(u.percentage as f32)
+}
+
+fn extract_fan_percent_from_coolers(status: &NvFanCoolersStatus) -> Option<f32> {
+    let count = (status.count as usize).min(NVAPI_MAX_FAN_COOLERS_STATUS_ITEMS);
+    status.items[..count]
+        .first()
+        .filter(|item| item.current_level <= 100)
+        .map(|item| item.current_level as f32)
+}
+
+fn extract_fan_percent_from_settings(settings: &NvCoolerSettings) -> Option<f32> {
+    let count = (settings.count as usize).min(NVAPI_MAX_COOLERS_PER_GPU);
+    settings.cooler[..count]
+        .first()
+        .filter(|c| (0..=100).contains(&c.current_level))
+        .map(|c| c.current_level as f32)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum BackendChoice {
+    NvApi,
+    NvmlFallback,
+    Unavailable,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PollAction {
+    KeepNvApi,
+    FallbackToNvml,
+}
+
+/// Decide the initial backend without loading NVML when NvAPI already enumerated GPUs.
+pub(crate) fn select_initial_backend<F>(nvapi_gpus: Option<usize>, try_nvml: F) -> BackendChoice
+where
+    F: FnOnce() -> bool,
+{
+    match nvapi_gpus {
+        Some(n) if n > 0 => BackendChoice::NvApi,
+        _ if try_nvml() => BackendChoice::NvmlFallback,
+        _ => BackendChoice::Unavailable,
+    }
+}
+
+/// Decide whether an NvAPI poll outcome should fall back to NVML.
+pub(crate) fn decide_on_poll_result(
+    any_call_ok: bool,
+    ever_succeeded: bool,
+    consecutive_failures: u32,
+    max_failures: u32,
+) -> PollAction {
+    if any_call_ok {
+        PollAction::KeepNvApi
+    } else if !ever_succeeded || consecutive_failures >= max_failures {
+        PollAction::FallbackToNvml
+    } else {
+        PollAction::KeepNvApi
+    }
+}
+
+#[cfg(windows)]
+type QueryInterfaceFn = unsafe extern "C" fn(u32) -> *mut c_void;
+#[cfg(windows)]
+type InitializeFn = unsafe extern "C" fn() -> i32;
+#[cfg(windows)]
+type UnloadFn = unsafe extern "C" fn() -> i32;
+#[cfg(windows)]
+type EnumPhysicalGpusFn = unsafe extern "C" fn(*mut *mut c_void, *mut u32) -> i32;
+#[cfg(windows)]
+type GetThermalSettingsFn =
+    unsafe extern "C" fn(*mut c_void, u32, *mut NvGpuThermalSettingsV2) -> i32;
+#[cfg(windows)]
+type GetDynamicPstatesInfoExFn =
+    unsafe extern "C" fn(*mut c_void, *mut NvGpuDynamicPstatesInfoEx) -> i32;
+#[cfg(windows)]
+type ClientFanCoolersGetStatusFn =
+    unsafe extern "C" fn(*mut c_void, *mut NvFanCoolersStatus) -> i32;
+#[cfg(windows)]
+type GetCoolerSettingsFn = unsafe extern "C" fn(*mut c_void, u32, *mut NvCoolerSettings) -> i32;
+
+#[cfg(windows)]
+struct NvApi {
+    _lib: Library,
+    unload: Option<UnloadFn>,
+    get_thermal_settings: GetThermalSettingsFn,
+    get_dynamic_pstates: GetDynamicPstatesInfoExFn,
+    get_fan_coolers_status: Option<ClientFanCoolersGetStatusFn>,
+    get_cooler_settings: Option<GetCoolerSettingsFn>,
+    gpus: Vec<*mut c_void>,
+}
+
+// SAFETY: handles came from NvAPI_EnumPhysicalGPUs and are only used from the polling thread;
+// `Library` stays loaded until after `Drop` calls `NvAPI_Unload`.
+#[cfg(windows)]
+unsafe impl Send for NvApi {}
+
+#[cfg(windows)]
+impl Drop for NvApi {
+    fn drop(&mut self) {
+        if let Some(unload) = self.unload {
+            // SAFETY: pairs with the successful `NvAPI_Initialize` in `load`.
+            unsafe { unload() };
+        }
+    }
+}
+
+#[cfg(windows)]
+impl NvApi {
+    fn load() -> Option<Self> {
+        // SAFETY: loading NVIDIA's user-mode driver DLL; DllMain has no preconditions.
+        let lib = unsafe { Library::new(LIBRARY) }.ok()?;
+        // SAFETY: `nvapi_QueryInterface` has this signature in every NvAPI release.
+        let qi: QueryInterfaceFn = unsafe {
+            *lib.get::<QueryInterfaceFn>(b"nvapi_QueryInterface\0")
+                .ok()?
+        };
+        let resolve = |id: u32| -> Option<*mut c_void> {
+            // SAFETY: `nvapi_QueryInterface` returns null for unknown ids.
+            let p = unsafe { qi(id) };
+            (!p.is_null()).then_some(p)
+        };
+        // SAFETY: each pointer is transmuted to the signature documented for its NvAPI id.
+        let (
+            init,
+            unload,
+            enum_gpus,
+            get_thermal_settings,
+            get_dynamic_pstates,
+            get_fan_coolers_status,
+            get_cooler_settings,
+        ) = unsafe {
+            (
+                std::mem::transmute::<*mut c_void, InitializeFn>(resolve(ID_INITIALIZE)?),
+                resolve(ID_UNLOAD).map(|p| std::mem::transmute::<*mut c_void, UnloadFn>(p)),
+                std::mem::transmute::<*mut c_void, EnumPhysicalGpusFn>(resolve(
+                    ID_ENUM_PHYSICAL_GPUS,
+                )?),
+                std::mem::transmute::<*mut c_void, GetThermalSettingsFn>(resolve(
+                    ID_GET_THERMAL_SETTINGS,
+                )?),
+                std::mem::transmute::<*mut c_void, GetDynamicPstatesInfoExFn>(resolve(
+                    ID_GET_DYNAMIC_PSTATES_INFO_EX,
+                )?),
+                resolve(ID_CLIENT_FAN_COOLERS_GET_STATUS)
+                    .map(|p| std::mem::transmute::<*mut c_void, ClientFanCoolersGetStatusFn>(p)),
+                resolve(ID_GET_COOLER_SETTINGS)
+                    .map(|p| std::mem::transmute::<*mut c_void, GetCoolerSettingsFn>(p)),
+            )
+        };
+        // SAFETY: no arguments.
+        if unsafe { init() } != 0 {
+            return None;
+        }
+        let mut api = Self {
+            _lib: lib,
+            unload,
+            get_thermal_settings,
+            get_dynamic_pstates,
+            get_fan_coolers_status,
+            get_cooler_settings,
+            gpus: Vec::new(),
+        };
+        let mut handles = [std::ptr::null_mut::<c_void>(); NVAPI_MAX_PHYSICAL_GPUS];
+        let mut count = 0u32;
+        // SAFETY: buffer holds `NVAPI_MAX_PHYSICAL_GPUS` handles as NvAPI requires.
+        if unsafe { enum_gpus(handles.as_mut_ptr(), &raw mut count) } == 0 {
+            let n = (count as usize).min(NVAPI_MAX_PHYSICAL_GPUS);
+            api.gpus
+                .extend(handles[..n].iter().copied().filter(|h| !h.is_null()));
+        }
+        // Dropping `api` with no GPUs calls `NvAPI_Unload`.
+        (!api.gpus.is_empty()).then_some(api)
+    }
+
+    fn poll(&self, out: &mut SensorSnapshot) -> bool {
+        let at = Instant::now();
+        let mut any_ok = false;
+        let mut put = |i: usize, what: &str, value: f32, unit| {
+            out.readings
+                .insert(gpu_key(i, what), SensorReading { value, unit, at });
+        };
+
+        for (i, &gpu) in self.gpus.iter().enumerate() {
+            let mut thermal = NvGpuThermalSettingsV2 {
+                version: NV_GPU_THERMAL_SETTINGS_VER2,
+                ..Default::default()
+            };
+            // SAFETY: `gpu` is a valid physical GPU handle and `thermal` is properly versioned.
+            if unsafe {
+                (self.get_thermal_settings)(gpu, NVAPI_THERMAL_TARGET_ALL, &raw mut thermal)
+            } == 0
+            {
+                any_ok = true;
+                if let Some(temp) = extract_core_temp(&thermal) {
+                    put(i, "temp", temp, SensorUnit::Celsius);
+                }
+            }
+
+            let mut pstates = NvGpuDynamicPstatesInfoEx {
+                version: NV_GPU_DYNAMIC_PSTATES_INFO_EX_VER,
+                ..Default::default()
+            };
+            // SAFETY: `gpu` is valid and `pstates` is properly versioned.
+            if unsafe { (self.get_dynamic_pstates)(gpu, &raw mut pstates) } == 0 {
+                any_ok = true;
+                if let Some(load) = extract_gpu_load(&pstates) {
+                    put(i, "load", load, SensorUnit::Percent);
+                }
+            }
+
+            if let Some(fan) = self.read_fan_percent(gpu) {
+                any_ok = true;
+                put(i, "fan", fan, SensorUnit::Percent);
+            }
+        }
+        any_ok
+    }
+
+    fn read_fan_percent(&self, gpu: *mut c_void) -> Option<f32> {
+        if let Some(f) = self.get_fan_coolers_status {
+            let mut status = NvFanCoolersStatus {
+                version: NV_FAN_COOLERS_STATUS_VER,
+                ..Default::default()
+            };
+            // SAFETY: `gpu` is valid and `status` is properly versioned.
+            if unsafe { f(gpu, &raw mut status) } == 0 {
+                if let Some(pct) = extract_fan_percent_from_coolers(&status) {
+                    return Some(pct);
+                }
+            }
+        }
+        if let Some(f) = self.get_cooler_settings {
+            let mut settings = NvCoolerSettings {
+                version: NV_GPU_COOLER_SETTINGS_VER2,
+                ..Default::default()
+            };
+            // SAFETY: `gpu` is valid and `settings` is properly versioned.
+            if unsafe { f(gpu, NVAPI_COOLER_TARGET_ALL, &raw mut settings) } == 0 {
+                return extract_fan_percent_from_settings(&settings);
+            }
+        }
+        None
+    }
+}
+
+enum Backend {
+    Uninitialized,
+    #[cfg(windows)]
+    NvApi {
+        api: NvApi,
+        ever_succeeded: bool,
+        consecutive_failures: u32,
+    },
+    Nvml(NvmlApi),
+    Unavailable,
+}
+
+pub struct NvapiSource {
+    backend: Backend,
+}
+
+impl NvapiSource {
+    pub fn new() -> Self {
+        Self {
+            backend: Backend::Uninitialized,
+        }
+    }
+
+    fn init_backend(&mut self) {
+        #[cfg(windows)]
+        {
+            let nvapi = NvApi::load();
+            let nvapi_gpus = nvapi.as_ref().map(|a| a.gpus.len());
+            let mut nvml = None;
+            match select_initial_backend(nvapi_gpus, || {
+                nvml = NvmlApi::load();
+                nvml.is_some()
+            }) {
+                BackendChoice::NvApi => {
+                    let api = nvapi.expect("NvAPI loaded when BackendChoice::NvApi");
+                    tracing::info!("NVIDIA sensors via NvAPI: {} GPU(s)", api.gpus.len());
+                    self.backend = Backend::NvApi {
+                        api,
+                        ever_succeeded: false,
+                        consecutive_failures: 0,
+                    };
+                }
+                BackendChoice::NvmlFallback => {
+                    let api = nvml.expect("NVML loaded when BackendChoice::NvmlFallback");
+                    tracing::info!(
+                        "NVIDIA sensors via NVML fallback: {} GPU(s)",
+                        api.gpu_count()
+                    );
+                    self.backend = Backend::Nvml(api);
+                }
+                BackendChoice::Unavailable => {
+                    self.backend = Backend::Unavailable;
+                }
+            }
+        }
+        #[cfg(not(windows))]
+        {
+            let mut nvml = None;
+            match select_initial_backend(None, || {
+                nvml = NvmlApi::load();
+                nvml.is_some()
+            }) {
+                BackendChoice::NvmlFallback => {
+                    let api = nvml.expect("NVML loaded when BackendChoice::NvmlFallback");
+                    tracing::info!("NVML: {} GPU(s)", api.gpu_count());
+                    self.backend = Backend::Nvml(api);
+                }
+                BackendChoice::NvApi | BackendChoice::Unavailable => {
+                    self.backend = Backend::Unavailable;
+                }
+            }
+        }
+    }
+}
+
+impl Default for NvapiSource {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl SensorSource for NvapiSource {
+    fn id(&self) -> &'static str {
+        "nvml"
+    }
+
+    fn label(&self, key: &str) -> String {
+        gpu_label(key)
+    }
+
+    fn poll(&mut self, out: &mut SensorSnapshot) {
+        if matches!(self.backend, Backend::Uninitialized) {
+            self.init_backend();
+        }
+        match &mut self.backend {
+            Backend::Uninitialized | Backend::Unavailable => {}
+            Backend::Nvml(api) => api.poll(out),
+            #[cfg(windows)]
+            Backend::NvApi {
+                api,
+                ever_succeeded,
+                consecutive_failures,
+            } => {
+                let any_ok = api.poll(out);
+                if any_ok {
+                    *ever_succeeded = true;
+                    *consecutive_failures = 0;
+                    return;
+                }
+                *consecutive_failures += 1;
+                if decide_on_poll_result(
+                    false,
+                    *ever_succeeded,
+                    *consecutive_failures,
+                    MAX_CONSECUTIVE_FAILURES,
+                ) == PollAction::FallbackToNvml
+                {
+                    tracing::warn!("NvAPI sensor polling failed; falling back to NVML");
+                    if let Some(nvml) = NvmlApi::load() {
+                        tracing::info!(
+                            "NVIDIA sensors via NVML fallback: {} GPU(s)",
+                            nvml.gpu_count()
+                        );
+                        nvml.poll(out);
+                        self.backend = Backend::Nvml(nvml);
+                    } else {
+                        self.backend = Backend::Unavailable;
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::mem::{offset_of, size_of};
+
+    #[test]
+    fn struct_layouts_and_versions() {
+        assert_eq!(size_of::<NvThermalSensor>(), 20);
+        assert_eq!(size_of::<NvGpuThermalSettingsV2>(), 68);
+        assert_eq!(NV_GPU_THERMAL_SETTINGS_VER2, 0x0002_0044);
+        assert_eq!(offset_of!(NvGpuThermalSettingsV2, version), 0);
+        assert_eq!(offset_of!(NvGpuThermalSettingsV2, count), 4);
+        assert_eq!(offset_of!(NvGpuThermalSettingsV2, sensor), 8);
+        assert_eq!(offset_of!(NvThermalSensor, current_temp), 12);
+        assert_eq!(offset_of!(NvThermalSensor, target), 16);
+
+        assert_eq!(size_of::<NvGpuUtilization>(), 8);
+        assert_eq!(size_of::<NvGpuDynamicPstatesInfoEx>(), 72);
+        assert_eq!(NV_GPU_DYNAMIC_PSTATES_INFO_EX_VER, 0x0001_0048);
+        assert_eq!(offset_of!(NvGpuDynamicPstatesInfoEx, version), 0);
+        assert_eq!(offset_of!(NvGpuDynamicPstatesInfoEx, flags), 4);
+        assert_eq!(offset_of!(NvGpuDynamicPstatesInfoEx, utilization), 8);
+        assert_eq!(offset_of!(NvGpuUtilization, b_is_present), 0);
+        assert_eq!(offset_of!(NvGpuUtilization, percentage), 4);
+
+        assert_eq!(size_of::<NvFanCoolersStatusItem>(), 52);
+        assert_eq!(size_of::<NvFanCoolersStatus>(), 1704);
+        assert_eq!(NV_FAN_COOLERS_STATUS_VER, 0x0001_06A8);
+        assert_eq!(offset_of!(NvFanCoolersStatus, version), 0);
+        assert_eq!(offset_of!(NvFanCoolersStatus, count), 4);
+        assert_eq!(offset_of!(NvFanCoolersStatus, reserved), 8);
+        assert_eq!(offset_of!(NvFanCoolersStatus, items), 40);
+        assert_eq!(offset_of!(NvFanCoolersStatusItem, cooler_id), 0);
+        assert_eq!(offset_of!(NvFanCoolersStatusItem, current_rpm), 4);
+        assert_eq!(offset_of!(NvFanCoolersStatusItem, current_level), 16);
+
+        assert_eq!(size_of::<NvCooler>(), 48);
+        assert_eq!(size_of::<NvCoolerSettings>(), 968);
+        assert_eq!(NV_GPU_COOLER_SETTINGS_VER2, 0x0002_03C8);
+        assert_eq!(offset_of!(NvCoolerSettings, version), 0);
+        assert_eq!(offset_of!(NvCoolerSettings, count), 4);
+        assert_eq!(offset_of!(NvCoolerSettings, cooler), 8);
+        assert_eq!(offset_of!(NvCooler, current_level), 24);
+    }
+
+    #[test]
+    fn key_and_label_mapping_matches_nvml() {
+        let src = NvapiSource::new();
+        assert_eq!(src.id(), "nvml");
+        assert_eq!(super::super::nvml::gpu_key(0, "temp"), "gpu0:temp");
+        assert_eq!(super::super::nvml::gpu_key(1, "load"), "gpu1:load");
+        assert_eq!(super::super::nvml::gpu_key(0, "fan"), "gpu0:fan");
+
+        assert_eq!(src.label("gpu0:temp"), "GPU 0 temperature");
+        assert_eq!(src.label("gpu1:load"), "GPU 1 load");
+        assert_eq!(src.label("gpu0:fan"), "GPU 0 fan");
+        assert_eq!(src.label("gpu0:power"), "GPU 0 power");
+        assert_eq!(src.label("gpu2:custom"), "GPU 2 custom");
+        assert_eq!(src.label("unscoped"), "unscoped");
+    }
+
+    #[test]
+    fn extracts_core_temp_load_and_fan() {
+        let mut th = NvGpuThermalSettingsV2 {
+            version: NV_GPU_THERMAL_SETTINGS_VER2,
+            count: 2,
+            ..Default::default()
+        };
+        th.sensor[0].target = 2; // memory
+        th.sensor[0].current_temp = 68;
+        th.sensor[1].target = NVAPI_THERMAL_TARGET_GPU;
+        th.sensor[1].current_temp = 47;
+        assert_eq!(extract_core_temp(&th), Some(47.0));
+
+        th.count = 1;
+        assert_eq!(extract_core_temp(&th), None);
+
+        let mut ps = NvGpuDynamicPstatesInfoEx {
+            version: NV_GPU_DYNAMIC_PSTATES_INFO_EX_VER,
+            ..Default::default()
+        };
+        assert_eq!(extract_gpu_load(&ps), None);
+        ps.utilization[0] = NvGpuUtilization {
+            b_is_present: 1,
+            percentage: 83,
+        };
+        assert_eq!(extract_gpu_load(&ps), Some(83.0));
+        ps.utilization[0].percentage = 101;
+        assert_eq!(extract_gpu_load(&ps), None);
+
+        let mut fs = NvFanCoolersStatus {
+            version: NV_FAN_COOLERS_STATUS_VER,
+            count: 1,
+            ..Default::default()
+        };
+        fs.items[0].current_rpm = 1450;
+        fs.items[0].current_level = 42;
+        assert_eq!(extract_fan_percent_from_coolers(&fs), Some(42.0));
+        fs.items[0].current_level = 101;
+        assert_eq!(extract_fan_percent_from_coolers(&fs), None);
+
+        let mut cs = NvCoolerSettings {
+            version: NV_GPU_COOLER_SETTINGS_VER2,
+            count: 1,
+            ..Default::default()
+        };
+        cs.cooler[0].current_level = 55;
+        assert_eq!(extract_fan_percent_from_settings(&cs), Some(55.0));
+        cs.cooler[0].current_level = -1;
+        assert_eq!(extract_fan_percent_from_settings(&cs), None);
+    }
+
+    #[test]
+    fn fallback_decision_never_probes_nvml_when_nvapi_has_gpus() {
+        let mut nvml_probed = false;
+        let choice = select_initial_backend(Some(1), || {
+            nvml_probed = true;
+            true
+        });
+        assert_eq!(choice, BackendChoice::NvApi);
+        assert!(!nvml_probed, "NVML must not be loaded when NvAPI succeeds");
+
+        assert_eq!(
+            select_initial_backend(Some(0), || true),
+            BackendChoice::NvmlFallback
+        );
+        assert_eq!(
+            select_initial_backend(None, || true),
+            BackendChoice::NvmlFallback
+        );
+        assert_eq!(
+            select_initial_backend(None, || false),
+            BackendChoice::Unavailable
+        );
+    }
+
+    #[test]
+    fn poll_failure_triggers_fallback() {
+        assert_eq!(
+            decide_on_poll_result(true, false, 0, MAX_CONSECUTIVE_FAILURES),
+            PollAction::KeepNvApi
+        );
+        // Immediate fallback if NvAPI fails on the very first poll.
+        assert_eq!(
+            decide_on_poll_result(false, false, 1, MAX_CONSECUTIVE_FAILURES),
+            PollAction::FallbackToNvml
+        );
+        // Tolerate transient failures after NvAPI has succeeded before falling back.
+        assert_eq!(
+            decide_on_poll_result(false, true, 1, MAX_CONSECUTIVE_FAILURES),
+            PollAction::KeepNvApi
+        );
+        assert_eq!(
+            decide_on_poll_result(false, true, 2, MAX_CONSECUTIVE_FAILURES),
+            PollAction::KeepNvApi
+        );
+        assert_eq!(
+            decide_on_poll_result(false, true, 3, MAX_CONSECUTIVE_FAILURES),
+            PollAction::FallbackToNvml
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "requires an NVIDIA GPU with nvapi64.dll"]
+    fn live_nvapi_reads_without_loading_nvml() {
+        #[link(name = "kernel32")]
+        extern "system" {
+            fn GetModuleHandleA(module_name: *const std::ffi::c_char) -> *mut c_void;
+        }
+
+        let mut src = NvapiSource::new();
+        let mut snap = SensorSnapshot::default();
+        src.poll(&mut snap);
+
+        // SAFETY: passing a NUL-terminated static C string.
+        let nvml_loaded = unsafe { GetModuleHandleA(c"nvml.dll".as_ptr()) };
+        assert!(
+            nvml_loaded.is_null(),
+            "nvml.dll must not be loaded when NvAPI succeeds"
+        );
+
+        let temp = snap.readings.get("gpu0:temp").expect("gpu0:temp missing");
+        let load = snap.readings.get("gpu0:load").expect("gpu0:load missing");
+        let fan = snap.readings.get("gpu0:fan").expect("gpu0:fan missing");
+        assert_eq!(temp.unit, SensorUnit::Celsius);
+        assert_eq!(load.unit, SensorUnit::Percent);
+        assert_eq!(fan.unit, SensorUnit::Percent);
+        assert!(!snap.readings.contains_key("gpu0:power"));
+        println!(
+            "NvAPI live readings: temp={}C, load={}%, fan={}%",
+            temp.value, load.value, fan.value
+        );
+    }
+}
