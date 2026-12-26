@@ -9014,6 +9014,7 @@ version = "0.3.2"
 dependencies = [
  "clap",
  "comfy-table",
+ "embed-resource",
  "image",
  "ksni",
  "serde",
@@ -9087,6 +9088,7 @@ dependencies = [
 name = "zerorgb-html-renderer"
 version = "0.3.2"
 dependencies = [
+ "embed-resource",
  "zerorgb-html",
 ]
 
