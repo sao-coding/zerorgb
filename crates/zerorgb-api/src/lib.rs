@@ -6,7 +6,10 @@
 //!
 //! Layering (highest wins): safety (engine-internal) > override (has TTL) > user (persisted).
 
+pub mod capabilities;
 pub mod wire;
+
+pub use capabilities::PlatformCapabilities;
 
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};

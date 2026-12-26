@@ -51,8 +51,8 @@ pub use secrets::{
     FileSecretStore, KeyringWithFileFallback, MemorySecretStore, SecretKey, SecretStore,
 };
 pub use service::{
-    AppService, AppSettings, AutoProfileConfig, DisplayPreviewRequest, OnboardingView,
-    ProfileService, ServiceOptions,
+    AppService, AppSettings, AutoProfileConfig, DaemonElevationStatus, DisplayPreviewRequest,
+    OnboardingView, ProfileService, ServiceOptions,
 };
 pub use watchers::{
     DisplayPowerWatcher, ForegroundHelper, ForegroundHook, ForegroundWatcher,

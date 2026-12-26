@@ -73,6 +73,13 @@ pub struct AutoProfileConfig {
     pub off_on_lock: bool,
 }
 
+/// Daemon elevation state and persisted `run_as_admin` preference.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DaemonElevationStatus {
+    pub is_elevated: bool,
+    pub run_as_admin: bool,
+}
+
 /// Parameters for rendering a display preview image.
 #[derive(Debug, Clone)]
 pub struct DisplayPreviewRequest {
@@ -516,6 +523,25 @@ impl ProfileService {
         caps.display_power_watch = self.display_power_watcher.is_available();
         caps.session_lock_watch = self.session_lock_watcher.is_available();
         caps
+    }
+
+    pub fn daemon_elevation_status(&self) -> DaemonElevationStatus {
+        DaemonElevationStatus {
+            is_elevated: crate::platform::is_elevated(),
+            run_as_admin: self.base_capabilities.elevation && self.profiles.run_as_admin(),
+        }
+    }
+
+    pub fn set_run_as_admin(&self, enabled: bool) -> Result<DaemonElevationStatus> {
+        if enabled && !self.base_capabilities.elevation {
+            return Err(ApiError::with_key(
+                ErrorCode::Unsupported,
+                "errors.admin.unsupported",
+                "administrator elevation is only supported on Windows",
+            ));
+        }
+        self.profiles.set_run_as_admin(enabled)?;
+        Ok(self.daemon_elevation_status())
     }
 
     fn require_runtime(&self) -> Result<&Arc<Runtime>> {

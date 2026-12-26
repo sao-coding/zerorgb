@@ -235,6 +235,11 @@ pub struct AppUpdateSkipParams {
     pub version: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EnabledParams {
+    pub enabled: bool,
+}
+
 // ---- HTML Widgets ----
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -511,6 +516,8 @@ define_rpc! {
     app_update_skipped_version(EmptyParams, sync) => |svc, _p, _origin| {
         Ok(svc.skipped_update_version())
     },
+    get_daemon_elevation(EmptyParams, sync) => |svc, _p, _origin| Ok(svc.daemon_elevation_status()),
+    set_daemon_run_as_admin(EnabledParams, sync) => |svc, p, _origin| svc.set_run_as_admin(p.enabled),
 
     // ---- HTML Widgets ----
     list_html_widgets(EmptyParams, blocking) => |svc, _p, _origin| Ok(svc.list_html_widgets()),
@@ -823,6 +830,8 @@ mod tests {
             "get_paths",
             "app_update_skip",
             "app_update_skipped_version",
+            "get_daemon_elevation",
+            "set_daemon_run_as_admin",
             // HTML Widgets
             "list_html_widgets",
             "get_html_widget",
@@ -1017,6 +1026,7 @@ mod tests {
         assert_json_roundtrip(&AppUpdateSkipParams {
             version: Some("0.4.0".into()),
         });
+        assert_json_roundtrip(&EnabledParams { enabled: true });
         assert_json_roundtrip(&SaveHtmlWidgetParams {
             manifest: sample_manifest.clone(),
             html: "<div></div>".into(),
@@ -1357,6 +1367,19 @@ mod tests {
                 .await
                 .is_ok()
         );
+        let elev = dispatch(&svc, "get_daemon_elevation", Value::Null, Origin::Ui)
+            .await
+            .unwrap();
+        assert_eq!(elev["run_as_admin"], false);
+        let elev_err = dispatch(
+            &svc,
+            "set_daemon_run_as_admin",
+            json!({ "enabled": true }),
+            Origin::Ui,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(elev_err.code, ErrorCode::Unsupported);
 
         // Canvases & HTML widgets
         let created_widget = dispatch(

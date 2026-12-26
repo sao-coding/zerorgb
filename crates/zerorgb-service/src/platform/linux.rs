@@ -11,6 +11,11 @@ pub fn make_executable(file: &Path) -> std::io::Result<()> {
     std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o755))
 }
 
+/// Linux does not support Windows-style elevation.
+pub fn is_elevated() -> bool {
+    false
+}
+
 /// A program of the system. An AppImage points its own process at the libraries and data it brings
 /// along, and other programs fail with those.
 #[cfg_attr(not(feature = "desktop"), allow(dead_code))]
