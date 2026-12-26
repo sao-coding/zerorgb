@@ -14,8 +14,13 @@ pub use desktop::{DesktopDisplayPowerWatcher, DesktopSessionLockWatcher};
 pub use display::{connectors_off, drm_available, SystemDisplayPowerWatcher};
 pub use lock::SystemSessionLockWatcher;
 
-pub(super) type SleepListenerGuard = ();
+pub(super) struct SleepListenerGuard;
+
+impl Drop for SleepListenerGuard {
+    fn drop(&mut self) {}
+}
 
 pub(super) fn spawn_sleep_listener(rt: Arc<Runtime>) -> SleepListenerGuard {
     logind::spawn(rt);
+    SleepListenerGuard
 }

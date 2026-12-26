@@ -253,9 +253,6 @@ mod tests {
     #[ignore = "needs a desktop session"]
     fn watch_the_desktop() {
         let seconds = std::env::var("SECONDS_TO_WATCH").map_or(10, |s| s.parse().unwrap());
-        let _ = tracing_subscriber::fmt()
-            .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
-            .try_init();
         let (tx, mut rx) = mpsc::unbounded_channel();
         let rt = tokio::runtime::Runtime::new().unwrap();
         let _guard = rt.enter();

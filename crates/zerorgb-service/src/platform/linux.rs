@@ -57,6 +57,7 @@ fn without_app_dir(value: &str, app_dir: &str) -> Option<String> {
 pub(crate) struct EndSessionGuard;
 
 impl EndSessionGuard {
+    #[allow(clippy::unused_self)]
     pub(crate) fn signal_shutdown_complete(&self) {}
 }
 
