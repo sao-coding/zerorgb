@@ -444,7 +444,7 @@ pub fn run() {
                     })
                 })
                 .collect();
-            let built_in_designs = commands::canvases::built_in_design_packages();
+            let built_in_designs = zerorgb_service::canvases::built_in_design_packages();
             app.manage(commands::store::StoreState(Arc::new(
                 zerorgb_store::Store::new(
                     zerorgb_store::StoreConfig::from_paths(

@@ -6,6 +6,7 @@
 //! and headless daemon.
 
 pub mod assets;
+pub mod canvases;
 pub mod capabilities;
 pub mod events;
 pub mod html_widgets;

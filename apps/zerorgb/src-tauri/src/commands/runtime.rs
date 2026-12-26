@@ -21,7 +21,10 @@ pub fn execute(
     mut cmd: Command,
 ) -> Result<(), ApiError> {
     if let Command::SetDisplay { state, .. } = &mut cmd {
-        super::canvases::resolve_mode_asset_paths(&mut state.mode);
+        zerorgb_service::assets::resolve_mode_asset_paths(
+            &crate::system::app_paths(),
+            &mut state.mode,
+        );
     }
     let rt = state.runtime()?;
     let devices = affected_devices(&cmd);
@@ -105,7 +108,7 @@ pub async fn display_preview(
     let widgets_dir = runtime.config().widgets_dir.clone();
     let mut mode = mode;
     if let Some(m) = mode.as_mut() {
-        super::canvases::resolve_mode_asset_paths(m);
+        zerorgb_service::assets::resolve_mode_asset_paths(&crate::system::app_paths(), m);
     }
     let png = tauri::async_runtime::spawn_blocking(move || {
         if let Some(mode) = mode.as_ref().filter(|m| {
@@ -158,7 +161,7 @@ pub async fn display_preview(
 
 #[tauri::command]
 pub async fn read_media_preview(path: String) -> Result<tauri::ipc::Response, String> {
-    let p = super::canvases::resolve_canvas_asset_path(&path)
+    let p = zerorgb_service::assets::resolve_managed_asset_path(&crate::system::app_paths(), &path)
         .unwrap_or_else(|| std::path::PathBuf::from(&path));
     let ext = p
         .extension()

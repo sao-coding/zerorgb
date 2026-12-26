@@ -1,5 +1,4 @@
 use std::ffi::{OsStr, OsString};
-use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -17,9 +16,6 @@ pub const CAPABILITIES: Capabilities = Capabilities {
 };
 
 pub const AUTOSTART_METHOD: AutostartMethod = AutostartMethod::DesktopEntry;
-
-/// End of the HTML renderer's file name in a release.
-pub const RENDERER_ASSET_SUFFIX: &str = "linux-x64";
 
 /// A program of the system. An AppImage points its own process at the libraries and data it brings
 /// along, and other programs fail with those.
@@ -116,10 +112,6 @@ fn xdg_open(target: &OsStr) -> std::io::Result<()> {
 /// into the executable.
 pub fn is_portable() -> bool {
     tauri::utils::platform::bundle_type().is_none()
-}
-
-pub fn make_executable(file: &Path) -> std::io::Result<()> {
-    std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o755))
 }
 
 /// Quit normally on SIGTERM / SIGINT (logout, shutdown, `kill`), so plugins restore their devices.

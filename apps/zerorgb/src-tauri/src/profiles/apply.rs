@@ -39,7 +39,10 @@ fn apply_device_profile(rt: &Runtime, profile_name: &str, dp: &DeviceProfile) {
     }
     for (display, state) in &dp.displays {
         let mut resolved = state.clone();
-        crate::commands::canvases::resolve_mode_asset_paths(&mut resolved.mode);
+        zerorgb_service::assets::resolve_mode_asset_paths(
+            &crate::system::app_paths(),
+            &mut resolved.mode,
+        );
         run(Command::SetDisplay {
             device: device.clone(),
             display: display.clone(),

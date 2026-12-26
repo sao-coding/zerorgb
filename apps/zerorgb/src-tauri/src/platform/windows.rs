@@ -14,9 +14,6 @@ pub const CAPABILITIES: Capabilities = Capabilities {
 /// How autostart works without administrator rights.
 pub const AUTOSTART_METHOD: AutostartMethod = AutostartMethod::Registry;
 
-/// End of the HTML renderer's file name in a release.
-pub const RENDERER_ASSET_SUFFIX: &str = "x64.exe";
-
 /// Open `dir` in the file manager without waiting for it.
 pub fn open_folder(dir: &Path) -> std::io::Result<()> {
     // explorer.exe returns exit code 1 even on success, so only spawn failures are errors.
@@ -44,12 +41,6 @@ pub fn is_portable() -> bool {
         .ok()
         .and_then(|p| p.parent().map(|d| !d.join("uninstall.exe").is_file()))
         .unwrap_or(true)
-}
-
-/// Every file can be started.
-#[allow(clippy::unnecessary_wraps)] // same signature as on Linux
-pub fn make_executable(_file: &Path) -> std::io::Result<()> {
-    Ok(())
 }
 
 /// Windows ends programs through their windows, which Tauri handles.
