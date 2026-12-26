@@ -1,0 +1,24 @@
+[Unit]
+Description=zerorgb headless RGB, fan and LCD daemon
+Documentation=https://github.com/sao-coding/zerorgb
+After=systemd-modules-load.service network.target
+
+[Service]
+Type=simple
+User=zerorgb
+Group=zerorgb
+ExecStart=/usr/bin/zerorgb daemon
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=15
+StateDirectory=zerorgb
+ConfigurationDirectory=zerorgb
+ConfigurationDirectoryMode=0750
+CacheDirectory=zerorgb
+LogsDirectory=zerorgb
+RuntimeDirectory=zerorgb
+RuntimeDirectoryMode=0750
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target
