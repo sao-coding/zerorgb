@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
 use tokio::sync::broadcast;
-use zerorgb_api::{ApiError, Command, ControlPlane, ErrorCode, Event, Origin, Query, Response};
+use zerorgb_api::{ApiError, Command, ControlPlane, Event, Origin, Query, Response};
 use zerorgb_pipe::{AppEventFrame, PipeOptions, PipeServer};
 use zerorgb_runtime::{Runtime, RuntimeConfig};
 use zerorgb_service::{
@@ -390,7 +390,7 @@ mod tests {
     use serde_json::json;
     use std::time::Duration;
     use tokio::sync::Notify;
-    use zerorgb_api::{Command, Query, Response, Target};
+    use zerorgb_api::{Command, ErrorCode, Query, Response, Target};
     use zerorgb_core::lighting::LightingMode;
     use zerorgb_core::Rgb;
     use zerorgb_pipe::{PipeClient, CLI_CLIENT_NAME, UI_CLIENT_NAME};
