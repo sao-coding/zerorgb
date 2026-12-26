@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { notify } from "@/lib/notify";
-import { errorMessage, execute, fetchDevices, fetchEffects } from "@/lib/api";
+import { execute, fetchDevices, fetchEffects, formatApiErrorWithDetail } from "@/lib/api";
 import type {
   Command,
   DeviceSnapshot,
@@ -113,7 +113,8 @@ export async function send(cmd: Command, deviceId?: string): Promise<boolean> {
     await execute(cmd);
     return true;
   } catch (e) {
-    notify.error(errorMessage(e));
+    const { text, detail } = formatApiErrorWithDetail(e);
+    notify.error(text, { detail });
     await (deviceId ? refreshDevice(deviceId) : refreshDevices());
     return false;
   }

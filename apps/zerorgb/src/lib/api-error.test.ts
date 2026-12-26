@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import i18n, { APP_NS } from "@/lib/i18n";
-import { apiErrorKey, formatApiError } from "@/lib/api";
+import { apiErrorKey, formatAlert, formatApiError, formatApiErrorWithDetail, formatBrokerError } from "@/lib/api";
 import en from "@/locales/en.json";
 import zhCN from "@/locales/zh-CN.json";
 import zhTW from "@/locales/zh-TW.json";
@@ -135,5 +135,131 @@ describe("ApiError i18n", () => {
     expect(apiErrorKey(mediaErr)).toBe("errors.media.missing");
     expect(formatApiError(mediaErr, enT)).toBe("Media file not found (C:/missing.png).");
     expect(apiErrorKey("plain")).toBeUndefined();
+  });
+});
+
+describe("Runtime alert i18n", () => {
+  it("contains every backend alerts.* key in en.json (parity across all 11 locales checked by i18n.test.ts)", () => {
+    const repoRoot = path.resolve(import.meta.dirname, "../../../..");
+    const rsFiles = [
+      ...collectRsFiles(path.join(repoRoot, "apps/zerorgb/src-tauri/src")),
+      ...collectRsFiles(path.join(repoRoot, "crates")),
+    ];
+
+    const keyPattern = /"(alerts\.[a-zA-Z0-9_]+(?:\.[a-zA-Z0-9_]+)+)"/g;
+    const usedKeys = new Set<string>();
+
+    for (const file of rsFiles) {
+      const content = fs.readFileSync(file, "utf8");
+      for (const match of content.matchAll(keyPattern)) {
+        usedKeys.add(match[1]);
+      }
+    }
+
+    expect(usedKeys.size).toBeGreaterThanOrEqual(20);
+
+    for (const key of usedKeys) {
+      const val = getByDottedKey(en, key);
+      expect(typeof val, `missing ${key} in en.json`).toBe("string");
+      expect((val as string).trim().length, `empty ${key} in en.json`).toBeGreaterThan(0);
+    }
+  });
+
+  it("translates keyed alerts with params and falls back to raw message when unkeyed or unknown", () => {
+    const tw = i18n.getFixedT("zh-TW", APP_NS);
+    const rawMsg =
+      "community.lianli-universal-screen: usb:PCIROOT(0)#PCI(0201)#PCI3-2 is in use by another program (permission denied: error 5)";
+
+    const translated = formatAlert(
+      {
+        level: "warning",
+        message: rawMsg,
+        key: "alerts.device.inUseWindows",
+        params: {
+          plugin: "community.lianli-universal-screen",
+          path: "usb:PCIROOT(0)#PCI(0201)#PCI3-2",
+          error: "permission denied: error 5",
+        },
+      },
+      tw,
+    );
+    expect(translated.text).toContain("community.lianli-universal-screen");
+    expect(translated.text).not.toContain("PCIROOT");
+    expect(translated.detail).toBe(rawMsg);
+
+    // Unknown key falls back cleanly to raw English message with no redundant detail.
+    expect(
+      formatAlert(
+        {
+          level: "warning",
+          message: "plugin warning from script",
+          key: "alerts.unknown.futureKey",
+        },
+        tw,
+      ),
+    ).toEqual({ text: "plugin warning from script" });
+
+    // Unkeyed alert falls back to raw message.
+    expect(
+      formatAlert(
+        {
+          level: "info",
+          message: "Plugin custom message",
+        },
+        tw,
+      ),
+    ).toEqual({ text: "Plugin custom message" });
+
+    // SMBus alert carries low-level error detail separately when not already in fallback message.
+    const smbus = formatAlert(
+      {
+        level: "warning",
+        message: "RAM RGB control via PawnIO requires administrator privileges",
+        key: "alerts.smbus.adminRequired",
+        params: { error: "open PawnIO: access denied" },
+      },
+      tw,
+    );
+    expect(smbus.text).toContain("PawnIO");
+    expect(smbus.detail).toContain("open PawnIO: access denied");
+
+    // ApiError detail helper includes raw message only when translation replaced it.
+    const apiWithDetail = formatApiErrorWithDetail(
+      {
+        code: "not_found",
+        message: "no such profile: p1",
+        key: "errors.profile.notFound",
+        params: { id: "p1" },
+      },
+      tw,
+    );
+    expect(apiWithDetail).toEqual({ text: "找不到設定檔（p1）。", detail: "no such profile: p1" });
+
+    // Broker error translation & fallback.
+    expect(
+      formatBrokerError(
+        {
+          listening: false,
+          lan: false,
+          clients: [],
+          error: "Port 1883 is already in use",
+          error_key: "alerts.mqtt.brokerPortInUse",
+          error_params: { port: "1883" },
+        },
+        tw,
+      ),
+    ).toContain("1883");
+    expect(
+      formatBrokerError(
+        {
+          listening: false,
+          lan: false,
+          clients: [],
+          error: "raw broker error",
+          error_key: "alerts.mqtt.nonexistent",
+        },
+        tw,
+      ),
+    ).toBe("raw broker error");
   });
 });

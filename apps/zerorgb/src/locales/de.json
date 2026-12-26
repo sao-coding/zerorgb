@@ -1103,6 +1103,52 @@
       "internal": "Interner Fehler."
     }
   },
+  "toast": {
+    "copyDetail": "Technische Details kopieren",
+    "copied": "Kopiert"
+  },
+  "alerts": {
+    "smbus": {
+      "adminRequired": "Die RAM-RGB-Steuerung über PawnIO erfordert Administratorrechte.",
+      "udevRequired": "Die RAM-RGB-Steuerung benötigt Zugriff auf /dev/i2c-*; installiere die ZeroRGB-udev-Regeln."
+    },
+    "device": {
+      "inUseWindows": "{{plugin}} kann das Gerät nicht öffnen, da ein anderes Programm es belegt. Schließe Herstellersoftware wie L-Connect und versuche es erneut.",
+      "inUseLinux": "{{plugin}} kann das Gerät nicht öffnen, da es von einem anderen Programm verwendet wird. Schließe dieses Programm und versuche es erneut.",
+      "noAccessLinux": "{{plugin}} kann das Gerät wegen fehlender Berechtigungen nicht öffnen. Installiere die ZeroRGB-udev-Regeln und stecke das Gerät neu ein.",
+      "companionOpenFailed": "{{device}}: Ein neu verbundenes Teil konnte nicht geöffnet werden; die bisherige Einrichtung wird beibehalten.",
+      "reinitAfterCompanionFailed": "{{device}}: Neuinitialisierung nach einer Komponentenänderung fehlgeschlagen.",
+      "reinitAfterSettingsFailed": "{{device}}: Neuinitialisierung nach einer Einstellungsänderung fehlgeschlagen."
+    },
+    "display": {
+      "brightnessFailed": "{{device}} Display {{display}}: Helligkeit konnte nicht gesetzt werden.",
+      "hardwareLayersFallback": "{{device}} Display {{display}}: Hardware-Ebenen fehlgeschlagen, Fallback auf Vollbild-JPEG.",
+      "frameFailed": "{{device}} Display {{display}}: Senden des Display-Frames fehlgeschlagen.",
+      "overlayFallback": "{{device}} Display {{display}}: Overlay-Rendering fehlgeschlagen, Fallback auf Vollbild-JPEG.",
+      "hardwareBackgroundFallback": "{{device}} Display {{display}}: Hardware-Hintergrund fehlgeschlagen, Fallback auf Vollbild-JPEG.",
+      "h264TranscodeFallback": "{{device}} Display {{display}}: H.264-Hintergrundtranskodierung fehlgeschlagen, Fallback auf Vollbild-JPEG.",
+      "animationTooLarge": "{{device}} Display {{display}}: Animation überschreitet das Cache-Limit ({{limitMb}} MB / {{maxFrames}} Frames); es wird nur das erste Bild angezeigt.",
+      "renderFailed": "{{device}} Display {{display}}: Display-Rendering fehlgeschlagen."
+    },
+    "lighting": {
+      "hardwareEffectRejected": "{{device}} Zone {{zone}}: Das Gerät hat den Hardware-Effekt abgelehnt und wird ausgeschaltet.",
+      "hardwareModeFailedOff": "{{device}} Zone {{zone}}: Hardware-Modus fehlgeschlagen, wird ausgeschaltet.",
+      "hardwareModeFallback": "{{device}} Zone {{zone}}: Hardware-Modus fehlgeschlagen, Rendering erfolgt per Software.",
+      "flushFailed": "{{device}}: Beleuchtung konnte nicht angewendet werden."
+    },
+    "fan": {
+      "fallback": "{{device}} Lüfter {{channel}}: Sensor nicht verfügbar, auf Fallback-Drehzahl gewechselt.",
+      "recovered": "{{device}} Lüfter {{channel}}: Sensor wiederhergestellt."
+    },
+    "mqtt": {
+      "brokerPortInUse": "Port {{port}} wird bereits von einem anderen Programm verwendet (z. B. einem anderen MQTT-Broker wie Mosquitto). Wähle einen anderen Port oder beende das Programm.",
+      "brokerPermissionDenied": "Keine Berechtigung zum Lauschen auf Port {{port}}. Verwende einen Port über 1024.",
+      "brokerListenFailed": "Kann nicht auf {{addr}} lauschen.",
+      "brokerCrashed": "Der integrierte Broker wurde unerwartet beendet.",
+      "brokerStartTimeout": "Der integrierte Broker wurde nicht rechtzeitig gestartet.",
+      "brokerStopped": "Der integrierte Broker wurde unerwartet beendet; Neustart läuft."
+    }
+  },
   "onboarding": {
     "title": "Einrichtungsassistent",
     "settingsHint": "Geräte erkennen, passende Plugins installieren und die Beleuchtung einschalten.",

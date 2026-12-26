@@ -1103,6 +1103,52 @@
       "internal": "Internal error."
     }
   },
+  "toast": {
+    "copyDetail": "Copy technical details",
+    "copied": "Copied"
+  },
+  "alerts": {
+    "smbus": {
+      "adminRequired": "RAM RGB control via PawnIO requires administrator privileges.",
+      "udevRequired": "RAM RGB control needs access to /dev/i2c-*; install the ZeroRGB udev rules."
+    },
+    "device": {
+      "inUseWindows": "{{plugin}} cannot open the device because another program is holding it. Close vendor software such as L-Connect and try again.",
+      "inUseLinux": "{{plugin}} cannot open the device because another program is using it. Close that program and try again.",
+      "noAccessLinux": "{{plugin}} cannot open the device due to missing permissions. Install the ZeroRGB udev rules and replug the device.",
+      "companionOpenFailed": "{{device}}: a newly connected part could not be opened; keeping the previous setup.",
+      "reinitAfterCompanionFailed": "{{device}}: reinitializing after a companion change failed.",
+      "reinitAfterSettingsFailed": "{{device}}: reinitializing after a settings change failed."
+    },
+    "display": {
+      "brightnessFailed": "{{device}} display {{display}}: setting brightness failed.",
+      "hardwareLayersFallback": "{{device}} display {{display}}: hardware layers failed, falling back to full-frame JPEG.",
+      "frameFailed": "{{device}} display {{display}}: failed to send display frame.",
+      "overlayFallback": "{{device}} display {{display}}: overlay render failed, falling back to full-frame JPEG.",
+      "hardwareBackgroundFallback": "{{device}} display {{display}}: hardware background failed, falling back to full-frame JPEG.",
+      "h264TranscodeFallback": "{{device}} display {{display}}: H.264 background transcode failed, falling back to full-frame JPEG.",
+      "animationTooLarge": "{{device}} display {{display}}: animation exceeds cache limit ({{limitMb}} MB / {{maxFrames}} frames), showing first frame only.",
+      "renderFailed": "{{device}} display {{display}}: display render failed."
+    },
+    "lighting": {
+      "hardwareEffectRejected": "{{device}} zone {{zone}}: device did not accept the hardware effect, turning off.",
+      "hardwareModeFailedOff": "{{device}} zone {{zone}}: hardware mode failed, turning off.",
+      "hardwareModeFallback": "{{device}} zone {{zone}}: hardware mode failed, rendering in software.",
+      "flushFailed": "{{device}}: failed to apply lighting."
+    },
+    "fan": {
+      "fallback": "{{device}} fan {{channel}}: sensor unavailable, switched to fallback speed.",
+      "recovered": "{{device}} fan {{channel}}: sensor recovered."
+    },
+    "mqtt": {
+      "brokerPortInUse": "Port {{port}} is already in use by another program (such as Mosquitto). Pick a different port or stop that program.",
+      "brokerPermissionDenied": "Not allowed to listen on port {{port}}. Try a port above 1024.",
+      "brokerListenFailed": "Cannot listen on {{addr}}.",
+      "brokerCrashed": "The built-in broker stopped unexpectedly.",
+      "brokerStartTimeout": "The built-in broker did not start in time.",
+      "brokerStopped": "The built-in broker stopped unexpectedly; restarting."
+    }
+  },
   "onboarding": {
     "title": "Setup guide",
     "settingsHint": "Detect devices, install their plugins and light them up.",

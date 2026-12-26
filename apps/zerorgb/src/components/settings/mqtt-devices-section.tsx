@@ -12,6 +12,7 @@ import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import {
   errorMessage,
+  formatBrokerError,
   getDiscoveredMqttLights,
   getMqttBrokerStatus,
   getMqttConfig,
@@ -361,6 +362,7 @@ export function MqttDevicesSection() {
         ? status.last_error
         : null;
   const errorKind = errorDetail ? classifyError(errorDetail) : null;
+  const brokerErrorText = formatBrokerError(broker, t);
   const target = draft.mode === "built_in" ? `127.0.0.1:${draft.builtin.port}` : `${draft.host || "?"}:${draft.port}`;
   const isConnected = status.state === "connected";
 
@@ -399,7 +401,7 @@ export function MqttDevicesSection() {
                 {!broker.error && broker.listening && <span className="size-2 rounded-full bg-emerald-500" />}
                 {!broker.error && !broker.listening && <span className="size-2 rounded-full bg-muted-foreground/50" />}
                 <span>
-                  {broker.error ??
+                  {brokerErrorText ??
                     (broker.listening
                       ? t("settings.mqtt.brokerListeningOn", { addr: brokerAddr })
                       : t("settings.mqtt.brokerStoppedHint"))}

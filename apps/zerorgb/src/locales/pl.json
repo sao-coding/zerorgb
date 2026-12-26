@@ -1139,6 +1139,52 @@
       "internal": "Błąd wewnętrzny."
     }
   },
+  "toast": {
+    "copyDetail": "Kopiuj szczegóły techniczne",
+    "copied": "Skopiowano"
+  },
+  "alerts": {
+    "smbus": {
+      "adminRequired": "Sterowanie podświetleniem RGB pamięci RAM przez PawnIO wymaga uprawnień administratora.",
+      "udevRequired": "Sterowanie podświetleniem RGB pamięci RAM wymaga dostępu do /dev/i2c-*; zainstaluj reguły udev ZeroRGB."
+    },
+    "device": {
+      "inUseWindows": "{{plugin}} nie może otworzyć urządzenia, ponieważ zajmuje je inny program. Zamknij oprogramowanie producenta, takie jak L-Connect, i spróbuj ponownie.",
+      "inUseLinux": "{{plugin}} nie może otworzyć urządzenia, ponieważ używa go inny program. Zamknij ten program i spróbuj ponownie.",
+      "noAccessLinux": "{{plugin}} nie może otworzyć urządzenia z powodu braku uprawnień. Zainstaluj reguły udev ZeroRGB i podłącz urządzenie ponownie.",
+      "companionOpenFailed": "{{device}}: nie można otworzyć nowo podłączonego modułu; zachowano poprzednią konfigurację.",
+      "reinitAfterCompanionFailed": "{{device}}: ponowna inicjalizacja po zmianie modułów nie powiodła się.",
+      "reinitAfterSettingsFailed": "{{device}}: ponowna inicjalizacja po zmianie ustawień nie powiodła się."
+    },
+    "display": {
+      "brightnessFailed": "{{device}} ekran {{display}}: nie udało się ustawić jasności.",
+      "hardwareLayersFallback": "{{device}} ekran {{display}}: warstwy sprzętowe zawiodły, przełączono na pełnoklatkowy JPEG.",
+      "frameFailed": "{{device}} ekran {{display}}: nie udało się wysłać klatki ekranu.",
+      "overlayFallback": "{{device}} ekran {{display}}: renderowanie nakładki nie powiodło się, przełączono na pełnoklatkowy JPEG.",
+      "hardwareBackgroundFallback": "{{device}} ekran {{display}}: tło sprzętowe nie powiodło się, przełączono na pełnoklatkowy JPEG.",
+      "h264TranscodeFallback": "{{device}} ekran {{display}}: transkodowanie tła H.264 nie powiodło się, przełączono na pełnoklatkowy JPEG.",
+      "animationTooLarge": "{{device}} ekran {{display}}: animacja przekracza limit pamięci podręcznej ({{limitMb}} MB / {{maxFrames}} klatek); wyświetlono tylko pierwszą klatkę.",
+      "renderFailed": "{{device}} ekran {{display}}: renderowanie ekranu nie powiodło się."
+    },
+    "lighting": {
+      "hardwareEffectRejected": "{{device}} strefa {{zone}}: urządzenie odrzuciło efekt sprzętowy, wyłączanie.",
+      "hardwareModeFailedOff": "{{device}} strefa {{zone}}: błąd trybu sprzętowego, wyłączanie.",
+      "hardwareModeFallback": "{{device}} strefa {{zone}}: błąd trybu sprzętowego, renderowanie programowe.",
+      "flushFailed": "{{device}}: nie udało się zastosować oświetlenia."
+    },
+    "fan": {
+      "fallback": "{{device}} wentylator {{channel}}: czujnik niedostępny, przełączono na prędkość awaryjną.",
+      "recovered": "{{device}} wentylator {{channel}}: czujnik odzyskany."
+    },
+    "mqtt": {
+      "brokerPortInUse": "Port {{port}} jest już używany przez inny program (np. innego brokera MQTT, takiego jak Mosquitto). Wybierz inny port lub zatrzymaj ten program.",
+      "brokerPermissionDenied": "Brak uprawnień do nasłuchiwania na porcie {{port}}. Spróbuj użyć portu powyżej 1024.",
+      "brokerListenFailed": "Nie można nasłuchiwać pod adresem {{addr}}.",
+      "brokerCrashed": "Wbudowany broker niespodziewanie przestał działać.",
+      "brokerStartTimeout": "Wbudowany broker nie uruchomił się na czas.",
+      "brokerStopped": "Wbudowany broker niespodziewanie przestał działać; trwa ponowne uruchamianie."
+    }
+  },
   "onboarding": {
     "title": "Kreator konfiguracji",
     "settingsHint": "Wykryj urządzenia, zainstaluj dla nich wtyczki i włącz podświetlenie.",

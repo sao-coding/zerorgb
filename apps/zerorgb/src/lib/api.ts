@@ -83,6 +83,59 @@ export function formatApiError(err: unknown, translate: TFunction = i18n.t.bind(
   return String(err);
 }
 
+export interface FormattedMessage {
+  text: string;
+  detail?: string;
+}
+
+export type AlertPayload = Extract<ZerorgbEvent, { event: "alert" }>["data"];
+
+export function formatAlert(alert: AlertPayload, translate: TFunction = i18n.t.bind(i18n)): FormattedMessage {
+  if (typeof alert.key === "string" && alert.key.length > 0) {
+    const translated = translate(alert.key, {
+      ...alert.params,
+      defaultValue: "",
+    });
+    if (translated && translated !== alert.key) {
+      const extraError = alert.params?.error;
+      const rawDetail =
+        extraError && !alert.message.includes(extraError)
+          ? alert.message !== translated
+            ? `${alert.message}\n${extraError}`
+            : extraError
+          : alert.message !== translated
+            ? alert.message
+            : undefined;
+      return rawDetail ? { text: translated, detail: rawDetail } : { text: translated };
+    }
+  }
+  return { text: alert.message };
+}
+
+export function formatBrokerError(broker: BrokerStatus, translate: TFunction = i18n.t.bind(i18n)): string | null {
+  if (!broker.error) return null;
+  if (typeof broker.error_key === "string" && broker.error_key.length > 0) {
+    const translated = translate(broker.error_key, {
+      ...broker.error_params,
+      detail: broker.error,
+      defaultValue: "",
+    });
+    if (translated && translated !== broker.error_key) return translated;
+  }
+  return broker.error;
+}
+
+export function formatApiErrorWithDetail(err: unknown, translate: TFunction = i18n.t.bind(i18n)): FormattedMessage {
+  const text = formatApiError(err, translate);
+  if (err && typeof err === "object" && "message" in err) {
+    const raw = (err as Partial<ApiError>).message;
+    if (typeof raw === "string" && raw.length > 0 && raw !== text) {
+      return { text, detail: raw };
+    }
+  }
+  return { text };
+}
+
 export function errorMessage(e: unknown): string {
   return formatApiError(e);
 }

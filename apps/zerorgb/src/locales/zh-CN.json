@@ -1103,6 +1103,52 @@
       "internal": "内部错误。"
     }
   },
+  "toast": {
+    "copyDetail": "复制技术详情",
+    "copied": "已复制"
+  },
+  "alerts": {
+    "smbus": {
+      "adminRequired": "通过 PawnIO 控制内存 RGB 需要管理员权限。",
+      "udevRequired": "内存 RGB 控制需要访问 /dev/i2c-* 的权限；请安装 ZeroRGB udev 规则。"
+    },
+    "device": {
+      "inUseWindows": "{{plugin}} 无法打开设备，可能正被其他程序占用。请关闭 L-Connect 等厂商软件后重试。",
+      "inUseLinux": "{{plugin}} 无法打开设备，正被其他程序使用。请关闭该程序后重试。",
+      "noAccessLinux": "{{plugin}} 因权限不足无法打开设备。请安装 ZeroRGB udev 规则后重新插拔设备。",
+      "companionOpenFailed": "{{device}}：无法打开新连接的组件，将保留原有配置。",
+      "reinitAfterCompanionFailed": "{{device}}：组件变更后重新初始化失败。",
+      "reinitAfterSettingsFailed": "{{device}}：设置变更后重新初始化失败。"
+    },
+    "display": {
+      "brightnessFailed": "{{device}} 屏幕 {{display}}：设置亮度失败。",
+      "hardwareLayersFallback": "{{device}} 屏幕 {{display}}：硬件图层失败，已回退至全帧 JPEG 输出。",
+      "frameFailed": "{{device}} 屏幕 {{display}}：发送显示帧失败。",
+      "overlayFallback": "{{device}} 屏幕 {{display}}：叠加层渲染失败，已回退至全帧 JPEG 输出。",
+      "hardwareBackgroundFallback": "{{device}} 屏幕 {{display}}：硬件背景准备失败，已回退至全帧 JPEG 输出。",
+      "h264TranscodeFallback": "{{device}} 屏幕 {{display}}：H.264 背景转码失败，已回退至全帧 JPEG 输出。",
+      "animationTooLarge": "{{device}} 屏幕 {{display}}：动画超出缓存限制（{{limitMb}} MB / {{maxFrames}} 帧），仅显示首帧。",
+      "renderFailed": "{{device}} 屏幕 {{display}}：屏幕渲染失败。"
+    },
+    "lighting": {
+      "hardwareEffectRejected": "{{device}} 灯区 {{zone}}：设备未接受该硬件灯效，已关闭灯区。",
+      "hardwareModeFailedOff": "{{device}} 灯区 {{zone}}：硬件模式失败，已关闭灯区。",
+      "hardwareModeFallback": "{{device}} 灯区 {{zone}}：硬件模式失败，已改用软件渲染。",
+      "flushFailed": "{{device}}：应用灯光失败。"
+    },
+    "fan": {
+      "fallback": "{{device}} 风扇 {{channel}}：传感器不可用，已切换为后备转速。",
+      "recovered": "{{device}} 风扇 {{channel}}：传感器已恢复。"
+    },
+    "mqtt": {
+      "brokerPortInUse": "端口 {{port}} 已被其他程序（如 Mosquitto 等 MQTT Broker）占用。请更换端口或停止该程序。",
+      "brokerPermissionDenied": "无权在端口 {{port}} 上监听。请尝试大于 1024 的端口。",
+      "brokerListenFailed": "无法在 {{addr}} 上监听。",
+      "brokerCrashed": "内置 MQTT Broker 意外停止。",
+      "brokerStartTimeout": "内置 MQTT Broker 启动超时。",
+      "brokerStopped": "内置 MQTT Broker 意外停止，正在重启。"
+    }
+  },
   "onboarding": {
     "title": "设置向导",
     "settingsHint": "检测设备、安装对应插件并点亮灯效。",

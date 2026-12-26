@@ -1103,6 +1103,52 @@
       "internal": "內部錯誤。"
     }
   },
+  "toast": {
+    "copyDetail": "複製技術詳細資訊",
+    "copied": "已複製"
+  },
+  "alerts": {
+    "smbus": {
+      "adminRequired": "透過 PawnIO 控制記憶體 RGB 需要系統管理員權限。",
+      "udevRequired": "記憶體 RGB 控制需要存取 /dev/i2c-* 的權限；請安裝 ZeroRGB udev 規則。"
+    },
+    "device": {
+      "inUseWindows": "{{plugin}} 無法開啟裝置，可能正由其他程式佔用。請關閉 L-Connect 等廠商軟體後重試。",
+      "inUseLinux": "{{plugin}} 無法開啟裝置，正由其他程式使用中。請關閉該程式後重試。",
+      "noAccessLinux": "{{plugin}} 權限不足而無法開啟裝置。請安裝 ZeroRGB udev 規則後重新插拔裝置。",
+      "companionOpenFailed": "{{device}}：無法開啟新連接的組件，將維持原先設定。",
+      "reinitAfterCompanionFailed": "{{device}}：組件變更後重新初始化失敗。",
+      "reinitAfterSettingsFailed": "{{device}}：設定變更後重新初始化失敗。"
+    },
+    "display": {
+      "brightnessFailed": "{{device}} 螢幕 {{display}}：設定亮度失敗。",
+      "hardwareLayersFallback": "{{device}} 螢幕 {{display}}：硬體圖層失敗，已改回全螢幕 JPEG 輸出。",
+      "frameFailed": "{{device}} 螢幕 {{display}}：傳送畫面失敗。",
+      "overlayFallback": "{{device}} 螢幕 {{display}}：疊加層算圖失敗，已改回全螢幕 JPEG 輸出。",
+      "hardwareBackgroundFallback": "{{device}} 螢幕 {{display}}：硬體背景準備失敗，已改回全螢幕 JPEG 輸出。",
+      "h264TranscodeFallback": "{{device}} 螢幕 {{display}}：H.264 背景轉碼失敗，已改回全螢幕 JPEG 輸出。",
+      "animationTooLarge": "{{device}} 螢幕 {{display}}：動畫超過快取上限（{{limitMb}} MB / {{maxFrames}} 幀），僅顯示第一張畫面。",
+      "renderFailed": "{{device}} 螢幕 {{display}}：螢幕畫面產生失敗。"
+    },
+    "lighting": {
+      "hardwareEffectRejected": "{{device}} 燈區 {{zone}}：裝置未接受該硬體燈效，已關閉燈區。",
+      "hardwareModeFailedOff": "{{device}} 燈區 {{zone}}：硬體模式設定失敗，已關閉燈區。",
+      "hardwareModeFallback": "{{device}} 燈區 {{zone}}：硬體模式失敗，已改用軟體算圖。",
+      "flushFailed": "{{device}}：套用燈效失敗。"
+    },
+    "fan": {
+      "fallback": "{{device}} 風扇 {{channel}}：感測器無法讀取，已切換至備援轉速。",
+      "recovered": "{{device}} 風扇 {{channel}}：感測器已恢復正常。"
+    },
+    "mqtt": {
+      "brokerPortInUse": "連接埠 {{port}} 已被其他程式（例如 Mosquitto 等 MQTT Broker）佔用。請更換連接埠或停止該程式。",
+      "brokerPermissionDenied": "沒有權限在連接埠 {{port}} 進行監聽。請嘗試 1024 以上的連接埠。",
+      "brokerListenFailed": "無法在 {{addr}} 建立監聽。",
+      "brokerCrashed": "內建 MQTT Broker 意外停止。",
+      "brokerStartTimeout": "內建 MQTT Broker 啟動逾時。",
+      "brokerStopped": "內建 MQTT Broker 意外停止，正在重新啟動。"
+    }
+  },
   "onboarding": {
     "title": "設定引導",
     "settingsHint": "偵測裝置、安裝對應外掛並點亮燈效。",

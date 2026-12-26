@@ -1,6 +1,7 @@
 import { notify } from "@/lib/notify";
 import {
-  errorMessage,
+  formatAlert,
+  formatApiErrorWithDetail,
   getPlatformCapabilities,
   onEvent,
   onProfiles,
@@ -53,18 +54,23 @@ export function initRuntimeSync(): void {
       case "fan_telemetry":
         useAppStore.setState((st) => ({ telemetry: { ...st.telemetry, [ev.data.device]: ev.data.channels } }));
         break;
-      case "alert":
-        (ev.data.level === "info" ? notify.info : ev.data.level === "warning" ? notify.warning : notify.error)(
-          ev.data.message,
-        );
+      case "alert": {
+        const { text, detail } = formatAlert(ev.data);
+        if (ev.data.level === "info") notify.info(text);
+        else if (ev.data.level === "warning") notify.warning(text, { detail });
+        else notify.error(text, { detail });
         break;
+      }
     }
   })
     .then(() => {
       // Catch any device added while the event listener was registering.
       void refreshDevices();
     })
-    .catch((e) => notify.error(errorMessage(e)));
+    .catch((e) => {
+      const { text, detail } = formatApiErrorWithDetail(e);
+      notify.error(text, { detail });
+    });
 
   onProfiles((p) => useAppStore.getState().setProfiles(p.active, p.profiles)).catch(() => {});
 

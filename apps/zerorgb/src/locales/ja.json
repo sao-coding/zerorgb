@@ -1103,6 +1103,52 @@
       "internal": "内部エラーです。"
     }
   },
+  "toast": {
+    "copyDetail": "技術詳細をコピー",
+    "copied": "コピーしました"
+  },
+  "alerts": {
+    "smbus": {
+      "adminRequired": "PawnIO によるメモリ RGB 制御には管理者権限が必要です。",
+      "udevRequired": "メモリ RGB 制御には /dev/i2c-* へのアクセス権限が必要です。ZeroRGB の udev ルールをインストールしてください。"
+    },
+    "device": {
+      "inUseWindows": "{{plugin}} は他のプログラムに占有されているためデバイスを開けません。L-Connect などのベンダー製ソフトウェアを終了して再試行してください。",
+      "inUseLinux": "{{plugin}} は他のプログラムが使用中のためデバイスを開けません。そのプログラムを終了して再試行してください。",
+      "noAccessLinux": "{{plugin}} は権限不足のためデバイスを開けません。ZeroRGB の udev ルールをインストールし、デバイスを接続し直してください。",
+      "companionOpenFailed": "{{device}}: 新しく接続されたパーツを開けませんでした。現在の構成を維持します。",
+      "reinitAfterCompanionFailed": "{{device}}: コンポーネント変更後の再初期化に失敗しました。",
+      "reinitAfterSettingsFailed": "{{device}}: 設定変更後の再初期化に失敗しました。"
+    },
+    "display": {
+      "brightnessFailed": "{{device}} ディスプレイ {{display}}: 輝度の設定に失敗しました。",
+      "hardwareLayersFallback": "{{device}} ディスプレイ {{display}}: ハードウェアレイヤーに失敗したため、フルフレーム JPEG にフォールバックしました。",
+      "frameFailed": "{{device}} ディスプレイ {{display}}: フレーム送信に失敗しました。",
+      "overlayFallback": "{{device}} ディスプレイ {{display}}: オーバーレイのレンダリングに失敗したため、フルフレーム JPEG にフォールバックしました。",
+      "hardwareBackgroundFallback": "{{device}} ディスプレイ {{display}}: ハードウェア背景に失敗したため、フルフレーム JPEG にフォールバックしました。",
+      "h264TranscodeFallback": "{{device}} ディスプレイ {{display}}: H.264 背景トランスコードに失敗したため、フルフレーム JPEG にフォールバックしました。",
+      "animationTooLarge": "{{device}} ディスプレイ {{display}}: アニメーションがキャッシュ上限（{{limitMb}} MB / {{maxFrames}} フレーム）を超えたため、最初のフレームのみ表示します。",
+      "renderFailed": "{{device}} ディスプレイ {{display}}: ディスプレイのレンダリングに失敗しました。"
+    },
+    "lighting": {
+      "hardwareEffectRejected": "{{device}} ゾーン {{zone}}: ハードウェアエフェクトがデバイスに拒否されたためオフにします。",
+      "hardwareModeFailedOff": "{{device}} ゾーン {{zone}}: ハードウェアモードに失敗したためオフにします。",
+      "hardwareModeFallback": "{{device}} ゾーン {{zone}}: ハードウェアモードに失敗したためソフトウェアでレンダリングします。",
+      "flushFailed": "{{device}}: ライティングの適用に失敗しました。"
+    },
+    "fan": {
+      "fallback": "{{device}} ファン {{channel}}: センサーが利用できないためフォールバック速度に切り替えました。",
+      "recovered": "{{device}} ファン {{channel}}: センサーが復帰しました。"
+    },
+    "mqtt": {
+      "brokerPortInUse": "ポート {{port}} は他のプログラム（Mosquitto など別の MQTT ブローカー）に使用されています。別のポートを選ぶかそのプログラムを停止してください。",
+      "brokerPermissionDenied": "ポート {{port}} での待ち受けが許可されていません。1024 より大きいポートをお試しください。",
+      "brokerListenFailed": "{{addr}} で待ち受けできません。",
+      "brokerCrashed": "内蔵ブローカーが予期せず停止しました。",
+      "brokerStartTimeout": "内蔵ブローカーが時間内に起動しませんでした。",
+      "brokerStopped": "内蔵ブローカーが予期せず停止しました。再起動しています。"
+    }
+  },
   "onboarding": {
     "title": "セットアップガイド",
     "settingsHint": "デバイスを検出し、プラグインを入れてライトを点灯します。",

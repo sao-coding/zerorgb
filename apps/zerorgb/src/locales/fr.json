@@ -1103,6 +1103,52 @@
       "internal": "Erreur interne."
     }
   },
+  "toast": {
+    "copyDetail": "Copier les détails techniques",
+    "copied": "Copié"
+  },
+  "alerts": {
+    "smbus": {
+      "adminRequired": "Le contrôle RVB de la RAM via PawnIO nécessite des privilèges d'administrateur.",
+      "udevRequired": "Le contrôle RVB de la RAM nécessite l'accès à /dev/i2c-*; installez les règles udev ZeroRGB."
+    },
+    "device": {
+      "inUseWindows": "{{plugin}} ne peut pas ouvrir le périphérique car un autre programme l'utilise. Fermez les logiciels constructeur comme L-Connect et réessayez.",
+      "inUseLinux": "{{plugin}} ne peut pas ouvrir le périphérique car un autre programme l'utilise. Fermez ce programme et réessayez.",
+      "noAccessLinux": "{{plugin}} ne peut pas ouvrir le périphérique par manque d'autorisations. Installez les règles udev ZeroRGB et rebranchez le périphérique.",
+      "companionOpenFailed": "{{device}} : impossible d'ouvrir un élément nouvellement connecté ; la configuration précédente est conservée.",
+      "reinitAfterCompanionFailed": "{{device}} : échec de la réinitialisation après modification des composants.",
+      "reinitAfterSettingsFailed": "{{device}} : échec de la réinitialisation après modification des paramètres."
+    },
+    "display": {
+      "brightnessFailed": "{{device}} écran {{display}} : échec du réglage de la luminosité.",
+      "hardwareLayersFallback": "{{device}} écran {{display}} : échec des calques matériels, passage au JPEG pleine image.",
+      "frameFailed": "{{device}} écran {{display}} : échec de l'envoi de l'image.",
+      "overlayFallback": "{{device}} écran {{display}} : échec du rendu de la superposition, passage au JPEG pleine image.",
+      "hardwareBackgroundFallback": "{{device}} écran {{display}} : échec de l'arrière-plan matériel, passage au JPEG pleine image.",
+      "h264TranscodeFallback": "{{device}} écran {{display}} : échec du transcodage H.264 de l'arrière-plan, passage au JPEG pleine image.",
+      "animationTooLarge": "{{device}} écran {{display}} : l'animation dépasse la limite du cache ({{limitMb}} Mo / {{maxFrames}} images), affichage de la première image uniquement.",
+      "renderFailed": "{{device}} écran {{display}} : échec du rendu de l'écran."
+    },
+    "lighting": {
+      "hardwareEffectRejected": "{{device}} zone {{zone}} : le périphérique a refusé l'effet matériel, extinction.",
+      "hardwareModeFailedOff": "{{device}} zone {{zone}} : échec du mode matériel, extinction.",
+      "hardwareModeFallback": "{{device}} zone {{zone}} : échec du mode matériel, rendu logiciel activé.",
+      "flushFailed": "{{device}} : échec de l'application de l'éclairage."
+    },
+    "fan": {
+      "fallback": "{{device}} ventilateur {{channel}} : capteur indisponible, passage à la vitesse de secours.",
+      "recovered": "{{device}} ventilateur {{channel}} : capteur rétabli."
+    },
+    "mqtt": {
+      "brokerPortInUse": "Le port {{port}} est déjà utilisé par un autre programme (tel qu'un autre courtier MQTT comme Mosquitto). Choisissez un autre port ou arrêtez ce programme.",
+      "brokerPermissionDenied": "Permission refusée pour écouter sur le port {{port}}. Essayez un port supérieur à 1024.",
+      "brokerListenFailed": "Impossible d'écouter sur {{addr}}.",
+      "brokerCrashed": "Le courtier intégré s'est arrêté de manière inattendue.",
+      "brokerStartTimeout": "Le courtier intégré n'a pas démarré à temps.",
+      "brokerStopped": "Le courtier intégré s'est arrêté de manière inattendue ; redémarrage en cours."
+    }
+  },
   "onboarding": {
     "title": "Assistant de configuration",
     "settingsHint": "Détecter les appareils, installer leurs plugins et allumer l’éclairage.",

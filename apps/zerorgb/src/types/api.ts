@@ -534,7 +534,15 @@ export type ZerorgbEvent =
   | { event: "device_removed"; data: { id: DeviceId } }
   | { event: "state_changed"; data: DeviceSnapshot }
   | { event: "fan_telemetry"; data: { device: DeviceId; channels: Record<string, FanState> } }
-  | { event: "alert"; data: { level: AlertLevel; message: string } };
+  | {
+      event: "alert";
+      data: {
+        level: AlertLevel;
+        message: string;
+        key?: string;
+        params?: Record<string, string>;
+      };
+    };
 
 export type ErrorCode = "not_found" | "invalid_argument" | "unsupported" | "permission_denied" | "internal";
 export interface ApiError {
@@ -662,6 +670,8 @@ export interface BrokerStatus {
   lan: boolean;
   clients: BrokerClient[];
   error?: string | null;
+  error_key?: string | null;
+  error_params?: Record<string, string> | null;
 }
 
 export interface MqttConfig {

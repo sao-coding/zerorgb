@@ -1103,6 +1103,52 @@
       "internal": "Error interno."
     }
   },
+  "toast": {
+    "copyDetail": "Copiar detalles técnicos",
+    "copied": "Copiado"
+  },
+  "alerts": {
+    "smbus": {
+      "adminRequired": "El control RGB de RAM mediante PawnIO requiere privilegios de administrador.",
+      "udevRequired": "El control RGB de RAM necesita acceso a /dev/i2c-*; instala las reglas udev de ZeroRGB."
+    },
+    "device": {
+      "inUseWindows": "{{plugin}} no puede abrir el dispositivo porque otro programa lo está usando. Cierra el software del fabricante como L-Connect e inténtalo de nuevo.",
+      "inUseLinux": "{{plugin}} no puede abrir el dispositivo porque otro programa lo está usando. Cierra ese programa e inténtalo de nuevo.",
+      "noAccessLinux": "{{plugin}} no puede abrir el dispositivo por falta de permisos. Instala las reglas udev de ZeroRGB y vuelve a conectar el dispositivo.",
+      "companionOpenFailed": "{{device}}: no se pudo abrir un componente recién conectado; se mantiene la configuración anterior.",
+      "reinitAfterCompanionFailed": "{{device}}: error al reinicializar tras un cambio de componentes.",
+      "reinitAfterSettingsFailed": "{{device}}: error al reinicializar tras un cambio de ajustes."
+    },
+    "display": {
+      "brightnessFailed": "{{device}} pantalla {{display}}: error al ajustar el brillo.",
+      "hardwareLayersFallback": "{{device}} pantalla {{display}}: las capas de hardware fallaron; se cambia a JPEG de fotograma completo.",
+      "frameFailed": "{{device}} pantalla {{display}}: error al enviar el fotograma.",
+      "overlayFallback": "{{device}} pantalla {{display}}: error al renderizar la superposición; se cambia a JPEG de fotograma completo.",
+      "hardwareBackgroundFallback": "{{device}} pantalla {{display}}: error en el fondo de hardware; se cambia a JPEG de fotograma completo.",
+      "h264TranscodeFallback": "{{device}} pantalla {{display}}: error al transcodificar el fondo H.264; se cambia a JPEG de fotograma completo.",
+      "animationTooLarge": "{{device}} pantalla {{display}}: la animación supera el límite de caché ({{limitMb}} MB / {{maxFrames}} fotogramas); se muestra solo el primer fotograma.",
+      "renderFailed": "{{device}} pantalla {{display}}: error al renderizar la pantalla."
+    },
+    "lighting": {
+      "hardwareEffectRejected": "{{device}} zona {{zone}}: el dispositivo no aceptó el efecto de hardware; se apaga.",
+      "hardwareModeFailedOff": "{{device}} zona {{zone}}: falló el modo de hardware; se apaga.",
+      "hardwareModeFallback": "{{device}} zona {{zone}}: falló el modo de hardware; se renderiza por software.",
+      "flushFailed": "{{device}}: error al aplicar la iluminación."
+    },
+    "fan": {
+      "fallback": "{{device}} ventilador {{channel}}: sensor no disponible; se cambió a velocidad de respaldo.",
+      "recovered": "{{device}} ventilador {{channel}}: sensor recuperado."
+    },
+    "mqtt": {
+      "brokerPortInUse": "El puerto {{port}} ya está en uso por otro programa (como otro broker MQTT, por ejemplo Mosquitto). Elige otro puerto o detén ese programa.",
+      "brokerPermissionDenied": "No tienes permiso para escuchar en el puerto {{port}}. Prueba un puerto superior a 1024.",
+      "brokerListenFailed": "No se puede escuchar en {{addr}}.",
+      "brokerCrashed": "El broker integrado se detuvo inesperadamente.",
+      "brokerStartTimeout": "El broker integrado no se inició a tiempo.",
+      "brokerStopped": "El broker integrado se detuvo inesperadamente; reiniciando."
+    }
+  },
   "onboarding": {
     "title": "Asistente de configuración",
     "settingsHint": "Detecta los dispositivos, instala sus plugins y enciende la iluminación.",
