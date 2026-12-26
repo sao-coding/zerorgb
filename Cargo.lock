@@ -9218,17 +9218,25 @@ dependencies = [
 name = "zerorgb-service"
 version = "0.3.2"
 dependencies = [
+ "base64 0.23.1",
+ "image",
  "keyring",
  "serde",
  "serde_json",
+ "sha2 0.11.3",
  "tempfile",
  "tokio",
  "tracing",
+ "ureq",
  "zerorgb-api",
  "zerorgb-core",
+ "zerorgb-display",
+ "zerorgb-html",
  "zerorgb-http",
  "zerorgb-mqtt",
  "zerorgb-openrgb",
+ "zerorgb-runtime",
+ "zerorgb-store",
 ]
 
 [[package]]

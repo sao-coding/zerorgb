@@ -2,10 +2,14 @@
 //!
 //! Defines shared host abstractions ([`SecretStore`], [`PlatformCapabilities`],
 //! [`ForegroundWatcher`], [`DisplayPowerWatcher`]), filesystem paths ([`AppPaths`]),
-//! and service events ([`AppEvent`]) used by both the desktop shell and headless daemon.
+//! service events ([`AppEvent`]), and asset/widget/canvas services used by both the desktop shell
+//! and headless daemon.
 
+pub mod assets;
 pub mod capabilities;
 pub mod events;
+pub mod html_widgets;
+mod platform;
 pub mod secrets;
 pub mod watchers;
 

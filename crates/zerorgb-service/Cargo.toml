@@ -10,14 +10,22 @@ repository.workspace = true
 [dependencies]
 zerorgb-core.workspace = true
 zerorgb-api.workspace = true
+zerorgb-display.workspace = true
+zerorgb-html.workspace = true
+zerorgb-runtime.workspace = true
+zerorgb-store.workspace = true
 zerorgb-mqtt.workspace = true
 zerorgb-http.workspace = true
 zerorgb-openrgb.workspace = true
+base64.workspace = true
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif"] }
 keyring.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2 = "0.11"
 tokio = { workspace = true, features = ["sync"] }
 tracing.workspace = true
+ureq = { version = "3.5", default-features = false, features = ["rustls", "gzip"] }
 
 [dev-dependencies]
 tempfile = "3"
