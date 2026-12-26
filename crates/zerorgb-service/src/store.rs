@@ -332,9 +332,9 @@ mod tests {
         let idx_err = store_index(&store, &rt, false).unwrap_err();
         assert_eq!(idx_err.code, ErrorCode::NotFound);
         assert_eq!(idx_err.key.as_deref(), Some("errors.store.not_found"));
-        assert!(store_updates(&store, &rt).unwrap().is_empty());
-        assert!(store_recommendations(&store, &rt).unwrap().is_empty());
-        assert!(store_installed(&store, &rt).unwrap().is_empty());
+        assert_eq!(store_updates(&store, &rt).unwrap(), Vec::new());
+        assert_eq!(store_recommendations(&store, &rt).unwrap(), Vec::new());
+        assert_eq!(store_installed(&store, &rt).unwrap(), Vec::new());
 
         // Placeholder pubkey -> errors.store.not_configured
         let mut unconfigured_cfg = StoreConfig::from_paths(&paths, "0.3.2", "1");
@@ -347,10 +347,11 @@ mod tests {
             unconf_err.key.as_deref(),
             Some("errors.store.not_configured")
         );
-        assert!(store_updates(&unconfigured, &rt).unwrap().is_empty());
-        assert!(store_recommendations(&unconfigured, &rt)
-            .unwrap()
-            .is_empty());
+        assert_eq!(store_updates(&unconfigured, &rt).unwrap(), Vec::new());
+        assert_eq!(
+            store_recommendations(&unconfigured, &rt).unwrap(),
+            Vec::new()
+        );
 
         let widget_err = store_uninstall_widget(&store, "nonexistent").unwrap_err();
         assert_eq!(widget_err.code, ErrorCode::NotFound);
