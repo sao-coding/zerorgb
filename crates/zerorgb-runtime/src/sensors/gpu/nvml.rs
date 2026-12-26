@@ -105,7 +105,7 @@ impl NvmlApi {
         let d = *self.devices.get(index)?;
         let mut v = 0u32;
         // SAFETY: valid handle from NVML and valid out pointer.
-        (unsafe { f(d, &raw mut v) } == 0).then(|| v as f32 / 1000.0)
+        (unsafe { f(d, &raw mut v) } == 0).then_some(v as f32 / 1000.0)
     }
 
     pub(crate) fn poll(&self, out: &mut SensorSnapshot) {
