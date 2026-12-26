@@ -350,7 +350,9 @@ mod unix {
             hooks: ServerHooks,
         ) -> io::Result<()> {
             tracing::info!("listening on {}", self.path.display());
+            let mut conns = tokio::task::JoinSet::new();
             loop {
+                while conns.try_join_next().is_some() {}
                 match self.listener.accept().await {
                     Ok((client, _)) => {
                         if !self.allow_group
@@ -361,7 +363,7 @@ mod unix {
                         }
                         let cp = Arc::clone(&cp);
                         let hooks = hooks.clone();
-                        tokio::spawn(async move {
+                        conns.spawn(async move {
                             if let Err(e) = handle_connection_with(cp, hooks, client).await {
                                 tracing::debug!("socket connection ended: {e}");
                             }
@@ -596,7 +598,9 @@ mod windows {
         ) -> io::Result<()> {
             let mut server = self.first;
             tracing::info!("listening on {}", self.pipe_name);
+            let mut conns = tokio::task::JoinSet::new();
             loop {
+                while conns.try_join_next().is_some() {}
                 if let Err(e) = server.connect().await {
                     // A client that vanished between create and connect; start over with a fresh instance.
                     tracing::debug!("pipe connect failed: {e}");
@@ -609,7 +613,7 @@ mod windows {
                 let client = std::mem::replace(&mut server, next);
                 let cp = Arc::clone(&cp);
                 let hooks = hooks.clone();
-                tokio::spawn(async move {
+                conns.spawn(async move {
                     if let Err(e) = handle_connection_with(cp, hooks, client).await {
                         tracing::debug!("pipe connection ended: {e}");
                     }
