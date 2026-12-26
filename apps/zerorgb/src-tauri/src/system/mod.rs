@@ -1,8 +1,5 @@
 //! Window, tray, quit and logging helpers.
 pub mod admin;
-pub mod auto_profile;
-pub mod power;
-pub mod tray_i18n;
 
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -280,13 +277,13 @@ pub fn set_tray_language(app: &AppHandle, tag: Option<&str>) {
     let Some(menu) = app.try_state::<TrayMenu>() else {
         return;
     };
-    let l = tray_i18n::labels(tag);
+    let l = zerorgb_service::tray_i18n::labels(tag);
     let _ = menu.open.set_text(l.open);
     let _ = menu.quit.set_text(l.quit);
 }
 
 pub fn build_tray(app: &tauri::App, locale: Option<&str>) -> tauri::Result<()> {
-    let l = tray_i18n::labels(locale);
+    let l = zerorgb_service::tray_i18n::labels(locale);
     let open = MenuItem::with_id(app, "open", l.open, true, None::<&str>)?;
     let quit_item = MenuItem::with_id(app, "quit", l.quit, true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&open, &quit_item])?;
