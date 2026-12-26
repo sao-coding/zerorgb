@@ -6,36 +6,37 @@
 //! All providers are in-process (Win32 / procfs / hwmon / NVML / PawnIO); nothing spawns a process.
 
 mod cpu_temp;
+mod gpu;
 mod mobo_fans;
-mod nvml;
 mod system;
 
 pub use cpu_temp::CpuTempSource;
+pub use gpu::GpuSource;
 pub use mobo_fans::MoboFanSource;
-pub use nvml::NvmlSource;
 pub use system::SystemSource;
 
 use crossbeam_channel::{Receiver, RecvTimeoutError, Sender};
 use parking_lot::{Mutex, RwLock};
+use std::collections::HashSet;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::Duration;
 use zerorgb_core::sensor::{
-    SensorInfo, SensorSnapshot, SensorSource, SensorSourceStatus, SourceStatus,
+    SensorInfo, SensorKey, SensorSnapshot, SensorSource, SensorSourceStatus, SourceStatus,
 };
 use zerorgb_core::Error;
 
 pub const DEFAULT_POLL_INTERVAL: Duration = Duration::from_secs(1);
 
-/// The providers enabled by default: system load, NVML GPUs, CPU temperature and motherboard fan
-/// speeds.
+/// The providers enabled by default: system load, NVIDIA GPUs (NvAPI with NVML fallback on
+/// Windows; NVML on Linux), CPU temperature and motherboard fan speeds.
 /// Each one stays silent when its backend is not present.
 pub fn default_sources() -> Vec<Box<dyn SensorSource>> {
     vec![
         Box::new(SystemSource::new()),
-        Box::new(NvmlSource::new()),
+        Box::new(GpuSource::new()),
         Box::new(CpuTempSource::new()),
         Box::new(MoboFanSource::new()),
     ]
@@ -59,6 +60,7 @@ struct Published {
 
 struct Shared {
     published: RwLock<Arc<Published>>,
+    wanted: RwLock<(u64, Arc<HashSet<SensorKey>>)>,
     paused: AtomicBool,
 }
 
@@ -78,6 +80,7 @@ impl SensorHub {
                 list: vec![],
                 statuses: vec![],
             })),
+            wanted: RwLock::new((0, Arc::new(HashSet::new()))),
             paused: AtomicBool::new(false),
         });
         let (stop_tx, stop_rx) = crossbeam_channel::bounded(1);
@@ -113,6 +116,21 @@ impl SensorHub {
         self.shared.published.read().statuses.clone()
     }
 
+    /// Update the set of sensor keys currently referenced by active displays and bindings.
+    pub fn set_wanted_keys(&self, wanted: HashSet<SensorKey>) {
+        let mut guard = self.shared.wanted.write();
+        if *guard.1 != wanted {
+            guard.0 = guard.0.wrapping_add(1);
+            guard.1 = Arc::new(wanted);
+        }
+    }
+
+    /// Snapshot of the currently wanted sensor keys (for diagnostics/tests).
+    #[cfg(test)]
+    pub(crate) fn wanted_keys(&self) -> HashSet<SensorKey> {
+        (*self.shared.wanted.read().1).clone()
+    }
+
     /// Stop polling (the last snapshot is kept and goes stale).
     pub fn pause(&self) {
         self.shared.paused.store(true, Ordering::Relaxed);
@@ -145,14 +163,30 @@ fn run(
     interval: Duration,
     stop: Receiver<()>,
 ) {
+    let mut last_wanted_gen: Option<u64> = None;
     loop {
         if !shared.paused.load(Ordering::Relaxed) {
+            let (wanted_gen, wanted) = {
+                let g = shared.wanted.read();
+                (g.0, Arc::clone(&g.1))
+            };
+            let wanted_changed = last_wanted_gen != Some(wanted_gen);
+            if wanted_changed {
+                last_wanted_gen = Some(wanted_gen);
+            }
             let mut snapshot = SensorSnapshot::default();
             let mut list = Vec::new();
             let mut statuses = Vec::new();
             for src in &mut sources {
                 let mut part = SensorSnapshot::default();
-                if catch_unwind(AssertUnwindSafe(|| src.poll(&mut part))).is_err() {
+                if catch_unwind(AssertUnwindSafe(|| {
+                    if wanted_changed {
+                        src.set_wanted_keys(&wanted);
+                    }
+                    src.poll(&mut part);
+                }))
+                .is_err()
+                {
                     tracing::error!("sensor source {} panicked", src.id());
                     continue;
                 }

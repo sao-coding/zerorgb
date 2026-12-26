@@ -10,7 +10,7 @@
   </p>
 </div>
 
-zerorgb stawia na pierwszym miejscu podświetlenie. Obsługiwane urządzenia zależą od wtyczek; obecnie dostępne zostały wymienione poniżej. Po zamknięciu okna WebView jest niszczone i pozostaje tylko proces w zasobniku o wielkości około 45 MB (około 70 MB po użyciu ekranów LCD), który podtrzymuje działanie podświetlenia, krzywych wentylatorów i wskaźników LCD oraz przywraca je po wybudzeniu ze snu.
+zerorgb stawia na pierwszym miejscu podświetlenie. Obsługiwane urządzenia zależą od wtyczek; obecnie dostępne zostały wymienione poniżej. Po zamknięciu okna WebView jest niszczone i pozostaje tylko proces w zasobniku o wielkości około 25 MB (nieco więcej, gdy działają ekrany LCD), który podtrzymuje działanie podświetlenia, krzywych wentylatorów i wskaźników LCD oraz przywraca je po wybudzeniu ze snu.
 
 <p align="center"><img src="docs/images/demo.gif" alt="Przełączanie efektów, ustawienia urządzeń i edytor ekranu LCD" width="100%" /></p>
 

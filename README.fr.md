@@ -10,7 +10,7 @@
   </p>
 </div>
 
-zerorgb est centré sur l'éclairage. Les appareils contrôlés dépendent des plugins ; ceux disponibles aujourd'hui sont listés ci-dessous. Lorsque vous fermez la fenêtre, la WebView est détruite et seul un processus en zone de notification d'environ 45 Mo reste actif (environ 70 Mo aprÃ¨s utilisation des Ã©crans LCD), maintenant l'éclairage, les courbes de ventilateurs et les jauges LCD et les restaurant après la mise en veille.
+zerorgb est centré sur l'éclairage. Les appareils contrôlés dépendent des plugins ; ceux disponibles aujourd'hui sont listés ci-dessous. Lorsque vous fermez la fenêtre, la WebView est détruite et seul un processus en zone de notification d'environ 25 Mo reste actif (un peu plus lorsque des écrans LCD sont en marche), maintenant l'éclairage, les courbes de ventilateurs et les jauges LCD et les restaurant après la mise en veille.
 
 <p align="center"><img src="docs/images/demo.gif" alt="Changement d'effets, paramètres par appareil et concepteur LCD" width="100%" /></p>
 

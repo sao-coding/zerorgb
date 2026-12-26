@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::time::Instant;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -63,6 +63,15 @@ pub trait SensorSource: Send {
     fn status(&self) -> Option<SourceStatus> {
         None
     }
+    /// Optional/expensive keys this source provides only while at least one active consumer
+    /// references them (for example `gpu0:power`). Empty by default.
+    fn optional_keys(&self) -> Vec<SensorKey> {
+        Vec::new()
+    }
+    /// Notify the source which sensor keys currently have active consumers (displays, fan
+    /// curves, rules...). Called by the poller before [`Self::poll`] whenever the wanted set
+    /// changes.
+    fn set_wanted_keys(&mut self, _wanted: &HashSet<SensorKey>) {}
 }
 
 /// Why a sensor source does or does not produce readings.
