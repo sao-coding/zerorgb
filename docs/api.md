@@ -16,6 +16,7 @@ In `zerorgb daemon`, disabling the HTTP API via an HTTP request is rejected (`ca
 - [WebSocket events](#websocket-events)
 - [OpenAPI](#openapi)
 - [Versioning policy](#versioning-policy)
+- [Local pipe protocol (wire v2)](#local-pipe-protocol-wire-v2)
 
 In the examples `$T` is your token and `$B` is `http://127.0.0.1:6743`.
 
@@ -298,3 +299,58 @@ multicast on the interface, ...) the API keeps working; it is only logged.
 
 A HACS-installable custom integration lives in
 [`integrations/home-assistant`](../integrations/home-assistant/README.md); it only uses this API.
+
+## Local pipe protocol (wire v2)
+
+Local clients (`zerorgb` CLI, `zerorgb-app` desktop UI, and local scripts) talk to the daemon
+over a local stream transport (`zerorgb-pipe`) rather than HTTP:
+
+- **Windows:** named pipe `\\.\pipe\zerorgb` (DACL grants `SYSTEM`, `Administrators`, the
+  server user, and `Interactive Users` (`IU`) so an unelevated UI/CLI can talk to an elevated
+  daemon).
+- **Linux:** Unix domain socket `$XDG_RUNTIME_DIR/zerorgb.sock` (`0o600`, same UID; falls back to
+  `$HOME/.cache/zerorgb/zerorgb.sock`), or `/run/zerorgb/zerorgb.sock` for the system service.
+
+### Framing and multiplexing
+
+- **Newline-delimited JSON (NDJSON):** one `ClientMessage` or `ServerMessage` JSON object per
+  `\n`-terminated line.
+- **64 MiB frame cap:** `MAX_FRAME_BYTES = 67108864` (64 MiB). Frames exceeding the limit are
+  rejected with an `error` reply (`code: "invalid_argument"`) and the connection is closed.
+- **Multiplexed by `id`:** every `ClientMessage` carries `{ "id": <u64>, "body": ... }`. The
+  server executes requests concurrently (`spawn` / `spawn_blocking`) and returns replies through a
+  single writer task, echoing `id` so slow calls never block fast queries on the same connection.
+
+### Handshake (`WIRE_VERSION = 2`)
+
+Clients start with `hello` (`id: 0` by convention):
+
+```json
+{"id":0,"body":{"type":"hello","payload":{"wire_version":2,"client":"zerorgb-app"}}}
+```
+
+- `wire_version` must equal `2`. Older versions (such as `wire_version: 1`) are rejected with an
+  `unsupported` error and the server closes the connection.
+- **Client origin mapping:**
+  - `"zerorgb-app"` → `Origin::Ui`
+  - `"zerorgb-cli"` → `Origin::Cli`
+  - any other name → `Origin::Api`
+- Server reply:
+  `{"type":"hello","payload":{"wire_version":2,"server_version":"0.3.2"}}`.
+
+### Requests and replies
+
+`ClientBody` variants (`{"type": "<variant>", "payload": ...}`):
+
+| Request `type` | Payload | Reply `type` |
+|---|---|---|
+| `hello` | `{"wire_version":2,"client":"..."}` | `hello` or `error` (`unsupported`) |
+| `execute` | `Command` | `ok` or `error` |
+| `query` | `Query` | `response` or `error` |
+| `subscribe` | *(none)* | `ok`, then streamed `event` (`zerorgb_api::Event`) frames until close |
+| `call` | `{"method":"...","params":...}` (`params` optional, defaults to `null`) | `call_result` (`{"id":...,"value":...}`) or `error` (preserving `key` and `params`) |
+| `subscribe_app_events` | *(none)* | `ok`, then streamed `app_event` (`{"event":"...","data":...}`) frames until close |
+| `shutdown` | *(none)* | `ok`, then the server signals its owner to shut down cleanly |
+
+Errors use `{"type":"error","payload":{"id":<u64>,"error":{"code":"...","message":"...","key":"...","params":{...}}}}`
+(`key` and `params` omitted when absent).
