@@ -1619,8 +1619,12 @@ mod tests {
             )
         };
 
-        // Lock turns both lighting and display off.
+        // Wait for runtime event loop to autosave color + lcd_state into the active profile.
+        tokio::time::sleep(Duration::from_millis(650)).await;
+
+        // Lock turns both lighting and display off via overrides (without overwriting profile).
         (lock_watcher.callback.lock().unwrap().as_ref().unwrap())(true);
+        tokio::time::sleep(Duration::from_millis(650)).await;
         let (z, d) = current();
         assert_eq!(z, LightingMode::Off);
         assert_eq!(d.mode, DisplayMode::Off);
@@ -1637,10 +1641,37 @@ mod tests {
         assert_eq!(z, color);
         assert_eq!(d, lcd_state);
 
-        // Persisted in config.json across reload.
+        // Lock again and shut down while locked without unlocking.
+        (lock_watcher.callback.lock().unwrap().as_ref().unwrap())(true);
+        assert_eq!(current().0, LightingMode::Off);
         svc.shutdown();
-        let reloaded = ProfileStore::from_paths(&paths, Arc::new(MemorySecretStore::new()));
-        assert_eq!(reloaded.auto_profile_config(), (vec![], true, true));
         rt.shutdown();
+
+        // Reloading config.json + state.json into a new runtime/service must NOT come back Off.
+        let reloaded = Arc::new(ProfileStore::from_paths(
+            &paths,
+            Arc::new(MemorySecretStore::new()),
+        ));
+        assert_eq!(reloaded.auto_profile_config(), (vec![], true, true));
+        let rt2 = start_rt(&paths);
+        let svc2 = ProfileService::start(
+            paths,
+            Some(Arc::clone(&rt2)),
+            None,
+            reloaded,
+            Arc::new(NoopForegroundWatcher),
+            Arc::new(crate::watchers::NoopDisplayPowerWatcher),
+            Arc::new(crate::watchers::NoopSessionLockWatcher),
+            PlatformCapabilities::default(),
+        );
+        let Response::Devices(devs2) = svc2.query(Query::Devices).unwrap() else {
+            panic!("expected devices");
+        };
+        assert_eq!(devs2[0].lighting.get("z0").unwrap().mode, color);
+        assert!(!devs2[0].lighting.get("z0").unwrap().overridden);
+        assert_eq!(devs2[0].displays.get("lcd").unwrap().state, lcd_state);
+        assert!(!devs2[0].displays.get("lcd").unwrap().overridden);
+        svc2.shutdown();
+        rt2.shutdown();
     }
 }

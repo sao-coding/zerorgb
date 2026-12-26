@@ -22,7 +22,9 @@ pub fn affected_devices(cmd: &Command) -> Vec<DeviceId> {
     match cmd {
         Command::SetLighting { target, .. } | Command::ClearOverrides { target } => match target {
             Target::All => vec![],
-            Target::Device { device } | Target::Zone { device, .. } => vec![device.clone()],
+            Target::Device { device }
+            | Target::Zone { device, .. }
+            | Target::Display { device, .. } => vec![device.clone()],
         },
         Command::SetFanPolicy { device, .. }
         | Command::SetDisplay { device, .. }

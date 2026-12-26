@@ -215,6 +215,72 @@ impl ProfileStore {
         true
     }
 
+    /// Update non-overridden fields of a device from a runtime snapshot without overwriting
+    /// persisted profile values with temporary overrides (e.g. power-off or TTL overrides).
+    pub fn upsert_device_snapshot_deferred(
+        &self,
+        profile_id: &str,
+        snap: &zerorgb_api::DeviceSnapshot,
+    ) -> bool {
+        let mut c = self.lock();
+        let Some(p) = c.profiles.iter_mut().find(|p| p.id == profile_id) else {
+            return false;
+        };
+        if let Some(existing) = p.devices.iter_mut().find(|d| d.device == snap.info.id) {
+            let mut next = existing.clone();
+            for (k, v) in &snap.lighting {
+                if !v.overridden {
+                    next.lighting.insert(k.clone(), v.mode.clone());
+                }
+            }
+            for (k, v) in &snap.fans {
+                if !v.overridden {
+                    next.fans.insert(k.clone(), v.policy.clone());
+                }
+            }
+            for (k, v) in &snap.displays {
+                if !v.overridden {
+                    next.displays.insert(k.clone(), v.state.clone());
+                }
+            }
+            next.settings = snap.settings.clone();
+            next.color_correction = snap.color_correction;
+            next.flip = snap.flip;
+            if next == *existing {
+                return false;
+            }
+            *existing = next;
+        } else {
+            p.devices.push(DeviceProfile {
+                device: snap.info.id.clone(),
+                lighting: snap
+                    .lighting
+                    .iter()
+                    .filter(|(_, v)| !v.overridden)
+                    .map(|(k, v)| (k.clone(), v.mode.clone()))
+                    .collect(),
+                fans: snap
+                    .fans
+                    .iter()
+                    .filter(|(_, v)| !v.overridden)
+                    .map(|(k, v)| (k.clone(), v.policy.clone()))
+                    .collect(),
+                displays: snap
+                    .displays
+                    .iter()
+                    .filter(|(_, v)| !v.overridden)
+                    .map(|(k, v)| (k.clone(), v.state.clone()))
+                    .collect(),
+                settings: snap.settings.clone(),
+                color_correction: snap.color_correction,
+                flip: snap.flip,
+            });
+        }
+        p.updated_at = now_ms();
+        self.dirty.store(true, Ordering::Release);
+        true
+    }
+
     /// Persist `config.json` atomically if any deferred auto-save is pending.
     pub fn flush(&self) -> Result<()> {
         if !self.dirty.swap(false, Ordering::AcqRel) {

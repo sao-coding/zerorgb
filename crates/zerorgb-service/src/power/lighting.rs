@@ -1,5 +1,5 @@
-//! Turns lighting and device displays off when display sleep or session lock triggers, and
-//! restores them when active again.
+//! Turns lighting and device displays off via the runtime override layer when display sleep or
+//! session lock triggers, and clears those overrides on restore without modifying `state.json`.
 
 use std::sync::Mutex;
 use zerorgb_api::{Command, ControlPlane, Origin, Query, Response, Target};
@@ -9,11 +9,13 @@ use zerorgb_core::lighting::LightingMode;
 use zerorgb_runtime::Runtime;
 
 struct PowerSnapshot {
-    lighting: Vec<(DeviceId, String, LightingMode)>,
-    displays: Vec<(DeviceId, String, DisplayState)>,
+    zones: Vec<(DeviceId, String)>,
+    lighting_overrides: Vec<(DeviceId, String, LightingMode)>,
+    displays: Vec<(DeviceId, String)>,
+    display_overrides: Vec<(DeviceId, String, DisplayState)>,
 }
 
-/// Owns the transient saved lighting and display snapshot for power-off / restore transitions.
+/// Owns the transient override snapshot for power-off / restore transitions.
 pub struct DisplayPowerLighting {
     rt: std::sync::Arc<Runtime>,
     saved: Mutex<Option<PowerSnapshot>>,
@@ -27,7 +29,7 @@ impl DisplayPowerLighting {
         }
     }
 
-    /// Discard any saved snapshot without restoring it.
+    /// Discard any saved snapshot without clearing active overrides.
     pub fn forget(&self) {
         let mut saved = self
             .saved
@@ -36,8 +38,8 @@ impl DisplayPowerLighting {
         *saved = None;
     }
 
-    /// Snapshot current zone lighting and non-off displays, then turn all lighting and displays
-    /// off (no-op if already off).
+    /// Snapshot active overrides on zones and non-off displays, then turn all lighting and
+    /// non-off displays off using `ttl_secs: Some(0)` overrides (no-op if already off).
     pub fn turn_off(&self) {
         let mut saved = self
             .saved
@@ -49,47 +51,59 @@ impl DisplayPowerLighting {
         let Ok(Response::Devices(devs)) = self.rt.query(Query::Devices) else {
             return;
         };
-        let mut lighting = Vec::new();
+        let mut zones = Vec::new();
+        let mut lighting_overrides = Vec::new();
         let mut displays = Vec::new();
+        let mut display_overrides = Vec::new();
+        let mut displays_off = Vec::new();
         for d in devs {
             for (zone, st) in d.lighting {
-                lighting.push((d.info.id.clone(), zone, st.mode));
+                zones.push((d.info.id.clone(), zone.clone()));
+                if st.overridden {
+                    lighting_overrides.push((d.info.id.clone(), zone, st.mode));
+                }
             }
             for (display, st) in d.displays {
                 if !matches!(st.state.mode, DisplayMode::Off) {
-                    displays.push((d.info.id.clone(), display, st.state));
+                    displays.push((d.info.id.clone(), display.clone()));
+                    displays_off.push((
+                        d.info.id.clone(),
+                        display.clone(),
+                        DisplayState {
+                            mode: DisplayMode::Off,
+                            brightness: 0,
+                            rotation: st.state.rotation,
+                            hardware_layers: st.state.hardware_layers,
+                        },
+                    ));
+                    if st.overridden {
+                        display_overrides.push((d.info.id.clone(), display, st.state));
+                    }
                 }
             }
         }
-        let zone_count = lighting.len();
+        let zone_count = zones.len();
         let display_count = displays.len();
-        let displays_off: Vec<(DeviceId, String, DisplayState)> = displays
-            .iter()
-            .map(|(device, display, st)| {
-                (
-                    device.clone(),
-                    display.clone(),
-                    DisplayState {
-                        mode: DisplayMode::Off,
-                        brightness: 0,
-                        rotation: st.rotation,
-                        hardware_layers: st.hardware_layers,
-                    },
-                )
-            })
-            .collect();
-        *saved = Some(PowerSnapshot { lighting, displays });
+        let zones_off = zones.clone();
+        *saved = Some(PowerSnapshot {
+            zones,
+            lighting_overrides,
+            displays,
+            display_overrides,
+        });
         drop(saved);
 
-        if let Err(e) = self.rt.execute(
-            Command::SetLighting {
-                target: Target::All,
-                mode: LightingMode::Off,
-                ttl_secs: None,
-            },
-            Origin::Ui,
-        ) {
-            tracing::warn!("power off: failed to turn off lighting: {e}");
+        for (device, zone) in zones_off {
+            if let Err(e) = self.rt.execute(
+                Command::SetLighting {
+                    target: Target::Zone { device, zone },
+                    mode: LightingMode::Off,
+                    ttl_secs: Some(0),
+                },
+                Origin::Ui,
+            ) {
+                tracing::warn!("power off: failed to turn off zone lighting: {e}");
+            }
         }
         for (device, display, state) in displays_off {
             if let Err(e) = self.rt.execute(
@@ -97,7 +111,7 @@ impl DisplayPowerLighting {
                     device,
                     display,
                     state,
-                    ttl_secs: None,
+                    ttl_secs: Some(0),
                 },
                 Origin::Ui,
             ) {
@@ -109,7 +123,7 @@ impl DisplayPowerLighting {
         );
     }
 
-    /// Restore the previously saved zone lighting and display snapshot (no-op if none saved).
+    /// Clear power-off overrides and restore any pre-existing overrides (no-op if none saved).
     pub fn restore(&self) {
         let snapshot = self
             .saved
@@ -119,31 +133,51 @@ impl DisplayPowerLighting {
         let Some(snapshot) = snapshot else {
             return;
         };
-        let zone_count = snapshot.lighting.len();
+        let zone_count = snapshot.zones.len();
         let display_count = snapshot.displays.len();
-        for (device, zone, mode) in snapshot.lighting {
+        for (device, zone) in snapshot.zones {
+            if let Err(e) = self.rt.execute(
+                Command::ClearOverrides {
+                    target: Target::Zone { device, zone },
+                },
+                Origin::Ui,
+            ) {
+                tracing::warn!("power restore: failed to clear zone lighting override: {e}");
+            }
+        }
+        for (device, zone, mode) in snapshot.lighting_overrides {
             if let Err(e) = self.rt.execute(
                 Command::SetLighting {
                     target: Target::Zone { device, zone },
                     mode,
-                    ttl_secs: None,
+                    ttl_secs: Some(0),
                 },
                 Origin::Ui,
             ) {
-                tracing::warn!("power restore: failed to restore zone lighting: {e}");
+                tracing::warn!("power restore: failed to restore zone override: {e}");
             }
         }
-        for (device, display, state) in snapshot.displays {
+        for (device, display) in snapshot.displays {
+            if let Err(e) = self.rt.execute(
+                Command::ClearOverrides {
+                    target: Target::Display { device, display },
+                },
+                Origin::Ui,
+            ) {
+                tracing::warn!("power restore: failed to clear display override: {e}");
+            }
+        }
+        for (device, display, state) in snapshot.display_overrides {
             if let Err(e) = self.rt.execute(
                 Command::SetDisplay {
                     device,
                     display,
                     state,
-                    ttl_secs: None,
+                    ttl_secs: Some(0),
                 },
                 Origin::Ui,
             ) {
-                tracing::warn!("power restore: failed to restore display: {e}");
+                tracing::warn!("power restore: failed to restore display override: {e}");
             }
         }
         tracing::info!(
@@ -157,9 +191,10 @@ mod tests {
     use super::*;
     use std::sync::{Arc, Mutex};
     use std::time::{Duration, Instant};
-    use zerorgb_core::device::{DeviceInfo, DeviceType, ZoneInfo, ZoneKind};
+    use zerorgb_core::device::{DeviceInfo, DeviceType, FanChannelInfo, ZoneInfo, ZoneKind};
     use zerorgb_core::display::{DisplayInfo, DisplayShape, EncodedImage, ImageFormat};
     use zerorgb_core::driver::{ClaimPlan, DeviceDriver, DriverFactory, OpenedEndpoint};
+    use zerorgb_core::fan::FanPolicy;
     use zerorgb_core::settings::DeviceSettings;
     use zerorgb_core::transport::{HidBackend, HidDevice, HidDeviceInfo, TransportInfo};
     use zerorgb_core::{LightingFrame, PlannedEndpoint, Rgb, PRIMARY_ROLE};
@@ -286,7 +321,14 @@ mod tests {
                         group: None,
                         positions: None,
                     }],
-                    fans: vec![],
+                    fans: vec![FanChannelInfo {
+                        id: "fan0".into(),
+                        name: "Fan 0".into(),
+                        has_rpm: false,
+                        is_pump: false,
+                        min_percent: 0,
+                        allow_zero: false,
+                    }],
                     displays: vec![
                         DisplayInfo {
                             id: "lcd".into(),
@@ -388,6 +430,13 @@ mod tests {
             panic!("expected devices");
         };
         devs[0].displays.get(id).unwrap().state.clone()
+    }
+
+    fn current_snapshot(rt: &Runtime) -> zerorgb_api::DeviceSnapshot {
+        let Response::Devices(devs) = rt.query(Query::Devices).unwrap() else {
+            panic!("expected devices");
+        };
+        devs.into_iter().next().unwrap()
     }
 
     fn wait_for_brightness(log: &Arc<Mutex<Vec<(String, u8)>>>, display: &str, percent: u8) {
@@ -497,5 +546,382 @@ mod tests {
         assert_eq!(current_display(&rt, "lcd").mode, DisplayMode::Off);
 
         rt.shutdown();
+    }
+
+    #[test]
+    fn turn_off_leaves_user_layer_and_state_file_unchanged() {
+        let dir = tempfile::tempdir().unwrap();
+        let brightness_log = Arc::new(Mutex::new(Vec::new()));
+        let frame_log = Arc::new(Mutex::new(Vec::new()));
+        let color = LightingMode::Static {
+            color: Rgb::new(0x00, 0x55, 0xFF),
+        };
+        let lcd_state = DisplayState {
+            mode: DisplayMode::Color {
+                color: Rgb::new(0x10, 0x80, 0x40),
+            },
+            brightness: 65,
+            rotation: 90,
+            hardware_layers: None,
+        };
+
+        // Persist initial user layer to state.json.
+        {
+            let rt = start_rt(
+                dir.path(),
+                Arc::clone(&brightness_log),
+                Arc::clone(&frame_log),
+            );
+            rt.execute(
+                Command::SetLighting {
+                    target: Target::Zone {
+                        device: DeviceId(DEV_ID.into()),
+                        zone: "z0".into(),
+                    },
+                    mode: color.clone(),
+                    ttl_secs: None,
+                },
+                Origin::Ui,
+            )
+            .unwrap();
+            rt.execute(
+                Command::SetDisplay {
+                    device: DeviceId(DEV_ID.into()),
+                    display: "lcd".into(),
+                    state: lcd_state.clone(),
+                    ttl_secs: None,
+                },
+                Origin::Ui,
+            )
+            .unwrap();
+            rt.shutdown();
+        }
+
+        let state_path = dir.path().join("state.json");
+        let saved_before = std::fs::read_to_string(&state_path).unwrap();
+
+        let rt = start_rt(
+            dir.path(),
+            Arc::clone(&brightness_log),
+            Arc::clone(&frame_log),
+        );
+        let lighting = DisplayPowerLighting::new(Arc::clone(&rt));
+        lighting.turn_off();
+
+        let snap = current_snapshot(&rt);
+        assert_eq!(snap.lighting["z0"].mode, LightingMode::Off);
+        assert!(snap.lighting["z0"].overridden);
+        assert_eq!(snap.displays["lcd"].state.mode, DisplayMode::Off);
+        assert!(snap.displays["lcd"].overridden);
+
+        // Wait past PERSIST_DEBOUNCE (500ms) to confirm turn_off never dirtied state.json.
+        std::thread::sleep(Duration::from_millis(650));
+        assert_eq!(std::fs::read_to_string(&state_path).unwrap(), saved_before);
+
+        lighting.restore();
+        let snap = current_snapshot(&rt);
+        assert_eq!(snap.lighting["z0"].mode, color);
+        assert!(!snap.lighting["z0"].overridden);
+        assert_eq!(snap.displays["lcd"].state, lcd_state);
+        assert!(!snap.displays["lcd"].overridden);
+
+        std::thread::sleep(Duration::from_millis(650));
+        assert_eq!(std::fs::read_to_string(&state_path).unwrap(), saved_before);
+
+        rt.shutdown();
+        assert_eq!(std::fs::read_to_string(&state_path).unwrap(), saved_before);
+    }
+
+    #[test]
+    fn user_layer_change_while_off_shows_after_restore() {
+        let dir = tempfile::tempdir().unwrap();
+        let brightness_log = Arc::new(Mutex::new(Vec::new()));
+        let frame_log = Arc::new(Mutex::new(Vec::new()));
+        let rt = start_rt(
+            dir.path(),
+            Arc::clone(&brightness_log),
+            Arc::clone(&frame_log),
+        );
+
+        let initial_color = LightingMode::Static {
+            color: Rgb::new(0x00, 0x22, 0xFF),
+        };
+        let initial_lcd = DisplayState {
+            mode: DisplayMode::Color {
+                color: Rgb::new(0x00, 0xFF, 0x22),
+            },
+            brightness: 80,
+            rotation: 0,
+            hardware_layers: None,
+        };
+        rt.execute(
+            Command::SetLighting {
+                target: Target::Zone {
+                    device: DeviceId(DEV_ID.into()),
+                    zone: "z0".into(),
+                },
+                mode: initial_color,
+                ttl_secs: None,
+            },
+            Origin::Ui,
+        )
+        .unwrap();
+        rt.execute(
+            Command::SetDisplay {
+                device: DeviceId(DEV_ID.into()),
+                display: "lcd".into(),
+                state: initial_lcd,
+                ttl_secs: None,
+            },
+            Origin::Ui,
+        )
+        .unwrap();
+
+        let lighting = DisplayPowerLighting::new(Arc::clone(&rt));
+        lighting.turn_off();
+        assert_eq!(current_mode(&rt), LightingMode::Off);
+        assert_eq!(current_display(&rt, "lcd").mode, DisplayMode::Off);
+
+        // User updates the persisted user layer (e.g. via CLI/HTTP) while off.
+        let new_color = LightingMode::Static {
+            color: Rgb::new(0xFF, 0x80, 0x00),
+        };
+        let new_lcd = DisplayState {
+            mode: DisplayMode::Color {
+                color: Rgb::new(0xAA, 0x00, 0xFF),
+            },
+            brightness: 45,
+            rotation: 180,
+            hardware_layers: None,
+        };
+        rt.execute(
+            Command::SetLighting {
+                target: Target::Zone {
+                    device: DeviceId(DEV_ID.into()),
+                    zone: "z0".into(),
+                },
+                mode: new_color.clone(),
+                ttl_secs: None,
+            },
+            Origin::Cli,
+        )
+        .unwrap();
+        rt.execute(
+            Command::SetDisplay {
+                device: DeviceId(DEV_ID.into()),
+                display: "lcd".into(),
+                state: new_lcd.clone(),
+                ttl_secs: None,
+            },
+            Origin::Api,
+        )
+        .unwrap();
+
+        // While still locked/asleep, the power-off override keeps lighting and screen off.
+        assert_eq!(current_mode(&rt), LightingMode::Off);
+        assert_eq!(current_display(&rt, "lcd").mode, DisplayMode::Off);
+
+        // On restore, the user's new lighting and display state show through.
+        lighting.restore();
+        let snap = current_snapshot(&rt);
+        assert_eq!(snap.lighting["z0"].mode, new_color);
+        assert!(!snap.lighting["z0"].overridden);
+        assert_eq!(snap.displays["lcd"].state, new_lcd);
+        assert!(!snap.displays["lcd"].overridden);
+
+        rt.shutdown();
+    }
+
+    #[test]
+    fn pre_existing_override_is_preserved_across_turn_off_and_restore() {
+        let dir = tempfile::tempdir().unwrap();
+        let brightness_log = Arc::new(Mutex::new(Vec::new()));
+        let frame_log = Arc::new(Mutex::new(Vec::new()));
+        let rt = start_rt(
+            dir.path(),
+            Arc::clone(&brightness_log),
+            Arc::clone(&frame_log),
+        );
+
+        let user_color = LightingMode::Static {
+            color: Rgb::new(0x00, 0x44, 0xFF),
+        };
+        let user_lcd = DisplayState {
+            mode: DisplayMode::Color {
+                color: Rgb::new(0x00, 0x99, 0x33),
+            },
+            brightness: 70,
+            rotation: 0,
+            hardware_layers: None,
+        };
+        rt.execute(
+            Command::SetLighting {
+                target: Target::Zone {
+                    device: DeviceId(DEV_ID.into()),
+                    zone: "z0".into(),
+                },
+                mode: user_color.clone(),
+                ttl_secs: None,
+            },
+            Origin::Ui,
+        )
+        .unwrap();
+        rt.execute(
+            Command::SetDisplay {
+                device: DeviceId(DEV_ID.into()),
+                display: "lcd".into(),
+                state: user_lcd.clone(),
+                ttl_secs: None,
+            },
+            Origin::Ui,
+        )
+        .unwrap();
+
+        let ov_color = LightingMode::Static {
+            color: Rgb::new(0xFF, 0x00, 0x00),
+        };
+        let ov_lcd = DisplayState {
+            mode: DisplayMode::Color {
+                color: Rgb::new(0xFF, 0xFF, 0x00),
+            },
+            brightness: 90,
+            rotation: 270,
+            hardware_layers: None,
+        };
+        let fan_override = FanPolicy::Fixed { percent: 42 };
+        rt.execute(
+            Command::SetLighting {
+                target: Target::Zone {
+                    device: DeviceId(DEV_ID.into()),
+                    zone: "z0".into(),
+                },
+                mode: ov_color.clone(),
+                ttl_secs: Some(60),
+            },
+            Origin::Api,
+        )
+        .unwrap();
+        rt.execute(
+            Command::SetDisplay {
+                device: DeviceId(DEV_ID.into()),
+                display: "lcd".into(),
+                state: ov_lcd.clone(),
+                ttl_secs: Some(60),
+            },
+            Origin::Api,
+        )
+        .unwrap();
+        rt.execute(
+            Command::SetFanPolicy {
+                device: DeviceId(DEV_ID.into()),
+                channel: "fan0".into(),
+                policy: fan_override.clone(),
+                ttl_secs: Some(60),
+            },
+            Origin::Api,
+        )
+        .unwrap();
+
+        let lighting = DisplayPowerLighting::new(Arc::clone(&rt));
+        lighting.turn_off();
+        assert_eq!(current_mode(&rt), LightingMode::Off);
+        assert_eq!(current_display(&rt, "lcd").mode, DisplayMode::Off);
+
+        lighting.restore();
+        let snap = current_snapshot(&rt);
+        assert_eq!(snap.lighting["z0"].mode, ov_color);
+        assert!(snap.lighting["z0"].overridden);
+        assert_eq!(snap.displays["lcd"].state, ov_lcd);
+        assert!(snap.displays["lcd"].overridden);
+        // Unrelated fan override on the same device must not be cleared.
+        assert_eq!(snap.fans["fan0"].policy, fan_override);
+        assert!(snap.fans["fan0"].overridden);
+
+        // Clearing overrides afterwards reveals the untouched user layer underneath.
+        rt.execute(
+            Command::ClearOverrides {
+                target: Target::Device {
+                    device: DeviceId(DEV_ID.into()),
+                },
+            },
+            Origin::Ui,
+        )
+        .unwrap();
+        let snap = current_snapshot(&rt);
+        assert_eq!(snap.lighting["z0"].mode, user_color);
+        assert!(!snap.lighting["z0"].overridden);
+        assert_eq!(snap.displays["lcd"].state, user_lcd);
+        assert!(!snap.displays["lcd"].overridden);
+
+        rt.shutdown();
+    }
+
+    #[test]
+    fn restart_while_off_does_not_come_back_off() {
+        let dir = tempfile::tempdir().unwrap();
+        let brightness_log = Arc::new(Mutex::new(Vec::new()));
+        let frame_log = Arc::new(Mutex::new(Vec::new()));
+        let color = LightingMode::Static {
+            color: Rgb::new(0x11, 0xCC, 0x55),
+        };
+        let lcd_state = DisplayState {
+            mode: DisplayMode::Color {
+                color: Rgb::new(0x44, 0x88, 0xFF),
+            },
+            brightness: 55,
+            rotation: 90,
+            hardware_layers: None,
+        };
+
+        {
+            let rt1 = start_rt(
+                dir.path(),
+                Arc::clone(&brightness_log),
+                Arc::clone(&frame_log),
+            );
+            rt1.execute(
+                Command::SetLighting {
+                    target: Target::Zone {
+                        device: DeviceId(DEV_ID.into()),
+                        zone: "z0".into(),
+                    },
+                    mode: color.clone(),
+                    ttl_secs: None,
+                },
+                Origin::Ui,
+            )
+            .unwrap();
+            rt1.execute(
+                Command::SetDisplay {
+                    device: DeviceId(DEV_ID.into()),
+                    display: "lcd".into(),
+                    state: lcd_state.clone(),
+                    ttl_secs: None,
+                },
+                Origin::Ui,
+            )
+            .unwrap();
+
+            let lighting = DisplayPowerLighting::new(Arc::clone(&rt1));
+            lighting.turn_off();
+            assert_eq!(current_mode(&rt1), LightingMode::Off);
+            assert_eq!(current_display(&rt1, "lcd").mode, DisplayMode::Off);
+
+            // Simulate power loss / exit while still off without calling restore().
+            rt1.shutdown();
+        }
+
+        let rt2 = start_rt(
+            dir.path(),
+            Arc::clone(&brightness_log),
+            Arc::clone(&frame_log),
+        );
+        let snap = current_snapshot(&rt2);
+        assert_eq!(snap.lighting["z0"].mode, color);
+        assert!(!snap.lighting["z0"].overridden);
+        assert_eq!(snap.displays["lcd"].state, lcd_state);
+        assert!(!snap.displays["lcd"].overridden);
+
+        rt2.shutdown();
     }
 }

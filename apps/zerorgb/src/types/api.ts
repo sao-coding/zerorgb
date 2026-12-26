@@ -441,7 +441,8 @@ export type Origin = "ui" | "cli" | "api" | "mqtt" | "open_rgb" | "internal";
 export type Target =
   | { type: "all" }
   | { type: "device"; device: DeviceId }
-  | { type: "zone"; device: DeviceId; zone: string };
+  | { type: "zone"; device: DeviceId; zone: string }
+  | { type: "display"; device: DeviceId; display: string };
 
 export type Command =
   | { cmd: "set_lighting"; target: Target; mode: LightingMode; ttl_secs?: number | null }

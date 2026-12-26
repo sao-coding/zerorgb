@@ -37,6 +37,7 @@ pub enum Target {
     All,
     Device { device: DeviceId },
     Zone { device: DeviceId, zone: String },
+    Display { device: DeviceId, display: String },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

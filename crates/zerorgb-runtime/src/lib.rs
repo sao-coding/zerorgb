@@ -971,6 +971,9 @@ impl Inner {
                     Err(not_found(format!("no such zone: {device}#{zone}")))
                 }
             }
+            Target::Display { device, .. } => Err(invalid(format!(
+                "display target cannot be used for lighting: {device}"
+            ))),
         }
     }
 
@@ -1337,13 +1340,29 @@ impl ControlPlane for Runtime {
             }
             Command::ClearOverrides { target } => {
                 let devices = inner.devices.read();
-                Inner::resolve_zones(&devices, &target)?;
                 let mut state = inner.state.lock();
-                let ids = state.clear_overrides(|d, z| match &target {
-                    Target::All => true,
-                    Target::Device { device } => d == device,
-                    Target::Zone { device, zone } => d == device && z == zone,
-                });
+                let ids = match &target {
+                    Target::All => state.clear_overrides(|_, _| true),
+                    Target::Device { device } => {
+                        if !devices.contains_key(device) {
+                            return Err(not_found(format!("no such device: {device}")));
+                        }
+                        state.clear_overrides(|d, _| d == device)
+                    }
+                    Target::Zone { device, zone } => {
+                        Inner::resolve_zones(&devices, &target)?;
+                        state.clear_zone_override(device, zone)
+                    }
+                    Target::Display { device, display } => {
+                        let e = devices
+                            .get(device)
+                            .ok_or_else(|| not_found(format!("no such device: {device}")))?;
+                        if !e.info.displays.iter().any(|d| &d.id == display) {
+                            return Err(not_found(format!("no such display: {device}#{display}")));
+                        }
+                        state.clear_display_override(device, display)
+                    }
+                };
                 inner.push_and_emit(&devices, &state, &ids);
             }
             Command::Rescan => {

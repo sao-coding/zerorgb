@@ -263,6 +263,7 @@ mod tests {
 
     struct FakeDriver {
         info: DeviceInfo,
+        off_count: Arc<AtomicUsize>,
         restore_count: Arc<AtomicUsize>,
     }
     impl DeviceDriver for FakeDriver {
@@ -277,7 +278,9 @@ mod tests {
             _zone: &str,
             mode: &LightingMode,
         ) -> zerorgb_core::Result<bool> {
-            if !matches!(mode, LightingMode::Off) {
+            if matches!(mode, LightingMode::Off) {
+                self.off_count.fetch_add(1, Ordering::SeqCst);
+            } else {
                 self.restore_count.fetch_add(1, Ordering::SeqCst);
             }
             Ok(true)
@@ -285,6 +288,7 @@ mod tests {
     }
 
     struct FakeFactory {
+        off_count: Arc<AtomicUsize>,
         restore_count: Arc<AtomicUsize>,
     }
     impl DriverFactory for FakeFactory {
@@ -351,12 +355,17 @@ mod tests {
                     sensors: vec![],
                     settings: vec![],
                 },
+                off_count: Arc::clone(&self.off_count),
                 restore_count: Arc::clone(&self.restore_count),
             }))
         }
     }
 
-    fn start_rt(dir: &std::path::Path, restore_count: Arc<AtomicUsize>) -> Arc<Runtime> {
+    fn start_rt(
+        dir: &std::path::Path,
+        off_count: Arc<AtomicUsize>,
+        restore_count: Arc<AtomicUsize>,
+    ) -> Arc<Runtime> {
         let dev = HidDeviceInfo {
             path: "hid://test".into(),
             vendor_id: 0x1234,
@@ -382,7 +391,10 @@ mod tests {
             },
             vec![Arc::new(FakeBackend(vec![dev]))],
             vec![],
-            vec![Arc::new(FakeFactory { restore_count })],
+            vec![Arc::new(FakeFactory {
+                off_count,
+                restore_count,
+            })],
             vec![],
         )
         .unwrap();
@@ -464,8 +476,13 @@ mod tests {
     #[test]
     fn display_off_and_session_lock_compose_without_double_restore() {
         let dir = tempfile::tempdir().unwrap();
+        let off_count = Arc::new(AtomicUsize::new(0));
         let restore_count = Arc::new(AtomicUsize::new(0));
-        let rt = start_rt(dir.path(), Arc::clone(&restore_count));
+        let rt = start_rt(
+            dir.path(),
+            Arc::clone(&off_count),
+            Arc::clone(&restore_count),
+        );
         let color = LightingMode::Static {
             color: Rgb::new(0x11, 0xAA, 0xFF),
         };
@@ -523,10 +540,16 @@ mod tests {
         );
 
         // 1. Lock -> turns off lighting and display.
+        off_count.store(0, Ordering::SeqCst);
         lock_watcher.emit(true);
         let (z, d) = current_zone_and_display(&rt);
         assert_eq!(z, LightingMode::Off);
         assert_eq!(d.mode, DisplayMode::Off);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        while off_count.load(Ordering::SeqCst) == 0 && std::time::Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert!(off_count.load(Ordering::SeqCst) >= 1);
 
         // 2. Display turns off while locked -> stays off.
         disp_watcher.emit(true);

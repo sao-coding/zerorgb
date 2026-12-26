@@ -178,7 +178,7 @@ pub fn handle_runtime_event(
         }
         zerorgb_api::Event::StateChanged(snap) => {
             if apply_depth.load(Ordering::Acquire) == 0
-                && profiles.upsert_device_deferred(&active_id, DeviceProfile::from_snapshot(snap))
+                && profiles.upsert_device_snapshot_deferred(&active_id, snap)
             {
                 return (
                     EventSyncOutcome::ProfilesChanged {
