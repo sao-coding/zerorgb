@@ -32,7 +32,17 @@ pub fn resolve_daemon_pipe(pipe: &str, _pipe_is_default: bool) -> (String, bool)
     (pipe.to_owned(), false)
 }
 
+#[cfg(feature = "desktop")]
+pub const ELEVATION_SUPPORTED: bool = true;
+#[cfg(feature = "desktop")]
+pub const PAWNIO_SUPPORTED: bool = true;
+#[cfg(feature = "desktop")]
+pub const FOREGROUND_HELPER_SUPPORTED: bool = false;
+
 #[cfg(feature = "daemon")]
+pub fn notify_ready() {}
+
+#[cfg(all(feature = "daemon", not(feature = "desktop")))]
 pub fn session_lock_watcher() -> std::sync::Arc<dyn zerorgb_service::SessionLockWatcher> {
     std::sync::Arc::new(zerorgb_service::NoopSessionLockWatcher)
 }
@@ -75,7 +85,7 @@ pub async fn wait_for_shutdown_signal() {
     }
 }
 
-#[cfg(all(test, feature = "daemon"))]
+#[cfg(test)]
 pub fn test_pipe_name(tag: &str) -> String {
     let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)

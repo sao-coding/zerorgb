@@ -163,10 +163,7 @@ mod tests {
     #[test]
     fn falls_back_through_chain() {
         assert_eq!(builtin("zh-TW", TrayKey::Quit).as_deref(), Some("結束"));
-        assert_eq!(
-            builtin("zh-TW", TrayKey::Profiles).as_deref(),
-            Some("情境")
-        );
+        assert_eq!(builtin("zh-TW", TrayKey::Profiles).as_deref(), Some("情境"));
         assert_eq!(chain("pt-BR"), vec!["pt-BR", "pt", "en"]);
         let l = labels_in(Some("xx-YY"), None);
         assert_ne!(l.open, "");

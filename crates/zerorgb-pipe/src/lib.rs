@@ -644,9 +644,7 @@ mod windows {
         use windows_sys::Win32::Security::Authorization::{
             ConvertSecurityDescriptorToStringSecurityDescriptorW, SDDL_REVISION_1,
         };
-        use windows_sys::Win32::Security::{
-            DACL_SECURITY_INFORMATION, LABEL_SECURITY_INFORMATION,
-        };
+        use windows_sys::Win32::Security::{DACL_SECURITY_INFORMATION, LABEL_SECURITY_INFORMATION};
 
         #[test]
         fn pipe_security_descriptor_includes_system_admins_and_owner_without_iu() {

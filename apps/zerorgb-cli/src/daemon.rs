@@ -9,11 +9,12 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use tokio::sync::broadcast;
 use zerorgb_api::{ApiError, Command, ControlPlane, ErrorCode, Event, Origin, Query, Response};
-use zerorgb_pipe::{PipeOptions, PipeServer};
+use zerorgb_pipe::{AppEventFrame, PipeOptions, PipeServer};
 use zerorgb_runtime::{Runtime, RuntimeConfig};
 use zerorgb_service::{
-    AppPaths, KeyringWithFileFallback, NoopForegroundWatcher, PlatformCapabilities, ProfileService,
-    ProfileStore, SecretStore, ServiceOptions, SystemDisplayPowerWatcher,
+    AppEvent, AppPaths, DisplayPowerWatcher, ForegroundWatcher, KeyringWithFileFallback,
+    PlatformCapabilities, ProfileService, ProfileStore, SecretStore, ServiceOptions,
+    SessionLockWatcher,
 };
 
 #[derive(Args)]
@@ -117,13 +118,100 @@ fn format_bind_error(pipe_name: &str, err: &io::Error) -> String {
     }
 }
 
-fn headless_capabilities() -> PlatformCapabilities {
+struct DaemonEnv {
+    foreground: Arc<dyn ForegroundWatcher>,
+    display_power: Arc<dyn DisplayPowerWatcher>,
+    session_lock: Arc<dyn SessionLockWatcher>,
+    capabilities: PlatformCapabilities,
+}
+
+#[cfg(feature = "desktop")]
+fn watchers_and_capabilities() -> DaemonEnv {
     let rt_caps = zerorgb_runtime::capabilities();
-    PlatformCapabilities {
-        screen_capture: rt_caps.screen_capture,
-        audio_capture: rt_caps.audio_capture,
-        video_transcode: rt_caps.video_transcode,
-        ..PlatformCapabilities::default()
+    DaemonEnv {
+        foreground: Arc::new(zerorgb_service::DesktopForegroundWatcher),
+        display_power: Arc::new(zerorgb_service::DesktopDisplayPowerWatcher::default()),
+        session_lock: Arc::new(zerorgb_service::DesktopSessionLockWatcher::default()),
+        capabilities: PlatformCapabilities {
+            elevation: platform::ELEVATION_SUPPORTED,
+            pawnio: platform::PAWNIO_SUPPORTED,
+            foreground_helper: platform::FOREGROUND_HELPER_SUPPORTED,
+            auto_profile: true,
+            tray: cfg!(feature = "tray"),
+            screen_capture: rt_caps.screen_capture,
+            audio_capture: rt_caps.audio_capture,
+            video_transcode: rt_caps.video_transcode,
+            ..PlatformCapabilities::default()
+        },
+    }
+}
+
+#[cfg(not(feature = "desktop"))]
+fn watchers_and_capabilities() -> DaemonEnv {
+    let rt_caps = zerorgb_runtime::capabilities();
+    DaemonEnv {
+        foreground: Arc::new(zerorgb_service::NoopForegroundWatcher),
+        display_power: Arc::new(zerorgb_service::SystemDisplayPowerWatcher::new()),
+        session_lock: platform::session_lock_watcher(),
+        capabilities: PlatformCapabilities {
+            tray: cfg!(feature = "tray"),
+            screen_capture: rt_caps.screen_capture,
+            audio_capture: rt_caps.audio_capture,
+            video_transcode: rt_caps.video_transcode,
+            ..PlatformCapabilities::default()
+        },
+    }
+}
+
+fn app_event_to_frame(ev: &AppEvent) -> Option<AppEventFrame> {
+    let value = serde_json::to_value(ev).ok()?;
+    serde_json::from_value(value).ok()
+}
+
+fn subscribe_app_event_frames(svc: &Arc<ProfileService>) -> broadcast::Receiver<AppEventFrame> {
+    let (mut rx, replay) = svc.subscribe_events_with_replay();
+    let (tx, frame_rx) = broadcast::channel(256);
+    for ev in &replay {
+        if let Some(frame) = app_event_to_frame(ev) {
+            let _ = tx.send(frame);
+        }
+    }
+    let svc_ref = Arc::clone(svc);
+    tokio::spawn(async move {
+        use tokio::sync::broadcast::error::RecvError;
+        let mut tick = tokio::time::interval(std::time::Duration::from_secs(30));
+        tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        loop {
+            tokio::select! {
+                res = rx.recv() => match res {
+                    Ok(ev) => {
+                        if let Some(frame) = app_event_to_frame(&ev) {
+                            if tx.send(frame).is_err() {
+                                break;
+                            }
+                        }
+                    }
+                    Err(RecvError::Lagged(n)) => {
+                        tracing::warn!("app event forwarder lagged, dropped {n} event(s)");
+                    }
+                    Err(RecvError::Closed) => break,
+                },
+                _ = tick.tick() => {
+                    if tx.receiver_count() == 0 || svc_ref.is_shutdown_requested() {
+                        break;
+                    }
+                }
+            }
+        }
+    });
+    frame_rx
+}
+
+async fn wait_for_pipe_shutdown(rx: &mut tokio::sync::watch::Receiver<bool>) {
+    while !*rx.borrow_and_update() {
+        if rx.changed().await.is_err() {
+            std::future::pending::<()>().await;
+        }
     }
 }
 
@@ -208,6 +296,7 @@ where
     let pipe_server = PipeServer::bind_with_options(&pipe_name, PipeOptions { allow_group })
         .await
         .map_err(|e| format_bind_error(&pipe_name, &e))?;
+    platform::notify_ready();
 
     let (runtime, startup_error) = match runtime_res {
         Ok(rt) => (Some(rt), None),
@@ -219,15 +308,21 @@ where
 
     let secrets: Arc<dyn SecretStore> = Arc::new(KeyringWithFileFallback::from_paths(&paths));
     let profiles = Arc::new(ProfileStore::from_paths(&paths, secrets));
+    let DaemonEnv {
+        foreground,
+        display_power,
+        session_lock,
+        capabilities,
+    } = watchers_and_capabilities();
     let service = ProfileService::start_with_options(
         paths,
         runtime.clone(),
         startup_error.clone(),
         profiles,
-        Arc::new(NoopForegroundWatcher),
-        Arc::new(SystemDisplayPowerWatcher::new()),
-        platform::session_lock_watcher(),
-        headless_capabilities(),
+        foreground,
+        display_power,
+        session_lock,
+        capabilities,
         ServiceOptions {
             app_version: env!("CARGO_PKG_VERSION").to_owned(),
             exe_plugins_dir: exe_plugins_dir(),
@@ -245,6 +340,15 @@ where
         Some(rt) => Arc::clone(rt) as Arc<dyn ControlPlane>,
         None => Arc::new(UnavailableControlPlane::new(startup_error)),
     };
+    let mut pipe_shutdown_rx = pipe_server.shutdown_rx();
+    let svc_rpc = Arc::clone(&service);
+    let svc_events = Arc::clone(&service);
+    let pipe_server = pipe_server
+        .with_async_call_handler(move |method, params, origin| {
+            let svc = Arc::clone(&svc_rpc);
+            async move { zerorgb_service::rpc::dispatch(&svc, &method, params, origin).await }
+        })
+        .with_app_event_subscriber(move || subscribe_app_event_frames(&svc_events));
     let pipe_task = tokio::spawn(async move {
         if let Err(e) = pipe_server.serve(cp).await {
             tracing::error!("pipe server stopped: {e}");
@@ -254,6 +358,9 @@ where
     tokio::select! {
         () = shutdown => {}
         () = service.wait_for_shutdown_request() => {}
+        () = wait_for_pipe_shutdown(&mut pipe_shutdown_rx) => {
+            tracing::info!("received Shutdown RPC over pipe");
+        }
     }
     tracing::info!("shutting down zerorgb daemon");
 
@@ -274,12 +381,14 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
     use std::time::Duration;
     use tokio::sync::Notify;
     use zerorgb_api::{Command, Query, Response, Target};
     use zerorgb_core::lighting::LightingMode;
     use zerorgb_core::Rgb;
-    use zerorgb_pipe::{PipeClient, CLI_CLIENT_NAME};
+    use zerorgb_pipe::{PipeClient, CLI_CLIENT_NAME, UI_CLIENT_NAME};
+    use zerorgb_service::StoreSummaryPayload;
 
     struct TempDir(PathBuf);
     impl TempDir {
@@ -456,5 +565,181 @@ mod tests {
         drop(client);
         service.request_shutdown();
         daemon_task.await.unwrap().unwrap();
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn daemon_serves_rpc_replays_store_summary_streams_app_events_and_shuts_down() {
+        let dir = TempDir::new("rpc-e2e");
+        let paths = AppPaths::with_config_dir(&dir.0);
+        let rt_cfg = RuntimeConfig {
+            plugin_dirs: vec![],
+            state_path: paths.state_file(),
+            cache_dir: Some(paths.cache_dir.clone()),
+            widgets_dir: Some(paths.widgets_dir.clone()),
+            bin_dir: Some(paths.bin_dir.clone()),
+            dump_frames_dir: Some(paths.dump_frames_dir.clone()),
+            screencast_tokens_path: Some(paths.screencast_tokens_file()),
+            enable_hidapi: false,
+            enable_usb: false,
+            enable_gpu_i2c: false,
+            enable_serial: false,
+            enable_smbus_ram: false,
+            enable_virtual_demo: true,
+        };
+        let pipe = platform::test_pipe_name("rpc-e2e");
+        let (started_tx, started_rx) = tokio::sync::oneshot::channel();
+        let pipe_clone = pipe.clone();
+        let paths_clone = paths.clone();
+
+        let daemon_task = tokio::spawn(async move {
+            run_with_runtime_result(
+                paths_clone,
+                Runtime::start(rt_cfg).map_err(|e| format!("{e:#}")),
+                pipe_clone,
+                false,
+                std::future::pending(),
+                Some(started_tx),
+            )
+            .await
+        });
+
+        let service = started_rx.await.unwrap();
+        // Emit a startup StoreUpdates summary before the UI connects so replay is exercised.
+        service.emit(AppEvent::StoreUpdates(StoreSummaryPayload {
+            updates: 2,
+            recommendations: 1,
+        }));
+
+        let connect_ui = || async {
+            let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+            loop {
+                match PipeClient::connect(&pipe, UI_CLIENT_NAME).await {
+                    Ok(c) => return c,
+                    Err(_) if tokio::time::Instant::now() < deadline => {
+                        tokio::time::sleep(Duration::from_millis(20)).await;
+                    }
+                    Err(e) => panic!("daemon pipe did not come up: {e}"),
+                }
+            }
+        };
+
+        let rpc_client = connect_ui().await;
+        let event_client = connect_ui().await;
+        let mut app_events = event_client.subscribe_app_events().await.unwrap();
+
+        // First frame replayed to the new subscriber must be the cached StoreUpdates summary.
+        let replayed = tokio::time::timeout(Duration::from_secs(3), app_events.next())
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap();
+        assert_eq!(replayed.event, "store_updates");
+        assert_eq!(replayed.data, json!({ "updates": 2, "recommendations": 1 }));
+
+        // Call RPC methods over the real pipe.
+        let status = rpc_client
+            .call("query", json!({ "q": Query::Status }))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(status["data"]["version"], env!("CARGO_PKG_VERSION"));
+
+        // Wait briefly for the virtual demo device so execute(SetLighting) updates real state.
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+        loop {
+            let devs = rpc_client
+                .call("query", json!({ "q": Query::Devices }))
+                .await
+                .unwrap()
+                .unwrap();
+            if devs["data"].as_array().is_some_and(|a| !a.is_empty())
+                || tokio::time::Instant::now() >= deadline
+            {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+
+        rpc_client
+            .call(
+                "execute",
+                json!({
+                    "cmd": Command::SetLighting {
+                        target: Target::All,
+                        mode: LightingMode::Static {
+                            color: Rgb::new(10, 20, 30),
+                        },
+                        ttl_secs: None,
+                    }
+                }),
+            )
+            .await
+            .unwrap()
+            .unwrap();
+
+        let saved = rpc_client
+            .call("profile_save", json!({ "name": "Gaming" }))
+            .await
+            .unwrap()
+            .unwrap();
+        let saved_id = saved["id"].as_str().unwrap().to_owned();
+        assert_eq!(saved["name"], "Gaming");
+
+        let active = rpc_client
+            .call("profile_active", serde_json::Value::Null)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(active, json!(saved_id));
+
+        // UI origin is permitted to disable the HTTP API.
+        let http_info = rpc_client
+            .call(
+                "set_http_api_config",
+                json!({
+                    "config": {
+                        "enabled": false,
+                        "port": 6743,
+                        "allow_lan": false,
+                        "allowed_origins": []
+                    }
+                }),
+            )
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(http_info["config"]["enabled"], false);
+
+        // Wait for the live ProfilesChanged AppEvent caused by profile_save.
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(3);
+        let mut saw_profile_event = false;
+        while tokio::time::Instant::now() < deadline {
+            let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+            if let Ok(Ok(Some(frame))) = tokio::time::timeout(remaining, app_events.next()).await {
+                if frame.event == "profiles_changed" && frame.data["active"] == json!(saved_id) {
+                    saw_profile_event = true;
+                    break;
+                }
+            }
+        }
+        assert!(
+            saw_profile_event,
+            "expected live profiles_changed AppEvent over pipe"
+        );
+
+        // Shutdown RPC stops the daemon cleanly and closes the pipe.
+        rpc_client.shutdown().await.unwrap().unwrap();
+        drop(rpc_client);
+        drop(app_events);
+        drop(event_client);
+
+        tokio::time::timeout(Duration::from_secs(5), daemon_task)
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap();
+        assert!(paths.state_file().is_file());
+        assert!(paths.config_file().is_file());
+        assert!(PipeClient::connect(&pipe, CLI_CLIENT_NAME).await.is_err());
     }
 }

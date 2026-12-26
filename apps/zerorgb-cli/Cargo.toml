@@ -22,6 +22,15 @@ daemon = [
     "tokio/rt-multi-thread",
     "tokio/signal",
 ]
+tray = ["daemon"]
+desktop = [
+    "daemon",
+    "tray",
+    "zerorgb-runtime/screen-capture",
+    "zerorgb-runtime/audio-capture",
+    "zerorgb-runtime/video-transcode",
+    "zerorgb-service/desktop",
+]
 # Reserved for Phase 3 web UI embedding (no UI embedded yet).
 embed-ui = []
 

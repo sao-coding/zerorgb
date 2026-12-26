@@ -44,9 +44,11 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Cmd {
-    /// Run the headless zerorgb daemon.
+    /// Run the zerorgb daemon.
     #[cfg(feature = "daemon")]
     Daemon(daemon::DaemonArgs),
+    /// Stop a running zerorgb daemon cleanly and wait for it to exit.
+    DaemonStop,
     /// Runtime status.
     Status,
     /// List devices with their zones and fans.
@@ -412,6 +414,7 @@ async fn run_client(cmd: Cmd, pipe: &str, json: bool) -> CliResult<()> {
     match cmd {
         #[cfg(feature = "daemon")]
         Cmd::Daemon(_) => unreachable!("daemon handled before client runtime"),
+        Cmd::DaemonStop => stop_daemon(pipe, json).await,
         Cmd::Status => {
             let r = query(&mut client, Query::Status).await?;
             let Response::Status(s) = &r else {
@@ -793,6 +796,50 @@ async fn query(client: &mut PipeClient, q: Query) -> CliResult<Response> {
 
 async fn exec(client: &mut PipeClient, cmd: Command, json: bool) -> CliResult<()> {
     client.execute(cmd).await??;
+    if json {
+        println!("{}", serde_json::json!({ "ok": true }));
+    } else {
+        println!("ok");
+    }
+    Ok(())
+}
+
+const DAEMON_STOP_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+const DAEMON_STOP_POLL: std::time::Duration = std::time::Duration::from_millis(50);
+
+async fn wait_for_pipe_gone(pipe: &str, timeout: std::time::Duration) -> CliResult<()> {
+    let deadline = tokio::time::Instant::now() + timeout;
+    loop {
+        match PipeClient::connect(pipe, CLI_CLIENT_NAME).await {
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused
+                ) =>
+            {
+                return Ok(());
+            }
+            Ok(c) => drop(c),
+            Err(_) => {}
+        }
+        if tokio::time::Instant::now() >= deadline {
+            return Err(ApiError::new(
+                ErrorCode::Internal,
+                format!("timed out waiting for zerorgb daemon on {pipe} to stop"),
+            )
+            .into());
+        }
+        tokio::time::sleep(DAEMON_STOP_POLL).await;
+    }
+}
+
+async fn stop_daemon(pipe: &str, json: bool) -> CliResult<()> {
+    let client = PipeClient::connect(pipe, CLI_CLIENT_NAME)
+        .await
+        .map_err(|e| map_connect_error(e, pipe))?;
+    client.shutdown().await??;
+    drop(client);
+    wait_for_pipe_gone(pipe, DAEMON_STOP_TIMEOUT).await?;
     if json {
         println!("{}", serde_json::json!({ "ok": true }));
     } else {
@@ -1581,6 +1628,8 @@ mod tests {
             "40"
         ])
         .is_ok());
+        assert!(Cli::try_parse_from(["zerorgb", "daemon-stop"]).is_ok());
+        assert!(Cli::try_parse_from(["zerorgb", "--json", "daemon-stop"]).is_ok());
         assert!(Cli::try_parse_from(["zerorgb", "settings", "dev"]).is_ok());
         assert!(Cli::try_parse_from([
             "zerorgb", "settings", "dev", "set", "a=1", "b=2", "--reset", "c", "--reset", "d"
@@ -1713,5 +1762,56 @@ mod tests {
         let (code, kind, _) = format_cli_error(refused);
         assert_eq!(code, 2);
         assert_eq!(kind, "not_running");
+    }
+
+    #[tokio::test]
+    async fn daemon_stop_returns_not_running_when_pipe_is_absent() {
+        let pipe = format!("zerorgb-missing-stop-{}", std::process::id());
+        let err = stop_daemon(&pipe, false).await.unwrap_err();
+        let (code, kind, _) = format_cli_error(err);
+        assert_eq!(code, 2);
+        assert_eq!(kind, "not_running");
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn daemon_stop_sends_shutdown_and_waits_for_pipe_to_close() {
+        use std::sync::Arc;
+        use tokio::sync::broadcast;
+        use zerorgb_api::{ControlPlane, Event};
+        use zerorgb_pipe::PipeServer;
+
+        struct NoopCp(broadcast::Sender<Event>);
+        impl ControlPlane for NoopCp {
+            fn execute(&self, _cmd: Command, _origin: zerorgb_api::Origin) -> Result<(), ApiError> {
+                Ok(())
+            }
+            fn query(&self, _q: Query) -> Result<Response, ApiError> {
+                Err(ApiError::new(ErrorCode::Unsupported, "noop"))
+            }
+            fn subscribe(&self) -> broadcast::Receiver<Event> {
+                self.0.subscribe()
+            }
+        }
+
+        let pipe = platform::test_pipe_name("stop");
+        let server = PipeServer::bind(&pipe).await.unwrap();
+        let mut shutdown_rx = server.shutdown_rx();
+        let (tx, _) = broadcast::channel(4);
+        let cp: Arc<dyn ControlPlane> = Arc::new(NoopCp(tx));
+        let serve_task = tokio::spawn(async move { server.serve(cp).await });
+
+        let shutdown_watcher = tokio::spawn(async move {
+            while !*shutdown_rx.borrow_and_update() {
+                if shutdown_rx.changed().await.is_err() {
+                    break;
+                }
+            }
+            serve_task.abort();
+            let _ = serve_task.await;
+        });
+
+        stop_daemon(&pipe, false).await.unwrap();
+        shutdown_watcher.await.unwrap();
+        assert!(PipeClient::connect(&pipe, CLI_CLIENT_NAME).await.is_err());
     }
 }
