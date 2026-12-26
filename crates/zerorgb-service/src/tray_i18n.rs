@@ -1,21 +1,85 @@
 //! Tray menu labels. Built-in strings for the bundled languages; a user locale file
-//! (`<config dir>/locales/<tag>.json`, keys `tray.open` / `tray.quit`, flat or nested) wins.
+//! (`<config dir>/locales/<tag>.json`, keys `tray.open` / `tray.profiles` / `tray.noProfiles` /
+//! `tray.quit`, flat or nested) wins.
 
 use std::path::Path;
 
 use serde_json::Value;
 use zerorgb_core::AppPaths;
 
-const BUILTIN: &[(&str, &str, &str)] = &[
-    ("zh-TW", "開啟 zerorgb", "結束"),
-    ("zh-CN", "打开 zerorgb", "退出"),
-    ("ja", "zerorgb を開く", "終了"),
-    ("en", "Open zerorgb", "Quit"),
+struct BuiltinTray {
+    tag: &'static str,
+    open: &'static str,
+    profiles: &'static str,
+    no_profiles: &'static str,
+    quit: &'static str,
+}
+
+const BUILTIN: &[BuiltinTray] = &[
+    BuiltinTray {
+        tag: "zh-TW",
+        open: "開啟 zerorgb",
+        profiles: "情境",
+        no_profiles: "尚無已儲存的情境",
+        quit: "結束",
+    },
+    BuiltinTray {
+        tag: "zh-CN",
+        open: "打开 zerorgb",
+        profiles: "场景",
+        no_profiles: "暂无已保存的场景",
+        quit: "退出",
+    },
+    BuiltinTray {
+        tag: "ja",
+        open: "zerorgb を開く",
+        profiles: "プロファイル",
+        no_profiles: "保存済みのプロファイルはありません",
+        quit: "終了",
+    },
+    BuiltinTray {
+        tag: "en",
+        open: "Open zerorgb",
+        profiles: "Profiles",
+        no_profiles: "No saved profiles",
+        quit: "Quit",
+    },
 ];
 
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TrayLabels {
     pub open: String,
+    pub profiles: String,
+    pub no_profiles: String,
     pub quit: String,
+}
+
+#[derive(Clone, Copy)]
+enum TrayKey {
+    Open,
+    Profiles,
+    NoProfiles,
+    Quit,
+}
+
+impl TrayKey {
+    fn json_key(self) -> &'static str {
+        match self {
+            Self::Open => "tray.open",
+            Self::Profiles => "tray.profiles",
+            Self::NoProfiles => "tray.noProfiles",
+            Self::Quit => "tray.quit",
+        }
+    }
+
+    fn pick(self, b: &BuiltinTray) -> &'static str {
+        match self {
+            Self::Open => b.open,
+            Self::Profiles => b.profiles,
+            Self::NoProfiles => b.no_profiles,
+            Self::Quit => b.quit,
+        }
+    }
 }
 
 /// Fallback chain: tag -> base language (`zh-TW` -> `zh`) -> `en`.
@@ -51,23 +115,24 @@ fn user_file(tag: &str, locales_dir: Option<&Path>) -> Option<Value> {
     serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()
 }
 
-fn builtin(tag: &str, open: bool) -> Option<String> {
+fn builtin(tag: &str, key: TrayKey) -> Option<String> {
     BUILTIN
         .iter()
-        .find(|(t, ..)| t.eq_ignore_ascii_case(tag))
+        .find(|b| b.tag.eq_ignore_ascii_case(tag))
         .or_else(|| {
             // `zh` alone: prefer Traditional, matching the app's source language.
             (tag == "zh").then(|| &BUILTIN[0])
         })
-        .map(|(_, o, q)| if open { o } else { q }.to_string())
+        .map(|b| key.pick(b).to_owned())
 }
 
-fn resolve(tag: &str, key: &str, open: bool, locales_dir: Option<&Path>) -> String {
+fn resolve(tag: &str, key: TrayKey, locales_dir: Option<&Path>) -> String {
+    let json_key = key.json_key();
     for t in chain(tag) {
-        if let Some(s) = user_file(&t, locales_dir).and_then(|v| lookup(&v, key)) {
+        if let Some(s) = user_file(&t, locales_dir).and_then(|v| lookup(&v, json_key)) {
             return s;
         }
-        if let Some(s) = builtin(&t, open) {
+        if let Some(s) = builtin(&t, key) {
             return s;
         }
     }
@@ -78,8 +143,10 @@ fn resolve(tag: &str, key: &str, open: bool, locales_dir: Option<&Path>) -> Stri
 pub fn labels_in(tag: Option<&str>, locales_dir: Option<&Path>) -> TrayLabels {
     let tag = tag.unwrap_or("en");
     TrayLabels {
-        open: resolve(tag, "tray.open", true, locales_dir),
-        quit: resolve(tag, "tray.quit", false, locales_dir),
+        open: resolve(tag, TrayKey::Open, locales_dir),
+        profiles: resolve(tag, TrayKey::Profiles, locales_dir),
+        no_profiles: resolve(tag, TrayKey::NoProfiles, locales_dir),
+        quit: resolve(tag, TrayKey::Quit, locales_dir),
     }
 }
 
@@ -95,10 +162,16 @@ mod tests {
 
     #[test]
     fn falls_back_through_chain() {
-        assert_eq!(builtin("zh-TW", false).as_deref(), Some("結束"));
+        assert_eq!(builtin("zh-TW", TrayKey::Quit).as_deref(), Some("結束"));
+        assert_eq!(
+            builtin("zh-TW", TrayKey::Profiles).as_deref(),
+            Some("情境")
+        );
         assert_eq!(chain("pt-BR"), vec!["pt-BR", "pt", "en"]);
         let l = labels_in(Some("xx-YY"), None);
         assert_ne!(l.open, "");
+        assert_eq!(l.profiles, "Profiles");
+        assert_eq!(l.no_profiles, "No saved profiles");
     }
 
     #[test]
@@ -114,11 +187,13 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(
             dir.path().join("fr.json"),
-            r#"{"tray":{"open":"Ouvrir zerorgb","quit":"Quitter"}}"#,
+            r#"{"tray":{"open":"Ouvrir zerorgb","profiles":"Profils","noProfiles":"Aucun profil","quit":"Quitter"}}"#,
         )
         .unwrap();
         let l = labels_in(Some("fr-FR"), Some(dir.path()));
         assert_eq!(l.open, "Ouvrir zerorgb");
+        assert_eq!(l.profiles, "Profils");
+        assert_eq!(l.no_profiles, "Aucun profil");
         assert_eq!(l.quit, "Quitter");
     }
 }
