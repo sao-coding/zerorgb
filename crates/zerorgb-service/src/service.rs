@@ -3,9 +3,9 @@
 
 use base64::Engine as _;
 use serde::{Deserialize, Serialize};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock, PoisonError, RwLock};
 use std::time::Duration;
 use tokio::sync::{broadcast, watch, Notify};
 use zerorgb_api::{ApiError, Command, ControlPlane, ErrorCode, Origin, Query, Response};
@@ -18,7 +18,12 @@ use crate::auto_profile::{AutoProfileContext, AutoProfileManager};
 use crate::capabilities::PlatformCapabilities;
 use crate::error::{internal_key, invalid_key, not_found_key, Result};
 use crate::events::AppEvent;
+use crate::http_api::{self, HttpApiInfo, HttpConfig, HttpControl, HttpStatus};
 use crate::i18n::{self, Catalog, PluginDir};
+use crate::mqtt::{
+    self, BrokerStatus, DiscoveredMqttLight, MqttConfig, MqttManagerHandle, MqttStatus,
+};
+use crate::openrgb::{self, OpenRgbConfig, OpenRgbInfo, OpenRgbServerHandle, OpenRgbStatus};
 use crate::power::PowerManager;
 use crate::profiles::apply::{self, EventSyncOutcome};
 use crate::profiles::capture;
@@ -74,8 +79,27 @@ impl Drop for ApplyGuard<'_> {
     }
 }
 
-/// Coordinates [`ProfileStore`], [`AutoProfileManager`], [`PowerManager`], and runtime event
-/// synchronization without any GUI or Tauri dependency.
+/// Host startup options for [`ProfileService::start_with_options`].
+#[derive(Debug, Clone)]
+pub struct ServiceOptions {
+    pub app_version: String,
+    pub broker_executable: Option<PathBuf>,
+    pub start_http: bool,
+}
+
+impl Default for ServiceOptions {
+    fn default() -> Self {
+        Self {
+            app_version: env!("CARGO_PKG_VERSION").to_owned(),
+            broker_executable: None,
+            start_http: true,
+        }
+    }
+}
+
+/// Coordinates [`ProfileStore`], [`AutoProfileManager`], [`PowerManager`], network services
+/// (MQTT, OpenRGB SDK server, HTTP API control), and runtime event synchronization without any
+/// GUI or Tauri dependency.
 pub struct ProfileService {
     paths: AppPaths,
     runtime: Option<Arc<Runtime>>,
@@ -83,6 +107,9 @@ pub struct ProfileService {
     profiles: Arc<ProfileStore>,
     auto_profile: Arc<AutoProfileManager>,
     power: Option<Arc<PowerManager>>,
+    mqtt: Option<MqttManagerHandle>,
+    openrgb: OnceLock<OpenRgbServerHandle>,
+    http: RwLock<Option<Arc<dyn HttpControl>>>,
     apply_depth: Arc<AtomicUsize>,
     events: broadcast::Sender<AppEvent>,
     display_power_watcher: Arc<dyn DisplayPowerWatcher>,
@@ -91,7 +118,7 @@ pub struct ProfileService {
 }
 
 impl ProfileService {
-    /// Start the service and spawn background event + debounced autosave tasks.
+    /// Start the service with default [`ServiceOptions`] and spawn background tasks.
     ///
     /// Must be called inside a Tokio runtime.
     pub fn start(
@@ -102,6 +129,33 @@ impl ProfileService {
         foreground_watcher: Arc<dyn ForegroundWatcher>,
         display_power_watcher: Arc<dyn DisplayPowerWatcher>,
         base_capabilities: PlatformCapabilities,
+    ) -> Arc<Self> {
+        Self::start_with_options(
+            paths,
+            runtime,
+            startup_error,
+            profiles,
+            foreground_watcher,
+            display_power_watcher,
+            base_capabilities,
+            ServiceOptions::default(),
+        )
+    }
+
+    /// Start the service with explicit [`ServiceOptions`] and spawn background event, autosave,
+    /// MQTT, OpenRGB, and (optionally) HTTP server tasks.
+    ///
+    /// Must be called inside a Tokio runtime.
+    #[allow(clippy::too_many_arguments)]
+    pub fn start_with_options(
+        paths: AppPaths,
+        runtime: Option<Arc<Runtime>>,
+        startup_error: Option<String>,
+        profiles: Arc<ProfileStore>,
+        foreground_watcher: Arc<dyn ForegroundWatcher>,
+        display_power_watcher: Arc<dyn DisplayPowerWatcher>,
+        base_capabilities: PlatformCapabilities,
+        options: ServiceOptions,
     ) -> Arc<Self> {
         let (events, _) = broadcast::channel(EVENT_CHANNEL_CAPACITY);
         let (shutdown_tx, shutdown_rx) = watch::channel(false);
@@ -220,19 +274,64 @@ impl ProfileService {
             p
         });
 
-        Arc::new(Self {
+        let mqtt = runtime.as_ref().map(|rt| {
+            mqtt::start_manager(
+                profiles.mqtt_config(),
+                Arc::clone(rt),
+                events.clone(),
+                options.broker_executable,
+            )
+        });
+
+        let svc = Arc::new(Self {
             paths,
             runtime,
             startup_error,
             profiles,
             auto_profile,
             power,
+            mqtt,
+            openrgb: OnceLock::new(),
+            http: RwLock::new(None),
             apply_depth,
             events,
             display_power_watcher,
             base_capabilities,
             shutdown_tx,
-        })
+        });
+
+        if let Some(rt) = &svc.runtime {
+            let openrgb_handle = openrgb::start_server(
+                svc.profiles.openrgb_config(),
+                Arc::clone(rt) as Arc<dyn ControlPlane>,
+                Some(Arc::clone(&svc) as Arc<dyn zerorgb_openrgb::ProfileProvider>),
+                svc.events.clone(),
+            );
+            let _ = svc.openrgb.set(openrgb_handle);
+
+            if options.start_http {
+                let http_cfg = svc.profiles.http_config();
+                let token = if http_cfg.enabled {
+                    svc.profiles.ensure_http_token().unwrap_or_else(|e| {
+                        tracing::warn!("cannot persist API token: {e:?}");
+                        http_api::generate_token()
+                    })
+                } else {
+                    svc.profiles.http_token().unwrap_or_default()
+                };
+                let handle = http_api::start_server(
+                    http_cfg,
+                    token,
+                    Arc::clone(rt) as Arc<dyn ControlPlane>,
+                    Some(Arc::clone(&svc) as Arc<dyn zerorgb_http::ProfileProvider>),
+                    http_api::ServerInfo::detect(options.app_version),
+                    svc.events.clone(),
+                );
+                svc.attach_http(Arc::new(handle));
+            }
+        }
+
+        svc
     }
 
     pub fn paths(&self) -> &AppPaths {
@@ -555,8 +654,161 @@ impl ProfileService {
         self.profiles.set_locale(Some(tag.to_owned()))
     }
 
-    /// Flush deferred config writes and stop background watchers/tasks.
+    /// Attach or replace the host [`HttpControl`] handle used for HTTP server updates.
+    pub fn attach_http(&self, control: Arc<dyn HttpControl>) {
+        let prev = self
+            .http
+            .write()
+            .unwrap_or_else(PoisonError::into_inner)
+            .replace(control);
+        if let Some(old) = prev {
+            old.shutdown();
+        }
+    }
+
+    fn http_control(&self) -> Option<Arc<dyn HttpControl>> {
+        self.http
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    pub fn get_mqtt_config(&self) -> MqttConfig {
+        self.profiles.mqtt_config()
+    }
+
+    pub fn set_mqtt_config(&self, config: MqttConfig) -> Result<MqttConfig> {
+        let normalized = mqtt::validate_config(config)?;
+        self.profiles.set_mqtt_config(&normalized)?;
+        if let Some(mqtt) = &self.mqtt {
+            mqtt.update_config(normalized.clone());
+        }
+        Ok(normalized)
+    }
+
+    pub fn get_mqtt_status(&self) -> MqttStatus {
+        self.mqtt
+            .as_ref()
+            .map_or(MqttStatus::Disconnected, MqttManagerHandle::status)
+    }
+
+    pub fn get_mqtt_broker_status(&self) -> BrokerStatus {
+        self.mqtt
+            .as_ref()
+            .map(MqttManagerHandle::broker_status)
+            .unwrap_or_default()
+    }
+
+    pub async fn test_mqtt_connection(&self, config: MqttConfig) -> Result<()> {
+        mqtt::test_connection(config).await
+    }
+
+    pub fn get_discovered_mqtt_lights(&self) -> Vec<DiscoveredMqttLight> {
+        self.mqtt
+            .as_ref()
+            .map(MqttManagerHandle::discovered_lights)
+            .unwrap_or_default()
+    }
+
+    pub fn scan_mqtt_mdns(&self) {
+        if let Some(mqtt) = &self.mqtt {
+            mqtt.scan_mdns();
+        }
+    }
+
+    /// One-step scan: validate, enable, save, connect/update manager, and re-request discovery.
+    pub fn scan_mqtt(&self, config: MqttConfig) -> Result<MqttConfig> {
+        let normalized = mqtt::prepare_scan_config(config)?;
+        self.profiles.set_mqtt_config(&normalized)?;
+        if let Some(mqtt) = &self.mqtt {
+            mqtt.update_config(normalized.clone());
+            mqtt.rescan();
+        }
+        Ok(normalized)
+    }
+
+    pub fn get_mqtt_subscriptions(&self) -> Vec<String> {
+        self.mqtt
+            .as_ref()
+            .map(MqttManagerHandle::subscribed_topics)
+            .unwrap_or_default()
+    }
+
+    pub fn get_openrgb_server(&self) -> OpenRgbInfo {
+        OpenRgbInfo {
+            config: self.profiles.openrgb_config(),
+            status: self
+                .openrgb
+                .get()
+                .map_or(OpenRgbStatus::Disabled, OpenRgbServerHandle::status),
+            clients: self
+                .openrgb
+                .get()
+                .map(OpenRgbServerHandle::clients)
+                .unwrap_or_default(),
+        }
+    }
+
+    pub fn set_openrgb_server_config(&self, config: OpenRgbConfig) -> Result<OpenRgbInfo> {
+        let config = openrgb::validate_config(config)?;
+        self.profiles.set_openrgb_config(&config)?;
+        if let Some(h) = self.openrgb.get() {
+            h.update_config(config);
+        }
+        Ok(self.get_openrgb_server())
+    }
+
+    pub fn get_http_api(&self) -> HttpApiInfo {
+        HttpApiInfo {
+            config: self.profiles.http_config(),
+            status: self.get_http_api_status(),
+            token: self.profiles.http_token(),
+        }
+    }
+
+    /// Save HTTP API settings (generating a bearer token on first enable). Rejects disabling
+    /// HTTP (`enabled: false`) when requested over HTTP (`Origin::Api`).
+    pub fn set_http_api_config(&self, config: HttpConfig, origin: Origin) -> Result<HttpApiInfo> {
+        let config = http_api::validate_config(config, origin)?;
+        if config.enabled {
+            let token = self.profiles.ensure_http_token()?;
+            if let Some(h) = self.http_control() {
+                h.set_token(token);
+            }
+        }
+        self.profiles.set_http_config(&config)?;
+        if let Some(h) = self.http_control() {
+            h.update_config(config);
+        }
+        Ok(self.get_http_api())
+    }
+
+    /// Replace the HTTP API bearer token; clients using the old token are locked out immediately.
+    pub fn regenerate_http_token(&self) -> Result<String> {
+        let token = http_api::generate_token();
+        self.profiles.set_http_token(&token)?;
+        if let Some(h) = self.http_control() {
+            h.set_token(token.clone());
+        }
+        Ok(token)
+    }
+
+    pub fn get_http_api_status(&self) -> HttpStatus {
+        self.http_control()
+            .map_or(HttpStatus::Disabled, |h| h.status())
+    }
+
+    /// Flush deferred config writes and stop network services, watchers, and background tasks.
     pub fn shutdown(&self) {
+        if let Some(mqtt) = &self.mqtt {
+            mqtt.shutdown();
+        }
+        if let Some(http) = self.http_control() {
+            http.shutdown();
+        }
+        if let Some(openrgb) = self.openrgb.get() {
+            openrgb.shutdown();
+        }
         let _ = self.shutdown_tx.send(true);
         self.auto_profile.shutdown();
         if let Some(power) = &self.power {
@@ -801,11 +1053,18 @@ mod tests {
         let meta = svc.profile_save("Night".into(), None).unwrap();
         assert_eq!(svc.profile_active().as_deref(), Some(meta.id.as_str()));
 
-        let ev = tokio::time::timeout(Duration::from_secs(2), rx.recv())
-            .await
-            .unwrap()
-            .unwrap();
-        assert!(matches!(ev, AppEvent::ProfilesChanged(p) if p.active == Some(meta.id.clone())));
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
+        let mut saw_saved_profile = false;
+        while tokio::time::Instant::now() < deadline && !saw_saved_profile {
+            if let Ok(Ok(AppEvent::ProfilesChanged(p))) =
+                tokio::time::timeout(Duration::from_millis(200), rx.recv()).await
+            {
+                if p.active.as_deref() == Some(meta.id.as_str()) {
+                    saw_saved_profile = true;
+                }
+            }
+        }
+        assert!(saw_saved_profile);
 
         // Changing lighting triggers runtime event loop -> AppEvent::ProfilesChanged + AppEvent::Runtime
         // and debounced autosave into Night.
@@ -964,5 +1223,254 @@ mod tests {
 
         svc.shutdown();
         rt.shutdown();
+    }
+
+    #[tokio::test]
+    async fn service_manages_mqtt_openrgb_and_http_api_with_secrets_and_events() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = AppPaths::with_config_dir(dir.path());
+        let rt = start_rt(&paths);
+        let secrets: Arc<dyn crate::secrets::SecretStore> = Arc::new(MemorySecretStore::new());
+        let profiles = Arc::new(ProfileStore::from_paths(&paths, secrets));
+        let svc = ProfileService::start(
+            paths.clone(),
+            Some(Arc::clone(&rt)),
+            None,
+            Arc::clone(&profiles),
+            Arc::new(NoopForegroundWatcher),
+            Arc::new(crate::watchers::NoopDisplayPowerWatcher),
+            PlatformCapabilities::default(),
+        );
+        let mut rx = svc.subscribe_events();
+
+        // MQTT config + secrets stay out of config.json; scan_mqtt enables client.
+        let mqtt_cfg = MqttConfig {
+            host: "127.0.0.1".into(),
+            port: 1883,
+            password: Some("mqtt-secret".into()),
+            ..Default::default()
+        };
+        let saved_mqtt = svc.set_mqtt_config(mqtt_cfg).unwrap();
+        assert_eq!(saved_mqtt.password.as_deref(), Some("mqtt-secret"));
+        assert_eq!(svc.get_mqtt_config().password.as_deref(), Some("mqtt-secret"));
+        let disk = std::fs::read_to_string(paths.config_file()).unwrap();
+        assert!(!disk.contains("mqtt-secret"));
+
+        let scanned = svc
+            .scan_mqtt(MqttConfig {
+                host: "127.0.0.1".into(),
+                port: 1883,
+                ..Default::default()
+            })
+            .unwrap();
+        assert!(scanned.enabled);
+        assert_eq!(svc.get_discovered_mqtt_lights(), []);
+        svc.scan_mqtt_mdns();
+        let _ = svc.get_mqtt_subscriptions();
+        assert!(!svc.get_mqtt_broker_status().listening);
+
+        // OpenRGB server starts and emits OpenRgbStatus::Listening.
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let openrgb_port = listener.local_addr().unwrap().port();
+        drop(listener);
+        let orgb_info = svc
+            .set_openrgb_server_config(OpenRgbConfig {
+                enabled: true,
+                port: openrgb_port,
+                allow_lan: false,
+                keep_last_colors: true,
+            })
+            .unwrap();
+        assert!(orgb_info.config.enabled);
+        assert_eq!(svc.get_openrgb_server().config.port, openrgb_port);
+
+        // HTTP API generates bearer token on enable, emits HttpStatus::Listening, and prevents
+        // self-lockout over Origin::Api while allowing Origin::Ui to disable it.
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let http_port = listener.local_addr().unwrap().port();
+        drop(listener);
+        let http_info = svc
+            .set_http_api_config(
+                HttpConfig {
+                    enabled: true,
+                    port: http_port,
+                    allow_lan: false,
+                    allowed_origins: vec![],
+                },
+                Origin::Ui,
+            )
+            .unwrap();
+        let first_token = http_info.token.clone().expect("token generated");
+        assert_ne!(first_token, "");
+        assert!(!std::fs::read_to_string(paths.config_file())
+            .unwrap()
+            .contains(&first_token));
+
+        let lockout = svc
+            .set_http_api_config(
+                HttpConfig {
+                    enabled: false,
+                    port: http_port,
+                    allow_lan: false,
+                    allowed_origins: vec![],
+                },
+                Origin::Api,
+            )
+            .unwrap_err();
+        assert_eq!(lockout.code, ErrorCode::InvalidArgument);
+        assert_eq!(
+            lockout.key.as_deref(),
+            Some("errors.http.cannotDisableOverHttp")
+        );
+
+        let rotated = svc.regenerate_http_token().unwrap();
+        assert_ne!(rotated, first_token);
+        assert_eq!(svc.get_http_api().token.as_deref(), Some(rotated.as_str()));
+
+        let mut saw_openrgb_listening = false;
+        let mut saw_http_listening = false;
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(3);
+        while tokio::time::Instant::now() < deadline
+            && (!saw_openrgb_listening || !saw_http_listening)
+        {
+            if let Ok(Ok(ev)) = tokio::time::timeout(Duration::from_millis(200), rx.recv()).await {
+                match ev {
+                    AppEvent::OpenRgbStatus(OpenRgbStatus::Listening { addr })
+                        if addr.ends_with(&format!(":{openrgb_port}")) =>
+                    {
+                        saw_openrgb_listening = true;
+                    }
+                    AppEvent::HttpStatus(HttpStatus::Listening { addr })
+                        if addr.ends_with(&format!(":{http_port}")) =>
+                    {
+                        saw_http_listening = true;
+                    }
+                    _ => {}
+                }
+            }
+        }
+        assert!(saw_openrgb_listening);
+        assert!(saw_http_listening);
+
+        // Origin::Ui is allowed to disable HTTP.
+        let disabled = svc
+            .set_http_api_config(
+                HttpConfig {
+                    enabled: false,
+                    port: http_port,
+                    allow_lan: false,
+                    allowed_origins: vec![],
+                },
+                Origin::Ui,
+            )
+            .unwrap();
+        assert!(!disabled.config.enabled);
+
+        svc.shutdown();
+        rt.shutdown();
+
+        // Verify injectable broker_executable is wired through ServiceOptions.
+        let dir2 = tempfile::tempdir().unwrap();
+        let paths2 = AppPaths::with_config_dir(dir2.path());
+        let rt2 = start_rt(&paths2);
+        let secrets2: Arc<dyn crate::secrets::SecretStore> = Arc::new(MemorySecretStore::new());
+        let profiles2 = Arc::new(ProfileStore::from_paths(&paths2, secrets2));
+        let svc2 = ProfileService::start_with_options(
+            paths2,
+            Some(Arc::clone(&rt2)),
+            None,
+            profiles2,
+            Arc::new(NoopForegroundWatcher),
+            Arc::new(crate::watchers::NoopDisplayPowerWatcher),
+            PlatformCapabilities::default(),
+            ServiceOptions {
+                app_version: "0.3.2".into(),
+                broker_executable: Some(PathBuf::from("nonexistent-zerorgb-broker-exe")),
+                start_http: false,
+            },
+        );
+        let mut builtin_cfg = MqttConfig {
+            mode: zerorgb_mqtt::MqttMode::BuiltIn,
+            ..Default::default()
+        };
+        builtin_cfg.builtin.enabled = true;
+        builtin_cfg.builtin.password = Some("secret-pw".into());
+        svc2.set_mqtt_config(builtin_cfg).unwrap();
+        let st = svc2.get_mqtt_broker_status();
+        assert!(!st.listening);
+        assert!(
+            st.error
+                .as_deref()
+                .is_some_and(|e| e.contains("cannot start the built-in broker process")),
+            "{st:?}"
+        );
+        svc2.shutdown();
+        zerorgb_mqtt::broker::set_executable(None);
+        rt2.shutdown();
+    }
+
+    #[tokio::test]
+    async fn service_supports_injected_http_control() {
+        struct MockHttp(Mutex<(Vec<HttpConfig>, Vec<String>, bool)>);
+        impl HttpControl for MockHttp {
+            fn update_config(&self, config: HttpConfig) {
+                self.0.lock().unwrap().0.push(config);
+            }
+            fn set_token(&self, token: String) {
+                self.0.lock().unwrap().1.push(token);
+            }
+            fn status(&self) -> HttpStatus {
+                HttpStatus::Listening {
+                    addr: "127.0.0.1:6743".into(),
+                }
+            }
+            fn shutdown(&self) {
+                self.0.lock().unwrap().2 = true;
+            }
+        }
+
+        let dir = tempfile::tempdir().unwrap();
+        let paths = AppPaths::with_config_dir(dir.path());
+        let secrets = Arc::new(MemorySecretStore::new());
+        let profiles = Arc::new(ProfileStore::from_paths(&paths, secrets));
+        let svc = ProfileService::start_with_options(
+            paths,
+            None,
+            None,
+            profiles,
+            Arc::new(NoopForegroundWatcher),
+            Arc::new(crate::watchers::NoopDisplayPowerWatcher),
+            PlatformCapabilities::default(),
+            ServiceOptions {
+                start_http: false,
+                ..Default::default()
+            },
+        );
+        let mock = Arc::new(MockHttp(Mutex::new((vec![], vec![], false))));
+        svc.attach_http(Arc::clone(&mock) as Arc<dyn HttpControl>);
+
+        assert_eq!(
+            svc.get_http_api_status(),
+            HttpStatus::Listening {
+                addr: "127.0.0.1:6743".into()
+            }
+        );
+        let info = svc
+            .set_http_api_config(
+                HttpConfig {
+                    enabled: true,
+                    ..Default::default()
+                },
+                Origin::Ui,
+            )
+            .unwrap();
+        let new_tok = svc.regenerate_http_token().unwrap();
+        svc.shutdown();
+
+        let state = mock.0.lock().unwrap();
+        assert_eq!(state.0.len(), 1);
+        assert!(state.0[0].enabled);
+        assert_eq!(state.1, vec![info.token.unwrap(), new_tok]);
+        assert!(state.2);
     }
 }

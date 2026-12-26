@@ -849,13 +849,22 @@ mod tests {
         assert!(!disk.contains("builtin-pw"));
         assert!(!disk.contains("http_token"));
 
-        // Even if an old config.json contained http_token, it is ignored (no migration).
+        // Even if an old config.json contained http_token or mqtt passwords, they are ignored (no migration).
         let legacy_store = ProfileStore::load(
             Some({
                 let p = dir.path().join("legacy.json");
                 std::fs::write(
                     &p,
-                    r#"{"format":"zerorgb.config","version":1,"http_token":"old-tok"}"#,
+                    r#"{
+                        "format": "zerorgb.config",
+                        "version": 1,
+                        "http_token": "old-tok",
+                        "mqtt": {
+                            "enabled": true,
+                            "password": "old-mqtt-password",
+                            "builtin": { "enabled": true, "password": "old-builtin-password" }
+                        }
+                    }"#,
                 )
                 .unwrap();
                 p
@@ -863,6 +872,9 @@ mod tests {
             mem_secrets(),
         );
         assert_eq!(legacy_store.http_token(), None);
+        let legacy_mqtt = legacy_store.mqtt_config();
+        assert_eq!(legacy_mqtt.password, None);
+        assert_eq!(legacy_mqtt.builtin.password, None);
     }
 
     #[test]

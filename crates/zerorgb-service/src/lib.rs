@@ -13,7 +13,10 @@ pub mod capabilities;
 pub mod error;
 pub mod events;
 pub mod html_widgets;
+pub mod http_api;
 pub mod i18n;
+pub mod mqtt;
+pub mod openrgb;
 mod platform;
 pub mod power;
 pub mod profiles;
@@ -28,6 +31,8 @@ pub use error::Result;
 pub use events::{
     AppEvent, AvailableUpdatePayload, DownloadProgress, ProfilesChanged, StoreSummaryPayload,
 };
+pub use http_api::{HttpApiInfo, HttpControl};
+pub use openrgb::OpenRgbInfo;
 pub use power::{PowerManager, SystemDisplayPowerWatcher};
 pub use profiles::{
     affected_devices, emit_device_states, AutoProfileRule, ConfigFile, DeviceProfile, Onboarding,
@@ -38,6 +43,7 @@ pub use secrets::{
 };
 pub use service::{
     AppSettings, AutoProfileConfig, DisplayPreviewRequest, OnboardingView, ProfileService,
+    ServiceOptions,
 };
 pub use watchers::{
     DisplayPowerWatcher, ForegroundHook, ForegroundWatcher, NoopDisplayPowerWatcher,
