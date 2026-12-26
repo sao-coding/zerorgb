@@ -16,7 +16,8 @@ fn decode_png_argb(bytes: &[u8]) -> Option<Icon> {
     let img = image::load_from_memory(bytes).ok()?.to_rgba8();
     let (width, height) = (img.width() as i32, img.height() as i32);
     let mut data = Vec::with_capacity(img.as_raw().len());
-    for px in img.as_raw().chunks_exact(4) {
+    let (pixels, _) = img.as_raw().as_chunks::<4>();
+    for px in pixels {
         // StatusNotifierItem pixmaps are network-byte-order ARGB32.
         data.extend_from_slice(&[px[3], px[0], px[1], px[2]]);
     }
