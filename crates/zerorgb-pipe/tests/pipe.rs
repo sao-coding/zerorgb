@@ -10,7 +10,9 @@ use zerorgb_api::{
     AlertLevel, ApiError, Command, ControlPlane, ErrorCode, Event, Origin, Query, Response,
     StatusInfo, Target,
 };
-use zerorgb_pipe::{serve, PipeClient};
+#[cfg(unix)]
+use zerorgb_pipe::PipeOptions;
+use zerorgb_pipe::{serve, PipeClient, PipeServer};
 
 struct FakeCp {
     events: broadcast::Sender<Event>,
@@ -96,6 +98,38 @@ async fn stale_socket_is_replaced_and_private() {
     server.abort();
     let _ = server.await;
     assert!(!std::path::Path::new(&name).exists());
+}
+
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn allow_group_sets_group_rw_permissions() {
+    use std::os::unix::fs::PermissionsExt;
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let base =
+        std::env::temp_dir().join(format!("zerorgb-group-test-{}-{nanos}", std::process::id()));
+    let sock_dir = base.join("run");
+    let path = sock_dir.join("zerorgb.sock");
+    let name = path.to_string_lossy().into_owned();
+    let server = PipeServer::bind_with_options(&name, PipeOptions { allow_group: true })
+        .await
+        .unwrap();
+    let dir_mode = std::fs::metadata(&sock_dir).unwrap().permissions().mode() & 0o777;
+    let sock_mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+    assert_eq!(dir_mode, 0o750);
+    assert_eq!(sock_mode, 0o660);
+    drop(server);
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn pipe_server_bind_rejects_duplicate_owner() {
+    let name = unique_pipe();
+    let first = PipeServer::bind(&name).await.unwrap();
+    assert!(PipeServer::bind(&name).await.is_err());
+    drop(first);
 }
 
 async fn connect(name: &str, client: &str) -> PipeClient {

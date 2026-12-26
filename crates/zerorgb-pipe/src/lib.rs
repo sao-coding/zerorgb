@@ -1,7 +1,11 @@
 //! Local transport for `zerorgb_api::wire` (newline-delimited JSON): a named pipe on Windows, a
 //! Unix domain socket elsewhere.
-//! Server ACL: current user only (default named-pipe security is acceptable for v0.1; the socket
-//! lives in a directory only the user can enter).
+//!
+//! Server ACL:
+//! - On Windows, grants access to `SYSTEM`, `Administrators`, the current process user, and the
+//!   interactive user SID (`IU`) so an unelevated interactive CLI can talk to an elevated daemon.
+//! - On Unix, defaults to current UID only (`0o700` dir / `0o600` socket), or group access
+//!   (`0o750` dir / `0o660` socket) when `allow_group` is set.
 //!
 //! The protocol logic is generic over any `AsyncRead + AsyncWrite` stream; only creating /
 //! opening the endpoint is platform-specific.
@@ -16,26 +20,71 @@ use zerorgb_api::{ApiError, Command, ControlPlane, ErrorCode, Event, Origin, Que
 /// Client name the CLI sends in `Hello`; such connections get `Origin::Cli`.
 pub const CLI_CLIENT_NAME: &str = "zerorgb-cli";
 
-/// Serve forever on `pipe_name` (e.g. `zerorgb_api::wire::PIPE_NAME`). Abort the task to stop.
+/// Options controlling endpoint creation for [`PipeServer::bind_with_options`].
+#[derive(Debug, Clone, Copy, Default)]
+pub struct PipeOptions {
+    /// On Unix, allow members of the server's group to connect (`0o750` dir / `0o660` socket)
+    /// instead of restricting to the same UID (`0o700` dir / `0o600` socket).
+    pub allow_group: bool,
+}
+
+/// Bound pipe / socket server ready to accept connections via [`PipeServer::serve`].
+pub struct PipeServer {
+    #[cfg(windows)]
+    inner: windows::Server,
+    #[cfg(unix)]
+    inner: unix::Server,
+}
+
+impl PipeServer {
+    /// Bind `pipe_name` with default private permissions, failing immediately if another server
+    /// already owns it.
+    pub async fn bind(pipe_name: &str) -> io::Result<Self> {
+        Self::bind_with_options(pipe_name, PipeOptions::default()).await
+    }
+
+    /// Bind `pipe_name` with explicit [`PipeOptions`], failing immediately if another server
+    /// already owns it.
+    #[allow(clippy::unused_async, clippy::unused_async_trait_impl)]
+    pub async fn bind_with_options(pipe_name: &str, options: PipeOptions) -> io::Result<Self> {
+        #[cfg(windows)]
+        let inner = {
+            let _ = options;
+            windows::bind(pipe_name)?
+        };
+        #[cfg(unix)]
+        let inner = unix::bind_server(pipe_name, options).await?;
+        Ok(Self { inner })
+    }
+
+    /// Accept connections forever. Abort the task to stop.
+    pub async fn serve(self, cp: Arc<dyn ControlPlane>) -> io::Result<()> {
+        #[cfg(windows)]
+        {
+            self.inner.serve(cp).await
+        }
+        #[cfg(unix)]
+        {
+            self.inner.serve(cp).await
+        }
+    }
+}
+
+/// Serve forever on `pipe_name` (g.g. `zerorgb_api::wire::PIPE_NAME`). Abort the task to stop.
 ///
 /// Fails immediately if another server already owns `pipe_name` (first-instance check).
 pub async fn serve(cp: Arc<dyn ControlPlane>, pipe_name: &str) -> io::Result<()> {
-    #[cfg(windows)]
-    {
-        windows::serve(cp, pipe_name).await
-    }
-    #[cfg(unix)]
-    {
-        unix::serve(cp, pipe_name).await
-    }
+    PipeServer::bind(pipe_name).await?.serve(cp).await
 }
 
 #[cfg(unix)]
 mod unix {
-    use super::{handle_connection, io, Arc, ControlPlane};
+    use super::{handle_connection, io, Arc, ControlPlane, PipeOptions};
     use std::os::unix::fs::{DirBuilderExt, FileTypeExt, MetadataExt, PermissionsExt};
     use std::path::{Path, PathBuf};
     use tokio::net::{UnixListener, UnixStream};
+
+    const SYSTEM_SOCKET_PATH: &str = "/run/zerorgb/zerorgb.sock";
 
     /// Socket path of endpoint `name`. A name with a `/` is used as the path itself; otherwise the
     /// socket is `$XDG_RUNTIME_DIR/<name>.sock`, or `~/.cache/zerorgb/<name>.sock` without a login
@@ -68,11 +117,24 @@ mod unix {
         }
     }
 
-    async fn bind(path: &Path) -> io::Result<UnixListener> {
+    pub(super) struct Server {
+        listener: UnixListener,
+        _file: SocketFile,
+        own_uid: u32,
+        allow_group: bool,
+        path: PathBuf,
+    }
+
+    async fn bind_listener(path: &Path, options: PipeOptions) -> io::Result<UnixListener> {
+        let (dir_mode, sock_mode) = if options.allow_group {
+            (0o750, 0o660)
+        } else {
+            (0o700, 0o600)
+        };
         if let Some(dir) = path.parent() {
             std::fs::DirBuilder::new()
                 .recursive(true)
-                .mode(0o700)
+                .mode(dir_mode)
                 .create(dir)?;
         }
         let listener = match UnixListener::bind(path) {
@@ -92,81 +154,273 @@ mod unix {
             }
             other => other?,
         };
-        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(sock_mode))?;
         Ok(listener)
     }
 
-    pub(super) async fn serve(cp: Arc<dyn ControlPlane>, name: &str) -> io::Result<()> {
+    pub(super) async fn bind_server(name: &str, options: PipeOptions) -> io::Result<Server> {
         let path = socket_path(name)?;
-        let listener = bind(&path).await?;
-        let _file = SocketFile(path.clone());
-        // The socket file is ours; other users may not connect even where its folder lets them
-        // reach it before the permissions are set.
+        let listener = bind_listener(&path, options).await?;
         let own_uid = std::fs::metadata(&path)?.uid();
-        tracing::info!("listening on {}", path.display());
-        loop {
-            match listener.accept().await {
-                Ok((client, _)) => {
-                    if client.peer_cred().map(|c| c.uid()).ok() != Some(own_uid) {
-                        tracing::warn!("refused a socket client of another user");
-                        continue;
-                    }
-                    let cp = Arc::clone(&cp);
-                    tokio::spawn(async move {
-                        if let Err(e) = handle_connection(cp, client).await {
-                            tracing::debug!("socket connection ended: {e}");
+        Ok(Server {
+            listener,
+            _file: SocketFile(path.clone()),
+            own_uid,
+            allow_group: options.allow_group,
+            path,
+        })
+    }
+
+    impl Server {
+        pub(super) async fn serve(self, cp: Arc<dyn ControlPlane>) -> io::Result<()> {
+            tracing::info!("listening on {}", self.path.display());
+            loop {
+                match self.listener.accept().await {
+                    Ok((client, _)) => {
+                        if !self.allow_group
+                            && client.peer_cred().map(|c| c.uid()).ok() != Some(self.own_uid)
+                        {
+                            tracing::warn!("refused a socket client of another user");
+                            continue;
                         }
-                    });
-                }
-                Err(e) => {
-                    // Typically out of file descriptors; do not spin on it.
-                    tracing::debug!("socket accept failed: {e}");
-                    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+                        let cp = Arc::clone(&cp);
+                        tokio::spawn(async move {
+                            if let Err(e) = handle_connection(cp, client).await {
+                                tracing::debug!("socket connection ended: {e}");
+                            }
+                        });
+                    }
+                    Err(e) => {
+                        // Typically out of file descriptors; do not spin on it.
+                        tracing::debug!("socket accept failed: {e}");
+                        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+                    }
                 }
             }
         }
     }
 
+    async fn connect_path(path: &Path) -> io::Result<UnixStream> {
+        UnixStream::connect(path).await.map_err(|e| match e.kind() {
+            // A socket file without a server is "not running", like a missing file.
+            io::ErrorKind::ConnectionRefused => io::Error::new(io::ErrorKind::NotFound, e),
+            _ => e,
+        })
+    }
+
     pub(super) async fn open(name: &str) -> io::Result<UnixStream> {
-        UnixStream::connect(socket_path(name)?)
-            .await
-            .map_err(|e| match e.kind() {
-                // A socket file without a server is "not running", like a missing file.
-                io::ErrorKind::ConnectionRefused => io::Error::new(io::ErrorKind::NotFound, e),
-                _ => e,
-            })
+        if name.contains('/') {
+            return connect_path(Path::new(name)).await;
+        }
+        match socket_path(name) {
+            Ok(path) => match connect_path(&path).await {
+                Ok(stream) => Ok(stream),
+                Err(e)
+                    if e.kind() == io::ErrorKind::NotFound
+                        && name == zerorgb_api::wire::PIPE_NAME =>
+                {
+                    connect_path(Path::new(SYSTEM_SOCKET_PATH)).await
+                }
+                Err(e) => Err(e),
+            },
+            Err(_e) if name == zerorgb_api::wire::PIPE_NAME => {
+                connect_path(Path::new(SYSTEM_SOCKET_PATH)).await
+            }
+            Err(e) => Err(e),
+        }
     }
 }
 
 #[cfg(windows)]
 mod windows {
     use super::{handle_connection, io, Arc, ControlPlane};
+    use std::ffi::c_void;
     use tokio::net::windows::named_pipe::{ClientOptions, NamedPipeServer, ServerOptions};
+    use windows_sys::Win32::Foundation::{CloseHandle, LocalFree, HANDLE, HLOCAL};
+    use windows_sys::Win32::Security::Authorization::{
+        ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW,
+        SDDL_REVISION_1,
+    };
+    use windows_sys::Win32::Security::{
+        GetTokenInformation, TokenUser, PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES, TOKEN_QUERY,
+        TOKEN_USER,
+    };
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 
     const ERROR_PIPE_BUSY: i32 = 231;
 
-    pub(super) async fn serve(cp: Arc<dyn ControlPlane>, pipe_name: &str) -> io::Result<()> {
-        let mut server = ServerOptions::new()
-            .first_pipe_instance(true)
-            .create(pipe_name)?;
-        tracing::info!("listening on {pipe_name}");
-        loop {
-            if let Err(e) = server.connect().await {
-                // A client that vanished between create and connect; start over with a fresh instance.
-                tracing::debug!("pipe connect failed: {e}");
-                server = ServerOptions::new().create(pipe_name)?;
-                continue;
-            }
-            // Create the next instance before handling this client so new clients never see
-            // "pipe not found" while we are busy.
-            let next: NamedPipeServer = ServerOptions::new().create(pipe_name)?;
-            let client = std::mem::replace(&mut server, next);
-            let cp = Arc::clone(&cp);
-            tokio::spawn(async move {
-                if let Err(e) = handle_connection(cp, client).await {
-                    tracing::debug!("pipe connection ended: {e}");
+    struct LocalMem(HLOCAL);
+    impl Drop for LocalMem {
+        fn drop(&mut self) {
+            if !self.0.is_null() {
+                unsafe {
+                    LocalFree(self.0);
                 }
-            });
+            }
+        }
+    }
+
+    pub(super) struct PipeSecurity {
+        _sd: LocalMem,
+        sa: SECURITY_ATTRIBUTES,
+    }
+
+    // SAFETY: The self-relative SECURITY_DESCRIPTOR allocated by Windows is immutable once
+    // constructed and freed only on Drop.
+    unsafe impl Send for PipeSecurity {}
+    unsafe impl Sync for PipeSecurity {}
+
+    impl PipeSecurity {
+        pub(super) fn new() -> io::Result<Self> {
+            let sddl = build_sddl();
+            let wide: Vec<u16> = sddl.encode_utf16().chain(std::iter::once(0)).collect();
+            let mut sd: PSECURITY_DESCRIPTOR = std::ptr::null_mut();
+            let ok = unsafe {
+                ConvertStringSecurityDescriptorToSecurityDescriptorW(
+                    wide.as_ptr(),
+                    SDDL_REVISION_1,
+                    &raw mut sd,
+                    std::ptr::null_mut(),
+                )
+            };
+            if ok == 0 {
+                return Err(io::Error::last_os_error());
+            }
+            let sa = SECURITY_ATTRIBUTES {
+                nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32,
+                lpSecurityDescriptor: sd,
+                bInheritHandle: 0,
+            };
+            Ok(Self {
+                _sd: LocalMem(sd),
+                sa,
+            })
+        }
+
+        fn as_raw_ptr(&self) -> *mut c_void {
+            (&raw const self.sa).cast::<c_void>().cast_mut()
+        }
+    }
+
+    fn current_user_sid_string() -> Option<String> {
+        let mut token: HANDLE = std::ptr::null_mut();
+        if unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &raw mut token) } == 0 {
+            return None;
+        }
+        struct TokenHandle(HANDLE);
+        impl Drop for TokenHandle {
+            fn drop(&mut self) {
+                unsafe {
+                    CloseHandle(self.0);
+                }
+            }
+        }
+        let _guard = TokenHandle(token);
+
+        let mut needed = 0u32;
+        unsafe {
+            GetTokenInformation(token, TokenUser, std::ptr::null_mut(), 0, &raw mut needed);
+        }
+        if needed == 0 {
+            return None;
+        }
+        let mut buf = vec![0u64; (needed as usize).div_ceil(std::mem::size_of::<u64>())];
+        if unsafe {
+            GetTokenInformation(
+                token,
+                TokenUser,
+                buf.as_mut_ptr().cast(),
+                needed,
+                &raw mut needed,
+            )
+        } == 0
+        {
+            return None;
+        }
+        // SAFETY: `buf` is u64-aligned (8 bytes >= align_of::<TOKEN_USER>()) and sized >= `needed`.
+        #[allow(clippy::cast_ptr_alignment)]
+        let user = unsafe { &*buf.as_ptr().cast::<TOKEN_USER>() };
+        let mut wide_sid: *mut u16 = std::ptr::null_mut();
+        if unsafe { ConvertSidToStringSidW(user.User.Sid, &raw mut wide_sid) } == 0
+            || wide_sid.is_null()
+        {
+            return None;
+        }
+        let _sid_mem = LocalMem(wide_sid.cast());
+        let mut len = 0usize;
+        while unsafe { *wide_sid.add(len) } != 0 {
+            len += 1;
+        }
+        let slice = unsafe { std::slice::from_raw_parts(wide_sid, len) };
+        Some(String::from_utf16_lossy(slice))
+    }
+
+    fn build_sddl() -> String {
+        use std::fmt::Write as _;
+        // Protected DACL granting full control to SYSTEM, Administrators, and current process
+        // user (if distinct), plus read/write to Interactive Users (IU, S-1-5-4) so unelevated
+        // interactive clients can connect to an elevated daemon.
+        let mut sddl = String::from("D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GRGW;;;IU)");
+        if let Some(sid) = current_user_sid_string() {
+            if sid != "S-1-5-18" && sid != "S-1-5-32-544" {
+                let _ = write!(sddl, "(A;;GA;;;{sid})");
+            }
+        }
+        sddl
+    }
+
+    fn create_instance(
+        pipe_name: &str,
+        first: bool,
+        sec: &PipeSecurity,
+    ) -> io::Result<NamedPipeServer> {
+        let mut opts = ServerOptions::new();
+        if first {
+            opts.first_pipe_instance(true);
+        }
+        // SAFETY: `sec` owns a valid SECURITY_ATTRIBUTES pointing to a valid SECURITY_DESCRIPTOR
+        // for the duration of `CreateNamedPipeW`.
+        unsafe { opts.create_with_security_attributes_raw(pipe_name, sec.as_raw_ptr()) }
+    }
+
+    pub(super) struct Server {
+        pipe_name: String,
+        sec: PipeSecurity,
+        first: NamedPipeServer,
+    }
+
+    pub(super) fn bind(pipe_name: &str) -> io::Result<Server> {
+        let sec = PipeSecurity::new()?;
+        let first = create_instance(pipe_name, true, &sec)?;
+        Ok(Server {
+            pipe_name: pipe_name.to_owned(),
+            sec,
+            first,
+        })
+    }
+
+    impl Server {
+        pub(super) async fn serve(self, cp: Arc<dyn ControlPlane>) -> io::Result<()> {
+            let mut server = self.first;
+            tracing::info!("listening on {}", self.pipe_name);
+            loop {
+                if let Err(e) = server.connect().await {
+                    // A client that vanished between create and connect; start over with a fresh instance.
+                    tracing::debug!("pipe connect failed: {e}");
+                    server = create_instance(&self.pipe_name, false, &self.sec)?;
+                    continue;
+                }
+                // Create the next instance before handling this client so new clients never see
+                // "pipe not found" while we are busy.
+                let next = create_instance(&self.pipe_name, false, &self.sec)?;
+                let client = std::mem::replace(&mut server, next);
+                let cp = Arc::clone(&cp);
+                tokio::spawn(async move {
+                    if let Err(e) = handle_connection(cp, client).await {
+                        tracing::debug!("pipe connection ended: {e}");
+                    }
+                });
+            }
         }
     }
 
@@ -186,6 +440,47 @@ mod windows {
                 }
                 Err(e) => return Err(e),
             }
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        use windows_sys::Win32::Security::Authorization::{
+            ConvertSecurityDescriptorToStringSecurityDescriptorW, SDDL_REVISION_1,
+        };
+        use windows_sys::Win32::Security::DACL_SECURITY_INFORMATION;
+
+        #[test]
+        fn pipe_security_descriptor_includes_system_admins_and_interactive_user() {
+            let sec = PipeSecurity::new().unwrap();
+            let mut sddl_ptr: *mut u16 = std::ptr::null_mut();
+            let mut sddl_len = 0u32;
+            let ok = unsafe {
+                ConvertSecurityDescriptorToStringSecurityDescriptorW(
+                    sec.sa.lpSecurityDescriptor,
+                    SDDL_REVISION_1,
+                    DACL_SECURITY_INFORMATION,
+                    &raw mut sddl_ptr,
+                    &raw mut sddl_len,
+                )
+            };
+            assert_ne!(ok, 0);
+            let _mem = LocalMem(sddl_ptr.cast());
+            let mut len = 0usize;
+            while unsafe { *sddl_ptr.add(len) } != 0 {
+                len += 1;
+            }
+            let sddl =
+                String::from_utf16_lossy(unsafe { std::slice::from_raw_parts(sddl_ptr, len) });
+            assert!(sddl.contains("(A;;GA;;;SY)"), "missing SYSTEM ACE: {sddl}");
+            assert!(sddl.contains("(A;;GA;;;BA)"), "missing Admins ACE: {sddl}");
+            assert!(
+                sddl.contains("(A;;GRGW;;;IU)")
+                    || sddl.contains("(A;;0x12019f;;;IU)")
+                    || sddl.contains(";IU)"),
+                "missing Interactive User ACE: {sddl}"
+            );
         }
     }
 }
