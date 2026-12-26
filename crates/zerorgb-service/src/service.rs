@@ -79,7 +79,7 @@ impl ProfileService {
                 runtime: Arc::clone(rt),
                 profiles: Arc::clone(&profiles),
                 apply_depth: Arc::clone(&apply_depth),
-                canvases_dir: paths.canvases_dir.clone(),
+                paths: paths.clone(),
                 events: events.clone(),
                 tokio_handle: tokio::runtime::Handle::current(),
             });
@@ -125,7 +125,7 @@ impl ProfileService {
                 let profiles_ref = Arc::clone(&profiles);
                 let auto_ref = Arc::clone(&auto_profile);
                 let depth_ref = Arc::clone(&apply_depth);
-                let canvases_dir = paths.canvases_dir.clone();
+                let paths_ref = paths.clone();
                 let events_tx = events.clone();
                 let mut stop_rx = shutdown_rx;
                 let mut rx = rt.subscribe();
@@ -140,7 +140,7 @@ impl ProfileService {
                                         &profiles_ref,
                                         &auto_ref,
                                         &depth_ref,
-                                        &canvases_dir,
+                                        &paths_ref,
                                         &ev,
                                     );
                                     if let Some(dev_id) = emit_dev {
@@ -274,7 +274,7 @@ impl ProfileService {
         self.profiles.set_active(Some(id.to_owned()))?;
         self.apply_depth.fetch_add(1, Ordering::Acquire);
         let _guard = ApplyGuard(&self.apply_depth);
-        let touched = apply::apply(rt, &profile, &self.paths.canvases_dir);
+        let touched = apply::apply(rt, &profile, &self.paths);
         profiles::emit_device_states(&self.events, rt, &touched);
         self.emit_profiles_changed();
         Ok(())

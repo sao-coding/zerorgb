@@ -1,59 +1,17 @@
 //! Applies profiles to the runtime and synchronizes live events back into [`ProfileStore`].
 
-use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use zerorgb_api::{Command, ControlPlane, Origin, Query, Response, Target};
 use zerorgb_core::device::DeviceId;
-use zerorgb_core::display::{CanvasLayerKind, DisplayMode};
+use zerorgb_core::AppPaths;
 use zerorgb_runtime::Runtime;
 
 use super::store::ProfileStore;
 use super::types::{DeviceProfile, Profile};
+use crate::assets::resolve_mode_asset_paths;
 use crate::auto_profile::AutoProfileManager;
 
-/// Resolve a relative `"assets/..."` reference inside `base_dir` (`AppPaths::canvases_dir`).
-fn resolve_canvas_asset_path_in(raw: &str, base_dir: &Path) -> Option<PathBuf> {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        return None;
-    }
-    let normalized = trimmed.replace('\\', "/");
-    let rel = Path::new(&normalized);
-    if rel.is_absolute() {
-        return None;
-    }
-    let mut comps = rel.components();
-    if !matches!(comps.next(), Some(Component::Normal(c)) if c == "assets") {
-        return None;
-    }
-    if comps.any(|c| !matches!(c, Component::Normal(_))) {
-        return None;
-    }
-    Some(base_dir.join(rel))
-}
-
-/// Resolve any managed `"assets/..."` references in `mode` against `canvases_dir`.
-pub fn resolve_mode_asset_paths(canvases_dir: &Path, mode: &mut DisplayMode) {
-    if let DisplayMode::Canvas {
-        background, layers, ..
-    } = mode
-    {
-        if let Some(bg) = background.as_mut() {
-            if let Some(p) = resolve_canvas_asset_path_in(bg, canvases_dir) {
-                *bg = p.to_string_lossy().into_owned();
-            }
-        }
-        for layer in layers {
-            if let CanvasLayerKind::Image { path, .. } = &mut layer.kind {
-                if let Some(p) = resolve_canvas_asset_path_in(path, canvases_dir) {
-                    *path = p.to_string_lossy().into_owned();
-                }
-            }
-        }
-    }
-}
-
-fn apply_device_profile(rt: &Runtime, profile_name: &str, dp: &DeviceProfile, canvases_dir: &Path) {
+fn apply_device_profile(rt: &Runtime, profile_name: &str, dp: &DeviceProfile, paths: &AppPaths) {
     let run = |cmd: Command| {
         if let Err(e) = rt.execute(cmd, Origin::Ui) {
             tracing::warn!("profile {:?}: command failed: {e}", profile_name);
@@ -88,7 +46,7 @@ fn apply_device_profile(rt: &Runtime, profile_name: &str, dp: &DeviceProfile, ca
     }
     for (display, state) in &dp.displays {
         let mut resolved = state.clone();
-        resolve_mode_asset_paths(canvases_dir, &mut resolved.mode);
+        resolve_mode_asset_paths(paths, &mut resolved.mode);
         run(Command::SetDisplay {
             device: device.clone(),
             display: display.clone(),
@@ -108,7 +66,7 @@ fn apply_device_profile(rt: &Runtime, profile_name: &str, dp: &DeviceProfile, ca
 
 /// Apply a profile via commands (user layer, no TTL). Absent devices are skipped; individual
 /// failures are logged and do not abort the rest. Returns the devices that were touched.
-pub fn apply(rt: &Runtime, profile: &Profile, canvases_dir: &Path) -> Vec<DeviceId> {
+pub fn apply(rt: &Runtime, profile: &Profile, paths: &AppPaths) -> Vec<DeviceId> {
     let present: Vec<DeviceId> = match rt.query(Query::Devices) {
         Ok(Response::Devices(d)) => d.into_iter().map(|s| s.info.id).collect(),
         _ => vec![],
@@ -123,7 +81,7 @@ pub fn apply(rt: &Runtime, profile: &Profile, canvases_dir: &Path) -> Vec<Device
             );
             continue;
         }
-        apply_device_profile(rt, &profile.name, dp, canvases_dir);
+        apply_device_profile(rt, &profile.name, dp, paths);
         touched.push(dp.device.clone());
     }
     touched
@@ -134,12 +92,12 @@ pub fn apply_device(
     rt: &Runtime,
     profile: &Profile,
     device_id: &DeviceId,
-    canvases_dir: &Path,
+    paths: &AppPaths,
 ) -> bool {
     let Some(dp) = profile.devices.iter().find(|d| &d.device == device_id) else {
         return false;
     };
-    apply_device_profile(rt, &profile.name, dp, canvases_dir);
+    apply_device_profile(rt, &profile.name, dp, paths);
     true
 }
 
@@ -158,7 +116,7 @@ pub fn handle_runtime_event(
     profiles: &ProfileStore,
     auto_profile: &AutoProfileManager,
     apply_depth: &AtomicUsize,
-    canvases_dir: &Path,
+    paths: &AppPaths,
     ev: &zerorgb_api::Event,
 ) -> (EventSyncOutcome, Option<DeviceId>) {
     let target_id = auto_profile
@@ -205,7 +163,7 @@ pub fn handle_runtime_event(
                 }
             } else if let Ok(profile) = profiles.get(&active_id) {
                 apply_depth.fetch_add(1, Ordering::Acquire);
-                let applied = apply_device(rt, &profile, &snap.info.id, canvases_dir);
+                let applied = apply_device(rt, &profile, &snap.info.id, paths);
                 apply_depth.fetch_sub(1, Ordering::Release);
                 if applied {
                     tracing::info!(
@@ -247,8 +205,7 @@ mod tests {
     use std::time::{Duration, Instant};
     use zerorgb_core::device::{DeviceInfo, DeviceType, ZoneInfo, ZoneKind};
     use zerorgb_core::display::{
-        CanvasLayer, CanvasLayerKind, DisplayInfo, DisplayMode, DisplayShape, DisplayState,
-        FitMode, ImageFormat,
+        DisplayInfo, DisplayMode, DisplayShape, DisplayState, ImageFormat,
     };
     use zerorgb_core::driver::{ClaimPlan, DeviceDriver, DriverFactory, OpenedEndpoint};
     use zerorgb_core::lighting::{EffectParams, LightingMode};
@@ -478,78 +435,11 @@ mod tests {
     }
 
     #[test]
-    fn resolves_managed_canvas_asset_paths_and_rejects_traversal() {
-        let base = Path::new("/data/zerorgb/canvases");
-        let mut mode = DisplayMode::Canvas {
-            background_color: Rgb::new(0, 0, 0),
-            background: Some("assets/picked/abc/bg.png".into()),
-            layers: vec![
-                CanvasLayer {
-                    id: "img1".into(),
-                    x: 0.0,
-                    y: 0.0,
-                    w: 100.0,
-                    h: 100.0,
-                    rotation: 0.0,
-                    opacity: 1.0,
-                    visible: true,
-                    locked: false,
-                    kind: CanvasLayerKind::Image {
-                        path: r"assets\c1\pic.png".into(),
-                        fit: FitMode::Cover,
-                    },
-                },
-                CanvasLayer {
-                    id: "bad".into(),
-                    x: 0.0,
-                    y: 0.0,
-                    w: 100.0,
-                    h: 100.0,
-                    rotation: 0.0,
-                    opacity: 1.0,
-                    visible: true,
-                    locked: false,
-                    kind: CanvasLayerKind::Image {
-                        path: "assets/../secret.png".into(),
-                        fit: FitMode::Cover,
-                    },
-                },
-            ],
-        };
-        resolve_mode_asset_paths(base, &mut mode);
-        let DisplayMode::Canvas {
-            background, layers, ..
-        } = mode
-        else {
-            unreachable!();
-        };
-        assert_eq!(
-            background.as_deref(),
-            Some(
-                base.join("assets/picked/abc/bg.png")
-                    .to_string_lossy()
-                    .as_ref()
-            )
-        );
-        let CanvasLayerKind::Image { path: ok_path, .. } = &layers[0].kind else {
-            unreachable!();
-        };
-        assert_eq!(
-            ok_path,
-            base.join("assets/c1/pic.png").to_string_lossy().as_ref()
-        );
-        let CanvasLayerKind::Image { path: bad_path, .. } = &layers[1].kind else {
-            unreachable!();
-        };
-        assert_eq!(bad_path, "assets/../secret.png");
-    }
-
-    #[test]
     fn user_state_survives_restart_even_when_active_profile_has_default_color() {
         let dir = tempfile::tempdir().unwrap();
-        let state_path = dir.path().join("state.json");
-        let config_path = dir.path().join("config.json");
-        let canvases_dir = dir.path().join("canvases");
+        let paths = AppPaths::with_config_dir(dir.path());
+        let state_path = paths.state_file();
+        let config_path = paths.config_file();
 
         // 1. Seed a profile ("Default") with static #0080ff on argb0 and mark it active,
         //    matching the real user config where an active profile still holds an older snapshot.
@@ -583,7 +473,7 @@ mod tests {
         let applied_1 = Arc::new(Mutex::new(Vec::new()));
         let rt1 = start_test_runtime(state_path.clone(), Arc::clone(&applied_1));
         let profile = store.get(&default_meta.id).unwrap();
-        apply(&rt1, &profile, &canvases_dir);
+        apply(&rt1, &profile, &paths);
 
         let user_argb0 = LightingMode::Effect {
             effect: "rainbow_wave".into(),
@@ -679,9 +569,9 @@ mod tests {
     #[test]
     fn auto_save_switch_apply_and_hotplug_cover_effects_zones_brightness_and_screens() {
         let dir = tempfile::tempdir().unwrap();
-        let state_path = dir.path().join("state.json");
-        let config_path = dir.path().join("config.json");
-        let canvases_dir = dir.path().join("canvases");
+        let paths = AppPaths::with_config_dir(dir.path());
+        let state_path = paths.state_file();
+        let config_path = paths.config_file();
 
         let store = ProfileStore::load(Some(config_path.clone()), mem_secrets());
         assert_eq!(store.active().as_deref(), Some(DEFAULT_PROFILE_ID));
@@ -784,7 +674,7 @@ mod tests {
         // Switch back to Default and verify apply() updates all zones, brightness, and screen.
         let default_profile = store.get(DEFAULT_PROFILE_ID).unwrap();
         store.set_active(Some(DEFAULT_PROFILE_ID.into())).unwrap();
-        let touched = apply(&rt1, &default_profile, &canvases_dir);
+        let touched = apply(&rt1, &default_profile, &paths);
         assert_eq!(touched, vec![DeviceId(AURA_ID.into())]);
 
         let Response::Devices(devs) = rt1.query(Query::Devices).unwrap() else {
@@ -807,7 +697,7 @@ mod tests {
             &rt2,
             &gaming_profile,
             &DeviceId(AURA_ID.into()),
-            &canvases_dir,
+            &paths,
         ));
 
         let Response::Devices(devs2) = rt2.query(Query::Devices).unwrap() else {
@@ -824,9 +714,9 @@ mod tests {
     #[test]
     fn migration_with_stale_default_profile_preserves_live_state_and_updates_profile() {
         let dir = tempfile::tempdir().unwrap();
-        let state_path = dir.path().join("state.json");
-        let config_path = dir.path().join("config.json");
-        let canvases_dir = dir.path().join("canvases");
+        let paths = AppPaths::with_config_dir(dir.path());
+        let state_path = paths.state_file();
+        let config_path = paths.config_file();
 
         // 1. Seed state.json with the user's real live state (rainbow_wave), different from #0080ff.
         let live_argb0 = LightingMode::Effect {
@@ -945,7 +835,7 @@ mod tests {
         assert!(!store2.needs_seed_from_live());
         let rt2 = start_test_runtime(state_path, Arc::new(Mutex::new(Vec::new())));
         let p2 = store2.get(DEFAULT_PROFILE_ID).unwrap();
-        apply(&rt2, &p2, &canvases_dir);
+        apply(&rt2, &p2, &paths);
         let Response::Devices(devs2) = rt2.query(Query::Devices).unwrap() else {
             panic!("expected devices");
         };
@@ -975,9 +865,9 @@ mod tests {
         }
 
         let dir = tempfile::tempdir().unwrap();
-        let state_path = dir.path().join("state.json");
-        let config_path = dir.path().join("config.json");
-        let canvases_dir = dir.path().join("canvases");
+        let paths = AppPaths::with_config_dir(dir.path());
+        let state_path = paths.state_file();
+        let config_path = paths.config_file();
 
         // 1. Seed state.json with an older pre-apply state (#0080ff).
         let rt_seed = start_test_runtime(state_path.clone(), Arc::new(Mutex::new(Vec::new())));
@@ -1075,14 +965,8 @@ mod tests {
             match rx.try_recv() {
                 Ok(ev) => {
                     let is_added = matches!(ev, zerorgb_api::Event::DeviceAdded(_));
-                    let (_outcome, emit_dev) = handle_runtime_event(
-                        &rt,
-                        &store,
-                        &auto_profile,
-                        &apply_depth,
-                        &canvases_dir,
-                        &ev,
-                    );
+                    let (_outcome, emit_dev) =
+                        handle_runtime_event(&rt, &store, &auto_profile, &apply_depth, &paths, &ev);
                     if is_added {
                         assert_eq!(emit_dev, Some(DeviceId(AURA_ID.into())));
                         saw_added = true;
@@ -1098,8 +982,7 @@ mod tests {
         // with the pre-apply #0080ff live state.
         std::thread::sleep(Duration::from_millis(50));
         while let Ok(ev) = rx.try_recv() {
-            let _ =
-                handle_runtime_event(&rt, &store, &auto_profile, &apply_depth, &canvases_dir, &ev);
+            let _ = handle_runtime_event(&rt, &store, &auto_profile, &apply_depth, &paths, &ev);
         }
 
         // Verify runtime and profile both have #ff0040 (not pre-apply #0080ff).
@@ -1146,14 +1029,8 @@ mod tests {
                         schedule_autosave: true,
                     },
                     _,
-                ) = handle_runtime_event(
-                    &rt,
-                    &store,
-                    &auto_profile,
-                    &apply_depth,
-                    &canvases_dir,
-                    &ev,
-                ) {
+                ) = handle_runtime_event(&rt, &store, &auto_profile, &apply_depth, &paths, &ev)
+                {
                     saved = true;
                     break;
                 }

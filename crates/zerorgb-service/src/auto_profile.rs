@@ -3,10 +3,10 @@
 //! The foreground hook is only started when at least one rule is configured, and stopped if all rules
 //! are removed. Platform-specific foreground detection is injected via [`ForegroundWatcher`].
 
-use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use tokio::sync::{broadcast, mpsc};
+use zerorgb_core::AppPaths;
 use zerorgb_runtime::Runtime;
 
 use crate::events::AppEvent;
@@ -109,7 +109,7 @@ pub struct AutoProfileContext {
     pub runtime: Arc<Runtime>,
     pub profiles: Arc<ProfileStore>,
     pub apply_depth: Arc<AtomicUsize>,
-    pub canvases_dir: PathBuf,
+    pub paths: AppPaths,
     pub events: broadcast::Sender<AppEvent>,
     pub tokio_handle: tokio::runtime::Handle,
 }
@@ -269,7 +269,7 @@ impl AutoProfileManager {
                     );
                     ctx.apply_depth.fetch_add(1, Ordering::Acquire);
                     let _guard = DepthGuard(&ctx.apply_depth);
-                    let touched = apply::apply(&ctx.runtime, &profile, &ctx.canvases_dir);
+                    let touched = apply::apply(&ctx.runtime, &profile, &ctx.paths);
                     profiles::emit_device_states(&ctx.events, &ctx.runtime, &touched);
                 }
             }
@@ -282,7 +282,7 @@ impl AutoProfileManager {
                     );
                     ctx.apply_depth.fetch_add(1, Ordering::Acquire);
                     let _guard = DepthGuard(&ctx.apply_depth);
-                    let touched = apply::apply(&ctx.runtime, &profile, &ctx.canvases_dir);
+                    let touched = apply::apply(&ctx.runtime, &profile, &ctx.paths);
                     profiles::emit_device_states(&ctx.events, &ctx.runtime, &touched);
                 }
             }
@@ -448,11 +448,12 @@ mod tests {
             Arc::new(crate::secrets::MemorySecretStore::new()),
         ));
         let (events, _) = broadcast::channel(16);
+        let paths = AppPaths::with_config_dir(dir.path());
         mgr.attach(AutoProfileContext {
             runtime: Arc::clone(&rt),
             profiles,
             apply_depth: Arc::new(AtomicUsize::new(0)),
-            canvases_dir: dir.path().join("canvases"),
+            paths,
             events,
             tokio_handle: tokio::runtime::Handle::current(),
         });
