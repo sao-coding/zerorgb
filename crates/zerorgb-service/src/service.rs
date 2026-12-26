@@ -10,14 +10,26 @@ use std::time::Duration;
 use tokio::sync::{broadcast, watch, Notify};
 use zerorgb_api::{ApiError, Command, ControlPlane, ErrorCode, Origin, Query, Response};
 use zerorgb_core::device::DeviceId;
-use zerorgb_core::display::{DisplayMode, FitMode};
+use zerorgb_core::display::{CanvasLayer, DisplayMode, FitMode};
 use zerorgb_core::{AppPaths, Rgb};
-use zerorgb_runtime::Runtime;
+use zerorgb_html::{Diagnostic, ImportedDesign, TemplateContext, WidgetManifest};
+use zerorgb_runtime::{HtmlEngineStatus, Runtime};
+use zerorgb_store::{
+    IndexView, InstallDesignOutcome, InstalledRecord, InstalledView, Recommendation, Store,
+    StoreSettings, UpdateInfo,
+};
 
 use crate::auto_profile::{AutoProfileContext, AutoProfileManager};
+use crate::canvases::{
+    self, ImportedPackageSummary, LocalDesignSummary, PreviewThumbnailRequest, SavedCanvasDesign,
+    SavedCanvasSummary,
+};
 use crate::capabilities::PlatformCapabilities;
 use crate::error::{internal_key, invalid_key, not_found_key, Result};
-use crate::events::AppEvent;
+use crate::events::{AppEvent, StoreSummaryPayload};
+use crate::html_widgets::{
+    self, HtmlPreviewRequest, HtmlPreviewResult, HtmlWidgetSource, HtmlWidgetSummary,
+};
 use crate::http_api::{self, HttpApiInfo, HttpConfig, HttpControl, HttpStatus};
 use crate::i18n::{self, Catalog, PluginDir};
 use crate::mqtt::{
@@ -29,7 +41,10 @@ use crate::profiles::apply::{self, EventSyncOutcome};
 use crate::profiles::capture;
 use crate::profiles::types::{AutoProfileRule, Onboarding, ProfileMeta};
 use crate::profiles::{self, affected_devices, ProfileStore};
-use crate::watchers::{DisplayPowerWatcher, ForegroundWatcher, SessionLockWatcher};
+use crate::store::StoreSettingsView;
+use crate::watchers::{
+    DisplayPowerWatcher, ForegroundHelper, ForegroundWatcher, SessionLockWatcher,
+};
 
 /// Wire shape of the app preferences stored in `config.json`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -72,6 +87,7 @@ pub struct DisplayPreviewRequest {
 
 const EVENT_CHANNEL_CAPACITY: usize = 256;
 const AUTOSAVE_DEBOUNCE: Duration = Duration::from_millis(500);
+const STARTUP_STORE_CHECK_DELAY: Duration = Duration::from_secs(8);
 
 struct ApplyGuard<'a>(&'a AtomicUsize);
 
@@ -85,28 +101,42 @@ impl Drop for ApplyGuard<'_> {
 #[derive(Debug, Clone)]
 pub struct ServiceOptions {
     pub app_version: String,
+    pub supported_api: String,
+    pub exe_plugins_dir: Option<PathBuf>,
     pub broker_executable: Option<PathBuf>,
     pub start_http: bool,
+    pub check_store_on_startup: bool,
+    pub startup_store_check_delay: Duration,
 }
 
 impl Default for ServiceOptions {
     fn default() -> Self {
         Self {
             app_version: env!("CARGO_PKG_VERSION").to_owned(),
+            supported_api: zerorgb_plugin_host::HOST_API_VERSION.to_owned(),
+            exe_plugins_dir: None,
             broker_executable: None,
             start_http: true,
+            check_store_on_startup: true,
+            startup_store_check_delay: STARTUP_STORE_CHECK_DELAY,
         }
     }
 }
 
-/// Coordinates [`ProfileStore`], [`AutoProfileManager`], [`PowerManager`], network services
-/// (MQTT, OpenRGB SDK server, HTTP API control), and runtime event synchronization without any
-/// GUI or Tauri dependency.
+/// Alias used by transport-independent RPC dispatch.
+pub type AppService = ProfileService;
+
+/// Coordinates [`ProfileStore`], [`Store`], [`AutoProfileManager`], [`PowerManager`], network
+/// services (MQTT, OpenRGB SDK server, HTTP API control), and runtime event synchronization
+/// without any GUI or Tauri dependency.
 pub struct ProfileService {
     paths: AppPaths,
     runtime: Option<Arc<Runtime>>,
     startup_error: Option<String>,
     profiles: Arc<ProfileStore>,
+    store: Arc<Store>,
+    store_summary: Mutex<Option<StoreSummaryPayload>>,
+    tray_locale_tx: watch::Sender<Option<String>>,
     auto_profile: Arc<AutoProfileManager>,
     power: Option<Arc<PowerManager>>,
     mqtt: Option<MqttManagerHandle>,
@@ -171,6 +201,13 @@ impl ProfileService {
         let (shutdown_tx, shutdown_rx) = watch::channel(false);
         let shutdown_requested = Arc::new(AtomicBool::new(false));
         let (end_session_tx, _) = watch::channel(false);
+        let (tray_locale_tx, _) = watch::channel(profiles.locale());
+        let store = crate::store::open_store(
+            &paths,
+            &options.app_version,
+            &options.supported_api,
+            options.exe_plugins_dir.clone(),
+        );
         let apply_depth = Arc::new(AtomicUsize::new(0));
         let auto_profile = AutoProfileManager::new(foreground_watcher);
         let (auto_rules, off_on_display_sleep, off_on_lock) = profiles.auto_profile_config();
@@ -312,6 +349,9 @@ impl ProfileService {
             runtime,
             startup_error,
             profiles,
+            store,
+            store_summary: Mutex::new(None),
+            tray_locale_tx,
             auto_profile,
             power,
             mqtt,
@@ -327,6 +367,44 @@ impl ProfileService {
             end_session_tx,
             end_session_guard: Mutex::new(Some(end_session_guard)),
         });
+
+        if options.check_store_on_startup
+            && svc.runtime.is_some()
+            && svc.store.is_configured()
+            && svc.store.settings().check_updates_on_startup
+        {
+            let svc_ref = Arc::clone(&svc);
+            let mut stop_rx = svc.shutdown_tx.subscribe();
+            let delay = options.startup_store_check_delay;
+            tokio::spawn(async move {
+                tokio::select! {
+                    () = tokio::time::sleep(delay) => {}
+                    _ = stop_rx.changed() => {
+                        if *stop_rx.borrow() {
+                            return;
+                        }
+                    }
+                }
+                let Some(rt) = svc_ref.runtime.clone() else {
+                    return;
+                };
+                let store = Arc::clone(&svc_ref.store);
+                match tokio::task::spawn_blocking(move || {
+                    crate::store::startup_store_summary(&store, &rt)
+                })
+                .await
+                {
+                    Ok(Ok(Some(summary))) => {
+                        svc_ref.emit(AppEvent::StoreUpdates(summary));
+                    }
+                    Ok(Ok(None)) => {
+                        svc_ref.set_store_summary(None);
+                    }
+                    Ok(Err(e)) => tracing::info!("plugin index check: {}", e.message),
+                    Err(e) => tracing::warn!("plugin index check failed: {e}"),
+                }
+            });
+        }
 
         if let Some(rt) = &svc.runtime {
             let openrgb_handle = openrgb::start_server(
@@ -371,6 +449,24 @@ impl ProfileService {
         &self.profiles
     }
 
+    pub fn store(&self) -> &Arc<Store> {
+        &self.store
+    }
+
+    pub fn store_summary(&self) -> Option<StoreSummaryPayload> {
+        self.store_summary
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    pub fn set_store_summary(&self, summary: Option<StoreSummaryPayload>) {
+        *self
+            .store_summary
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = summary;
+    }
+
     pub fn auto_profile(&self) -> &Arc<AutoProfileManager> {
         &self.auto_profile
     }
@@ -383,11 +479,25 @@ impl ProfileService {
         self.events.subscribe()
     }
 
+    /// Subscribe to [`AppEvent`]s and also return any cached replay events (such as the latest
+    /// startup `StoreUpdates` summary) so late-attaching clients never miss startup notifications.
+    pub fn subscribe_events_with_replay(&self) -> (broadcast::Receiver<AppEvent>, Vec<AppEvent>) {
+        let rx = self.events.subscribe();
+        let mut replay = Vec::new();
+        if let Some(summary) = self.store_summary() {
+            replay.push(AppEvent::StoreUpdates(summary));
+        }
+        (rx, replay)
+    }
+
     pub fn event_sender(&self) -> &broadcast::Sender<AppEvent> {
         &self.events
     }
 
     pub fn emit(&self, ev: AppEvent) {
+        if let AppEvent::StoreUpdates(ref summary) = ev {
+            self.set_store_summary(Some(summary.clone()));
+        }
         let _ = self.events.send(ev);
     }
 
@@ -662,6 +772,17 @@ impl ProfileService {
         self.auto_profile.list_processes()
     }
 
+    pub async fn get_foreground_helper(&self) -> ForegroundHelper {
+        self.auto_profile.helper_status().await
+    }
+
+    pub async fn install_foreground_helper(&self) -> Result<ForegroundHelper> {
+        self.auto_profile
+            .install_helper()
+            .await
+            .map_err(|e| ApiError::new(ErrorCode::Internal, format!("GNOME extension: {e}")))
+    }
+
     pub fn i18n_catalog(&self) -> Catalog {
         let plugins: Vec<PluginDir> = match self
             .runtime
@@ -686,7 +807,32 @@ impl ProfileService {
 
     pub fn set_locale(&self, tag: &str) -> Result<()> {
         i18n::validate_tag(tag)?;
-        self.profiles.set_locale(Some(tag.to_owned()))
+        self.profiles.set_locale(Some(tag.to_owned()))?;
+        let _ = self.tray_locale_tx.send_replace(Some(tag.to_owned()));
+        Ok(())
+    }
+
+    /// Update the active tray menu locale without persisting it to `config.json`.
+    pub fn apply_tray_locale(&self, tag: &str) -> Result<()> {
+        i18n::validate_tag(tag)?;
+        let _ = self.tray_locale_tx.send_replace(Some(tag.to_owned()));
+        Ok(())
+    }
+
+    pub fn tray_locale(&self) -> Option<String> {
+        self.tray_locale_tx.borrow().clone()
+    }
+
+    pub fn subscribe_tray_locale(&self) -> watch::Receiver<Option<String>> {
+        self.tray_locale_tx.subscribe()
+    }
+
+    pub fn skipped_update_version(&self) -> Option<String> {
+        self.profiles.skipped_update_version()
+    }
+
+    pub fn set_skipped_update_version(&self, version: Option<String>) -> Result<()> {
+        self.profiles.set_skipped_update_version(version)
     }
 
     /// Attach or replace the host [`HttpControl`] handle used for HTTP server updates.
@@ -837,6 +983,237 @@ impl ProfileService {
         crate::assets::delete_managed_asset(&self.paths, id)
     }
 
+    // ---- Store ----
+
+    pub fn store_index(&self, refresh: bool) -> Result<IndexView> {
+        let rt = self.require_runtime()?;
+        crate::store::store_index(&self.store, rt, refresh)
+    }
+
+    pub fn store_updates(&self) -> Result<Vec<UpdateInfo>> {
+        let rt = self.require_runtime()?;
+        crate::store::store_updates(&self.store, rt)
+    }
+
+    pub fn store_recommendations(&self) -> Result<Vec<Recommendation>> {
+        let rt = self.require_runtime()?;
+        crate::store::store_recommendations(&self.store, rt)
+    }
+
+    pub fn store_install(&self, id: &str) -> Result<InstalledRecord> {
+        let rt = self.require_runtime()?;
+        crate::store::store_install(&self.store, rt, id)
+    }
+
+    pub fn store_uninstall(&self, id: &str) -> Result<()> {
+        let rt = self.require_runtime()?;
+        crate::store::store_uninstall(&self.store, rt, id)
+    }
+
+    pub fn store_installed(&self) -> Result<Vec<InstalledView>> {
+        let rt = self.require_runtime()?;
+        crate::store::store_installed(&self.store, rt)
+    }
+
+    pub fn store_get_settings(&self) -> StoreSettingsView {
+        crate::store::store_get_settings(&self.store)
+    }
+
+    pub fn store_set_settings(&self, settings: &StoreSettings) -> Result<()> {
+        crate::store::store_set_settings(&self.store, settings)
+    }
+
+    pub fn store_install_widget(&self, id: &str) -> Result<InstalledRecord> {
+        crate::store::store_install_widget(&self.store, id)
+    }
+
+    pub fn store_uninstall_widget(&self, id: &str) -> Result<()> {
+        crate::store::store_uninstall_widget(&self.store, id)
+    }
+
+    pub fn store_install_design(&self, id: &str) -> Result<InstallDesignOutcome> {
+        crate::store::store_install_design(&self.store, id)
+    }
+
+    pub fn store_uninstall_design(&self, id: &str) -> Result<()> {
+        crate::store::store_uninstall_design(&self.store, id)
+    }
+
+    // ---- Canvases & Designs ----
+
+    pub fn list_canvases(&self) -> Result<Vec<SavedCanvasSummary>> {
+        canvases::list_canvases(&self.paths)
+    }
+
+    pub fn import_canvas_asset(&self, source: &str) -> Result<String> {
+        crate::assets::import_canvas_asset_from_path(&self.paths, source)
+    }
+
+    pub fn save_canvas(&self, design: SavedCanvasDesign) -> Result<SavedCanvasSummary> {
+        canvases::save_canvas(&self.paths, design)
+    }
+
+    pub fn rename_canvas(&self, id: &str, name: &str) -> Result<SavedCanvasSummary> {
+        canvases::rename_canvas(&self.paths, id, name)
+    }
+
+    pub fn duplicate_canvas(
+        &self,
+        id: &str,
+        new_id: &str,
+        new_name: String,
+        updated_at: u64,
+    ) -> Result<SavedCanvasSummary> {
+        canvases::duplicate_canvas(&self.paths, id, new_id, new_name, updated_at)
+    }
+
+    pub fn delete_canvas(&self, id: &str) -> Result<()> {
+        canvases::delete_canvas(&self.paths, id)
+    }
+
+    pub fn export_canvas_zip(&self, id: &str, zip_path: &Path) -> Result<()> {
+        let bytes = canvases::export_canvas_zip_bytes(&self.paths, id)?;
+        std::fs::write(zip_path, bytes)
+            .map_err(|e| ApiError::new(ErrorCode::Internal, e.to_string()))
+    }
+
+    pub fn export_canvas_data_zip(&self, design: SavedCanvasDesign, zip_path: &Path) -> Result<()> {
+        let bytes = canvases::export_canvas_data_zip_bytes(&self.paths, design)?;
+        std::fs::write(zip_path, bytes)
+            .map_err(|e| ApiError::new(ErrorCode::Internal, e.to_string()))
+    }
+
+    pub fn export_design_template_zip(&self, id: &str, zip_path: &Path) -> Result<()> {
+        let bytes = canvases::export_design_template_zip_bytes(&self.paths, id)?;
+        std::fs::write(zip_path, bytes)
+            .map_err(|e| ApiError::new(ErrorCode::Internal, e.to_string()))
+    }
+
+    pub fn import_design_zip(&self, zip_path: &Path) -> Result<ImportedDesign> {
+        let bytes = std::fs::read(zip_path)
+            .map_err(|e| ApiError::new(ErrorCode::InvalidArgument, e.to_string()))?;
+        canvases::import_design_zip_bytes(&self.paths, &self.store, &bytes)
+    }
+
+    pub fn import_package_zip(&self, zip_path: &Path) -> Result<ImportedPackageSummary> {
+        let bytes = std::fs::read(zip_path)
+            .map_err(|e| ApiError::new(ErrorCode::InvalidArgument, e.to_string()))?;
+        canvases::import_package_zip_bytes(&self.paths, &self.store, &bytes)
+    }
+
+    pub fn list_design_templates(&self) -> Vec<serde_json::Value> {
+        canvases::list_design_templates(&self.paths)
+    }
+
+    pub fn list_local_designs(&self) -> Result<Vec<LocalDesignSummary>> {
+        canvases::list_local_designs(&self.paths, &self.store)
+    }
+
+    pub fn apply_canvas_to_screen(
+        &self,
+        device: String,
+        display: String,
+        id: String,
+    ) -> Result<()> {
+        let rt = self.require_runtime()?;
+        canvases::apply_canvas_to_screen(&self.paths, rt.as_ref(), device, display, &id)
+    }
+
+    pub fn preview_widget_sample(
+        &self,
+        layer: CanvasLayer,
+        width: u32,
+        height: u32,
+    ) -> Result<String> {
+        canvases::preview_widget_sample(&self.paths, layer, width, height)
+    }
+
+    pub fn preview_design_thumbnail(&self, req: PreviewThumbnailRequest) -> Result<String> {
+        canvases::preview_design_thumbnail(&self.paths, req)
+    }
+
+    // ---- HTML Widgets ----
+
+    pub fn list_html_widgets(&self) -> Vec<HtmlWidgetSummary> {
+        let sensors = self.runtime.as_ref().map(|r| r.sensors().as_ref());
+        html_widgets::list_html_widgets(&self.paths, sensors, &self.store)
+    }
+
+    pub fn get_html_widget(&self, id: &str) -> Result<HtmlWidgetSource> {
+        html_widgets::get_html_widget(&self.paths, id)
+    }
+
+    pub fn save_html_widget(
+        &self,
+        manifest: WidgetManifest,
+        html: String,
+        css: String,
+    ) -> Result<Vec<Diagnostic>> {
+        html_widgets::save_html_widget(&self.paths, &self.store, manifest, html, css)
+    }
+
+    pub fn create_html_widget(
+        &self,
+        id: String,
+        name: String,
+        example_id: Option<String>,
+    ) -> Result<WidgetManifest> {
+        html_widgets::create_html_widget(&self.paths, id, name, example_id)
+    }
+
+    pub fn import_html_widget(&self, zip_path: &Path) -> Result<WidgetManifest> {
+        let bytes = std::fs::read(zip_path).map_err(|e| {
+            ApiError::with_key(
+                ErrorCode::InvalidArgument,
+                "errors.html.invalidZip",
+                e.to_string(),
+            )
+        })?;
+        html_widgets::import_html_widget_bytes(&self.paths, &self.store, &bytes)
+    }
+
+    pub fn export_html_widget(&self, id: &str, zip_path: &Path) -> Result<()> {
+        let bytes = html_widgets::export_html_widget_bytes(&self.paths, id)?;
+        std::fs::write(zip_path, bytes).map_err(|e| {
+            ApiError::with_key(
+                ErrorCode::Internal,
+                "errors.html.renderFailed",
+                e.to_string(),
+            )
+        })
+    }
+
+    pub fn delete_html_widget(&self, id: &str) -> Result<()> {
+        html_widgets::delete_html_widget(&self.paths, id)
+    }
+
+    pub fn preview_html(&self, req: HtmlPreviewRequest) -> Result<HtmlPreviewResult> {
+        let sensors = self.runtime.as_ref().map(|r| r.sensors().as_ref());
+        html_widgets::preview_html(&self.paths, sensors, req)
+    }
+
+    pub fn html_context_sample(&self) -> TemplateContext {
+        let sensors = self.runtime.as_ref().map(|r| r.sensors().as_ref());
+        html_widgets::html_context_sample(sensors)
+    }
+
+    pub fn html_engine_status(&self) -> HtmlEngineStatus {
+        html_widgets::html_engine_status()
+    }
+
+    pub fn html_engine_download(&self, target: Option<&Path>) -> Result<HtmlEngineStatus> {
+        let default_target;
+        let dest = if let Some(p) = target {
+            p
+        } else {
+            default_target = default_engine_install_path(&self.paths);
+            &default_target
+        };
+        html_widgets::html_engine_download(dest, |p| {
+            self.emit(AppEvent::HtmlEngineProgress(p));
+        })
+    }
+
     /// Ask any host running this service (e.g. `zerorgb daemon`) to shut down cleanly.
     pub fn request_shutdown(&self) {
         self.shutdown_requested.store(true, Ordering::Release);
@@ -887,6 +1264,27 @@ impl ProfileService {
             guard.signal_shutdown_complete();
         }
     }
+}
+
+fn dir_is_writable(dir: &Path) -> bool {
+    let probe = dir.join(format!(".zerorgb-write-test-{}", std::process::id()));
+    if std::fs::write(&probe, b"ok").is_ok() {
+        let _ = std::fs::remove_file(&probe);
+        true
+    } else {
+        false
+    }
+}
+
+fn default_engine_install_path(paths: &AppPaths) -> PathBuf {
+    if let Some(sibling) = zerorgb_runtime::html_sidecar::sibling_engine_path() {
+        if sibling.is_file() && sibling.parent().is_some_and(dir_is_writable) {
+            return sibling;
+        }
+    }
+    paths
+        .bin_dir
+        .join(zerorgb_runtime::html_sidecar::RENDERER_EXE_NAME)
 }
 
 impl zerorgb_http::ProfileProvider for ProfileService {
@@ -1501,6 +1899,8 @@ mod tests {
                 app_version: "0.3.2".into(),
                 broker_executable: Some(PathBuf::from("nonexistent-zerorgb-broker-exe")),
                 start_http: false,
+                check_store_on_startup: false,
+                ..Default::default()
             },
         );
         let mut builtin_cfg = MqttConfig {
@@ -1558,6 +1958,7 @@ mod tests {
             PlatformCapabilities::default(),
             ServiceOptions {
                 start_http: false,
+                check_store_on_startup: false,
                 ..Default::default()
             },
         );
@@ -1723,5 +2124,66 @@ mod tests {
         assert!(!devs2[0].displays.get("lcd").unwrap().overridden);
         svc2.shutdown();
         rt2.shutdown();
+    }
+
+    #[tokio::test]
+    async fn service_caches_store_summary_replays_to_subscribers_and_tracks_tray_locale() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = AppPaths::with_config_dir(dir.path());
+        let profiles = Arc::new(ProfileStore::from_paths(
+            &paths,
+            Arc::new(MemorySecretStore::new()),
+        ));
+        let svc = ProfileService::start_with_options(
+            paths,
+            None,
+            None,
+            profiles,
+            Arc::new(NoopForegroundWatcher),
+            Arc::new(crate::watchers::NoopDisplayPowerWatcher),
+            Arc::new(crate::watchers::NoopSessionLockWatcher),
+            PlatformCapabilities::default(),
+            ServiceOptions {
+                start_http: false,
+                check_store_on_startup: false,
+                ..Default::default()
+            },
+        );
+
+        assert_eq!(svc.store_summary(), None);
+        assert!(svc.store_get_settings().configured);
+
+        let summary = StoreSummaryPayload {
+            updates: 3,
+            recommendations: 1,
+        };
+        svc.emit(AppEvent::StoreUpdates(summary.clone()));
+        assert_eq!(svc.store_summary(), Some(summary.clone()));
+
+        let (_rx, replay) = svc.subscribe_events_with_replay();
+        assert_eq!(replay, vec![AppEvent::StoreUpdates(summary)]);
+
+        // Tray locale updates via apply_tray_locale (non-persisted) and set_locale (persisted).
+        let mut tray_rx = svc.subscribe_tray_locale();
+        assert_eq!(svc.tray_locale(), None);
+        svc.apply_tray_locale("ja").unwrap();
+        tray_rx.changed().await.unwrap();
+        assert_eq!(svc.tray_locale().as_deref(), Some("ja"));
+        assert_eq!(svc.get_locale(), None);
+
+        svc.set_locale("zh-TW").unwrap();
+        tray_rx.changed().await.unwrap();
+        assert_eq!(svc.tray_locale().as_deref(), Some("zh-TW"));
+        assert_eq!(svc.get_locale().as_deref(), Some("zh-TW"));
+
+        // Skipped update version persists through ProfileService.
+        assert_eq!(svc.skipped_update_version(), None);
+        svc.set_skipped_update_version(Some("0.4.0".into()))
+            .unwrap();
+        assert_eq!(svc.skipped_update_version().as_deref(), Some("0.4.0"));
+        svc.set_skipped_update_version(None).unwrap();
+        assert_eq!(svc.skipped_update_version(), None);
+
+        svc.shutdown();
     }
 }

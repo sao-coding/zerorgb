@@ -1,18 +1,14 @@
-//! Plugin store Tauri command wrappers delegating to [`zerorgb_service::store`].
+//! Plugin store Tauri command wrappers delegating to [`zerorgb_service::ProfileService`].
 
-use std::sync::Arc;
 use tauri::State;
 use zerorgb_api::{ApiError, ErrorCode};
 pub use zerorgb_service::store::StoreSettingsView;
 use zerorgb_store::{
-    IndexView, InstallDesignOutcome, InstalledRecord, InstalledView, Recommendation, Store,
-    StoreSettings, UpdateInfo,
+    IndexView, InstallDesignOutcome, InstalledRecord, InstalledView, Recommendation, StoreSettings,
+    UpdateInfo,
 };
 
 use crate::state::AppState;
-
-/// Managed state: the store shared by the commands and the startup check.
-pub struct StoreState(pub Arc<Store>);
 
 async fn blocking<T: Send + 'static>(
     f: impl FnOnce() -> Result<T, ApiError> + Send + 'static,
@@ -26,25 +22,16 @@ async fn blocking<T: Send + 'static>(
 /// updates. `refresh = true` fetches and verifies a fresh index (falling back to the verified
 /// cache offline); `false` uses the cache only (`errors.store.not_found` when there is none).
 #[tauri::command]
-pub async fn store_index(
-    state: State<'_, AppState>,
-    store: State<'_, StoreState>,
-    refresh: bool,
-) -> Result<IndexView, ApiError> {
-    let rt = state.runtime()?.clone();
-    let store = store.0.clone();
-    blocking(move || zerorgb_service::store::store_index(&store, &rt, refresh)).await
+pub async fn store_index(state: State<'_, AppState>, refresh: bool) -> Result<IndexView, ApiError> {
+    let service = state.service.clone();
+    blocking(move || service.store_index(refresh)).await
 }
 
 /// Plugins with a newer, compatible version in the cached index.
 #[tauri::command]
-pub async fn store_updates(
-    state: State<'_, AppState>,
-    store: State<'_, StoreState>,
-) -> Result<Vec<UpdateInfo>, ApiError> {
-    let rt = state.runtime()?.clone();
-    let store = store.0.clone();
-    blocking(move || zerorgb_service::store::store_updates(&store, &rt)).await
+pub async fn store_updates(state: State<'_, AppState>) -> Result<Vec<UpdateInfo>, ApiError> {
+    let service = state.service.clone();
+    blocking(move || service.store_updates()).await
 }
 
 /// Plugged-in devices that a store plugin would drive but that have no working plugin. Never
@@ -52,97 +39,84 @@ pub async fn store_updates(
 #[tauri::command]
 pub async fn store_recommendations(
     state: State<'_, AppState>,
-    store: State<'_, StoreState>,
 ) -> Result<Vec<Recommendation>, ApiError> {
-    let rt = state.runtime()?.clone();
-    let store = store.0.clone();
-    blocking(move || zerorgb_service::store::store_recommendations(&store, &rt)).await
+    let service = state.service.clone();
+    blocking(move || service.store_recommendations()).await
 }
 
 /// Download, verify and install `id`, then reload plugins.
 #[tauri::command]
 pub async fn store_install(
     state: State<'_, AppState>,
-    store: State<'_, StoreState>,
     id: String,
 ) -> Result<InstalledRecord, ApiError> {
-    let rt = state.runtime()?.clone();
-    let store = store.0.clone();
-    blocking(move || zerorgb_service::store::store_install(&store, &rt, &id)).await
+    let service = state.service.clone();
+    blocking(move || service.store_install(&id)).await
 }
 
 /// Remove a store-installed plugin (never a bundled one), then reload plugins.
 #[tauri::command]
-pub async fn store_uninstall(
-    state: State<'_, AppState>,
-    store: State<'_, StoreState>,
-    id: String,
-) -> Result<(), ApiError> {
-    let rt = state.runtime()?.clone();
-    let store = store.0.clone();
-    blocking(move || zerorgb_service::store::store_uninstall(&store, &rt, &id)).await
+pub async fn store_uninstall(state: State<'_, AppState>, id: String) -> Result<(), ApiError> {
+    let service = state.service.clone();
+    blocking(move || service.store_uninstall(&id)).await
 }
 
 /// Every loaded plugin with where it came from and what may be done with it.
 #[tauri::command]
-pub async fn store_installed(
-    state: State<'_, AppState>,
-    store: State<'_, StoreState>,
-) -> Result<Vec<InstalledView>, ApiError> {
-    let rt = state.runtime()?.clone();
-    let store = store.0.clone();
-    blocking(move || zerorgb_service::store::store_installed(&store, &rt)).await
+pub async fn store_installed(state: State<'_, AppState>) -> Result<Vec<InstalledView>, ApiError> {
+    let service = state.service.clone();
+    blocking(move || service.store_installed()).await
 }
 
 #[tauri::command]
-pub fn store_get_settings(store: State<'_, StoreState>) -> StoreSettingsView {
-    zerorgb_service::store::store_get_settings(&store.0)
+pub fn store_get_settings(state: State<'_, AppState>) -> StoreSettingsView {
+    state.service.store_get_settings()
 }
 
 #[tauri::command]
 pub fn store_set_settings(
-    store: State<'_, StoreState>,
+    state: State<'_, AppState>,
     settings: StoreSettings,
 ) -> Result<(), ApiError> {
-    zerorgb_service::store::store_set_settings(&store.0, &settings)
+    state.service.store_set_settings(&settings)
 }
 
 /// Download, verify and install a widget package into `AppPaths::widgets_dir/<id>`.
 #[tauri::command]
 pub async fn store_install_widget(
-    store: State<'_, StoreState>,
+    state: State<'_, AppState>,
     id: String,
 ) -> Result<InstalledRecord, ApiError> {
-    let store = store.0.clone();
-    blocking(move || zerorgb_service::store::store_install_widget(&store, &id)).await
+    let service = state.service.clone();
+    blocking(move || service.store_install_widget(&id)).await
 }
 
 /// Remove a store-installed widget (never local or built-in).
 #[tauri::command]
 pub async fn store_uninstall_widget(
-    store: State<'_, StoreState>,
+    state: State<'_, AppState>,
     id: String,
 ) -> Result<(), ApiError> {
-    let store = store.0.clone();
-    blocking(move || zerorgb_service::store::store_uninstall_widget(&store, &id)).await
+    let service = state.service.clone();
+    blocking(move || service.store_uninstall_widget(&id)).await
 }
 
 /// Download, verify and install a design package and all widget packages it needs.
 #[tauri::command]
 pub async fn store_install_design(
-    store: State<'_, StoreState>,
+    state: State<'_, AppState>,
     id: String,
 ) -> Result<InstallDesignOutcome, ApiError> {
-    let store = store.0.clone();
-    blocking(move || zerorgb_service::store::store_install_design(&store, &id)).await
+    let service = state.service.clone();
+    blocking(move || service.store_install_design(&id)).await
 }
 
 /// Remove a store-installed design (never local or built-in).
 #[tauri::command]
 pub async fn store_uninstall_design(
-    store: State<'_, StoreState>,
+    state: State<'_, AppState>,
     id: String,
 ) -> Result<(), ApiError> {
-    let store = store.0.clone();
-    blocking(move || zerorgb_service::store::store_uninstall_design(&store, &id)).await
+    let service = state.service.clone();
+    blocking(move || service.store_uninstall_design(&id)).await
 }

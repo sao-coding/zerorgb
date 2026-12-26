@@ -113,7 +113,7 @@ pub fn app_update_info(app: AppHandle, state: State<'_, crate::state::AppState>)
         portable: platform::is_portable(),
         configured: is_configured(&app),
         releases_url: RELEASES_URL.to_owned(),
-        skipped_version: state.service.profiles().skipped_update_version(),
+        skipped_version: state.service.skipped_update_version(),
     }
 }
 
@@ -122,7 +122,7 @@ pub fn app_update_skip(
     state: State<'_, crate::state::AppState>,
     version: Option<String>,
 ) -> Result<(), zerorgb_api::ApiError> {
-    state.service.profiles().set_skipped_update_version(version)
+    state.service.set_skipped_update_version(version)
 }
 
 /// Ask the update endpoint for a newer version.

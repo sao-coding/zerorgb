@@ -43,11 +43,11 @@ pub use secrets::{
     FileSecretStore, KeyringWithFileFallback, MemorySecretStore, SecretKey, SecretStore,
 };
 pub use service::{
-    AppSettings, AutoProfileConfig, DisplayPreviewRequest, OnboardingView, ProfileService,
-    ServiceOptions,
+    AppService, AppSettings, AutoProfileConfig, DisplayPreviewRequest, OnboardingView,
+    ProfileService, ServiceOptions,
 };
 pub use watchers::{
-    DisplayPowerWatcher, ForegroundHook, ForegroundWatcher, NoopDisplayPowerWatcher,
-    NoopForegroundWatcher, NoopSessionLockWatcher, SessionLockWatcher,
+    DisplayPowerWatcher, ForegroundHelper, ForegroundHook, ForegroundWatcher,
+    NoopDisplayPowerWatcher, NoopForegroundWatcher, NoopSessionLockWatcher, SessionLockWatcher,
 };
 pub use zerorgb_core::AppPaths;

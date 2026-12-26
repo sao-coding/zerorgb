@@ -18,37 +18,17 @@ use crate::state::AppState;
 /// Delay of the startup update checks, so they never compete with device start-up.
 const STARTUP_CHECK_DELAY: std::time::Duration = std::time::Duration::from_secs(8);
 
-/// Background checks after start: refresh the plugin index (cached for offline use) and look for
-/// a new app version, each only when its setting is on. Failures are logged, never shown.
+/// Background checks after start: look for a new app version when enabled (the plugin store
+/// index check is handled by `ProfileService`). Failures are logged, never shown.
 fn spawn_startup_checks(app: tauri::AppHandle) {
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(STARTUP_CHECK_DELAY).await;
-        let store = app.state::<commands::store::StoreState>().0.clone();
-        let settings = store.settings();
-        if settings.check_updates_on_startup && store.is_configured() {
-            if let Some(rt) = app.state::<AppState>().runtime.clone() {
-                let s = store.clone();
-                match tauri::async_runtime::spawn_blocking(move || {
-                    zerorgb_service::store::startup_store_summary(&s, &rt)
-                })
-                .await
-                {
-                    Ok(Ok(Some(summary))) => {
-                        app.state::<AppState>()
-                            .service
-                            .emit(AppEvent::StoreUpdates(summary));
-                    }
-                    Ok(Ok(None)) => {}
-                    Ok(Err(e)) => tracing::info!("plugin index check: {}", e.message),
-                    Err(e) => tracing::warn!("plugin index check failed: {e}"),
-                }
-            }
-        }
+        let settings = app.state::<AppState>().service.store().settings();
         if settings.auto_check_app_updates && commands::app_update::is_configured(&app) {
             match commands::app_update::check(&app).await {
                 Ok(Some(update)) => {
                     let st = app.state::<AppState>();
-                    let skipped = st.service.profiles().skipped_update_version();
+                    let skipped = st.service.skipped_update_version();
                     if skipped.as_deref() != Some(update.version.as_str()) {
                         st.service
                             .emit(AppEvent::AppUpdateAvailable(AvailableUpdatePayload {
@@ -259,8 +239,10 @@ pub fn run() {
                     platform::CAPABILITIES,
                     ServiceOptions {
                         app_version: env!("CARGO_PKG_VERSION").to_owned(),
+                        exe_plugins_dir,
                         broker_executable: std::env::current_exe().ok(),
                         start_http: true,
+                        ..Default::default()
                     },
                 )
             });
@@ -279,6 +261,17 @@ pub fn run() {
                             Err(RecvError::Lagged(_)) => {}
                             Err(RecvError::Closed) => break,
                         }
+                    }
+                });
+            }
+
+            {
+                let mut tray_rx = service.subscribe_tray_locale();
+                let handle = app.handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    while tray_rx.changed().await.is_ok() {
+                        let tag = tray_rx.borrow_and_update().clone();
+                        system::set_tray_language(&handle, tag.as_deref());
                     }
                 });
             }
@@ -311,20 +304,8 @@ pub fn run() {
                 }
             }
             let locale = profiles.locale();
-            app.manage(commands::store::StoreState(
-                zerorgb_service::store::open_store(
-                    &paths,
-                    env!("CARGO_PKG_VERSION"),
-                    zerorgb_plugin_host::HOST_API_VERSION,
-                    exe_plugins_dir,
-                ),
-            ));
             app.manage(commands::app_update::AppUpdateState::default());
-            app.manage(AppState {
-                runtime,
-                startup_error,
-                service,
-            });
+            app.manage(AppState { runtime, service });
 
             system::build_tray(app, locale.as_deref())?;
             platform::quit_on_signals(app.handle());

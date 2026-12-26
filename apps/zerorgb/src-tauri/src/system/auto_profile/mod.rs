@@ -16,27 +16,7 @@ use self::windows as platform;
 use tokio::sync::mpsc;
 use zerorgb_service::{ForegroundHook, ForegroundWatcher};
 
-/// The extension that lets us see the window in front where the desktop keeps it to itself (GNOME
-/// on Wayland).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
-#[serde(rename_all = "snake_case")]
-#[allow(dead_code, reason = "Windows never needs one")]
-pub enum Helper {
-    Unneeded,
-    Missing,
-    /// Installed; the desktop starts it at the next login.
-    Relogin,
-    Active,
-}
-
-pub async fn foreground_helper() -> Helper {
-    platform::helper().await
-}
-
-/// Only on request of the user.
-pub async fn install_foreground_helper() -> Result<Helper, String> {
-    platform::install_helper().await
-}
+pub use zerorgb_service::ForegroundHelper as Helper;
 
 struct DesktopHook(platform::HookHandle);
 
@@ -57,5 +37,18 @@ impl ForegroundWatcher for DesktopForegroundWatcher {
 
     fn list_processes(&self) -> Vec<String> {
         platform::list_processes()
+    }
+
+    fn helper_status(
+        &self,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Helper> + Send + '_>> {
+        Box::pin(platform::helper())
+    }
+
+    fn install_helper(
+        &self,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Helper, String>> + Send + '_>>
+    {
+        Box::pin(platform::install_helper())
     }
 }

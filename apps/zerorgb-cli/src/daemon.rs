@@ -159,6 +159,7 @@ where
             app_version: env!("CARGO_PKG_VERSION").to_owned(),
             broker_executable: std::env::current_exe().ok(),
             start_http: true,
+            ..Default::default()
         },
     );
 

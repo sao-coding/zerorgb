@@ -12,7 +12,7 @@ use zerorgb_runtime::Runtime;
 use crate::events::AppEvent;
 use crate::profiles::types::AutoProfileRule;
 use crate::profiles::{self, apply, ProfileStore};
-use crate::watchers::{ForegroundHook, ForegroundWatcher};
+use crate::watchers::{ForegroundHelper, ForegroundHook, ForegroundWatcher};
 
 /// Pure decision produced by [`AutoSwitchState::on_foreground`].
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -203,6 +203,14 @@ impl AutoProfileManager {
     /// List unique running process executable names reported by the [`ForegroundWatcher`].
     pub fn list_processes(&self) -> Vec<String> {
         self.watcher.list_processes()
+    }
+
+    pub async fn helper_status(&self) -> ForegroundHelper {
+        self.watcher.helper_status().await
+    }
+
+    pub async fn install_helper(&self) -> std::result::Result<ForegroundHelper, String> {
+        self.watcher.install_helper().await
     }
 
     pub fn shutdown(&self) {

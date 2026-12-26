@@ -1,7 +1,21 @@
 //! Host-provided foreground window and display power watcher traits.
 
+use serde::{Deserialize, Serialize};
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::Arc;
 use tokio::sync::mpsc;
+
+/// Status of the optional desktop foreground-window helper (GNOME on Wayland).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ForegroundHelper {
+    Unneeded,
+    Missing,
+    /// Installed; the desktop starts it at the next login.
+    Relogin,
+    Active,
+}
 
 /// Handle to a running foreground-window hook; dropping or calling [`ForegroundHook::stop`]
 /// terminates the hook.
@@ -17,6 +31,19 @@ pub trait ForegroundWatcher: Send + Sync {
 
     /// List unique running process executable names for the rule-picker UI.
     fn list_processes(&self) -> Vec<String>;
+
+    /// Status of the desktop foreground helper (if any).
+    fn helper_status(&self) -> Pin<Box<dyn Future<Output = ForegroundHelper> + Send + '_>> {
+        Box::pin(async { ForegroundHelper::Unneeded })
+    }
+
+    /// Install the desktop foreground helper on user request.
+    fn install_helper(
+        &self,
+    ) -> Pin<Box<dyn Future<Output = std::result::Result<ForegroundHelper, String>> + Send + '_>>
+    {
+        Box::pin(async { Ok(ForegroundHelper::Unneeded) })
+    }
 }
 
 /// No-op [`ForegroundWatcher`] for hosts without desktop auto-profile support (e.g. headless).

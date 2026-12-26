@@ -12,6 +12,7 @@ zerorgb-core.workspace = true
 zerorgb-api.workspace = true
 zerorgb-display.workspace = true
 zerorgb-html.workspace = true
+zerorgb-plugin-host.workspace = true
 zerorgb-runtime.workspace = true
 zerorgb-store.workspace = true
 zerorgb-mqtt.workspace = true

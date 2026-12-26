@@ -4,10 +4,10 @@ use tauri::State;
 
 use crate::error::internal_key;
 use crate::state::AppState;
-use crate::system::auto_profile::Helper;
-use zerorgb_api::{ApiError, ErrorCode};
+use zerorgb_api::ApiError;
 pub use zerorgb_service::{
-    AppSettings, AutoProfileConfig, Onboarding, OnboardingView, PlatformCapabilities,
+    AppSettings, AutoProfileConfig, ForegroundHelper as Helper, Onboarding, OnboardingView,
+    PlatformCapabilities,
 };
 
 #[tauri::command]
@@ -95,13 +95,11 @@ pub fn get_platform_capabilities(state: State<'_, AppState>) -> PlatformCapabili
 
 /// Whether auto-profile rules need an extension of the desktop, which only the user may install.
 #[tauri::command]
-pub async fn get_foreground_helper() -> Helper {
-    crate::system::auto_profile::foreground_helper().await
+pub async fn get_foreground_helper(state: State<'_, AppState>) -> Result<Helper, ApiError> {
+    Ok(state.service.get_foreground_helper().await)
 }
 
 #[tauri::command]
-pub async fn install_foreground_helper() -> Result<Helper, ApiError> {
-    crate::system::auto_profile::install_foreground_helper()
-        .await
-        .map_err(|e| ApiError::new(ErrorCode::Internal, format!("GNOME extension: {e}")))
+pub async fn install_foreground_helper(state: State<'_, AppState>) -> Result<Helper, ApiError> {
+    state.service.install_foreground_helper().await
 }
