@@ -588,6 +588,8 @@ export interface PlatformCapabilities {
   pawnio: boolean;
   /** Auto-profile rules may need an extension of the desktop. */
   foreground_helper: boolean;
+  /** Session lock/unlock detection is supported. */
+  session_lock_watch: boolean;
 }
 
 export type ForegroundHelper = "unneeded" | "missing" | "relogin" | "active";
@@ -595,6 +597,7 @@ export type ForegroundHelper = "unneeded" | "missing" | "relogin" | "active";
 export interface AutoProfileConfig {
   rules: AutoProfileRule[];
   off_on_display_sleep: boolean;
+  off_on_lock: boolean;
 }
 
 // ---- local http api ----

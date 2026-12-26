@@ -39,7 +39,7 @@ export const useAppStore = create<AppState>((set) => ({
   effects: [],
   telemetry: {},
   startupError: null,
-  platform: { elevation: false, pawnio: false, foreground_helper: false },
+  platform: { elevation: false, pawnio: false, foreground_helper: false, session_lock_watch: false },
   loaded: false,
   profiles: [],
   activeProfile: null,
