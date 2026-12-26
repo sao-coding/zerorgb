@@ -100,13 +100,17 @@ The app ships with no plugins: install them from the plugin store (Plugins → S
 
 ## CLI
 
-`zerorgb.exe` talks to the running app over `\\.\pipe\zerorgb`:
+`zerorgb` talks to the running desktop app or headless daemon over `\\.\pipe\zerorgb` (Windows) or `$XDG_RUNTIME_DIR/zerorgb.sock` / `/run/zerorgb/zerorgb.sock` (Linux):
 
 ```powershell
 zerorgb devices
 zerorgb light set all --effect rainbow_wave --speed 70
 zerorgb display <TARGET> gauge --sensor gpu0:temp --style ring --label GPU
 ```
+
+When built with the default `daemon` feature (for example in the Linux `zerorgb-headless` package or from source), `zerorgb daemon [--config-dir <dir>]` runs the hardware runtime, pipe server, HTTP API, MQTT, and OpenRGB server without a GUI. Windows desktop bundles ship a client-only `zerorgb.exe` (`--no-default-features`).
+
+If you get a permission error connecting on Windows while the app or daemon runs elevated, run the CLI from an elevated terminal; on Linux with `zerorgb-headless`, add your user to the `zerorgb` group.
 
 ## Development
 
@@ -157,13 +161,15 @@ $env:ZERORGB_PLUGIN_DIRS = "$PWD\plugins;$PWD\examples\plugins"
 | `ZERORGB_SMBUS_RAM=0` | Skip RAM SMBus scanning |
 | `ZERORGB_GPU_I2C=0` | Skip GPU I2C scanning |
 
-### 3. CLI from source
+### 3. CLI and headless daemon from source
 
-With the app running:
+With the app (or `cargo run -p zerorgb-cli -- daemon`) running:
 
 ```powershell
 cargo run -p zerorgb-cli -- devices
 ```
+
+Pass `--no-default-features` to build the thin client without the `daemon` subcommand.
 
 ### 4. Checks (same as CI)
 

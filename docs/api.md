@@ -5,8 +5,9 @@ OpenRGB-compatible bridge and anything else on your PC or LAN. It speaks the sam
 internal `Command` / `Query` / `Response` / `Event` types, so everything the UI can do is
 reachable.
 
-Enable it in **Settings → Local API**. It is **off by default**, listens on `127.0.0.1:6743`
-and needs a bearer token.
+Enable it in **Settings → Local API** (or in `config.json` under `http_api` when running
+`zerorgb daemon`). It is **off by default**, listens on `127.0.0.1:6743` and needs a bearer token.
+In `zerorgb daemon`, disabling the HTTP API via an HTTP request is rejected (`cannotDisableOverHttp`).
 
 - [Authentication](#authentication)
 - [Security model](#security-model)

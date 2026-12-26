@@ -8,12 +8,31 @@ Download from [Releases](https://github.com/sao-coding/zerorgb/releases):
 
 | File | For |
 |---|---|
-| `zerorgb-<version>-linux-x64.deb` | Debian, Ubuntu: `sudo apt install ./zerorgb-*.deb` |
-| `zerorgb-<version>-linux-x64.rpm` | Fedora: `sudo dnf install ./zerorgb-*.rpm` |
-| `zerorgb-<version>-linux-x64.AppImage` | Other distributions: make it executable and run it. Needs the [udev rules](#device-permissions) |
-| `zerorgb-<version>-linux-x64-cli.tar.gz` | CLI only |
+| `zerorgb-<version>-linux-x64.deb` | Debian, Ubuntu (desktop): `sudo apt install ./zerorgb-*.deb` |
+| `zerorgb-<version>-linux-x64.rpm` | Fedora (desktop): `sudo dnf install ./zerorgb-*.rpm` |
+| `zerorgb-<version>-linux-x64.AppImage` | Other distributions (desktop): make it executable and run it. Needs the [udev rules](#device-permissions) |
+| `zerorgb-headless-<version>-linux-x64.deb` | Debian, Ubuntu (headless daemon + CLI, no GUI/GStreamer deps; conflicts with `zerorgb`) |
+| `zerorgb-headless-<version>-linux-x64.rpm` | Fedora (headless daemon + CLI, no GUI/GStreamer deps; conflicts with `zerorgb`) |
+| `zerorgb-<version>-linux-x64-cli.tar.gz` | CLI binary (`zerorgb`) |
 
-All three packages update themselves in the app; deb and rpm ask for the administrator password.
+The desktop packages update themselves in the app; deb and rpm ask for the administrator password. Only one process may own the devices at a time, so `zerorgb-headless` conflicts with the desktop `zerorgb` package.
+
+## Headless daemon (`zerorgb-headless`)
+
+For servers or machines without a desktop environment, install `zerorgb-headless`:
+
+```bash
+sudo apt install ./zerorgb-headless-*.deb   # or sudo dnf install ./zerorgb-headless-*.rpm
+sudo usermod -aG zerorgb "$USER"           # log out and back in to reach the control socket
+sudo systemctl enable --now zerorgb
+```
+
+The `zerorgb.service` unit runs `/usr/bin/zerorgb daemon` as the dedicated `zerorgb` user and group with udev rules granting `0660` group access to supported devices.
+
+- **Service directories**: `/etc/zerorgb` (`config.json`, `secrets.json`), `/var/lib/zerorgb` (plugins, widgets, designs, canvases, `state.json`), `/var/cache/zerorgb`, `/var/log/zerorgb`, and `/run/zerorgb/zerorgb.sock` (group-accessible control socket).
+- **Manual / user-session run**: run `zerorgb daemon` (uses `~/.config/zerorgb` and `$XDG_RUNTIME_DIR/zerorgb.sock`) or `zerorgb daemon --config-dir <dir>` to isolate all configuration and state into one directory. `--json` is not valid on `daemon`.
+- **Plugins**: `/usr/bin/zerorgb daemon` loads plugins from `<state_dir>/plugins` and `ZERORGB_PLUGIN_DIRS`; it never looks next to `/usr/bin`.
+- **Display-off lighting**: polls `/sys/class/drm/card*-*/dpms` directly (no X11/Wayland session needed) and reports unsupported when no connected display exposes DPMS.
 
 ## Build from source
 
@@ -42,7 +61,7 @@ export ZERORGB_PLUGIN_DIRS="$PWD/../../plugins"   # several folders are separate
 npx tauri dev
 ```
 
-The CLI is `cargo build --release -p zerorgb-cli` (`target/release/zerorgb`).
+The CLI + headless daemon is `cargo build --release -p zerorgb-cli` (`target/release/zerorgb`, built without GStreamer, GTK, or WebKitGTK). Add `--no-default-features` for a client-only binary without `zerorgb daemon`.
 
 ## Device permissions
 
@@ -103,3 +122,4 @@ Fedora only ships an H.264 decoder for common videos. For the others, install `l
 |---|---|
 | `~/.config/zerorgb` | Settings, plugins, widgets, designs (`%APPDATA%\zerorgb` in the other docs) |
 | `$XDG_RUNTIME_DIR/zerorgb.sock` | Control socket of the CLI (`\\.\pipe\zerorgb` in the other docs), only for your user |
+| `/run/zerorgb/zerorgb.sock` | Control socket of the `zerorgb-headless` systemd service (accessible to the `zerorgb` group) |
