@@ -22,6 +22,7 @@ zerorgb-mqtt.workspace = true
 zerorgb-http.workspace = true
 zerorgb-openrgb.workspace = true
 zerorgb-store.workspace = true
+zerorgb-service.workspace = true
 zerorgb-plugin-host.workspace = true
 keyring.workspace = true
 # Not a workspace dependency: the bundler would miss `tray-icon` and leave the tray library out of

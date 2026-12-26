@@ -19,6 +19,7 @@ members = [
     "apps/zerorgb-html-renderer",
     "apps/zerorgb/src-tauri",
     "crates/zerorgb-store",
+    "crates/zerorgb-service",
     "tools/gpu-ene-probe",
     "tools/plugin-index",
     "tools/royuan-capture-decode",
@@ -49,6 +50,7 @@ zerorgb-mqtt = { path = "crates/zerorgb-mqtt" }
 zerorgb-http = { path = "crates/zerorgb-http" }
 zerorgb-openrgb = { path = "crates/zerorgb-openrgb" }
 zerorgb-store = { path = "crates/zerorgb-store" }
+zerorgb-service = { path = "crates/zerorgb-service" }
 
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

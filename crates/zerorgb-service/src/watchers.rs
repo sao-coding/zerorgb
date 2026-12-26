@@ -1,0 +1,74 @@
+//! Host-provided foreground window and display power watcher traits.
+
+use std::sync::Arc;
+use tokio::sync::mpsc;
+
+/// Handle to a running foreground-window hook; dropping or calling [`ForegroundHook::stop`]
+/// terminates the hook.
+pub trait ForegroundHook: Send {
+    fn stop(self: Box<Self>);
+}
+
+/// Watches foreground window/process changes for auto-profile switching.
+pub trait ForegroundWatcher: Send + Sync {
+    /// Start watching foreground window/process changes, sending `Option<String>` executable
+    /// names on `tx`. Returning `None` disables hooking (e.g. headless mode).
+    fn start(&self, tx: mpsc::UnboundedSender<Option<String>>) -> Option<Box<dyn ForegroundHook>>;
+
+    /// List unique running process executable names for the rule-picker UI.
+    fn list_processes(&self) -> Vec<String>;
+}
+
+/// No-op [`ForegroundWatcher`] for hosts without desktop auto-profile support (e.g. headless).
+#[derive(Debug, Default, Clone, Copy)]
+pub struct NoopForegroundWatcher;
+
+impl ForegroundWatcher for NoopForegroundWatcher {
+    fn start(&self, _tx: mpsc::UnboundedSender<Option<String>>) -> Option<Box<dyn ForegroundHook>> {
+        None
+    }
+
+    fn list_processes(&self) -> Vec<String> {
+        Vec::new()
+    }
+}
+
+/// Watches console/monitor power state for the "lights off on display sleep" feature.
+pub trait DisplayPowerWatcher: Send + Sync {
+    /// True if at least one display output or console display state source is available.
+    /// Feeds `PlatformCapabilities::display_power_watch`; when false, UI hides the option.
+    fn is_available(&self) -> bool;
+
+    /// Enable or disable watching. `on_change(true)` = display off, `on_change(false)` = display on.
+    /// Disabling must stop any background watcher and reset transient saved-lighting state.
+    fn set_enabled(&self, enabled: bool, on_change: Arc<dyn Fn(bool) + Send + Sync>);
+}
+
+/// No-op [`DisplayPowerWatcher`] for environments without display power monitoring.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct NoopDisplayPowerWatcher;
+
+impl DisplayPowerWatcher for NoopDisplayPowerWatcher {
+    fn is_available(&self) -> bool {
+        false
+    }
+
+    fn set_enabled(&self, _enabled: bool, _on_change: Arc<dyn Fn(bool) + Send + Sync>) {}
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn noop_watchers_are_inert() {
+        let fg = NoopForegroundWatcher;
+        let (tx, _rx) = mpsc::unbounded_channel();
+        assert!(fg.start(tx).is_none());
+        assert_eq!(fg.list_processes(), Vec::<String>::new());
+
+        let disp = NoopDisplayPowerWatcher;
+        assert!(!disp.is_available());
+        disp.set_enabled(true, Arc::new(|_| {}));
+    }
+}

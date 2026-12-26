@@ -336,8 +336,8 @@ pub fn build_tray(app: &tauri::App, locale: Option<&str>) -> tauri::Result<()> {
 }
 
 /// Single source of truth for desktop user paths.
-pub fn app_paths() -> zerorgb_core::AppPaths {
-    zerorgb_core::AppPaths::default_for_user()
+pub fn app_paths() -> zerorgb_service::AppPaths {
+    zerorgb_service::AppPaths::default_for_user()
 }
 
 /// Default log filter: info for every zerorgb crate (EnvFilter targets are module-path prefixes,

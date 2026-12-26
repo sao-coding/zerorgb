@@ -8985,6 +8985,7 @@ dependencies = [
  "zerorgb-pipe",
  "zerorgb-plugin-host",
  "zerorgb-runtime",
+ "zerorgb-service",
  "zerorgb-store",
 ]
 
@@ -9006,6 +9007,7 @@ dependencies = [
 name = "zerorgb-core"
 version = "0.3.2"
 dependencies = [
+ "directories",
  "palette",
  "serde",
  "serde_json",
@@ -9183,7 +9185,6 @@ dependencies = [
  "clap",
  "cpal",
  "crossbeam-channel",
- "directories",
  "futures",
  "gstreamer",
  "gstreamer-app",
@@ -9214,11 +9215,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "zerorgb-service"
+version = "0.3.2"
+dependencies = [
+ "keyring",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "zerorgb-api",
+ "zerorgb-core",
+ "zerorgb-http",
+ "zerorgb-mqtt",
+ "zerorgb-openrgb",
+]
+
+[[package]]
 name = "zerorgb-store"
 version = "0.3.2"
 dependencies = [
  "chrono",
- "directories",
  "hex",
  "minisign",
  "minisign-verify",
