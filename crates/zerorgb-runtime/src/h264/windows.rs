@@ -588,6 +588,10 @@ pub fn decode_first_frame(source: &Path) -> Result<RgbImage, String> {
     }
 }
 
+pub fn is_available() -> bool {
+    ComMfGuard::enter().is_ok()
+}
+
 pub fn transcode(
     source: &Path,
     settings: &H264TranscodeSettings,

@@ -182,6 +182,11 @@ fn run(out: &SignalWriter, stop: &mut Stop, tokens_path: Option<std::path::PathB
     }
 }
 
+pub fn is_available() -> bool {
+    std::env::var_os("WAYLAND_DISPLAY").is_some_and(|v| !v.is_empty())
+        || std::env::var_os("DISPLAY").is_some_and(|v| !v.is_empty())
+}
+
 /// Monitors by X11 output name. Wayland sessions list them through XWayland.
 pub fn list_displays() -> Vec<zerorgb_api::DisplayOption> {
     x11::monitors().unwrap_or_else(|e| {

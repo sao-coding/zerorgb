@@ -3312,6 +3312,7 @@ fn read_direct_gives_up_quickly_while_the_device_is_busy() {
     h.rt.shutdown();
 }
 
+#[cfg(feature = "audio-capture")]
 #[test]
 fn audio_signal_runs_only_while_a_music_zone_is_active() {
     use zerorgb_core::lighting::EffectParams;
@@ -3342,6 +3343,27 @@ fn audio_signal_runs_only_while_a_music_zone_is_active() {
     wait_until("subscribed", Duration::from_secs(5), || subs() == 1);
     set(static_color(RED));
     wait_until("unsubscribed", Duration::from_secs(5), || subs() == 0);
+    h.rt.shutdown();
+}
+
+#[cfg(not(any(
+    feature = "screen-capture",
+    feature = "audio-capture",
+    feature = "video-transcode"
+)))]
+#[test]
+fn disabled_capture_features_report_unsupported_capabilities() {
+    let caps = crate::capabilities();
+    assert!(!caps.screen_capture);
+    assert!(!caps.audio_capture);
+    assert!(!caps.video_transcode);
+
+    let h = start(temp_state_path("caps-disabled"), &["a"]);
+    let Response::Sources(src) = h.rt.query(Query::Sources).unwrap() else {
+        panic!("expected sources");
+    };
+    assert_eq!(src.displays, []);
+    assert_eq!(src.audio_devices, []);
     h.rt.shutdown();
 }
 
@@ -3807,7 +3829,7 @@ mod two_layer_tests {
         let _ = std::fs::remove_dir_all(state_path.parent().unwrap());
     }
 
-    #[cfg(windows)]
+    #[cfg(all(windows, feature = "video-transcode"))]
     #[test]
     fn animated_gif_background_streams_h264_interleaved_with_overlays() {
         use image::codecs::gif::{GifEncoder, Repeat};

@@ -40,6 +40,23 @@ pub mod sensors;
 mod state;
 mod worker;
 
+/// Capture and media capabilities supported by the runtime in this build and host environment.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RuntimeCapabilities {
+    pub screen_capture: bool,
+    pub audio_capture: bool,
+    pub video_transcode: bool,
+}
+
+/// Probe compiled capture/media features and runtime availability on this host.
+pub fn capabilities() -> RuntimeCapabilities {
+    RuntimeCapabilities {
+        screen_capture: screen::is_supported(),
+        audio_capture: audio::is_supported(),
+        video_transcode: h264::is_supported(),
+    }
+}
+
 use crossbeam_channel::{RecvTimeoutError, Sender};
 use parking_lot::{Mutex, RwLock};
 use state::{StateStore, Telemetry};

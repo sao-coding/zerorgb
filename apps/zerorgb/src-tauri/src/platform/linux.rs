@@ -22,6 +22,7 @@ pub const CAPABILITIES: PlatformCapabilities = PlatformCapabilities {
     tray: true,
     screen_capture: true,
     audio_capture: true,
+    video_transcode: true,
     // Set dynamically by ProfileService from DisplayPowerWatcher::is_available().
     display_power_watch: false,
 };

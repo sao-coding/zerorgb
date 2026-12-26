@@ -507,6 +507,10 @@ impl Reducer {
     }
 }
 
+pub fn is_available() -> bool {
+    outputs().is_ok_and(|v| !v.is_empty())
+}
+
 #[cfg(test)]
 mod tests {
     #[test]

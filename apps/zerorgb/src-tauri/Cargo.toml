@@ -14,7 +14,7 @@ tauri-build.workspace = true
 [dependencies]
 zerorgb-core.workspace = true
 zerorgb-api.workspace = true
-zerorgb-runtime.workspace = true
+zerorgb-runtime = { workspace = true, features = ["screen-capture", "audio-capture", "video-transcode"] }
 zerorgb-pipe.workspace = true
 zerorgb-display.workspace = true
 zerorgb-html.workspace = true

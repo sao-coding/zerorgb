@@ -31,6 +31,9 @@ pub struct PlatformCapabilities {
     pub screen_capture: bool,
     /// Audio loopback capture source (`AudioDeviceOption`) is available.
     pub audio_capture: bool,
+    /// Video / animated GIF H.264 transcoding is available.
+    #[serde(default)]
+    pub video_transcode: bool,
     /// "Lights off when display turns off" watcher is supported (at least one display connected).
     pub display_power_watch: bool,
 }
@@ -54,6 +57,7 @@ mod tests {
         assert!(!caps.tray);
         assert!(!caps.screen_capture);
         assert!(!caps.audio_capture);
+        assert!(!caps.video_transcode);
         assert!(!caps.display_power_watch);
     }
 }

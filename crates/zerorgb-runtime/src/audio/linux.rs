@@ -42,6 +42,10 @@ fn default_sink(c: &Client) -> Result<SinkInfo, ClientError> {
     block_on(c.sink_info_by_name(protocol::DEFAULT_SINK.to_owned()))
 }
 
+pub fn is_available() -> bool {
+    with_client(|_| Ok(())).is_ok()
+}
+
 pub fn list_devices() -> Vec<zerorgb_api::AudioDeviceOption> {
     let Ok((sinks, default)) =
         with_client(|c| Ok((block_on(c.list_sinks())?, default_sink(c).ok())))

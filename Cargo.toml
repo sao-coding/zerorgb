@@ -42,7 +42,7 @@ zerorgb-api = { path = "crates/zerorgb-api" }
 zerorgb-transport = { path = "crates/zerorgb-transport" }
 zerorgb-engine = { path = "crates/zerorgb-engine" }
 zerorgb-plugin-host = { path = "crates/zerorgb-plugin-host" }
-zerorgb-runtime = { path = "crates/zerorgb-runtime" }
+zerorgb-runtime = { path = "crates/zerorgb-runtime", default-features = false }
 zerorgb-ram = { path = "crates/zerorgb-ram" }
 zerorgb-pipe = { path = "crates/zerorgb-pipe" }
 zerorgb-nvapi-i2c = { path = "crates/zerorgb-nvapi-i2c" }
