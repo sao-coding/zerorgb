@@ -1,6 +1,5 @@
 mod commands;
 mod error;
-mod mqtt;
 mod platform;
 mod state;
 mod system;
@@ -11,7 +10,7 @@ use zerorgb_api::ControlPlane;
 use zerorgb_runtime::{Runtime, RuntimeConfig};
 use zerorgb_service::{
     AppEvent, AvailableUpdatePayload, KeyringWithFileFallback, ProfileService, ProfileStore,
-    SecretStore,
+    SecretStore, ServiceOptions,
 };
 
 use crate::state::AppState;
@@ -72,8 +71,11 @@ fn spawn_startup_checks(app: tauri::AppHandle) {
 pub fn run() {
     // The built-in MQTT broker runs as a hidden child process of this same executable. Handle it
     // before anything else (no window, no logging, no single-instance handshake).
-    if std::env::args().any(|a| a == zerorgb_mqtt::broker::CHILD_ARG) {
-        std::process::exit(zerorgb_mqtt::broker::run_child());
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|a| a == zerorgb_service::mqtt::BROKER_CHILD_ARG)
+    {
+        std::process::exit(zerorgb_service::mqtt::run_broker_child());
     }
     let _log_guard = system::init_logging();
     tracing::info!(
@@ -246,7 +248,7 @@ pub fn run() {
 
             let profiles = Arc::clone(&initial_profiles);
             let service = tauri::async_runtime::block_on(async {
-                ProfileService::start(
+                ProfileService::start_with_options(
                     paths.clone(),
                     runtime.clone(),
                     startup_error.clone(),
@@ -254,6 +256,11 @@ pub fn run() {
                     Arc::new(system::auto_profile::DesktopForegroundWatcher),
                     Arc::new(system::power::DesktopDisplayPowerWatcher::default()),
                     platform::CAPABILITIES,
+                    ServiceOptions {
+                        app_version: env!("CARGO_PKG_VERSION").to_owned(),
+                        broker_executable: std::env::current_exe().ok(),
+                        start_http: true,
+                    },
                 )
             });
 
@@ -303,84 +310,6 @@ pub fn run() {
                 }
             }
             let locale = profiles.locale();
-            let mqtt_cfg = profiles.mqtt_config();
-            let mqtt = runtime.as_ref().map(|rt| {
-                let tx_status = service.event_sender().clone();
-                let tx_disc = service.event_sender().clone();
-                let on_status: zerorgb_mqtt::StatusCallback = Arc::new(move |st| {
-                    let _ = tx_status.send(AppEvent::MqttStatus(st));
-                });
-                let on_disc: zerorgb_mqtt::DiscoveredCallback = Arc::new(move |list| {
-                    let _ = tx_disc.send(AppEvent::MqttDiscovered(list));
-                });
-                let cp: Arc<dyn ControlPlane> = rt.clone();
-                let host: Arc<dyn zerorgb_mqtt::DriverHost> =
-                    Arc::new(mqtt::RuntimeDriverHost(rt.clone()));
-                let mgr = tauri::async_runtime::block_on(async move {
-                    zerorgb_mqtt::MqttManagerHandle::start(
-                        mqtt_cfg,
-                        cp,
-                        host,
-                        Some(on_status),
-                        Some(on_disc),
-                    )
-                });
-                let tx_broker = service.event_sender().clone();
-                mgr.on_broker_change(Arc::new(move |st| {
-                    let _ = tx_broker.send(AppEvent::MqttBroker(st));
-                }));
-                mgr
-            });
-            let http_cfg = profiles.http_config();
-            let http = runtime.as_ref().map(|rt| {
-                let token = if http_cfg.enabled {
-                    profiles.ensure_http_token().unwrap_or_else(|e| {
-                        tracing::warn!("cannot persist API token: {e:?}");
-                        zerorgb_http::generate_token()
-                    })
-                } else {
-                    profiles.http_token().unwrap_or_default()
-                };
-                let tx_status = service.event_sender().clone();
-                let on_status: zerorgb_http::StatusCallback = Arc::new(move |st| {
-                    let _ = tx_status.send(AppEvent::HttpStatus(st));
-                });
-                let cp: Arc<dyn ControlPlane> = rt.clone();
-                let provider: Arc<dyn zerorgb_http::ProfileProvider> = service.clone();
-                let info = zerorgb_http::ServerInfo::detect(env!("CARGO_PKG_VERSION"));
-                tauri::async_runtime::block_on(async move {
-                    zerorgb_http::HttpServerHandle::start(
-                        http_cfg,
-                        token,
-                        cp,
-                        Some(provider),
-                        info,
-                        Some(on_status),
-                    )
-                })
-            });
-            let openrgb_cfg = profiles.openrgb_config();
-            let openrgb = runtime.as_ref().map(|rt| {
-                let tx_status = service.event_sender().clone();
-                let tx_clients = service.event_sender().clone();
-                let on_status: zerorgb_openrgb::StatusCallback = Arc::new(move |st| {
-                    let _ = tx_status.send(AppEvent::OpenRgbStatus(st));
-                });
-                let on_clients: zerorgb_openrgb::ClientsCallback = Arc::new(move |list| {
-                    let _ = tx_clients.send(AppEvent::OpenRgbClients(list));
-                });
-                let cp: Arc<dyn ControlPlane> = rt.clone();
-                let provider: Arc<dyn zerorgb_openrgb::ProfileProvider> = service.clone();
-                tauri::async_runtime::block_on(async move {
-                    zerorgb_openrgb::OpenRgbServerHandle::start(
-                        openrgb_cfg,
-                        cp,
-                        Some(provider),
-                        Some(on_status),
-                        Some(on_clients),
-                    )
-                })
-            });
             app.manage(commands::store::StoreState(
                 zerorgb_service::store::open_store(
                     &paths,
@@ -394,9 +323,6 @@ pub fn run() {
                 runtime,
                 startup_error,
                 service,
-                mqtt,
-                http,
-                openrgb,
             });
 
             system::build_tray(app, locale.as_deref())?;

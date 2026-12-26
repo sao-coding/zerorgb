@@ -257,15 +257,6 @@ pub fn open_window(app: &AppHandle) {
 /// Safe to call more than once.
 pub fn shutdown_services(app: &AppHandle) {
     if let Some(state) = app.try_state::<AppState>() {
-        if let Some(mqtt) = &state.mqtt {
-            mqtt.shutdown();
-        }
-        if let Some(http) = &state.http {
-            http.shutdown();
-        }
-        if let Some(o) = &state.openrgb {
-            o.shutdown();
-        }
         state.service.shutdown();
         if let Some(rt) = &state.runtime {
             rt.shutdown();

@@ -1,6 +1,5 @@
 use std::sync::Arc;
 use zerorgb_api::{ApiError, ErrorCode};
-use zerorgb_mqtt::MqttManagerHandle;
 use zerorgb_runtime::Runtime;
 use zerorgb_service::ProfileService;
 
@@ -9,9 +8,6 @@ pub struct AppState {
     pub runtime: Option<Arc<Runtime>>,
     pub startup_error: Option<String>,
     pub service: Arc<ProfileService>,
-    pub mqtt: Option<MqttManagerHandle>,
-    pub http: Option<zerorgb_http::HttpServerHandle>,
-    pub openrgb: Option<zerorgb_openrgb::OpenRgbServerHandle>,
 }
 
 impl AppState {
