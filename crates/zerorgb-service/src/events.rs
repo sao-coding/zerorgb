@@ -73,6 +73,8 @@ pub enum AppEvent {
     AppUpdateAvailable(AvailableUpdatePayload),
     /// Daemon finished runtime initialization (`zerorgb://daemon-ready`).
     DaemonReady(DaemonStatusPayload),
+    /// Daemon tray requests an already-connected UI to show and focus its window (`zerorgb://open-window`).
+    OpenWindow,
     /// Daemon is shutting down cleanly (`zerorgb://daemon-shutdown`, e.g. tray Quit / Shutdown).
     DaemonShutdown,
 }
@@ -143,6 +145,7 @@ impl AppEvent {
                 "zerorgb://daemon-ready",
                 ser(serde_json::to_value(st).expect("DaemonStatusPayload serializes to JSON")),
             ),
+            Self::OpenWindow => ("zerorgb://open-window", Value::Null),
             Self::DaemonShutdown => ("zerorgb://daemon-shutdown", Value::Null),
         }
     }
@@ -165,6 +168,7 @@ enum TaggedRef<'a> {
     AppUpdateProgress(&'a DownloadProgress),
     AppUpdateAvailable(&'a AvailableUpdatePayload),
     DaemonReady(&'a DaemonStatusPayload),
+    OpenWindow(&'a ()),
     DaemonShutdown(&'a ()),
 }
 
@@ -185,6 +189,7 @@ enum TaggedOwned {
     AppUpdateProgress(DownloadProgress),
     AppUpdateAvailable(AvailableUpdatePayload),
     DaemonReady(DaemonStatusPayload),
+    OpenWindow(()),
     DaemonShutdown(()),
 }
 
@@ -204,6 +209,7 @@ impl Serialize for AppEvent {
             Self::AppUpdateProgress(v) => TaggedRef::AppUpdateProgress(v).serialize(serializer),
             Self::AppUpdateAvailable(v) => TaggedRef::AppUpdateAvailable(v).serialize(serializer),
             Self::DaemonReady(v) => TaggedRef::DaemonReady(v).serialize(serializer),
+            Self::OpenWindow => TaggedRef::OpenWindow(&()).serialize(serializer),
             Self::DaemonShutdown => TaggedRef::DaemonShutdown(&()).serialize(serializer),
         }
     }
@@ -239,6 +245,7 @@ impl<'de> Deserialize<'de> for AppEvent {
             TaggedOwned::AppUpdateProgress(v) => Self::AppUpdateProgress(v),
             TaggedOwned::AppUpdateAvailable(v) => Self::AppUpdateAvailable(v),
             TaggedOwned::DaemonReady(v) => Self::DaemonReady(v),
+            TaggedOwned::OpenWindow(()) => Self::OpenWindow,
             TaggedOwned::DaemonShutdown(()) => Self::DaemonShutdown,
         })
     }
@@ -437,6 +444,13 @@ mod tests {
                 "daemon_ready",
             ),
             (
+                AppEvent::OpenWindow,
+                "zerorgb://open-window",
+                Value::Null,
+                false,
+                "open_window",
+            ),
+            (
                 AppEvent::DaemonShutdown,
                 "zerorgb://daemon-shutdown",
                 Value::Null,
@@ -445,7 +459,7 @@ mod tests {
             ),
         ];
 
-        assert_eq!(cases.len(), 14);
+        assert_eq!(cases.len(), 15);
         let mut seen_names = std::collections::HashSet::new();
         for (ev, expected_name, expected_payload, desktop_only, expected_wire_tag) in cases {
             let (name, payload) = ev.to_tauri_event();
