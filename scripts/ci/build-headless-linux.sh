@@ -27,7 +27,8 @@ trap 'rm -rf "$work"' EXIT
 # Generate headless udev rules granting access to the `zerorgb` group instead of desktop `uaccess`.
 rules="$work/60-zerorgb.rules"
 sed 's/TAG+="uaccess"/GROUP="zerorgb", MODE="0660"/g' packaging/linux/60-zerorgb.rules > "$rules"
-if command -v udevadm >/dev/null 2>&1; then
+# `udevadm verify` needs systemd 255 or later; the release container (Ubuntu 22.04) has 249.
+if command -v udevadm >/dev/null 2>&1 && udevadm verify --help >/dev/null 2>&1; then
   # The group is created by postinst, so it does not exist on the build machine.
   udevadm verify --no-summary --resolve-names=never "$rules"
 fi
