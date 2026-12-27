@@ -516,6 +516,12 @@ mod tests {
             .await
             .unwrap()
             .unwrap();
+        // The change reaches the profile store through the runtime event stream and is saved
+        // after a debounce; on a slow runner it may not have arrived yet when shutdown starts.
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+        while !paths.config_file().is_file() && tokio::time::Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
 
         // A second daemon on the same pipe must refuse to start.
         let dup_err = run_with_shutdown(

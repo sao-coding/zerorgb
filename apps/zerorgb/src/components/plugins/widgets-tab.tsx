@@ -119,11 +119,7 @@ export function WidgetsTab({ store }: { store: PluginStore }) {
           <TriangleAlert className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
           <div className="min-w-0">
             <p className="font-medium">
-              {t(
-                store.indexError.notConfigured
-                  ? "plugins.store.notConfigured"
-                  : "plugins.store.unavailable",
-              )}
+              {t(store.indexError.notConfigured ? "plugins.store.notConfigured" : "plugins.store.unavailable")}
             </p>
             <p className="text-xs break-words text-muted-foreground">{store.indexError.text}</p>
           </div>

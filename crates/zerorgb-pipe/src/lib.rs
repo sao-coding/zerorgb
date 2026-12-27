@@ -690,8 +690,15 @@ mod windows {
             );
             let owner_sid = current_user_sid_string().expect("current process user SID");
             if owner_sid != "S-1-5-18" && owner_sid != "S-1-5-32-544" {
+                // The built-in Administrator account (RID 500, used by CI runners) is written
+                // with its SDDL alias instead of the full SID.
+                let alias = if owner_sid.ends_with("-500") {
+                    "(A;;GA;;;LA)".to_owned()
+                } else {
+                    format!("(A;;GA;;;{owner_sid})")
+                };
                 assert!(
-                    sddl.contains(&format!("(A;;GA;;;{owner_sid})")),
+                    sddl.contains(&format!("(A;;GA;;;{owner_sid})")) || sddl.contains(&alias),
                     "missing owner SID ACE ({owner_sid}): {sddl}"
                 );
             }

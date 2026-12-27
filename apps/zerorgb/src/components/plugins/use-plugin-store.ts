@@ -58,33 +58,30 @@ export function usePluginStore({ autoLoad = true }: { autoLoad?: boolean } = {})
   }, []);
 
   /** `refresh` fetches a new index (network); otherwise the verified cache is used. */
-  const loadIndex = useCallback(
-    async (refresh: boolean) => {
-      setLoading(true);
-      try {
-        const v = await storeIndex(refresh);
-        if (!alive.current) return;
-        setView(v);
-        setIndexError(null);
-      } catch (e) {
-        const key = apiErrorKey(e);
-        if (!refresh && key === "errors.store.not_found") {
-          // Nothing cached yet: fetch once.
-          await loadIndex(true);
-          return;
-        }
-        if (alive.current) {
-          setIndexError({
-            notConfigured: key === "errors.store.not_configured",
-            text: errorMessage(e),
-          });
-        }
-      } finally {
-        if (alive.current) setLoading(false);
+  const loadIndex = useCallback(async (refresh: boolean) => {
+    setLoading(true);
+    try {
+      const v = await storeIndex(refresh);
+      if (!alive.current) return;
+      setView(v);
+      setIndexError(null);
+    } catch (e) {
+      const key = apiErrorKey(e);
+      if (!refresh && key === "errors.store.not_found") {
+        // Nothing cached yet: fetch once.
+        await loadIndex(true);
+        return;
       }
-    },
-    [],
-  );
+      if (alive.current) {
+        setIndexError({
+          notConfigured: key === "errors.store.not_configured",
+          text: errorMessage(e),
+        });
+      }
+    } finally {
+      if (alive.current) setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     alive.current = true;
