@@ -283,6 +283,7 @@ where
         .await
         .map_err(|e| format_bind_error(&pipe_name, &e))?;
     platform::notify_ready();
+    crate::leftovers::remove_in_background(&paths.store_dir);
 
     let secrets: Arc<dyn SecretStore> = Arc::new(KeyringWithFileFallback::from_paths(&paths));
     let profiles = Arc::new(ProfileStore::from_paths(&paths, secrets));

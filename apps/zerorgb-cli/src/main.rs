@@ -8,6 +8,8 @@
 
 #[cfg(feature = "daemon")]
 mod daemon;
+#[cfg(feature = "daemon")]
+mod leftovers;
 mod platform;
 #[cfg(feature = "tray")]
 mod tray;
