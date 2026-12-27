@@ -94,9 +94,9 @@ jobs:
         run: |
           if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then echo "::error::secret TAURI_SIGNING_PRIVATE_KEY is not set (docs/plugin-store.md, 'App updates')"; exit 1; fi
           npx tauri build -- --locked
+          # Built and staged by apps/zerorgb/scripts/build-daemon.mjs.
+          7z l ../../target/release/bundle/nsis/*-setup.exe | grep -E ' zerorgb\.exe\s*$'
         shell: bash
-      - name: build CLI (client-only zerorgb.exe)
-        run: cargo build --locked --release -p zerorgb-cli --no-default-features
       - name: build HTML renderer sidecar (zerorgb-html-renderer.exe)
         run: cargo build --locked --release -p zerorgb-html-renderer
       - name: build signing tool (plugin-index)
@@ -112,10 +112,11 @@ jobs:
           New-Item -ItemType Directory -Force -Path dist, stage/portable, stage/cli | Out-Null
 
           Copy-Item "target/release/zerorgb-app.exe" "stage/portable/zerorgb-app.exe"
-          Copy-Item "target/release/zerorgb.exe" "stage/portable/zerorgb.exe"
+          # Background service, tray and CLI: the same file as in the installer.
+          Copy-Item "target/desktop/zerorgb.exe" "stage/portable/zerorgb.exe"
           Copy-Item "LICENSE" "stage/portable/LICENSE"
 
-          Copy-Item "target/release/zerorgb.exe" "stage/cli/zerorgb.exe"
+          Copy-Item "target/desktop/zerorgb.exe" "stage/cli/zerorgb.exe"
           Copy-Item "LICENSE" "stage/cli/LICENSE"
 
           Compress-Archive -Path "stage/portable/*" -DestinationPath "dist/$base-portable.zip" -CompressionLevel Optimal
