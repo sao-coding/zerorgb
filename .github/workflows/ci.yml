@@ -164,7 +164,7 @@ jobs:
       - name: unit tests
         run: cargo nextest run --locked --workspace --lib --bins --no-fail-fast
       - name: unit tests (background service with tray)
-        run: cargo nextest run --locked -p zerorgb-cli --features desktop --lib --bins --no-fail-fast
+        run: cargo nextest run --locked -p zerorgb-cli --features desktop --bins --no-fail-fast
       # Unsigned debug installer: proves that the bundle config and the NSIS hooks work.
       - name: build installer
         working-directory: apps/zerorgb
@@ -214,7 +214,7 @@ jobs:
       - name: unit tests
         run: cargo nextest run --locked --workspace --lib --bins --no-fail-fast
       - name: unit tests (background service with tray)
-        run: cargo nextest run --locked -p zerorgb-cli --features desktop --lib --bins --no-fail-fast
+        run: cargo nextest run --locked -p zerorgb-cli --features desktop --bins --no-fail-fast
       - name: control socket tests
         run: cargo nextest run --locked -p zerorgb-pipe --test pipe
       - name: udev rules syntax
@@ -264,8 +264,8 @@ jobs:
           cargo clippy --locked -p zerorgb-cli --all-targets --no-default-features -- -D warnings
       - name: unit tests (zerorgb-cli daemon and thin client)
         run: |
-          cargo test --locked -p zerorgb-cli --lib --bins
-          cargo test --locked -p zerorgb-cli --no-default-features --lib --bins
+          cargo test --locked -p zerorgb-cli --bins
+          cargo test --locked -p zerorgb-cli --no-default-features --bins
       - name: build release zerorgb (daemon) and check ldd
         run: |
           cargo build --locked --release -p zerorgb-cli

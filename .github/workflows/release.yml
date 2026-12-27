@@ -236,8 +236,8 @@ jobs:
           save-if: false
       - name: unit tests (zerorgb-cli daemon and thin client)
         run: |
-          cargo test --locked --release -p zerorgb-cli --lib --bins
-          cargo test --locked --release -p zerorgb-cli --no-default-features --lib --bins
+          cargo test --locked --release -p zerorgb-cli --bins
+          cargo test --locked --release -p zerorgb-cli --no-default-features --bins
       - name: build & stage zerorgb-headless deb & rpm
         run: |
           bash scripts/ci/build-headless-linux.sh "${{ inputs.version }}"
