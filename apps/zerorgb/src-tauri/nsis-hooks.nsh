@@ -1,4 +1,75 @@
+; Stops the app and the background service of this folder, so that their files can be replaced.
+!macro ZERORGB_STOP
+  ; The app first: an open window starts the service again.
+  !insertmacro CheckIfAppIsRunning "$INSTDIR\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
+
+  ${If} ${FileExists} "$INSTDIR\zerorgb.exe"
+    ; A clean stop restores the devices.
+    nsExec::ExecToStack /TIMEOUT=20000 '"$INSTDIR\zerorgb.exe" daemon-stop'
+    Pop $0 ; exit code
+    Pop $1 ; output
+
+    ; Windows does not let a running program be opened for writing: wait up to 10 s for its end.
+    StrCpy $1 0
+    ${Do}
+      ClearErrors
+      FileOpen $0 "$INSTDIR\zerorgb.exe" a
+      ${IfNot} ${Errors}
+        FileClose $0
+        ${ExitDo}
+      ${EndIf}
+      Sleep 500
+      IntOp $1 $1 + 1
+    ${LoopUntil} $1 >= 20
+
+    ; Still there: end the processes that run this very file, whoever started them. Other copies of
+    ; zerorgb.exe are not touched.
+    !insertmacro CheckIfAppIsRunning "$INSTDIR\zerorgb.exe" "${PRODUCTNAME}"
+  ${EndIf}
+  ClearErrors
+!macroend
+
+!macro NSIS_HOOK_PREINSTALL
+  !insertmacro ZERORGB_STOP
+
+  ; Background service, tray and CLI, built by scripts/build-daemon.mjs. Not in bundle.resources,
+  ; because tauri-build would then need it for every "cargo check" of the app.
+  File "/oname=zerorgb.exe" "${TAURIDIR}\..\..\..\target\desktop\zerorgb.exe"
+!macroend
+
+!macro NSIS_HOOK_PREUNINSTALL
+  !insertmacro ZERORGB_STOP
+  Delete "$INSTDIR\zerorgb.exe"
+
+  ; An update keeps the autostart settings.
+  ${If} $UpdateMode <> 1
+    ; Logon task of "Run as administrator" (system/admin/windows.rs). Fails when there is none.
+    nsExec::ExecToStack '"$SYSDIR\schtasks.exe" /Delete /TN ZeroRGB /F'
+    Pop $0
+    Pop $1
+
+    ; Autostart entry, for every signed-in user: HKCU is the administrator's when a standard user
+    ; uninstalls.
+    DeleteRegValue HKLM "Software\Microsoft\Windows\CurrentVersion\Run" "${PRODUCTNAME}"
+    StrCpy $0 0
+    ${Do}
+      EnumRegKey $1 HKU "" $0
+      ${If} $1 == ""
+        ${ExitDo}
+      ${EndIf}
+      DeleteRegValue HKU "$1\Software\Microsoft\Windows\CurrentVersion\Run" "${PRODUCTNAME}"
+      DeleteRegValue HKU "$1\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run" "${PRODUCTNAME}"
+      IntOp $0 $0 + 1
+    ${Loop}
+    ClearErrors
+  ${EndIf}
+!macroend
+
 !macro NSIS_HOOK_POSTINSTALL
+  ; The size in the list of installed apps does not include files added by hooks.
+  ${GetSize} "$INSTDIR" "/S=0K /G=0" $0 $1 $2
+  WriteRegDWORD SHCTX "${UNINSTKEY}" "EstimatedSize" $0
+
   ; Skip during silent (/S), passive (/P, used by tauri-plugin-updater), or update (/UPDATE) installs.
   ${If} ${Silent}
   ${OrIf} $PassiveMode = 1
