@@ -1,26 +1,14 @@
-//! Log directory lookup for the settings page, so users can find and send their logs.
+//! Log directory opener using daemon-reported `log_dir`.
+
+use tauri::State;
 
 use crate::error::{internal_key, Result};
+use crate::state::AppState;
 
-fn dir() -> Result<std::path::PathBuf> {
-    crate::system::log_dir().ok_or_else(|| {
-        internal_key(
-            "errors.settings.logDirUnavailable",
-            "cannot resolve the log directory",
-        )
-    })
-}
-
-/// Absolute path of the log directory (`%APPDATA%\zerorgb\logs`).
+/// Open the daemon's log directory in the system file manager (created first if missing).
 #[tauri::command]
-pub fn log_dir() -> Result<String> {
-    Ok(dir()?.display().to_string())
-}
-
-/// Open the log directory in the system file manager (created first if missing).
-#[tauri::command]
-pub fn open_log_dir() -> Result<()> {
-    let dir = dir()?;
+pub async fn open_log_dir(state: State<'_, AppState>) -> Result<()> {
+    let dir = state.daemon.paths().await?.log_dir;
     std::fs::create_dir_all(&dir).map_err(|e| {
         internal_key(
             "errors.settings.createDirFailed",

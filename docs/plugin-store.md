@@ -164,10 +164,11 @@ Official `tauri-plugin-updater` v2, endpoint
   (`npx tauri build --no-bundle`) do not need the key.
 * **Installed (NSIS) build**: Settings → About → "App updates": version, "Check now", automatic
   check on startup (default on), release notes, "Download" with progress, then "Install and
-  restart". Before the installer starts, the app runs its normal shutdown path
-  (`system::shutdown_services`: MQTT / HTTP / OpenRGB servers, then every driver's `shutdown()`), so
-  plugins restore their device state; the NSIS installer then restarts zerorgb. If starting the
-  installer fails the app restarts itself.
+  restart". Before the installer starts, the app stops the background service, so plugins
+  restore their device state. The NSIS installer replaces the files in place, without
+  administrator rights, and restarts the app, which starts the service again. If starting the
+  installer fails the app restarts itself. The background service deletes the downloaded installer
+  90 seconds after its next start.
 * **Linux packages**: update like the NSIS build. deb and rpm ask for the administrator password, the
   AppImage replaces its own file. The app then restarts itself. Any other copy counts as portable.
 * **Portable build** (Windows): detected by **no `uninstall.exe` next to the executable** (the NSIS installer

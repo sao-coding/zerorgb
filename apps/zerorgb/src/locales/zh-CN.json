@@ -27,6 +27,10 @@
     "devices": "设备",
     "noDevices": "尚未检测到设备"
   },
+  "daemon": {
+    "reconnecting": "后台服务已断开连接 — 正在重新连接…",
+    "starting": "后台服务正在启动…"
+  },
   "startup": {
     "failed": "核心服务启动失败"
   },
@@ -210,20 +214,7 @@
       "toastUpdates_one": "有 {{count}} 个插件更新可用",
       "toastUpdates_other": "有 {{count}} 个插件更新可用",
       "toastRecommended_one": "有 {{count}} 个已连接的设备可使用商店插件",
-      "toastRecommended_other": "有 {{count}} 个已连接的设备可使用商店插件",
-      "errors": {
-        "not_configured": "此版本尚未配置插件商店。",
-        "network": "无法连接到插件服务器。",
-        "signature": "插件索引的签名不正确，已被拒绝。",
-        "index": "插件索引无效。",
-        "package": "插件包被拒绝。",
-        "checksum": "下载内容与已签名的索引不符。",
-        "incompatible": "此插件与当前版本不兼容。",
-        "not_found": "未找到。",
-        "io": "无法写入插件文件。",
-        "runtime": "核心服务报告了错误。",
-        "internal": "内部错误。"
-      }
+      "toastRecommended_other": "有 {{count}} 个已连接的设备可使用商店插件"
     }
   },
   "settings": {
@@ -249,9 +240,11 @@
     "openConfigDir": "打开文件夹",
     "autoProfile": {
       "title": "自动切换",
-      "description": "根据前台程序自动切换配置文件，并在显示器关闭时自动关灯。",
-      "offOnDisplaySleep": "显示器关闭时关灯",
-      "offOnDisplaySleepHint": "显示器因空闲关闭时关闭所有灯效，屏幕亮起时自动恢复。",
+      "description": "根据前台程序自动切换配置文件，或在显示器关闭、系统锁定时自动关闭灯效与屏幕。",
+      "offOnDisplaySleep": "显示器关闭时关闭灯效与屏幕",
+      "offOnDisplaySleepHint": "显示器因空闲关闭时关闭所有灯效与屏幕，屏幕亮起时自动恢复。",
+      "offOnLock": "锁定时关闭灯效与屏幕",
+      "offOnLockHint": "会话锁定时关闭所有灯效与屏幕，解锁时自动恢复。",
       "rules": "程序规则",
       "noRules": "尚未设置任何规则。",
       "exePlaceholder": "例如 cs2.exe",
@@ -434,15 +427,6 @@
       "releasePage": "打开发布页面",
       "notConfigured": "此版本尚未配置更新功能。",
       "toastAvailable": "zerorgb {{version}} 可用（设置 → 常规 → 应用更新）",
-      "errors": {
-        "not_configured": "此版本尚未配置更新功能。",
-        "network": "无法连接到更新服务器。",
-        "updater": "无法启动更新程序。",
-        "portable": "便携版不会被原地替换。",
-        "no_update": "请先检查更新。",
-        "not_downloaded": "请先下载更新。",
-        "internal": "内部错误。"
-      },
       "autoDescription": "启动后在后台自动检查新版本。",
       "noNotes": "此版本未提供更新说明。",
       "skipVersion": "跳过此版本",
@@ -467,6 +451,12 @@
       "installingPawnio": "正在安装 PawnIO…",
       "pawnioInstalled": "PawnIO 安装完成，传感器检测将自动重试。",
       "pawnioInstalledReboot": "PawnIO 安装完成，需要重启电脑后传感器才会生效。"
+    },
+    "backgroundService": {
+      "title": "后台服务",
+      "description": "停止后台服务并还原所有灯效、风扇与屏幕状态。",
+      "quit": "退出后台服务",
+      "quitting": "正在停止…"
     },
     "groups": {
       "general": "常规",
@@ -1027,7 +1017,16 @@
     },
     "admin": {
       "uacCancelled": "已取消管理员提权。",
-      "relaunchFailed": "无法以管理员身份重启（{{detail}}）。"
+      "relaunchFailed": "无法以管理员身份重启（{{detail}}）。",
+      "unsupported": "仅支持在 Windows 上以管理员身份运行。"
+    },
+    "daemon": {
+      "notRunning": "后台服务未运行（{{detail}}）。",
+      "permissionDenied": "无权限连接到后台服务（{{detail}}）。",
+      "versionMismatch": "后台服务版本（{{server}}）与应用程序版本（{{app}}）不匹配。",
+      "startFailed": "无法启动后台服务（{{detail}}）。",
+      "connectionLost": "与后台服务的连接已断开（{{detail}}）。",
+      "starting": "后台服务仍在启动中（{{detail}}）。"
     },
     "autostart": {
       "requiresAdmin": "开启管理员开机启动前，请先以管理员身份重启。",
@@ -1075,10 +1074,12 @@
       "readColorsFailed": "读取灯区颜色失败（{{detail}}）。"
     },
     "mqtt": {
-      "invalidConfig": "MQTT 配置无效（{{detail}}）。"
+      "invalidConfig": "MQTT 配置无效（{{detail}}）。",
+      "connectionFailed": "MQTT 连接失败（{{detail}}）。"
     },
     "http": {
-      "invalidConfig": "HTTP API 配置无效（{{detail}}）。"
+      "invalidConfig": "HTTP API 配置无效（{{detail}}）。",
+      "cannotDisableOverHttp": "无法通过 HTTP 禁用 HTTP API。"
     },
     "openrgb": {
       "invalidConfig": "OpenRGB 服务器配置无效（{{detail}}）。"
@@ -1094,6 +1095,83 @@
       "engineDownloadFailed": "下载 HTML 渲染引擎失败。",
       "engineVerifyFailed": "HTML 渲染引擎数字签名校验失败。",
       "engineInstallFailed": "安装 HTML 渲染引擎失败。"
+    },
+    "media": {
+      "missing": "找不到媒体文件（{{detail}}）。",
+      "unsupported": "不支持此文件格式，请使用 PNG、JPEG 或 GIF。",
+      "tooLarge": "文件过大，无法预览。",
+      "notFile": "媒体路径不是文件。",
+      "io": "读取媒体文件失败（{{detail}}）。"
+    },
+    "store": {
+      "not_configured": "此版本尚未配置插件商店。",
+      "network": "无法连接到插件服务器（{{detail}}）。",
+      "signature": "插件索引的签名不正确，已被拒绝（{{detail}}）。",
+      "index": "插件索引无效（{{detail}}）。",
+      "package": "插件包被拒绝（{{detail}}）。",
+      "checksum": "下载内容与已签名的索引不符（{{detail}}）。",
+      "incompatible": "此插件与当前版本不兼容（{{detail}}）。",
+      "not_found": "未找到（{{detail}}）。",
+      "io": "无法写入插件文件（{{detail}}）。"
+    },
+    "rpc": {
+      "unknownMethod": "未知的 RPC 方法（{{method}}）。",
+      "invalidParams": "RPC 参数无效（{{detail}}）。"
+    },
+    "appUpdate": {
+      "not_configured": "此版本尚未配置更新功能。",
+      "network": "无法连接到更新服务器。",
+      "updater": "无法启动更新程序。",
+      "portable": "便携版不会被原地替换。",
+      "no_update": "请先检查更新。",
+      "not_downloaded": "请先下载更新。",
+      "internal": "内部错误。"
+    }
+  },
+  "toast": {
+    "copyDetail": "复制技术详情",
+    "copied": "已复制"
+  },
+  "alerts": {
+    "smbus": {
+      "adminRequired": "通过 PawnIO 控制内存 RGB 需要管理员权限。",
+      "udevRequired": "内存 RGB 控制需要访问 /dev/i2c-* 的权限；请安装 ZeroRGB udev 规则。"
+    },
+    "device": {
+      "inUseWindows": "{{plugin}} 无法打开设备，可能正被其他程序占用。请关闭 L-Connect 等厂商软件后重试。",
+      "inUseLinux": "{{plugin}} 无法打开设备，正被其他程序使用。请关闭该程序后重试。",
+      "noAccessLinux": "{{plugin}} 因权限不足无法打开设备。请安装 ZeroRGB udev 规则后重新插拔设备。",
+      "companionOpenFailed": "{{device}}：无法打开新连接的组件，将保留原有配置。",
+      "reinitAfterCompanionFailed": "{{device}}：组件变更后重新初始化失败。",
+      "reinitAfterSettingsFailed": "{{device}}：设置变更后重新初始化失败。"
+    },
+    "display": {
+      "brightnessFailed": "{{device}} 屏幕 {{display}}：设置亮度失败。",
+      "hardwareLayersFallback": "{{device}} 屏幕 {{display}}：硬件图层失败，已回退至全帧 JPEG 输出。",
+      "frameFailed": "{{device}} 屏幕 {{display}}：发送显示帧失败。",
+      "overlayFallback": "{{device}} 屏幕 {{display}}：叠加层渲染失败，已回退至全帧 JPEG 输出。",
+      "hardwareBackgroundFallback": "{{device}} 屏幕 {{display}}：硬件背景准备失败，已回退至全帧 JPEG 输出。",
+      "h264TranscodeFallback": "{{device}} 屏幕 {{display}}：H.264 背景转码失败，已回退至全帧 JPEG 输出。",
+      "animationTooLarge": "{{device}} 屏幕 {{display}}：动画超出缓存限制（{{limitMb}} MB / {{maxFrames}} 帧），仅显示首帧。",
+      "renderFailed": "{{device}} 屏幕 {{display}}：屏幕渲染失败。"
+    },
+    "lighting": {
+      "hardwareEffectRejected": "{{device}} 灯区 {{zone}}：设备未接受该硬件灯效，已关闭灯区。",
+      "hardwareModeFailedOff": "{{device}} 灯区 {{zone}}：硬件模式失败，已关闭灯区。",
+      "hardwareModeFallback": "{{device}} 灯区 {{zone}}：硬件模式失败，已改用软件渲染。",
+      "flushFailed": "{{device}}：应用灯光失败。"
+    },
+    "fan": {
+      "fallback": "{{device}} 风扇 {{channel}}：传感器不可用，已切换为后备转速。",
+      "recovered": "{{device}} 风扇 {{channel}}：传感器已恢复。"
+    },
+    "mqtt": {
+      "brokerPortInUse": "端口 {{port}} 已被其他程序（如 Mosquitto 等 MQTT Broker）占用。请更换端口或停止该程序。",
+      "brokerPermissionDenied": "无权在端口 {{port}} 上监听。请尝试大于 1024 的端口。",
+      "brokerListenFailed": "无法在 {{addr}} 上监听。",
+      "brokerCrashed": "内置 MQTT Broker 意外停止。",
+      "brokerStartTimeout": "内置 MQTT Broker 启动超时。",
+      "brokerStopped": "内置 MQTT Broker 意外停止，正在重启。"
     }
   },
   "onboarding": {

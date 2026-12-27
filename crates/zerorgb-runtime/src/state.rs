@@ -497,6 +497,32 @@ impl StateStore {
         affected
     }
 
+    /// Remove the lighting override for a single `(device, zone)`.
+    pub fn clear_zone_override(&mut self, device: &DeviceId, zone: &str) -> Vec<DeviceId> {
+        if self
+            .light_overrides
+            .remove(&(device.clone(), zone.to_owned()))
+            .is_some()
+        {
+            vec![device.clone()]
+        } else {
+            vec![]
+        }
+    }
+
+    /// Remove the display override for a single `(device, display)`.
+    pub fn clear_display_override(&mut self, device: &DeviceId, display: &str) -> Vec<DeviceId> {
+        if self
+            .display_overrides
+            .remove(&(device.clone(), display.to_owned()))
+            .is_some()
+        {
+            vec![device.clone()]
+        } else {
+            vec![]
+        }
+    }
+
     /// Drop expired overrides; returns affected devices.
     pub fn expire(&mut self, now: Instant) -> Vec<DeviceId> {
         let mut affected = Vec::new();

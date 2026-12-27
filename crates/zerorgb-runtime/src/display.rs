@@ -199,6 +199,12 @@ enum EngineCmd {
     Stop,
 }
 
+pub(crate) struct DisplayPaths {
+    pub h264_cache: PathBuf,
+    pub widgets: Option<PathBuf>,
+    pub dump_frames: Option<PathBuf>,
+}
+
 pub(crate) struct DisplayEngine {
     tx: Sender<EngineCmd>,
     slots: HashMap<String, Arc<FrameSlot>>,
@@ -215,7 +221,7 @@ impl DisplayEngine {
         notify: Sender<WorkerCmd>,
         events: broadcast::Sender<Event>,
         sensors: Arc<SensorHub>,
-        h264_cache_dir: PathBuf,
+        paths: DisplayPaths,
     ) -> Option<Self> {
         let slots: HashMap<String, Arc<FrameSlot>> = displays
             .iter()
@@ -229,6 +235,7 @@ impl DisplayEngine {
         let thread_slots = slots.clone();
         let thread_layer_slots = layer_slots.clone();
         let infos = displays.to_vec();
+        let dump_dir = dump_dir_for(paths.dump_frames.as_deref());
         let join = std::thread::Builder::new()
             .name(format!("zerorgb-disp-{device}"))
             .spawn(move || {
@@ -240,7 +247,9 @@ impl DisplayEngine {
                     notify,
                     events,
                     sensors,
-                    h264_cache_dir,
+                    h264_cache_dir: paths.h264_cache,
+                    widgets_dir: paths.widgets,
+                    dump_dir,
                     plays: HashMap::new(),
                     gauges: HashMap::new(),
                     html_frames: HashMap::new(),
@@ -485,6 +494,8 @@ struct Runner {
     events: broadcast::Sender<Event>,
     sensors: Arc<SensorHub>,
     h264_cache_dir: PathBuf,
+    widgets_dir: Option<PathBuf>,
+    dump_dir: Option<PathBuf>,
     plays: HashMap<String, Play>,
     /// Gauge renderers (with their frame caches) by configuration, shared between displays.
     gauges: HashMap<String, Renderer>,
@@ -544,16 +555,39 @@ impl Runner {
         }
     }
 
-    fn alert(&self, screen: &str, message: String) {
+    fn alert(&self, screen: &str, key: &str, message: impl Into<String>, error: Option<&str>) {
+        let message = message.into();
         tracing::warn!("{}: display {screen}: {message}", self.device);
-        let _ = self.events.send(Event::Alert {
-            level: AlertLevel::Warning,
-            message: format!("{} display {screen}: {message}", self.device),
-        });
+        let device = self.device.to_string();
+        let mut ev = Event::alert_with_key(
+            AlertLevel::Warning,
+            key,
+            format!("{device} display {screen}: {message}"),
+        )
+        .with_params([("device", device.as_str()), ("display", screen)]);
+        if let Some(error) = error {
+            ev = ev.with_param("error", error);
+        }
+        let _ = self.events.send(ev);
+    }
+
+    fn alert_render_failed(&self, screen: &str, error: &impl std::fmt::Display) {
+        let err_s = error.to_string();
+        self.alert(
+            screen,
+            "alerts.display.renderFailed",
+            &err_s,
+            Some(err_s.as_str()),
+        );
     }
 
     fn publish(&self, display: &str, frame: &Arc<EncodedImage>) {
-        dump_frame(&self.device.to_string(), display, frame);
+        dump_frame_in(
+            self.dump_dir.as_deref(),
+            &self.device.to_string(),
+            display,
+            frame,
+        );
         if let Some(slot) = self.slots.get(display) {
             *slot.frame.lock() = Some(Arc::clone(frame));
             let _ = self.notify.send(WorkerCmd::DisplayReady);
@@ -753,9 +787,12 @@ impl Runner {
                     self.publish_overlay(display, &png);
                 }
                 Err(e) => {
+                    let err_s = e.to_string();
                     self.alert(
                         display,
-                        format!("overlay render failed ({e}), falling back to full-frame JPEG"),
+                        "alerts.display.overlayFallback",
+                        format!("overlay render failed ({err_s}), falling back to full-frame JPEG"),
+                        Some(err_s.as_str()),
                     );
                     if let Some(slot) = self.layer_slots.get(display) {
                         slot.clear();
@@ -777,7 +814,7 @@ impl Runner {
                 let first = !live.failing;
                 live.failing = true;
                 if first {
-                    self.alert(display, e.to_string());
+                    self.alert_render_failed(display, &e);
                 }
             }
         }
@@ -814,7 +851,7 @@ impl Runner {
             Ok(Some(design)) => spec.mode = design,
             Ok(None) => {}
             Err(e) => {
-                self.alert(display, e.to_string());
+                self.alert_render_failed(display, &e);
                 self.plays.remove(display);
                 self.plays.shrink_to_fit();
                 self.drop_unused_gauges();
@@ -832,7 +869,7 @@ impl Runner {
             let params = match CanvasParams::new(*background_color, layers.clone()) {
                 Ok(p) => p.with_background(background.as_deref()),
                 Err(e) => {
-                    self.alert(display, e.to_string());
+                    self.alert_render_failed(display, &e);
                     self.plays.remove(display);
                     self.plays.shrink_to_fit();
                     self.drop_unused_gauges();
@@ -890,9 +927,12 @@ impl Runner {
                         }
                         Err(RenderError::Cancelled) => return Err(RenderError::Cancelled),
                         Err(e) => {
+                            let err_s = e.to_string();
                             self.alert(
                                 display,
-                                format!("hardware background failed ({e}), falling back to full-frame JPEG"),
+                                "alerts.display.hardwareBackgroundFallback",
+                                format!("hardware background failed ({err_s}), falling back to full-frame JPEG"),
+                                Some(err_s.as_str()),
                             );
                             spec.hardware_layers = false;
                         }
@@ -921,6 +961,7 @@ impl Runner {
             slot.clear();
         }
         let cancel = || !rx.is_empty();
+        let mut animation_warning = None;
         let rendered = match &spec.mode {
             DisplayMode::Off => zerorgb_display::render_solid(&info, Rgb::BLACK).map(single),
             DisplayMode::Color { color } => {
@@ -938,12 +979,29 @@ impl Runner {
                 &cancel,
             )
             .map(|m| {
-                if let Some(w) = &m.warning {
-                    self.alert(display, w.clone());
-                }
+                animation_warning = m.warning;
                 m.frames
             }),
         };
+        if let Some(w) = animation_warning {
+            let device = self.device.to_string();
+            let screen = display;
+            let msg = &w.message;
+            tracing::warn!("{device}: display {screen}: {msg}");
+            let _ = self.events.send(
+                Event::alert_with_key(
+                    AlertLevel::Warning,
+                    "alerts.display.animationTooLarge",
+                    format!("{device} display {screen}: {msg}"),
+                )
+                .with_params([
+                    ("device", device.as_str()),
+                    ("display", screen),
+                    ("limitMb", &w.limit_mb.to_string()),
+                    ("maxFrames", &w.max_frames.to_string()),
+                ]),
+            );
+        }
         match rendered {
             Ok(frames) => {
                 let keepalive = info
@@ -966,7 +1024,7 @@ impl Runner {
             }
             Err(RenderError::Cancelled) => Err(RenderError::Cancelled),
             Err(e) => {
-                self.alert(display, e.to_string());
+                self.alert_render_failed(display, &e);
                 Ok(())
             }
         }
@@ -1015,7 +1073,9 @@ impl Runner {
                     Err(e) => {
                         self.alert(
                             display,
+                            "alerts.display.h264TranscodeFallback",
                             format!("H.264 background transcode failed ({e}), falling back to full-frame JPEG"),
+                            Some(e.as_str()),
                         );
                         Ok(None)
                     }
@@ -1058,7 +1118,7 @@ impl Runner {
                     self.gauges.insert(renderer.clone(), r);
                 }
                 Err(e) => {
-                    self.alert(display, e.to_string());
+                    self.alert_render_failed(display, &e);
                     self.plays.remove(display);
                     self.plays.shrink_to_fit();
                     self.drop_unused_gauges();
@@ -1084,7 +1144,7 @@ impl Runner {
                         }
                         _ => serde_json::Map::new(),
                     };
-                    let pkg = load_widget_pkg(&theme).ok()?;
+                    let pkg = load_widget_pkg_in(self.widgets_dir.as_deref(), &theme).ok()?;
                     let merged = pkg.manifest.merged_params(&layer_params);
                     let animations_enabled = merged
                         .get("__animations")
@@ -1242,11 +1302,31 @@ pub fn preview_live_jpeg(
     rotation: u16,
     max_edge: u32,
 ) -> Result<Option<Vec<u8>>, RenderError> {
+    preview_live_jpeg_in(
+        sensors,
+        info,
+        mode,
+        rotation,
+        max_edge,
+        default_widgets_dir().as_deref(),
+    )
+}
+
+/// Like [`preview_live_jpeg`], loading installed widgets from `widgets_dir`.
+pub fn preview_live_jpeg_in(
+    sensors: &SensorHub,
+    info: &DisplayInfo,
+    mode: &DisplayMode,
+    rotation: u16,
+    max_edge: u32,
+    widgets_dir: Option<&Path>,
+) -> Result<Option<Vec<u8>>, RenderError> {
     preview_live_encoded(
         sensors,
         info,
         mode,
         rotation,
+        widgets_dir,
         |params, key, overlays, bg| {
             zerorgb_display::preview_canvas_jpeg_with_bg(
                 info, params, rotation, key, max_edge, overlays, bg,
@@ -1264,11 +1344,31 @@ pub fn preview_live_png(
     rotation: u16,
     max_edge: Option<u32>,
 ) -> Result<Option<Vec<u8>>, RenderError> {
+    preview_live_png_in(
+        sensors,
+        info,
+        mode,
+        rotation,
+        max_edge,
+        default_widgets_dir().as_deref(),
+    )
+}
+
+/// Like [`preview_live_png`], loading installed widgets from `widgets_dir`.
+pub fn preview_live_png_in(
+    sensors: &SensorHub,
+    info: &DisplayInfo,
+    mode: &DisplayMode,
+    rotation: u16,
+    max_edge: Option<u32>,
+    widgets_dir: Option<&Path>,
+) -> Result<Option<Vec<u8>>, RenderError> {
     preview_live_encoded(
         sensors,
         info,
         mode,
         rotation,
+        widgets_dir,
         |params, key, overlays, bg| {
             zerorgb_display::preview_canvas_png(info, params, rotation, key, max_edge, overlays, bg)
         },
@@ -1280,6 +1380,7 @@ fn preview_live_encoded(
     info: &DisplayInfo,
     mode: &DisplayMode,
     rotation: u16,
+    widgets_dir: Option<&Path>,
     encode_fn: impl FnOnce(
         &CanvasParams,
         &CanvasKey,
@@ -1323,7 +1424,7 @@ fn preview_live_encoded(
                 params.needs_second().then_some(sec),
                 params.needs_date().then_some(date),
             );
-            let overlays = html_overlays(layers, |screen, p| {
+            let overlays = html_overlays_in(widgets_dir, layers, |screen, p| {
                 build_html_context_from_snapshot(&snapshot, None, screen, p, now).0
             });
             let video_bg = params
@@ -1345,6 +1446,15 @@ pub fn html_overlays(
     layers: &[zerorgb_core::display::CanvasLayer],
     ctx: impl Fn(ScreenCtx, serde_json::Map<String, serde_json::Value>) -> TemplateContext,
 ) -> Vec<(usize, zerorgb_html::RgbaImage)> {
+    html_overlays_in(default_widgets_dir().as_deref(), layers, ctx)
+}
+
+/// Like [`html_overlays`], loading installed widgets from `widgets_dir`.
+pub fn html_overlays_in(
+    widgets_dir: Option<&Path>,
+    layers: &[zerorgb_core::display::CanvasLayer],
+    ctx: impl Fn(ScreenCtx, serde_json::Map<String, serde_json::Value>) -> TemplateContext,
+) -> Vec<(usize, zerorgb_html::RgbaImage)> {
     let sidecar = html_sidecar();
     if !sidecar.is_available() {
         return Vec::new();
@@ -1358,7 +1468,7 @@ pub fn html_overlays(
             else {
                 return None;
             };
-            let pkg = load_widget_pkg(widget).ok()?;
+            let pkg = load_widget_pkg_in(widgets_dir, widget).ok()?;
             let merged = pkg.manifest.merged_params(params);
             let screen = ScreenCtx {
                 width: (l.w.round() as u32).clamp(1, 4096),
@@ -1374,28 +1484,22 @@ pub fn html_overlays(
         .collect()
 }
 
-/// Debug aid: when `ZERORGB_DUMP_FRAMES` names a directory (or `<config>/zerorgb/dump-frames` exists), the latest frame handed to each
-/// display is written there as `<display>.jpg` (JPEG) or `<display>.raw` (anything else).
-/// True when frame dumping / delivery statistics were requested (see [`dump_frame`]).
-pub(crate) fn diagnostics_enabled() -> bool {
-    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| dump_dir().is_some())
-}
-
-fn dump_dir() -> Option<PathBuf> {
+/// Debug aid: when `ZERORGB_DUMP_FRAMES` names a directory (or `configured` exists), the latest
+/// frame handed to each display is written there as `<display>.jpg` (JPEG) or `<display>.raw`.
+pub(crate) fn dump_dir_for(configured: Option<&Path>) -> Option<PathBuf> {
     if let Some(dir) = std::env::var_os("ZERORGB_DUMP_FRAMES") {
         return Some(PathBuf::from(dir));
     }
-    let marker = directories::BaseDirs::new()?
-        .config_dir()
-        .join("zerorgb")
-        .join("dump-frames");
-    marker.is_dir().then_some(marker)
+    configured.filter(|p| p.is_dir()).map(Path::to_path_buf)
 }
 
-fn dump_frame(device: &str, display: &str, frame: &EncodedImage) {
-    static DIR: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
-    let Some(dir) = DIR.get_or_init(dump_dir) else {
+/// True when frame dumping / delivery statistics were requested (see [`dump_frame_in`]).
+pub(crate) fn diagnostics_enabled_in(configured: Option<&Path>) -> bool {
+    dump_dir_for(configured).is_some()
+}
+
+fn dump_frame_in(dir: Option<&Path>, device: &str, display: &str, frame: &EncodedImage) {
+    let Some(dir) = dir else {
         return;
     };
     let name: String = format!("{}__{display}", device.split('/').next().unwrap_or(device))
@@ -1419,18 +1523,23 @@ fn dump_frame(device: &str, display: &str, frame: &EncodedImage) {
 
 /// Where installed and user-made HTML widgets live (`%APPDATA%\zerorgb\widgets`).
 pub fn default_widgets_dir() -> Option<PathBuf> {
-    directories::BaseDirs::new().map(|d| d.config_dir().join("zerorgb").join("widgets"))
+    Some(zerorgb_core::AppPaths::default_for_user().widgets_dir)
 }
 
-/// An installed widget package, or a built-in example with that id.
-pub fn load_widget_pkg(id: &str) -> Result<WidgetPackage, String> {
-    if let Some(dir) = default_widgets_dir() {
+/// An installed widget package from `widgets_dir`, or a built-in example with that id.
+pub fn load_widget_pkg_in(widgets_dir: Option<&Path>, id: &str) -> Result<WidgetPackage, String> {
+    if let Some(dir) = widgets_dir {
         let widget_dir = dir.join(id);
         if widget_dir.join("widget.html").is_file() {
             return load_widget(&widget_dir).map_err(|e| e.to_string());
         }
     }
     load_example_widget(id).ok_or_else(|| format!("html widget not found: {id}"))
+}
+
+/// An installed widget package, or a built-in example with that id.
+pub fn load_widget_pkg(id: &str) -> Result<WidgetPackage, String> {
+    load_widget_pkg_in(default_widgets_dir().as_deref(), id)
 }
 
 pub fn build_html_context(
@@ -1610,6 +1719,8 @@ mod tests {
             events,
             sensors,
             h264_cache_dir: std::env::temp_dir(),
+            widgets_dir: None,
+            dump_dir: None,
             plays: HashMap::new(),
             gauges: HashMap::new(),
             html_frames: HashMap::new(),

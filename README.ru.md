@@ -21,8 +21,8 @@
 | Файл | Назначение |
 |---|---|
 | `zerorgb-*-setup.exe` | Установщик |
-| `zerorgb-*-windows-x64-portable.zip` | `zerorgb-app.exe` (GUI) + `zerorgb.exe` (CLI) |
-| `zerorgb-*-windows-x64-cli.zip` | Только CLI |
+| `zerorgb-*-windows-x64-portable.zip` | `zerorgb-app.exe` (GUI) + `zerorgb.exe` (фоновая служба, трей и CLI) |
+| `zerorgb-*-windows-x64-cli.zip` | Только `zerorgb.exe` |
 
 Права администратора и драйверы не требуются — за исключением RGB-подсветки ОЗУ, температуры ЦП и оборотов вентиляторов материнской платы, которым нужны PawnIO и запуск от имени администратора. Подробнее см. [docs/pawnio-and-ram.md](docs/pawnio-and-ram.md). О создании пользовательских экранов, HTML-виджетах и публикации макетов читайте в [docs/widgets.md](docs/widgets.md) ([繁體中文](docs/widgets.zh-TW.md)) и [docs/widgets-contributing.md](docs/widgets-contributing.md).
 

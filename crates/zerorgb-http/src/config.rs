@@ -142,6 +142,11 @@ pub trait ProfileProvider: Send + Sync {
     fn apply(&self, id: &str) -> Result<(), zerorgb_api::ApiError>;
 }
 
+/// Server-managed asset operations, implemented by the host service.
+pub trait AssetProvider: Send + Sync {
+    fn delete_asset(&self, id: &str) -> Result<(), zerorgb_api::ApiError>;
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProfileMeta {
     pub id: String,

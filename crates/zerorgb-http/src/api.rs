@@ -4,7 +4,7 @@ use axum::extract::{Path, Request, State};
 use axum::http::{header, Method, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post, put, MethodRouter};
+use axum::routing::{delete, get, post, put, MethodRouter};
 use axum::{Json, Router};
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
@@ -21,7 +21,7 @@ use zerorgb_core::display::DisplayState;
 use zerorgb_core::fan::FanPolicy;
 use zerorgb_core::lighting::LightingMode;
 
-use crate::config::{ProfileProvider, ServerInfo, SharedToken, API_VERSION};
+use crate::config::{AssetProvider, ProfileProvider, ServerInfo, SharedToken, API_VERSION};
 use crate::error::HttpError;
 use crate::validate::check_command;
 
@@ -31,6 +31,7 @@ pub const MAX_BODY: usize = 1024 * 1024;
 pub(crate) struct Ctx {
     pub cp: Arc<dyn ControlPlane>,
     pub profiles: Option<Arc<dyn ProfileProvider>>,
+    pub assets: Option<Arc<dyn AssetProvider>>,
     pub token: SharedToken,
     pub info: ServerInfo,
     pub allowed_origins: Vec<String>,
@@ -184,6 +185,14 @@ pub(crate) fn routes() -> Vec<Route> {
             post(profile_apply),
         ),
         r(
+            "delete",
+            "/v1/assets/{*id}",
+            "Delete a server-managed asset",
+            None,
+            Some("Empty"),
+            delete(delete_asset),
+        ),
+        r(
             "get",
             "/v1/events",
             "WebSocket: device list, then events",
@@ -202,9 +211,22 @@ pub fn build_router(
     allowed_origins: Vec<String>,
     shutdown: watch::Receiver<bool>,
 ) -> Router {
+    build_router_with_assets(cp, profiles, None, token, info, allowed_origins, shutdown)
+}
+
+pub fn build_router_with_assets(
+    cp: Arc<dyn ControlPlane>,
+    profiles: Option<Arc<dyn ProfileProvider>>,
+    assets: Option<Arc<dyn AssetProvider>>,
+    token: SharedToken,
+    info: ServerInfo,
+    allowed_origins: Vec<String>,
+    shutdown: watch::Receiver<bool>,
+) -> Router {
     let ctx = Arc::new(Ctx {
         cp,
         profiles,
+        assets,
         token,
         info,
         allowed_origins: allowed_origins.clone(),
@@ -213,7 +235,11 @@ pub fn build_router(
     });
     let mut router = Router::new();
     for route in routes() {
-        let path = route.path.replace('{', ":").replace('}', "");
+        let path = route
+            .path
+            .replace("{*", "*")
+            .replace('{', ":")
+            .replace('}', "");
         router = router.route(&path, route.handler);
     }
     let mut router = router
@@ -229,7 +255,7 @@ pub fn build_router(
         router = router.layer(
             CorsLayer::new()
                 .allow_origin(AllowOrigin::list(origins))
-                .allow_methods([Method::GET, Method::POST, Method::PUT])
+                .allow_methods([Method::GET, Method::POST, Method::PUT, Method::DELETE])
                 .allow_headers([header::AUTHORIZATION, header::CONTENT_TYPE]),
         );
     }
@@ -496,6 +522,24 @@ async fn profiles(State(ctx): State<S>) -> R<Json<Value>> {
 async fn profile_apply(State(ctx): State<S>, Path(id): Path<String>) -> R<Json<Value>> {
     let p = ctx.profiles.clone().ok_or_else(no_profiles)?;
     tokio::task::spawn_blocking(move || p.apply(&id))
+        .await
+        .map_err(|e| {
+            HttpError::new(StatusCode::INTERNAL_SERVER_ERROR, "internal", e.to_string())
+        })??;
+    Ok(empty())
+}
+
+fn no_assets() -> HttpError {
+    HttpError::new(
+        StatusCode::NOT_IMPLEMENTED,
+        "not_implemented",
+        "this host has no asset support",
+    )
+}
+
+async fn delete_asset(State(ctx): State<S>, Path(id): Path<String>) -> R<Json<Value>> {
+    let assets = ctx.assets.clone().ok_or_else(no_assets)?;
+    tokio::task::spawn_blocking(move || assets.delete_asset(&id))
         .await
         .map_err(|e| {
             HttpError::new(StatusCode::INTERNAL_SERVER_ERROR, "internal", e.to_string())

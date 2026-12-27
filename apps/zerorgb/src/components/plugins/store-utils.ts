@@ -1,6 +1,5 @@
 import type { TFunction } from "i18next";
 import type { StoreCompat, StoreEntry } from "@/types/api";
-import { errorMessage, storeErrorKind } from "@/lib/api";
 
 /** Pick `map[lang]`, then the base language, then English, then `fallback`. */
 export function localized(map: Record<string, string> | undefined, lang: string, fallback: string): string {
@@ -25,14 +24,6 @@ export function formatBytes(n: number): string {
 }
 
 export const hex4 = (n: number) => n.toString(16).padStart(4, "0");
-
-/** Translated text of a store command error (kind first, English detail appended). */
-export function storeErrorText(t: TFunction, e: unknown): string {
-  const kind = storeErrorKind(e);
-  const detail = errorMessage(e);
-  const known = t(`plugins.store.errors.${kind}`, { defaultValue: "" });
-  return known ? `${known} (${detail})` : detail;
-}
 
 export function compatText(t: TFunction, c: StoreCompat): string | null {
   switch (c.state) {

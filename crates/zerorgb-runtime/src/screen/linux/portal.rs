@@ -33,6 +33,17 @@ const CLOSED: &str = "closed by the desktop";
 pub struct Portal {
     failures: u8,
     lock_screen: LockScreen,
+    tokens_path: Option<PathBuf>,
+}
+
+impl Portal {
+    pub fn new(tokens_path: Option<PathBuf>) -> Self {
+        Self {
+            failures: 0,
+            lock_screen: LockScreen::default(),
+            tokens_path,
+        }
+    }
 }
 
 struct Granted {
@@ -92,8 +103,8 @@ impl Portal {
 
     /// Asks for permission, or reuses the one stored for `key`.
     fn open(&mut self, key: &str, stop: &mut Stop) -> Result<Granted, Ended> {
-        let mut tokens = Tokens::load();
-        let token = tokens.0.get(key).cloned();
+        let mut tokens = Tokens::load(self.tokens_path.as_deref());
+        let token = tokens.map.get(key).cloned();
         let failed = |e: ashpd::Error| Ended::Lost(e.to_string());
 
         let (portal, session) = stop
@@ -245,24 +256,33 @@ impl LockScreen {
 }
 
 /// Restore tokens by monitor choice (empty = default), in `screencast.json`.
-struct Tokens(BTreeMap<String, String>);
+struct Tokens {
+    path: PathBuf,
+    map: BTreeMap<String, String>,
+}
 
 impl Tokens {
-    fn path() -> Option<PathBuf> {
-        let dirs = directories::BaseDirs::new()?;
-        Some(dirs.config_dir().join("zerorgb").join("screencast.json"))
+    fn path(configured: Option<&std::path::Path>) -> PathBuf {
+        configured.map_or_else(
+            || zerorgb_core::AppPaths::default_for_user().screencast_tokens_file(),
+            std::path::Path::to_path_buf,
+        )
     }
 
-    fn load() -> Self {
-        let read = || serde_json::from_slice(&std::fs::read(Self::path()?).ok()?).ok();
-        Self(read().unwrap_or_default())
+    fn load(configured: Option<&std::path::Path>) -> Self {
+        let path = Self::path(configured);
+        let map = std::fs::read(&path)
+            .ok()
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .unwrap_or_default();
+        Self { path, map }
     }
 
     /// A token works once; every start returns the next one.
     fn set(&mut self, key: &str, token: Option<&str>) {
         match token {
-            Some(t) => self.0.insert(key.to_owned(), t.to_owned()),
-            None => self.0.remove(key),
+            Some(t) => self.map.insert(key.to_owned(), t.to_owned()),
+            None => self.map.remove(key),
         };
         if let Err(e) = self.save() {
             tracing::warn!("screen: cannot store the screen sharing permission: {e}");
@@ -270,11 +290,10 @@ impl Tokens {
     }
 
     fn save(&self) -> std::io::Result<()> {
-        let path = Self::path().ok_or(std::io::ErrorKind::NotFound)?;
-        if let Some(dir) = path.parent() {
+        if let Some(dir) = self.path.parent() {
             std::fs::create_dir_all(dir)?;
         }
-        std::fs::write(path, serde_json::to_vec_pretty(&self.0)?)
+        std::fs::write(&self.path, serde_json::to_vec_pretty(&self.map)?)
     }
 }
 

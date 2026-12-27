@@ -4,7 +4,7 @@ use crate::error::{HtmlError, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
-use std::io::{Read, Write};
+use std::io::{Cursor, Read, Seek, Write};
 use std::path::{Component, Path, PathBuf};
 use zip::write::SimpleFileOptions;
 use zip::{ZipArchive, ZipWriter};
@@ -294,11 +294,23 @@ fn check_zip_entry_allowed(rel: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Imports a `.zip` widget package into `widgets_root/<id>/`, returning the loaded `WidgetManifest`.
+/// Imports a `.zip` widget package from `zip_path` into `widgets_root/<id>/`, returning the loaded `WidgetManifest`.
 pub fn import_widget_zip(zip_path: &Path, widgets_root: &Path) -> Result<WidgetManifest> {
     let file = fs::File::open(zip_path)?;
+    import_widget_zip_reader(file, widgets_root)
+}
+
+/// Imports a `.zip` widget package from in-memory bytes into `widgets_root/<id>/`.
+pub fn import_widget_zip_bytes(zip_bytes: &[u8], widgets_root: &Path) -> Result<WidgetManifest> {
+    import_widget_zip_reader(Cursor::new(zip_bytes), widgets_root)
+}
+
+fn import_widget_zip_reader<R: Read + Seek>(
+    reader: R,
+    widgets_root: &Path,
+) -> Result<WidgetManifest> {
     let mut archive =
-        ZipArchive::new(file).map_err(|e| HtmlError::InvalidZip(format!("bad zip: {e}")))?;
+        ZipArchive::new(reader).map_err(|e| HtmlError::InvalidZip(format!("bad zip: {e}")))?;
 
     if archive.len() > MAX_ZIP_ENTRIES {
         return Err(HtmlError::InvalidZip(format!(
@@ -415,10 +427,21 @@ pub fn import_widget_zip(zip_path: &Path, widgets_root: &Path) -> Result<WidgetM
 
 /// Exports `widget_dir` to a `.zip` file at `zip_path`.
 pub fn export_widget_zip(widget_dir: &Path, zip_path: &Path) -> Result<()> {
+    let file = fs::File::create(zip_path)?;
+    export_widget_zip_writer(widget_dir, file)
+}
+
+/// Exports `widget_dir` as in-memory `.zip` bytes.
+pub fn export_widget_zip_bytes(widget_dir: &Path) -> Result<Vec<u8>> {
+    let mut cursor = Cursor::new(Vec::new());
+    export_widget_zip_writer(widget_dir, &mut cursor)?;
+    Ok(cursor.into_inner())
+}
+
+fn export_widget_zip_writer<W: Write + Seek>(widget_dir: &Path, out: W) -> Result<()> {
     let pkg = load_widget(widget_dir)?;
     let _ = pkg;
-    let file = fs::File::create(zip_path)?;
-    let mut writer = ZipWriter::new(file);
+    let mut writer = ZipWriter::new(out);
     let options = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
 
     add_dir_to_zip(widget_dir, widget_dir, &mut writer, options)?;
@@ -433,9 +456,23 @@ pub fn export_widget_package(pkg: &WidgetPackage, zip_path: &Path) -> Result<()>
     if let Some(dir) = pkg.dir.as_deref().filter(|d| d.is_dir()) {
         return export_widget_zip(dir, zip_path);
     }
-    validate_widget_id(&pkg.manifest.id)?;
     let file = fs::File::create(zip_path)?;
-    let mut writer = ZipWriter::new(file);
+    export_widget_package_writer(pkg, file)
+}
+
+/// Exports any [`WidgetPackage`] (on disk or built-in in-memory) as in-memory `.zip` bytes.
+pub fn export_widget_package_bytes(pkg: &WidgetPackage) -> Result<Vec<u8>> {
+    if let Some(dir) = pkg.dir.as_deref().filter(|d| d.is_dir()) {
+        return export_widget_zip_bytes(dir);
+    }
+    let mut cursor = Cursor::new(Vec::new());
+    export_widget_package_writer(pkg, &mut cursor)?;
+    Ok(cursor.into_inner())
+}
+
+fn export_widget_package_writer<W: Write + Seek>(pkg: &WidgetPackage, out: W) -> Result<()> {
+    validate_widget_id(&pkg.manifest.id)?;
+    let mut writer = ZipWriter::new(out);
     let options = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
     let zip_err = |e: zip::result::ZipError| HtmlError::InvalidZip(e.to_string());
     let manifest = serde_json::to_string_pretty(&pkg.manifest)
@@ -488,7 +525,27 @@ pub fn export_design_bundle_with_assets(
     zip_path: &Path,
 ) -> Result<()> {
     let file = fs::File::create(zip_path)?;
-    let mut writer = ZipWriter::new(file);
+    export_design_bundle_with_assets_writer(design_json, widgets, assets, file)
+}
+
+/// Writes a shareable design bundle with assets into an in-memory `.zip` buffer.
+pub fn export_design_bundle_with_assets_bytes(
+    design_json: &str,
+    widgets: &[WidgetPackage],
+    assets: &[(String, PathBuf)],
+) -> Result<Vec<u8>> {
+    let mut cursor = Cursor::new(Vec::new());
+    export_design_bundle_with_assets_writer(design_json, widgets, assets, &mut cursor)?;
+    Ok(cursor.into_inner())
+}
+
+fn export_design_bundle_with_assets_writer<W: Write + Seek>(
+    design_json: &str,
+    widgets: &[WidgetPackage],
+    assets: &[(String, PathBuf)],
+    out: W,
+) -> Result<()> {
+    let mut writer = ZipWriter::new(out);
     let options = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
     let zip_err = |e: zip::result::ZipError| HtmlError::InvalidZip(e.to_string());
     writer.start_file("design.json", options).map_err(zip_err)?;
@@ -540,6 +597,11 @@ pub fn export_design_bundle(
     export_design_bundle_with_assets(design_json, widgets, &[], zip_path)
 }
 
+/// Writes a shareable design bundle as in-memory `.zip` bytes.
+pub fn export_design_bundle_bytes(design_json: &str, widgets: &[WidgetPackage]) -> Result<Vec<u8>> {
+    export_design_bundle_with_assets_bytes(design_json, widgets, &[])
+}
+
 /// Summary returned after importing a design `.zip` bundle.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ImportedDesign {
@@ -559,8 +621,17 @@ pub enum ZipPackageKind {
 /// Detects whether a `.zip` file contains a widget package or a design package.
 pub fn detect_zip_package_kind(zip_path: &Path) -> Result<ZipPackageKind> {
     let file = fs::File::open(zip_path)?;
+    detect_zip_package_kind_reader(file)
+}
+
+/// Detects whether in-memory `.zip` bytes contain a widget package or a design package.
+pub fn detect_zip_package_kind_bytes(zip_bytes: &[u8]) -> Result<ZipPackageKind> {
+    detect_zip_package_kind_reader(Cursor::new(zip_bytes))
+}
+
+fn detect_zip_package_kind_reader<R: Read + Seek>(reader: R) -> Result<ZipPackageKind> {
     let mut archive =
-        ZipArchive::new(file).map_err(|e| HtmlError::InvalidZip(format!("bad zip: {e}")))?;
+        ZipArchive::new(reader).map_err(|e| HtmlError::InvalidZip(format!("bad zip: {e}")))?;
     let mut has_design = false;
     let mut has_widget = false;
     for i in 0..archive.len() {
@@ -710,9 +781,8 @@ fn normalize_design_json(bytes: &[u8]) -> Result<(String, String, Vec<u8>)> {
     Ok((id, name, out_bytes))
 }
 
-/// Imports a design `.zip` (with `design.json` and optional `widgets/<id>/...` bundles) into
-/// `designs_root/<id>/` and `widgets_root/<wid>/`, never overwriting widgets for which
-/// `is_local_widget(wid)` returns true.
+/// Imports a design `.zip` from `zip_path` into `designs_root/<id>/` and `widgets_root/<wid>/`,
+/// never overwriting widgets for which `is_local_widget(wid)` returns true.
 pub fn import_design_zip(
     zip_path: &Path,
     designs_root: &Path,
@@ -720,8 +790,33 @@ pub fn import_design_zip(
     is_local_widget: impl Fn(&str) -> bool,
 ) -> Result<ImportedDesign> {
     let file = fs::File::open(zip_path)?;
+    import_design_zip_reader(file, designs_root, widgets_root, is_local_widget)
+}
+
+/// Imports a design `.zip` from in-memory bytes into `designs_root/<id>/` and `widgets_root/<wid>/`,
+/// never overwriting widgets for which `is_local_widget(wid)` returns true.
+pub fn import_design_zip_bytes(
+    zip_bytes: &[u8],
+    designs_root: &Path,
+    widgets_root: &Path,
+    is_local_widget: impl Fn(&str) -> bool,
+) -> Result<ImportedDesign> {
+    import_design_zip_reader(
+        Cursor::new(zip_bytes),
+        designs_root,
+        widgets_root,
+        is_local_widget,
+    )
+}
+
+fn import_design_zip_reader<R: Read + Seek>(
+    reader: R,
+    designs_root: &Path,
+    widgets_root: &Path,
+    is_local_widget: impl Fn(&str) -> bool,
+) -> Result<ImportedDesign> {
     let mut archive =
-        ZipArchive::new(file).map_err(|e| HtmlError::InvalidZip(format!("bad zip: {e}")))?;
+        ZipArchive::new(reader).map_err(|e| HtmlError::InvalidZip(format!("bad zip: {e}")))?;
 
     if archive.len() > MAX_ZIP_ENTRIES {
         return Err(HtmlError::InvalidZip(format!(

@@ -83,6 +83,10 @@ pub(crate) struct WorkerCtx {
     pub direct_cache: Arc<std::sync::RwLock<HashMap<String, Vec<Rgb>>>>,
     /// Disk cache directory for transcoded H.264 backgrounds.
     pub h264_cache_dir: PathBuf,
+    /// Directory where installed/custom HTML widgets live.
+    pub widgets_dir: Option<PathBuf>,
+    /// Optional debug frame-dump directory (`<config_dir>/dump-frames`).
+    pub dump_frames_dir: Option<PathBuf>,
 }
 
 struct BusyGuard<'a>(&'a AtomicBool);
@@ -210,7 +214,11 @@ pub(crate) fn run(mut ctx: WorkerCtx) {
             ctx.self_tx.clone(),
             ctx.events.clone(),
             Arc::clone(&ctx.sensors),
-            ctx.h264_cache_dir.clone(),
+            crate::display::DisplayPaths {
+                h264_cache: ctx.h264_cache_dir.clone(),
+                widgets: ctx.widgets_dir.clone(),
+                dump_frames: ctx.dump_frames_dir.clone(),
+            },
         )
     };
     let mut displays: HashMap<String, DisplayRun> = HashMap::new();
@@ -513,13 +521,20 @@ fn sync_displays(
                             ctx.info.id,
                             d.id
                         );
-                        let _ = ctx.events.send(Event::Alert {
-                            level: AlertLevel::Warning,
-                            message: format!(
-                                "{} display {}: brightness failed: {e}",
-                                ctx.info.id, d.id
-                            ),
-                        });
+                        let device = ctx.info.id.to_string();
+                        let err_s = e.to_string();
+                        let _ = ctx.events.send(
+                            Event::alert_with_key(
+                                AlertLevel::Warning,
+                                "alerts.display.brightnessFailed",
+                                format!("{device} display {}: brightness failed: {err_s}", d.id),
+                            )
+                            .with_params([
+                                ("device", device.as_str()),
+                                ("display", d.id.as_str()),
+                                ("error", err_s.as_str()),
+                            ]),
+                        );
                     }
                 }
             }
@@ -539,13 +554,22 @@ fn fallback_to_single_layer(
         "{}: display {screen}: hardware layers failed ({err}), falling back to full-frame JPEG",
         ctx.info.id
     );
-    let _ = ctx.events.send(Event::Alert {
-        level: AlertLevel::Warning,
-        message: format!(
-            "{} display {screen}: hardware layers failed ({err}), falling back to full-frame JPEG",
-            ctx.info.id
-        ),
-    });
+    let device = ctx.info.id.to_string();
+    let err_s = err.to_string();
+    let _ = ctx.events.send(
+        Event::alert_with_key(
+            AlertLevel::Warning,
+            "alerts.display.hardwareLayersFallback",
+            format!(
+                "{device} display {screen}: hardware layers failed ({err_s}), falling back to full-frame JPEG"
+            ),
+        )
+        .with_params([
+            ("device", device.as_str()),
+            ("display", screen),
+            ("error", err_s.as_str()),
+        ]),
+    );
     run.layers_fallback = true;
     run.h264 = None;
     run.pending_overlay = None;
@@ -586,8 +610,13 @@ fn pump_displays(
             let sent_at = Instant::now();
             let result = guarded(|| ctx.driver.display_frame(screen, &frame));
             if result.is_ok() {
-                run.stats
-                    .record(screen, &ctx.info.id, frame.data.len(), sent_at.elapsed());
+                run.stats.record(
+                    screen,
+                    &ctx.info.id,
+                    frame.data.len(),
+                    sent_at.elapsed(),
+                    ctx.dump_frames_dir.as_deref(),
+                );
             }
             if run
                 .spec
@@ -608,10 +637,20 @@ fn pump_displays(
                     if !run.failing {
                         run.failing = true;
                         tracing::warn!("{}: display {screen}: frame failed: {e}", ctx.info.id);
-                        let _ = ctx.events.send(Event::Alert {
-                            level: AlertLevel::Warning,
-                            message: format!("{} display {screen}: {e}", ctx.info.id),
-                        });
+                        let device = ctx.info.id.to_string();
+                        let err_s = e.to_string();
+                        let _ = ctx.events.send(
+                            Event::alert_with_key(
+                                AlertLevel::Warning,
+                                "alerts.display.frameFailed",
+                                format!("{device} display {screen}: {err_s}"),
+                            )
+                            .with_params([
+                                ("device", device.as_str()),
+                                ("display", screen),
+                                ("error", err_s.as_str()),
+                            ]),
+                        );
                     }
                 }
             }
@@ -722,8 +761,13 @@ fn pump_displays(
                         .max(1);
                     let gap = Duration::from_secs_f64(1.0 / f64::from(cap_fps));
                     run.next_overlay_at = Some(Instant::now() + gap);
-                    run.stats
-                        .record(screen, &ctx.info.id, png.len(), sent_at.elapsed());
+                    run.stats.record(
+                        screen,
+                        &ctx.info.id,
+                        png.len(),
+                        sent_at.elapsed(),
+                        ctx.dump_frames_dir.as_deref(),
+                    );
                 }
                 Err(Error::Disconnected) => return Err(Error::Disconnected),
                 Err(e) => {
@@ -867,12 +911,19 @@ fn sync_zones(
             continue;
         }
         let device = ctx.info.id.clone();
-        let alert = |ctx: &WorkerCtx, message: String| {
+        let alert = |ctx: &WorkerCtx, key: &str, message: String, error: Option<&str>| {
             tracing::warn!("{device}: zone {zone_id}: {message}");
-            let _ = ctx.events.send(Event::Alert {
-                level: AlertLevel::Warning,
-                message: format!("{device} zone {zone_id}: {message}"),
-            });
+            let dev_s = device.to_string();
+            let mut ev = Event::alert_with_key(
+                AlertLevel::Warning,
+                key,
+                format!("{dev_s} zone {zone_id}: {message}"),
+            )
+            .with_params([("device", dev_s.as_str()), ("zone", zone_id.as_str())]);
+            if let Some(error) = error {
+                ev = ev.with_param("error", error);
+            }
+            let _ = ctx.events.send(ev);
         };
         touched = true;
         let is_hw_id = matches!(&mode, LightingMode::Effect { effect, .. } if effect.starts_with(HARDWARE_EFFECT_PREFIX));
@@ -887,25 +938,29 @@ fn sync_zones(
                     force_off = true;
                     alert(
                         ctx,
+                        "alerts.lighting.hardwareEffectRejected",
                         "device did not accept its hardware effect (invalid argument), turning off"
                             .into(),
+                        None,
                     );
                 }
                 Ok(false) => {}
                 Err(Error::Disconnected) => return Err(Error::Disconnected),
                 Err(e) => {
                     force_off = is_hw_id;
-                    alert(
-                        ctx,
-                        format!(
-                            "hardware mode failed: {e}{}",
-                            if is_hw_id {
-                                ", turning off"
-                            } else {
-                                ", rendering in software"
-                            }
-                        ),
-                    );
+                    let err_s = e.to_string();
+                    let (key, msg) = if is_hw_id {
+                        (
+                            "alerts.lighting.hardwareModeFailedOff",
+                            format!("hardware mode failed: {err_s}, turning off"),
+                        )
+                    } else {
+                        (
+                            "alerts.lighting.hardwareModeFallback",
+                            format!("hardware mode failed: {err_s}, rendering in software"),
+                        )
+                    };
+                    alert(ctx, key, msg, Some(err_s.as_str()));
                 }
             }
         }
@@ -966,10 +1021,16 @@ fn sync_zones(
             Err(Error::Disconnected) => return Err(Error::Disconnected),
             Err(e) => {
                 tracing::warn!("{}: flush_lighting failed: {e}", ctx.info.id);
-                let _ = ctx.events.send(Event::Alert {
-                    level: AlertLevel::Warning,
-                    message: format!("{}: applying lighting failed: {e}", ctx.info.id),
-                });
+                let device = ctx.info.id.to_string();
+                let err_s = e.to_string();
+                let _ = ctx.events.send(
+                    Event::alert_with_key(
+                        AlertLevel::Warning,
+                        "alerts.lighting.flushFailed",
+                        format!("{device}: applying lighting failed: {err_s}"),
+                    )
+                    .with_params([("device", device.as_str()), ("error", err_s.as_str())]),
+                );
             }
         }
     }
@@ -1100,18 +1161,33 @@ fn fan_tick(ctx: &mut WorkerCtx, fans: &mut HashMap<String, FanChan>, now: Insta
 
         let fallback = decision.reason.starts_with("fallback:");
         if fallback && !st.in_fallback {
-            let _ = ctx.events.send(Event::Alert {
-                level: AlertLevel::Warning,
-                message: format!("{} fan {}: {}", ctx.info.id, ch.id, decision.reason),
-            });
+            let device = ctx.info.id.to_string();
+            let _ = ctx.events.send(
+                Event::alert_with_key(
+                    AlertLevel::Warning,
+                    "alerts.fan.fallback",
+                    format!("{device} fan {}: {}", ch.id, decision.reason),
+                )
+                .with_params([
+                    ("device", device.as_str()),
+                    ("channel", ch.id.as_str()),
+                    ("reason", decision.reason.as_str()),
+                ]),
+            );
         } else if !fallback && st.in_fallback {
-            let _ = ctx.events.send(Event::Alert {
-                level: AlertLevel::Info,
-                message: format!(
-                    "{} fan {}: recovered ({})",
-                    ctx.info.id, ch.id, decision.reason
-                ),
-            });
+            let device = ctx.info.id.to_string();
+            let _ = ctx.events.send(
+                Event::alert_with_key(
+                    AlertLevel::Info,
+                    "alerts.fan.recovered",
+                    format!("{device} fan {}: recovered ({})", ch.id, decision.reason),
+                )
+                .with_params([
+                    ("device", device.as_str()),
+                    ("channel", ch.id.as_str()),
+                    ("reason", decision.reason.as_str()),
+                ]),
+            );
         }
         st.in_fallback = fallback;
         st.reason = Some(decision.reason.clone());
@@ -1214,7 +1290,14 @@ impl SendStats {
         self.bg_fps = bg_fps;
     }
 
-    fn record(&mut self, screen: &str, device: &DeviceId, bytes: usize, took: Duration) {
+    fn record(
+        &mut self,
+        screen: &str,
+        device: &DeviceId,
+        bytes: usize,
+        took: Duration,
+        dump_frames_dir: Option<&std::path::Path>,
+    ) {
         let now = Instant::now();
         let since = *self.since.get_or_insert(now);
         self.frames += 1;
@@ -1223,7 +1306,7 @@ impl SendStats {
         self.max = self.max.max(took);
         let window = now.saturating_duration_since(since);
         if window >= SEND_STATS_WINDOW {
-            if !crate::display::diagnostics_enabled() {
+            if !crate::display::diagnostics_enabled_in(dump_frames_dir) {
                 *self = Self::default();
                 return;
             }

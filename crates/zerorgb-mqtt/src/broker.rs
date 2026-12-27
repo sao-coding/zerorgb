@@ -20,7 +20,7 @@
 //!
 //! The parent side is a process-wide singleton: [`start`], [`stop`], [`status`].
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::ffi::OsString;
 use std::io::{BufRead, BufReader, Write};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream};
@@ -61,6 +61,43 @@ pub struct BrokerStatus {
     pub clients: Vec<BrokerClient>,
     /// Last start / crash error (e.g. port already in use).
     pub error: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error_key: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error_params: Option<BTreeMap<String, String>>,
+}
+
+#[derive(Debug, Clone)]
+struct BrokerError {
+    message: String,
+    key: Option<String>,
+    params: Option<BTreeMap<String, String>>,
+}
+
+impl BrokerError {
+    fn plain(message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+            key: None,
+            params: None,
+        }
+    }
+
+    fn with_key(
+        key: impl Into<String>,
+        message: impl Into<String>,
+        params: impl IntoIterator<Item = (&'static str, String)>,
+    ) -> Self {
+        let mut map = BTreeMap::new();
+        for (k, v) in params {
+            map.insert(k.to_owned(), v);
+        }
+        Self {
+            message: message.into(),
+            key: Some(key.into()),
+            params: (!map.is_empty()).then_some(map),
+        }
+    }
 }
 
 // ------------------------------------------------------------------------------------------
@@ -83,6 +120,10 @@ enum ChildEvent {
     Ready,
     Error {
         message: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        key: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        params: Option<BTreeMap<String, String>>,
     },
     Connected {
         conn: u64,
@@ -109,17 +150,29 @@ fn bind_ip(lan: bool) -> IpAddr {
     }
 }
 
-fn describe_bind_error(addr: SocketAddr, e: &std::io::Error) -> String {
+fn describe_bind_error(addr: SocketAddr, e: &std::io::Error) -> BrokerError {
     match e.kind() {
-        std::io::ErrorKind::AddrInUse => format!(
-            "Port {} is already in use by another program (another MQTT broker such as Mosquitto?). Pick a different port or stop that program.",
-            addr.port()
+        std::io::ErrorKind::AddrInUse => BrokerError::with_key(
+            "alerts.mqtt.brokerPortInUse",
+            format!(
+                "Port {} is already in use by another program (another MQTT broker such as Mosquitto?). Pick a different port or stop that program.",
+                addr.port()
+            ),
+            [("port", addr.port().to_string()), ("error", e.to_string())],
         ),
-        std::io::ErrorKind::PermissionDenied => format!(
-            "Not allowed to listen on port {} ({e}). Try a port above 1024.",
-            addr.port()
+        std::io::ErrorKind::PermissionDenied => BrokerError::with_key(
+            "alerts.mqtt.brokerPermissionDenied",
+            format!(
+                "Not allowed to listen on port {} ({e}). Try a port above 1024.",
+                addr.port()
+            ),
+            [("port", addr.port().to_string()), ("error", e.to_string())],
         ),
-        _ => format!("Cannot listen on {addr}: {e}"),
+        _ => BrokerError::with_key(
+            "alerts.mqtt.brokerListenFailed",
+            format!("Cannot listen on {addr}: {e}"),
+            [("addr", addr.to_string()), ("error", e.to_string())],
+        ),
     }
 }
 
@@ -169,6 +222,8 @@ pub fn run_child() -> i32 {
         Err(e) => {
             emit(&ChildEvent::Error {
                 message: format!("cannot start runtime: {e}"),
+                key: None,
+                params: None,
             });
             return 3;
         }
@@ -222,8 +277,11 @@ async fn child_main(cfg: ChildConfig) -> i32 {
     let listener = match TokioListener::bind(public).await {
         Ok(l) => l,
         Err(e) => {
+            let err = describe_bind_error(public, &e);
             emit(&ChildEvent::Error {
-                message: describe_bind_error(public, &e),
+                message: err.message,
+                key: err.key,
+                params: err.params,
             });
             return 3;
         }
@@ -235,6 +293,8 @@ async fn child_main(cfg: ChildConfig) -> i32 {
             Err(e) => {
                 emit(&ChildEvent::Error {
                     message: format!("no free loopback port: {e}"),
+                    key: None,
+                    params: None,
                 });
                 return 3;
             }
@@ -246,8 +306,12 @@ async fn child_main(cfg: ChildConfig) -> i32 {
         .name("zerorgb-rumqttd".into())
         .spawn(move || {
             if let Err(e) = broker.start() {
+                let mut params = BTreeMap::new();
+                params.insert("error".into(), e.to_string());
                 emit(&ChildEvent::Error {
                     message: format!("broker stopped: {e}"),
+                    key: Some("alerts.mqtt.brokerCrashed".into()),
+                    params: Some(params),
                 });
                 std::process::exit(4);
             }
@@ -256,6 +320,8 @@ async fn child_main(cfg: ChildConfig) -> i32 {
     {
         emit(&ChildEvent::Error {
             message: "cannot start broker thread".into(),
+            key: None,
+            params: None,
         });
         return 3;
     }
@@ -267,6 +333,8 @@ async fn child_main(cfg: ChildConfig) -> i32 {
         if std::time::Instant::now() >= deadline {
             emit(&ChildEvent::Error {
                 message: "built-in broker core did not start".into(),
+                key: Some("alerts.mqtt.brokerStartTimeout".into()),
+                params: None,
             });
             return 3;
         }
@@ -410,18 +478,23 @@ async fn proxy_connection(
 // ------------------------------------------------------------------------------------------
 
 /// Program and arguments used to start the broker child process.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Launcher {
     pub program: PathBuf,
     pub args: Vec<OsString>,
 }
 
 impl Launcher {
-    fn default_self() -> Option<Self> {
-        Some(Self {
-            program: std::env::current_exe().ok()?,
+    /// Start `program` with [`CHILD_ARG`] (`--mqtt-broker`) as the broker child process.
+    pub fn for_executable(program: impl Into<PathBuf>) -> Self {
+        Self {
+            program: program.into(),
             args: vec![OsString::from(CHILD_ARG)],
-        })
+        }
+    }
+
+    fn default_self() -> Option<Self> {
+        Some(Self::for_executable(std::env::current_exe().ok()?))
     }
 }
 
@@ -436,6 +509,14 @@ pub fn set_launcher(launcher: Launcher) {
     *launcher_slot()
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(launcher);
+}
+
+/// Override the executable path used to spawn the built-in broker child process with [`CHILD_ARG`].
+/// Passing `None` restores the default (`std::env::current_exe()`).
+pub fn set_executable(program: Option<PathBuf>) {
+    *launcher_slot()
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = program.map(Launcher::for_executable);
 }
 
 #[cfg(windows)]
@@ -499,7 +580,7 @@ struct Running {
 
 struct Global {
     running: Option<Running>,
-    last_error: Option<String>,
+    last_error: Option<BrokerError>,
     /// Bumped by every [`start`] / [`stop`]; supersedes pending crash restarts.
     epoch: u64,
     next_gen: u64,
@@ -545,16 +626,16 @@ fn notify_change() {
 
 enum Handshake {
     Ready,
-    Failed(String),
+    Failed(BrokerError),
 }
 
-fn launch_locked(g: &mut Global, cfg: ChildConfig) -> Result<(), String> {
+fn launch_locked(g: &mut Global, cfg: ChildConfig) -> Result<(), BrokerError> {
     let launcher = launcher_slot()
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .clone()
         .or_else(Launcher::default_self)
-        .ok_or("cannot locate the zerorgb executable")?;
+        .ok_or_else(|| BrokerError::plain("cannot locate the zerorgb executable"))?;
 
     let mut cmd = Command::new(&launcher.program);
     cmd.args(&launcher.args)
@@ -567,19 +648,27 @@ fn launch_locked(g: &mut Global, cfg: ChildConfig) -> Result<(), String> {
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         cmd.creation_flags(CREATE_NO_WINDOW);
     }
-    let mut child = cmd
-        .spawn()
-        .map_err(|e| format!("cannot start the built-in broker process: {e}"))?;
+    let mut child = cmd.spawn().map_err(|e| {
+        BrokerError::plain(format!("cannot start the built-in broker process: {e}"))
+    })?;
     if !job::assign(&child) {
         tracing::debug!("built-in MQTT broker: job object unavailable, relying on stdin watchdog");
     }
-    let mut stdin = child.stdin.take().ok_or("broker process has no stdin")?;
-    let stdout = child.stdout.take().ok_or("broker process has no stdout")?;
-    let line = serde_json::to_string(&cfg).map_err(|e| e.to_string())?;
+    let mut stdin = child
+        .stdin
+        .take()
+        .ok_or_else(|| BrokerError::plain("broker process has no stdin"))?;
+    let stdout = child
+        .stdout
+        .take()
+        .ok_or_else(|| BrokerError::plain("broker process has no stdout"))?;
+    let line = serde_json::to_string(&cfg).map_err(|e| BrokerError::plain(e.to_string()))?;
     if let Err(e) = writeln!(stdin, "{line}").and_then(|()| stdin.flush()) {
         let _ = child.kill();
         let _ = child.wait();
-        return Err(format!("cannot configure the built-in broker process: {e}"));
+        return Err(BrokerError::plain(format!(
+            "cannot configure the built-in broker process: {e}"
+        )));
     }
 
     g.next_gen += 1;
@@ -593,7 +682,7 @@ fn launch_locked(g: &mut Global, cfg: ChildConfig) -> Result<(), String> {
         std::thread::Builder::new()
             .name("zerorgb-broker-events".into())
             .spawn(move || read_child_events(gen, stdout, shared, tx))
-            .map_err(|e| format!("cannot start broker reader thread: {e}"))?;
+            .map_err(|e| BrokerError::plain(format!("cannot start broker reader thread: {e}")))?;
     }
     match rx.recv_timeout(STARTUP_TIMEOUT) {
         Ok(Handshake::Ready) => {
@@ -606,15 +695,19 @@ fn launch_locked(g: &mut Global, cfg: ChildConfig) -> Result<(), String> {
             });
             Ok(())
         }
-        Ok(Handshake::Failed(m)) => {
+        Ok(Handshake::Failed(e)) => {
             let _ = child.kill();
             let _ = child.wait();
-            Err(m)
+            Err(e)
         }
         Err(_) => {
             let _ = child.kill();
             let _ = child.wait();
-            Err("built-in broker did not start in time".into())
+            Err(BrokerError::with_key(
+                "alerts.mqtt.brokerStartTimeout",
+                "built-in broker did not start in time",
+                [],
+            ))
         }
     }
 }
@@ -634,8 +727,16 @@ fn read_child_events(
             ChildEvent::Ready => {
                 let _ = tx.send(Handshake::Ready);
             }
-            ChildEvent::Error { message } => {
-                let _ = tx.send(Handshake::Failed(message));
+            ChildEvent::Error {
+                message,
+                key,
+                params,
+            } => {
+                let _ = tx.send(Handshake::Failed(BrokerError {
+                    message,
+                    key,
+                    params,
+                }));
             }
             ChildEvent::Connected {
                 conn,
@@ -672,7 +773,9 @@ fn read_child_events(
         }
     }
     // EOF: the child exited. Unblock a pending start, then handle a crash of a live broker.
-    let _ = tx.send(Handshake::Failed("built-in broker process exited".into()));
+    let _ = tx.send(Handshake::Failed(BrokerError::plain(
+        "built-in broker process exited",
+    )));
     shared
         .clients
         .lock()
@@ -685,7 +788,11 @@ fn read_child_events(
         if g.running.as_ref().is_some_and(|r| r.gen == gen) {
             let mut r = g.running.take().expect("checked above");
             let _ = r.child.wait();
-            g.last_error = Some("The built-in broker stopped unexpectedly; restarting.".into());
+            g.last_error = Some(BrokerError::with_key(
+                "alerts.mqtt.brokerStopped",
+                "The built-in broker stopped unexpectedly; restarting.",
+                [],
+            ));
             Some((r.cfg, g.epoch))
         } else {
             None
@@ -763,8 +870,9 @@ pub fn start(cfg: &BuiltinBrokerConfig) -> Result<(), String> {
                     Ok(())
                 }
                 Err(e) => {
-                    g.last_error = Some(e.clone());
-                    Err(e)
+                    let msg = e.message.clone();
+                    g.last_error = Some(e);
+                    Err(msg)
                 }
             }
         }
@@ -811,7 +919,9 @@ pub fn status(own_client_id: &str) -> BrokerStatus {
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let mut st = BrokerStatus {
-        error: g.last_error.clone(),
+        error: g.last_error.as_ref().map(|e| e.message.clone()),
+        error_key: g.last_error.as_ref().and_then(|e| e.key.clone()),
+        error_params: g.last_error.as_ref().and_then(|e| e.params.clone()),
         ..Default::default()
     };
     let Some(r) = &g.running else {
@@ -832,4 +942,33 @@ pub fn status(own_client_id: &str) -> BrokerStatus {
     list.sort_by(|a, b| (a.connected_at, &a.client_id).cmp(&(b.connected_at, &b.client_id)));
     st.clients = list;
     st
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn launcher_for_executable_uses_child_arg_and_set_executable_updates_slot() {
+        let exe = PathBuf::from("zerorgb-daemon-test");
+        let launcher = Launcher::for_executable(&exe);
+        assert_eq!(launcher.program, exe);
+        assert_eq!(launcher.args, vec![OsString::from(CHILD_ARG)]);
+
+        set_executable(Some(exe.clone()));
+        assert_eq!(
+            *launcher_slot()
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+            Some(Launcher::for_executable(&exe))
+        );
+
+        set_executable(None);
+        assert_eq!(
+            *launcher_slot()
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+            None
+        );
+    }
 }

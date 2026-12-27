@@ -1,18 +1,36 @@
-//! UAC elevation, Task Scheduler autostart, and PawnIO installer helpers.
+//! Windows Task Scheduler elevated daemon registration, HKCU autostart, UAC helpers, and
+//! PawnIO installation.
 
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use super::{AUTOSTART_ARG, RELAUNCH_FROM_ARG};
-use crate::error::{internal_key, ApiError, Result};
+use tauri::AppHandle;
+use tauri_plugin_autostart::ManagerExt;
+use windows::core::BSTR;
+use windows::Win32::Foundation::VARIANT_BOOL;
+use windows::Win32::System::Com::{
+    CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_INPROC_SERVER,
+    COINIT_APARTMENTTHREADED,
+};
+use windows::Win32::System::TaskScheduler::{
+    IRegisteredTask, ITaskFolder, ITaskService, TaskScheduler, TASK_CREATE_OR_UPDATE,
+    TASK_LOGON_INTERACTIVE_TOKEN, TASK_TRIGGER_LOGON, TASK_TRIGGER_TYPE2,
+};
+use windows::Win32::System::Variant::VARIANT;
 use zerorgb_api::ErrorCode;
 
+use crate::daemon::START_DAEMON_ARG;
+use crate::error::{internal_key, ApiError, Result};
+
 const AUTOSTART_TASK_NAME: &str = "ZeroRGB";
+const ADMIN_TASK_REGISTER_ARG: &str = "--admin-task-register";
+const ADMIN_TASK_DELETE_ARG: &str = "--admin-task-delete";
+const ADMIN_AUTOSTART_FLAG: &str = "--autostart";
+const ADMIN_OWNER_SID_ARG: &str = "--owner-sid";
 
 const PAWNIO_LATEST_API: &str = "https://api.github.com/repos/namazso/PawnIO.Setup/releases/latest";
 const PAWNIO_RELEASES_URL: &str = "https://github.com/namazso/PawnIO.Setup/releases";
-
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 fn permission_denied_key(key: &str, msg: &str) -> ApiError {
     ApiError::with_key(ErrorCode::PermissionDenied, key, msg)
@@ -45,50 +63,340 @@ pub fn is_elevated() -> bool {
     }
 }
 
-/// Wait up to `timeout` for the previous process (`pid`) to exit before initializing
-/// `tauri-plugin-single-instance`, preventing a race during `runas` relaunch.
-pub fn wait_for_parent_exit(pid: u32, timeout: Duration) {
-    use windows_sys::Win32::Foundation::{CloseHandle, WAIT_OBJECT_0, WAIT_TIMEOUT};
-    use windows_sys::Win32::System::Threading::{
-        OpenProcess, WaitForSingleObject, PROCESS_SYNCHRONIZE,
-    };
+fn current_user_sid_string() -> Option<String> {
+    use windows_sys::Win32::Foundation::{CloseHandle, LocalFree, HANDLE, HLOCAL};
+    use windows_sys::Win32::Security::Authorization::ConvertSidToStringSidW;
+    use windows_sys::Win32::Security::{GetTokenInformation, TokenUser, TOKEN_QUERY, TOKEN_USER};
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 
-    tracing::info!(
-        parent_pid = pid,
-        timeout_ms = timeout.as_millis() as u64,
-        "waiting for previous process to exit before single-instance init"
-    );
-    let handle = unsafe { OpenProcess(PROCESS_SYNCHRONIZE, 0, pid) };
-    if handle.is_null() {
-        tracing::info!(parent_pid = pid, "previous process has already exited");
+    struct LocalMem(HLOCAL);
+    impl Drop for LocalMem {
+        fn drop(&mut self) {
+            if !self.0.is_null() {
+                unsafe {
+                    LocalFree(self.0);
+                }
+            }
+        }
+    }
+
+    let mut token: HANDLE = std::ptr::null_mut();
+    if unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &raw mut token) } == 0 {
+        return None;
+    }
+    struct TokenHandle(HANDLE);
+    impl Drop for TokenHandle {
+        fn drop(&mut self) {
+            unsafe {
+                CloseHandle(self.0);
+            }
+        }
+    }
+    let _guard = TokenHandle(token);
+
+    let mut needed = 0u32;
+    unsafe {
+        GetTokenInformation(token, TokenUser, std::ptr::null_mut(), 0, &raw mut needed);
+    }
+    if needed == 0 {
+        return None;
+    }
+    let mut buf = vec![0u64; (needed as usize).div_ceil(std::mem::size_of::<u64>())];
+    if unsafe {
+        GetTokenInformation(
+            token,
+            TokenUser,
+            buf.as_mut_ptr().cast(),
+            needed,
+            &raw mut needed,
+        )
+    } == 0
+    {
+        return None;
+    }
+    #[allow(clippy::cast_ptr_alignment)]
+    let user = unsafe { &*buf.as_ptr().cast::<TOKEN_USER>() };
+    let mut wide_sid: *mut u16 = std::ptr::null_mut();
+    if unsafe { ConvertSidToStringSidW(user.User.Sid, &raw mut wide_sid) } == 0
+        || wide_sid.is_null()
+    {
+        return None;
+    }
+    let _sid_mem = LocalMem(wide_sid.cast());
+    let mut len = 0usize;
+    while unsafe { *wide_sid.add(len) } != 0 {
+        len += 1;
+    }
+    let slice = unsafe { std::slice::from_raw_parts(wide_sid, len) };
+    Some(String::from_utf16_lossy(slice))
+}
+
+fn is_valid_sid_string(sid: &str) -> bool {
+    let Some(rest) = sid.strip_prefix("S-1-") else {
+        return false;
+    };
+    !rest.is_empty()
+        && rest
+            .split('-')
+            .all(|seg| !seg.is_empty() && seg.bytes().all(|b| b.is_ascii_digit()))
+}
+
+fn xml_escape(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    for ch in input.chars() {
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&apos;"),
+            _ => out.push(ch),
+        }
+    }
+    out
+}
+
+fn build_task_sddl(owner_sid: &str) -> String {
+    let mut sddl = String::from("D:P(A;;FA;;;BA)(A;;FA;;;SY)");
+    if owner_sid != "S-1-5-18" && owner_sid != "S-1-5-32-544" {
+        let _ = write!(sddl, "(A;;GRGX;;;{owner_sid})");
+    }
+    sddl
+}
+
+fn build_task_xml(exe: &Path, autostart_enabled: bool, owner_sid: &str) -> String {
+    let exe_escaped = xml_escape(&exe.display().to_string());
+    let enabled = if autostart_enabled { "true" } else { "false" };
+    let sid_escaped = xml_escape(owner_sid);
+    format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-16\"?>\
+<Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">\
+  <Triggers>\
+    <LogonTrigger>\
+      <Enabled>{enabled}</Enabled>\
+      <UserId>{sid_escaped}</UserId>\
+    </LogonTrigger>\
+  </Triggers>\
+  <Principals>\
+    <Principal id=\"Author\">\
+      <UserId>{sid_escaped}</UserId>\
+      <LogonType>InteractiveToken</LogonType>\
+      <RunLevel>HighestAvailable</RunLevel>\
+    </Principal>\
+  </Principals>\
+  <Settings>\
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>\
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>\
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>\
+    <AllowHardTerminate>true</AllowHardTerminate>\
+    <StartWhenAvailable>false</StartWhenAvailable>\
+    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>\
+    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>\
+    <Enabled>true</Enabled>\
+  </Settings>\
+  <Actions Context=\"Author\">\
+    <Exec>\
+      <Command>{exe_escaped}</Command>\
+      <Arguments>{START_DAEMON_ARG}</Arguments>\
+    </Exec>\
+  </Actions>\
+</Task>"
+    )
+}
+
+fn with_task_folder<T, F>(f: F) -> std::result::Result<T, String>
+where
+    T: Send + 'static,
+    F: FnOnce(&ITaskFolder) -> std::result::Result<T, String> + Send + 'static,
+{
+    std::thread::spawn(move || {
+        struct ComGuard;
+        impl Drop for ComGuard {
+            fn drop(&mut self) {
+                unsafe {
+                    CoUninitialize();
+                }
+            }
+        }
+        unsafe {
+            CoInitializeEx(None, COINIT_APARTMENTTHREADED)
+                .ok()
+                .map_err(|e| format!("CoInitializeEx failed: {e}"))?;
+        }
+        let _guard = ComGuard;
+
+        let service: ITaskService =
+            unsafe { CoCreateInstance(&TaskScheduler, None, CLSCTX_INPROC_SERVER) }
+                .map_err(|e| format!("CoCreateInstance(TaskScheduler) failed: {e}"))?;
+        unsafe {
+            service
+                .Connect(
+                    &VARIANT::default(),
+                    &VARIANT::default(),
+                    &VARIANT::default(),
+                    &VARIANT::default(),
+                )
+                .map_err(|e| format!("ITaskService::Connect failed: {e}"))?;
+        }
+        let root = BSTR::from("\\");
+        let folder = unsafe { service.GetFolder(&root) }
+            .map_err(|e| format!("ITaskService::GetFolder failed: {e}"))?;
+        f(&folder)
+    })
+    .join()
+    .map_err(|_| "Task Scheduler worker thread panicked".to_owned())?
+}
+
+fn register_admin_task_elevated(
+    exe: &Path,
+    autostart_enabled: bool,
+    owner_sid: &str,
+) -> std::result::Result<(), String> {
+    if !is_valid_sid_string(owner_sid) {
+        return Err(format!("invalid owner SID: {owner_sid}"));
+    }
+    let xml = build_task_xml(exe, autostart_enabled, owner_sid);
+    let sddl = build_task_sddl(owner_sid);
+    with_task_folder(move |folder| {
+        let name = BSTR::from(AUTOSTART_TASK_NAME);
+        let xml_bstr = BSTR::from(&xml);
+        let sddl_var = VARIANT::from(BSTR::from(&sddl));
+        unsafe {
+            folder
+                .RegisterTask(
+                    &name,
+                    &xml_bstr,
+                    TASK_CREATE_OR_UPDATE.0,
+                    &VARIANT::default(),
+                    &VARIANT::default(),
+                    TASK_LOGON_INTERACTIVE_TOKEN,
+                    &sddl_var,
+                )
+                .map_err(|e| format!("ITaskFolder::RegisterTask failed: {e}"))?;
+        }
+        Ok(())
+    })
+}
+
+fn delete_admin_task_elevated() -> std::result::Result<(), String> {
+    with_task_folder(|folder| {
+        let name = BSTR::from(AUTOSTART_TASK_NAME);
+        match unsafe { folder.DeleteTask(&name, 0) } {
+            Ok(()) => Ok(()),
+            Err(e) => {
+                // ERROR_FILE_NOT_FOUND (0x80070002) means the task is already gone.
+                if e.code().0 == -2147024894_i32 {
+                    Ok(())
+                } else {
+                    Err(format!("ITaskFolder::DeleteTask failed: {e}"))
+                }
+            }
+        }
+    })
+}
+
+/// Whether a task definition (its XML) is the daemon launcher this build registers. A task with
+/// the same name but another action (for example one left by an older version) does not count.
+fn task_xml_is_daemon_launcher(xml: &str) -> bool {
+    xml.contains(&format!("<Arguments>{START_DAEMON_ARG}</Arguments>"))
+}
+
+fn is_daemon_task(task: &IRegisteredTask) -> std::result::Result<bool, String> {
+    let xml = unsafe { task.Xml() }.map_err(|e| e.to_string())?;
+    Ok(task_xml_is_daemon_launcher(&xml.to_string()))
+}
+
+/// Replace the logon task of 0.3.2, which opened the app, with the daemon launcher. That task starts
+/// the app elevated, so no UAC prompt is needed; without elevation this does nothing.
+pub fn replace_legacy_task() {
+    if !is_elevated() {
         return;
     }
-    let ms = timeout.as_millis().min(u32::MAX as u128) as u32;
-    let wait = unsafe { WaitForSingleObject(handle, ms) };
-    unsafe {
-        CloseHandle(handle);
-    }
-    if wait == WAIT_OBJECT_0 {
-        tracing::info!(parent_pid = pid, "previous process exited cleanly");
-    } else if wait == WAIT_TIMEOUT {
-        tracing::warn!(
-            parent_pid = pid,
-            "timed out waiting for previous process to exit"
-        );
-    } else {
-        tracing::warn!(parent_pid = pid, wait, "wait for previous process returned");
+    let is_legacy = with_task_folder(|folder| {
+        let name = BSTR::from(AUTOSTART_TASK_NAME);
+        let task = unsafe { folder.GetTask(&name) }.map_err(|e| e.to_string())?;
+        Ok(!is_daemon_task(&task)?)
+    });
+    if is_legacy == Ok(true) {
+        if let Err(e) = register_admin_task_via_uac(true) {
+            eprintln!("error: {}", e.message);
+        }
     }
 }
 
-/// Quote a single argument for a Windows command line string.
-fn quote_windows_arg(arg: &std::ffi::OsStr) -> String {
-    let s = arg.to_string_lossy();
-    if !s.is_empty() && !s.chars().any(|c| c == ' ' || c == '\t' || c == '"') {
-        return s.into_owned();
+/// Check whether the Task Scheduler daemon task exists, is enabled and launches the daemon.
+pub fn schtasks_exists() -> bool {
+    with_task_folder(|folder| {
+        let name = BSTR::from(AUTOSTART_TASK_NAME);
+        let task = unsafe { folder.GetTask(&name) }.map_err(|e| e.to_string())?;
+        let enabled = unsafe { task.Enabled() }.map_err(|e| e.to_string())?;
+        Ok(enabled.as_bool() && is_daemon_task(&task)?)
+    })
+    .unwrap_or(false)
+}
+
+/// Check whether the Task Scheduler daemon task exists and has an enabled logon trigger.
+pub fn schtasks_autostart_enabled() -> bool {
+    with_task_folder(|folder| {
+        let name = BSTR::from(AUTOSTART_TASK_NAME);
+        let task = unsafe { folder.GetTask(&name) }.map_err(|e| e.to_string())?;
+        if !unsafe { task.Enabled() }
+            .map_err(|e| e.to_string())?
+            .as_bool()
+            || !is_daemon_task(&task)?
+        {
+            return Ok(false);
+        }
+        let def = unsafe { task.Definition() }.map_err(|e| e.to_string())?;
+        let triggers = unsafe { def.Triggers() }.map_err(|e| e.to_string())?;
+        let mut count = 0i32;
+        unsafe { triggers.Count(&raw mut count) }.map_err(|e| e.to_string())?;
+        for idx in 1..=count {
+            let trig = unsafe { triggers.get_Item(idx) }.map_err(|e| e.to_string())?;
+            let mut ty = TASK_TRIGGER_TYPE2::default();
+            unsafe { trig.Type(&raw mut ty) }.map_err(|e| e.to_string())?;
+            let mut enabled = VARIANT_BOOL::default();
+            unsafe { trig.Enabled(&raw mut enabled) }.map_err(|e| e.to_string())?;
+            if ty == TASK_TRIGGER_LOGON && enabled.as_bool() {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    })
+    .unwrap_or(false)
+}
+
+/// Run the registered Task Scheduler task without UAC (allowed by its `(A;;GRGX;;;<owner>)` ACE).
+pub fn schtasks_run() -> Result<()> {
+    with_task_folder(|folder| {
+        let name = BSTR::from(AUTOSTART_TASK_NAME);
+        let task = unsafe { folder.GetTask(&name) }
+            .map_err(|e| format!("ITaskFolder::GetTask failed: {e}"))?;
+        unsafe { task.Run(&VARIANT::default()) }
+            .map_err(|e| format!("IRegisteredTask::Run failed: {e}"))?;
+        Ok(())
+    })
+    .map_err(|detail| {
+        internal_key(
+            "errors.daemon.startFailed",
+            format!("failed to start scheduled task: {detail}"),
+        )
+        .with_param("detail", detail)
+    })
+}
+
+fn to_wide_null(s: &std::ffi::OsStr) -> Vec<u16> {
+    use std::os::windows::ffi::OsStrExt;
+    s.encode_wide().chain(std::iter::once(0)).collect()
+}
+
+fn quote_windows_arg(arg: &str) -> String {
+    if !arg.is_empty() && !arg.chars().any(|c| c == ' ' || c == '\t' || c == '"') {
+        return arg.to_owned();
     }
     let mut out = String::from('"');
     let mut backslashes = 0usize;
-    for ch in s.chars() {
+    for ch in arg.chars() {
         match ch {
             '\\' => backslashes += 1,
             '"' => {
@@ -108,17 +416,15 @@ fn quote_windows_arg(arg: &std::ffi::OsStr) -> String {
     out
 }
 
-fn to_wide_null(s: &std::ffi::OsStr) -> Vec<u16> {
-    use std::os::windows::ffi::OsStrExt;
-    s.encode_wide().chain(std::iter::once(0)).collect()
-}
-
-/// Relaunch the current executable with administrator privileges (`ShellExecuteW` `runas`),
-/// preserving all original command-line arguments and passing `--relaunch-from <pid>`.
-pub fn relaunch_as_admin() -> Result<()> {
-    use windows_sys::Win32::Foundation::{GetLastError, ERROR_CANCELLED};
-    use windows_sys::Win32::UI::Shell::ShellExecuteW;
-    use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+fn run_elevated_hidden_and_wait(args: &[String]) -> std::result::Result<u32, ApiError> {
+    use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, ERROR_CANCELLED};
+    use windows_sys::Win32::System::Threading::{
+        GetExitCodeProcess, WaitForSingleObject, INFINITE,
+    };
+    use windows_sys::Win32::UI::Shell::{
+        ShellExecuteExW, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW,
+    };
+    use windows_sys::Win32::UI::WindowsAndMessaging::SW_HIDE;
 
     let exe = std::env::current_exe().map_err(|e| {
         internal_key(
@@ -127,160 +433,201 @@ pub fn relaunch_as_admin() -> Result<()> {
         )
         .with_param("detail", e.to_string())
     })?;
-
-    let mut filtered_args: Vec<String> = Vec::new();
-    let mut raw_args = std::env::args_os().skip(1);
-    while let Some(arg) = raw_args.next() {
-        let lossy = arg.to_string_lossy();
-        if lossy == RELAUNCH_FROM_ARG {
-            let _ = raw_args.next();
-            continue;
-        }
-        if lossy.starts_with(&format!("{RELAUNCH_FROM_ARG}=")) {
-            continue;
-        }
-        filtered_args.push(quote_windows_arg(&arg));
-    }
-    let self_pid = std::process::id();
-    filtered_args.push(RELAUNCH_FROM_ARG.to_owned());
-    filtered_args.push(self_pid.to_string());
-    let params = filtered_args.join(" ");
-
-    tracing::info!(
-        pid = self_pid,
-        exe = %exe.display(),
-        params = %params,
-        "launching elevated process via ShellExecuteW runas"
-    );
+    let joined: String = args
+        .iter()
+        .map(|a| quote_windows_arg(a))
+        .collect::<Vec<_>>()
+        .join(" ");
 
     let verb = to_wide_null(std::ffi::OsStr::new("runas"));
     let file = to_wide_null(exe.as_os_str());
-    let params_w = to_wide_null(std::ffi::OsStr::new(&params));
+    let params = to_wide_null(std::ffi::OsStr::new(&joined));
 
-    let res = unsafe {
-        ShellExecuteW(
-            std::ptr::null_mut(),
-            verb.as_ptr(),
-            file.as_ptr(),
-            params_w.as_ptr(),
-            std::ptr::null(),
-            SW_SHOWNORMAL,
+    let mut sei: SHELLEXECUTEINFOW = unsafe { std::mem::zeroed() };
+    sei.cbSize = std::mem::size_of::<SHELLEXECUTEINFOW>() as u32;
+    sei.fMask = SEE_MASK_NOCLOSEPROCESS;
+    sei.lpVerb = verb.as_ptr();
+    sei.lpFile = file.as_ptr();
+    sei.lpParameters = params.as_ptr();
+    sei.nShow = SW_HIDE;
+
+    let ok = unsafe { ShellExecuteExW(&raw mut sei) };
+    if ok == 0 {
+        let err = unsafe { GetLastError() };
+        if err == ERROR_CANCELLED {
+            return Err(permission_denied_key(
+                "errors.admin.uacCancelled",
+                "Administrator elevation was cancelled by the user",
+            ));
+        }
+        return Err(internal_key(
+            "errors.admin.relaunchFailed",
+            format!("failed to launch elevated helper (win32 {err})"),
         )
-    };
-    let code = res as isize;
-    if code > 32 {
-        tracing::info!(pid = self_pid, "ShellExecuteW runas succeeded");
-        return Ok(());
+        .with_param("detail", format!("win32 {err}")));
     }
-    let err = unsafe { GetLastError() };
-    tracing::warn!(
-        pid = self_pid,
-        code,
-        win32 = err,
-        "ShellExecuteW runas failed"
-    );
-    if err == ERROR_CANCELLED || code == 5 {
-        return Err(permission_denied_key(
-            "errors.admin.uacCancelled",
-            "Administrator elevation was cancelled by the user",
-        ));
+
+    let mut exit_code: u32 = 0;
+    if !sei.hProcess.is_null() {
+        unsafe {
+            WaitForSingleObject(sei.hProcess, INFINITE);
+            GetExitCodeProcess(sei.hProcess, &raw mut exit_code);
+            CloseHandle(sei.hProcess);
+        }
     }
-    Err(internal_key(
-        "errors.admin.relaunchFailed",
-        format!("failed to relaunch as administrator (code {code}, win32 {err})"),
-    )
-    .with_param("detail", format!("code {code}, win32 {err}")))
+    Ok(exit_code)
 }
 
-/// Check whether the Task Scheduler autostart task exists.
-pub fn schtasks_exists() -> bool {
-    use std::os::windows::process::CommandExt;
-    std::process::Command::new("schtasks")
-        .args(["/Query", "/TN", AUTOSTART_TASK_NAME])
-        .creation_flags(CREATE_NO_WINDOW)
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .status()
-        .is_ok_and(|s| s.success())
-}
-
-/// Create or update the Task Scheduler autostart task with highest privileges.
-pub fn schtasks_create(exe: &Path) -> Result<()> {
-    use std::os::windows::process::CommandExt;
-    if !is_elevated() {
-        return Err(permission_denied_key(
-            "errors.autostart.requiresAdmin",
-            "Administrator privileges are required to register elevated autostart",
-        ));
-    }
-    let tr = format!("\"{}\" {}", exe.display(), AUTOSTART_ARG);
-    let output = std::process::Command::new("schtasks")
-        .args([
-            "/Create",
-            "/F",
-            "/SC",
-            "ONLOGON",
-            "/RL",
-            "HIGHEST",
-            "/TN",
-            AUTOSTART_TASK_NAME,
-            "/TR",
-            &tr,
-        ])
-        .creation_flags(CREATE_NO_WINDOW)
-        .output()
-        .map_err(|e| {
+/// Register (or update) the highest-privileges logon task via a single UAC prompt.
+pub fn register_admin_task_via_uac(autostart: bool) -> Result<()> {
+    let owner_sid = current_user_sid_string().ok_or_else(|| {
+        internal_key(
+            "errors.autostart.taskCreateFailed",
+            "cannot resolve current user SID",
+        )
+        .with_param("detail", "OpenProcessToken/GetTokenInformation failed")
+    })?;
+    if is_elevated() {
+        let exe = std::env::current_exe().map_err(|e| {
             internal_key(
                 "errors.autostart.taskCreateFailed",
-                format!("failed to run schtasks: {e}"),
+                format!("cannot resolve current executable: {e}"),
             )
             .with_param("detail", e.to_string())
         })?;
-    if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
-        let detail = if stderr.is_empty() {
-            String::from_utf8_lossy(&output.stdout).trim().to_string()
-        } else {
-            stderr
-        };
-        return Err(internal_key(
+        return register_admin_task_elevated(&exe, autostart, &owner_sid).map_err(|detail| {
+            internal_key(
+                "errors.autostart.taskCreateFailed",
+                format!("failed to create autostart scheduled task: {detail}"),
+            )
+            .with_param("detail", detail)
+        });
+    }
+
+    let mut args = vec![
+        ADMIN_TASK_REGISTER_ARG.to_owned(),
+        ADMIN_OWNER_SID_ARG.to_owned(),
+        owner_sid,
+    ];
+    if autostart {
+        args.push(ADMIN_AUTOSTART_FLAG.to_owned());
+    }
+    let exit_code = run_elevated_hidden_and_wait(&args)?;
+    if exit_code == 0 {
+        Ok(())
+    } else {
+        let detail = format!("elevated helper exited with code {exit_code}");
+        Err(internal_key(
             "errors.autostart.taskCreateFailed",
             format!("failed to create autostart scheduled task: {detail}"),
         )
-        .with_param("detail", detail));
+        .with_param("detail", detail))
     }
-    Ok(())
 }
 
-/// Delete the Task Scheduler autostart task if it exists.
-pub fn schtasks_delete() -> Result<()> {
-    use std::os::windows::process::CommandExt;
+/// Delete the highest-privileges logon task via a single UAC prompt.
+pub fn delete_admin_task_via_uac() -> Result<()> {
     if !schtasks_exists() {
         return Ok(());
     }
-    let output = std::process::Command::new("schtasks")
-        .args(["/Delete", "/F", "/TN", AUTOSTART_TASK_NAME])
-        .creation_flags(CREATE_NO_WINDOW)
-        .output()
-        .map_err(|e| {
+    if is_elevated() {
+        return delete_admin_task_elevated().map_err(|detail| {
             internal_key(
                 "errors.autostart.taskDeleteFailed",
-                format!("failed to run schtasks: {e}"),
+                format!("failed to remove autostart scheduled task: {detail}"),
             )
-            .with_param("detail", e.to_string())
-        })?;
-    if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
-        let detail = if stderr.is_empty() {
-            String::from_utf8_lossy(&output.stdout).trim().to_string()
-        } else {
-            stderr
-        };
-        return Err(internal_key(
+            .with_param("detail", detail)
+        });
+    }
+
+    let exit_code = run_elevated_hidden_and_wait(&[ADMIN_TASK_DELETE_ARG.to_owned()])?;
+    if exit_code == 0 {
+        Ok(())
+    } else {
+        let detail = format!("elevated helper exited with code {exit_code}");
+        Err(internal_key(
             "errors.autostart.taskDeleteFailed",
             format!("failed to remove autostart scheduled task: {detail}"),
         )
-        .with_param("detail", detail));
+        .with_param("detail", detail))
+    }
+}
+
+/// Fallback elevated daemon start (e.g., if no scheduled task is registered) via `runas` on
+/// `zerorgb-app.exe --start-daemon`.
+pub fn start_daemon_elevated_uac() -> Result<()> {
+    let exit_code = run_elevated_hidden_and_wait(&[START_DAEMON_ARG.to_owned()])?;
+    if exit_code == 0 {
+        Ok(())
+    } else {
+        let detail = format!("elevated daemon launcher exited with code {exit_code}");
+        Err(internal_key(
+            "errors.daemon.startFailed",
+            format!("failed to start elevated background service: {detail}"),
+        )
+        .with_param("detail", detail))
+    }
+}
+
+/// Handle elevated Task Scheduler helper flags (`--admin-task-register`, `--admin-task-delete`)
+/// before Tauri initialization.
+pub fn run_admin_helper_if_requested() -> Option<i32> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.iter().any(|a| a == ADMIN_TASK_REGISTER_ARG) {
+        let autostart = args.iter().any(|a| a == ADMIN_AUTOSTART_FLAG);
+        let owner_sid = args
+            .windows(2)
+            .find(|w| w[0] == ADMIN_OWNER_SID_ARG)
+            .map(|w| w[1].clone())
+            .or_else(current_user_sid_string);
+        let res = match (std::env::current_exe(), owner_sid) {
+            (Ok(exe), Some(sid)) => register_admin_task_elevated(&exe, autostart, &sid),
+            (Err(e), _) => Err(format!("cannot resolve current_exe: {e}")),
+            (_, None) => Err("cannot resolve owner SID".to_owned()),
+        };
+        return Some(match res {
+            Ok(()) => 0,
+            Err(e) => {
+                tracing::error!("admin-task-register failed: {e}");
+                1
+            }
+        });
+    }
+    if args.iter().any(|a| a == ADMIN_TASK_DELETE_ARG) {
+        return Some(match delete_admin_task_elevated() {
+            Ok(()) => 0,
+            Err(e) => {
+                tracing::error!("admin-task-delete failed: {e}");
+                1
+            }
+        });
+    }
+    None
+}
+
+pub fn standard_autostart_is_enabled(app: &AppHandle) -> bool {
+    app.autolaunch().is_enabled().unwrap_or(false)
+}
+
+pub fn standard_autostart_set(app: &AppHandle, enabled: bool) -> Result<()> {
+    let mgr = app.autolaunch();
+    let is_on = mgr.is_enabled().unwrap_or(false);
+    if enabled && !is_on {
+        mgr.enable().map_err(|e| {
+            internal_key(
+                "errors.autostart.registryFailed",
+                format!("failed to enable registry autostart: {e}"),
+            )
+            .with_param("detail", e.to_string())
+        })?;
+    } else if !enabled && is_on {
+        mgr.disable().map_err(|e| {
+            internal_key(
+                "errors.autostart.registryFailed",
+                format!("failed to disable registry autostart: {e}"),
+            )
+            .with_param("detail", e.to_string())
+        })?;
     }
     Ok(())
 }
@@ -290,7 +637,6 @@ fn sha256_hex(bytes: &[u8]) -> String {
     let digest = Sha256::digest(bytes);
     let mut out = String::with_capacity(digest.len() * 2);
     for b in digest {
-        use std::fmt::Write;
         let _ = write!(out, "{b:02X}");
     }
     out
@@ -639,7 +985,9 @@ fn run_pawnio_installer_elevated(installer: &Path) -> Result<u32> {
 /// Download PawnIO and install it with a UAC prompt; returns the exit code of the installer.
 pub fn install_pawnio() -> Result<u32> {
     let installer = download_pawnio_installer()?;
-    run_pawnio_installer_elevated(&installer)
+    let result = run_pawnio_installer_elevated(&installer);
+    let _ = std::fs::remove_file(&installer);
+    result
 }
 
 /// Headless PawnIO installer entry point invoked by the NSIS hook (`--install-pawnio`).
@@ -662,5 +1010,59 @@ pub fn install_pawnio_headless() -> i32 {
             tracing::error!("failed to execute PawnIO installer: {e}");
             1
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn builds_task_sddl_with_owner_grgx_and_no_iu() {
+        let sid = "S-1-5-21-100-200-300-1001";
+        let sddl = build_task_sddl(sid);
+        assert_eq!(
+            sddl,
+            "D:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;GRGX;;;S-1-5-21-100-200-300-1001)"
+        );
+        assert!(!sddl.contains("IU"));
+        assert!(!sddl.contains("AU"));
+    }
+
+    #[test]
+    fn only_start_daemon_tasks_count_as_daemon_launcher() {
+        let ours = build_task_xml(
+            Path::new(r"C:\Program Files\zerorgb\zerorgb-app.exe"),
+            true,
+            "S-1-5-21-100-200-300-1001",
+        );
+        assert!(task_xml_is_daemon_launcher(&ours));
+        let old = "<Exec><Command>\"D:\\zerorgb\\zerorgb-app.exe\"</Command><Arguments>--minimized</Arguments></Exec>";
+        assert!(!task_xml_is_daemon_launcher(old));
+    }
+
+    #[test]
+    fn validates_sid_strings() {
+        assert!(is_valid_sid_string("S-1-5-21-123-456-789-1000"));
+        assert!(!is_valid_sid_string(""));
+        assert!(!is_valid_sid_string("S-1-5-21-bad)"));
+        assert!(!is_valid_sid_string("S-1-"));
+    }
+
+    #[test]
+    fn builds_task_xml_with_escaped_exe_and_start_daemon_arg() {
+        let xml = build_task_xml(
+            Path::new(r"C:\Program Files\zerorgb\zerorgb-app.exe"),
+            true,
+            "S-1-5-21-1-2-3-1000",
+        );
+        assert!(xml.contains("<Command>C:\\Program Files\\zerorgb\\zerorgb-app.exe</Command>"));
+        assert!(xml.contains("<Arguments>--start-daemon</Arguments>"));
+        assert!(xml.contains("<RunLevel>HighestAvailable</RunLevel>"));
+        assert!(xml.contains("<Enabled>true</Enabled>"));
+
+        let disabled = build_task_xml(Path::new(r"C:\a&b\app.exe"), false, "S-1-5-21-1-2-3-1000");
+        assert!(disabled.contains("<Command>C:\\a&amp;b\\app.exe</Command>"));
+        assert!(disabled.contains("<Enabled>false</Enabled>"));
     }
 }

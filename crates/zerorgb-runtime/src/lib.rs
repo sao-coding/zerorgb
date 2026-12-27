@@ -31,13 +31,31 @@ pub mod html_sidecar;
 mod platform;
 mod screen;
 pub use display::{
-    build_html_context, default_widgets_dir, html_overlays, load_widget_pkg, preview_live_jpeg,
-    preview_live_png,
+    build_html_context, default_widgets_dir, html_overlays, html_overlays_in, load_widget_pkg,
+    load_widget_pkg_in, preview_live_jpeg, preview_live_jpeg_in, preview_live_png,
+    preview_live_png_in,
 };
 pub use html_sidecar::{html_sidecar, HtmlEngineStatus, SidecarError};
 pub mod sensors;
 mod state;
 mod worker;
+
+/// Capture and media capabilities supported by the runtime in this build and host environment.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RuntimeCapabilities {
+    pub screen_capture: bool,
+    pub audio_capture: bool,
+    pub video_transcode: bool,
+}
+
+/// Probe compiled capture/media features and runtime availability on this host.
+pub fn capabilities() -> RuntimeCapabilities {
+    RuntimeCapabilities {
+        screen_capture: screen::is_supported(),
+        audio_capture: audio::is_supported(),
+        video_transcode: h264::is_supported(),
+    }
+}
 
 use crossbeam_channel::{RecvTimeoutError, Sender};
 use parking_lot::{Mutex, RwLock};
@@ -80,12 +98,23 @@ const REPLAN_DEBOUNCE: Duration = Duration::from_secs(2);
 const REPLAN_RETRY: Duration = Duration::from_secs(30);
 const EVENT_CAPACITY: usize = 256;
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct RuntimeConfig {
     /// Searched in order; later dirs override plugins with the same id.
     pub plugin_dirs: Vec<PathBuf>,
     /// Persisted user layer (JSON).
     pub state_path: PathBuf,
+    /// Directory where transcoded H.264 backgrounds are cached (`<cache_dir>/h264`).
+    /// When `None`, derived from `state_path`'s parent directory.
+    pub cache_dir: Option<PathBuf>,
+    /// Directory where installed/custom HTML widgets live.
+    pub widgets_dir: Option<PathBuf>,
+    /// Directory for downloaded helper binaries such as `zerorgb-html-renderer`.
+    pub bin_dir: Option<PathBuf>,
+    /// Optional debug frame-dump directory (`<config_dir>/dump-frames`).
+    pub dump_frames_dir: Option<PathBuf>,
+    /// Path to Wayland ScreenCast portal restore tokens (`screencast.json`).
+    pub screencast_tokens_path: Option<PathBuf>,
     /// Enumerate real HID devices via hidapi.
     pub enable_hidapi: bool,
     /// Enumerate real USB devices via nusb (needed by plugins with the `usb` permission).
@@ -105,6 +134,9 @@ pub struct RuntimeConfig {
 impl RuntimeConfig {
     /// Directory where transcoded H.264 backgrounds are cached on disk.
     pub fn h264_cache_dir(&self) -> PathBuf {
+        if let Some(dir) = &self.cache_dir {
+            return dir.join("h264");
+        }
         self.state_path
             .parent()
             .filter(|p| !p.as_os_str().is_empty())
@@ -112,23 +144,10 @@ impl RuntimeConfig {
             .join("cache")
             .join("h264")
     }
-    /// `%APPDATA%\zerorgb\{plugins, state.json}`; virtual demo enabled if env `ZERORGB_DEMO=1`.
-    ///
-    /// Plugin dirs: `<exe dir>/plugins`, `%APPDATA%\zerorgb\plugins`, then each entry of the
-    /// env var `ZERORGB_PLUGIN_DIRS` (development; separated like `PATH`).
-    pub fn from_env() -> Self {
-        let data_dir = directories::BaseDirs::new().map_or_else(
-            || PathBuf::from("zerorgb-data"),
-            |b| b.config_dir().join("zerorgb"),
-        );
-        let mut plugin_dirs = Vec::new();
-        if let Some(exe_dir) = std::env::current_exe()
-            .ok()
-            .and_then(|p| p.parent().map(PathBuf::from))
-        {
-            plugin_dirs.push(exe_dir.join("plugins"));
-        }
-        plugin_dirs.push(data_dir.join("plugins"));
+
+    /// Build a [`RuntimeConfig`] from [`zerorgb_core::AppPaths`] without `<exe_dir>/plugins`.
+    pub fn from_paths(paths: &zerorgb_core::AppPaths) -> Self {
+        let mut plugin_dirs = vec![paths.plugins_dir.clone()];
         if let Some(extra) = std::env::var_os("ZERORGB_PLUGIN_DIRS") {
             plugin_dirs.extend(
                 std::env::split_paths(&extra)
@@ -138,7 +157,12 @@ impl RuntimeConfig {
         }
         Self {
             plugin_dirs,
-            state_path: data_dir.join("state.json"),
+            state_path: paths.state_file(),
+            cache_dir: Some(paths.cache_dir.clone()),
+            widgets_dir: Some(paths.widgets_dir.clone()),
+            bin_dir: Some(paths.bin_dir.clone()),
+            dump_frames_dir: Some(paths.dump_frames_dir.clone()),
+            screencast_tokens_path: Some(paths.screencast_tokens_file()),
             enable_hidapi: true,
             enable_usb: true,
             enable_gpu_i2c: std::env::var("ZERORGB_GPU_I2C").map_or(true, |v| v != "0"),
@@ -146,6 +170,26 @@ impl RuntimeConfig {
             enable_smbus_ram: std::env::var("ZERORGB_SMBUS_RAM").map_or(true, |v| v != "0"),
             enable_virtual_demo: std::env::var("ZERORGB_DEMO").is_ok_and(|v| v == "1"),
         }
+    }
+
+    /// Prepend `<exe_dir>/plugins` before the configured plugin directories (used by desktop).
+    #[must_use]
+    pub fn with_exe_plugins_dir(mut self) -> Self {
+        if let Some(exe_dir) = std::env::current_exe()
+            .ok()
+            .and_then(|p| p.parent().map(PathBuf::from))
+        {
+            self.plugin_dirs.insert(0, exe_dir.join("plugins"));
+        }
+        self
+    }
+
+    /// `%APPDATA%\zerorgb\{plugins, state.json}`; virtual demo enabled if env `ZERORGB_DEMO=1`.
+    ///
+    /// Plugin dirs: `<exe dir>/plugins`, `%APPDATA%\zerorgb\plugins`, then each entry of the
+    /// env var `ZERORGB_PLUGIN_DIRS` (development; separated like `PATH`).
+    pub fn from_env() -> Self {
+        Self::from_paths(&zerorgb_core::AppPaths::default_for_user()).with_exe_plugins_dir()
     }
 }
 
@@ -379,12 +423,27 @@ pub struct Runtime {
 impl Runtime {
     /// Load plugins, enumerate devices, start worker threads. Returns immediately.
     pub fn start(config: RuntimeConfig) -> anyhow::Result<Arc<Runtime>> {
+        let total_t0 = Instant::now();
+        h264::prune_cache(&config.h264_cache_dir(), h264::MAX_CACHE_BYTES);
         let mut backends: Vec<Arc<dyn HidBackend>> = Vec::new();
         if config.enable_hidapi {
-            match zerorgb_transport::HidApiBackend::new() {
-                Ok(b) => backends.push(Arc::new(b)),
-                Err(e) => tracing::error!("hidapi backend unavailable: {e}"),
-            }
+            let t0 = Instant::now();
+            tracing::debug!("initializing hidapi backend");
+            let ok = match zerorgb_transport::HidApiBackend::new() {
+                Ok(b) => {
+                    backends.push(Arc::new(b));
+                    true
+                }
+                Err(e) => {
+                    tracing::error!("hidapi backend unavailable: {e}");
+                    false
+                }
+            };
+            tracing::debug!(
+                elapsed_ms = t0.elapsed().as_millis() as u64,
+                ok,
+                "hidapi backend init finished"
+            );
         }
         if config.enable_virtual_demo {
             let (backend, _handle) = zerorgb_transport::VirtualBackend::with_demo_device();
@@ -396,17 +455,53 @@ impl Runtime {
         };
         let mut usb_backends: Vec<Arc<dyn UsbBackend>> = Vec::new();
         if config.enable_usb {
-            match zerorgb_transport::NusbBackend::new() {
-                Ok(b) => usb_backends.push(Arc::new(b)),
-                Err(e) => tracing::error!("USB backend unavailable: {e}"),
-            }
+            let t0 = Instant::now();
+            tracing::debug!("initializing USB backend");
+            let ok = match zerorgb_transport::NusbBackend::new() {
+                Ok(b) => {
+                    usb_backends.push(Arc::new(b));
+                    true
+                }
+                Err(e) => {
+                    tracing::error!("USB backend unavailable: {e}");
+                    false
+                }
+            };
+            tracing::debug!(
+                elapsed_ms = t0.elapsed().as_millis() as u64,
+                ok,
+                "USB backend init finished"
+            );
         }
         let dirs = config.plugin_dirs.clone();
+        let demo = config.enable_virtual_demo;
         let loader: PluginLoader = Box::new(move || {
-            let loaded = zerorgb_plugin_host::load_plugins(&dirs);
+            let mut loaded = zerorgb_plugin_host::load_plugins(&dirs);
+            if demo
+                && !loaded
+                    .factories
+                    .iter()
+                    .any(|f| f.id() == "example.virtual-strip")
+            {
+                match zerorgb_plugin_host::load_demo_strip_plugin() {
+                    Ok((factory, summary)) => {
+                        loaded.factories.push(factory);
+                        loaded.summaries.push(summary);
+                    }
+                    Err(e) => tracing::warn!("cannot load built-in demo strip plugin: {e}"),
+                }
+            }
             (loaded.factories, loaded.summaries)
         });
+        let t0 = Instant::now();
+        tracing::debug!("loading plugins");
         let (factories, summaries) = loader();
+        tracing::debug!(
+            elapsed_ms = t0.elapsed().as_millis() as u64,
+            plugins = summaries.len(),
+            drivers = factories.len(),
+            "plugin loading finished"
+        );
         let mut i2c_backends: Vec<Arc<dyn I2cBackend>> = Vec::new();
         if config.enable_gpu_i2c {
             i2c_backends.push(zerorgb_transport::default_gpu_i2c_backend());
@@ -419,7 +514,15 @@ impl Runtime {
         if config.enable_smbus_ram {
             smbus_backends.push(zerorgb_transport::default_smbus_backend());
         }
-        Self::start_inner(
+        let t0 = Instant::now();
+        tracing::debug!("initializing sensor sources");
+        let sensor_sources = sensors::default_sources();
+        tracing::debug!(
+            elapsed_ms = t0.elapsed().as_millis() as u64,
+            sources = sensor_sources.len(),
+            "sensor sources init finished"
+        );
+        let rt = Self::start_inner(
             config,
             backends,
             usb_backends,
@@ -429,8 +532,13 @@ impl Runtime {
             factories,
             summaries,
             Some(loader),
-            sensors::default_sources(),
-        )
+            sensor_sources,
+        )?;
+        tracing::debug!(
+            elapsed_ms = total_t0.elapsed().as_millis() as u64,
+            "runtime start finished"
+        );
+        Ok(rt)
     }
 
     /// Start with explicit backends and driver factories (embedding and tests).
@@ -555,9 +663,13 @@ impl Runtime {
         loader: Option<PluginLoader>,
         sensor_sources: Vec<Box<dyn zerorgb_core::sensor::SensorSource>>,
     ) -> anyhow::Result<Arc<Runtime>> {
+        if let Some(bin_dir) = &config.bin_dir {
+            html_sidecar::html_sidecar().configure_bin_dir(bin_dir.clone());
+        }
         let user = state::load(&config.state_path);
         let (mgr_tx, mgr_rx) = crossbeam_channel::unbounded();
         let (events, _) = broadcast::channel(EVENT_CAPACITY);
+        let signals = audio::default_hub_with(config.screencast_tokens_path.clone());
         let inner = Arc::new(Inner {
             config,
             hid_backends,
@@ -581,7 +693,7 @@ impl Runtime {
                 sensor_sources,
                 sensors::DEFAULT_POLL_INTERVAL,
             )),
-            signals: audio::default_hub(),
+            signals,
             effects: worker::EffectProviders::default(),
         });
         if inner.loader.is_some() {
@@ -908,6 +1020,9 @@ impl Inner {
                     Err(not_found(format!("no such zone: {device}#{zone}")))
                 }
             }
+            Target::Display { device, .. } => Err(invalid(format!(
+                "display target cannot be used for lighting: {device}"
+            ))),
         }
     }
 
@@ -1274,13 +1389,29 @@ impl ControlPlane for Runtime {
             }
             Command::ClearOverrides { target } => {
                 let devices = inner.devices.read();
-                Inner::resolve_zones(&devices, &target)?;
                 let mut state = inner.state.lock();
-                let ids = state.clear_overrides(|d, z| match &target {
-                    Target::All => true,
-                    Target::Device { device } => d == device,
-                    Target::Zone { device, zone } => d == device && z == zone,
-                });
+                let ids = match &target {
+                    Target::All => state.clear_overrides(|_, _| true),
+                    Target::Device { device } => {
+                        if !devices.contains_key(device) {
+                            return Err(not_found(format!("no such device: {device}")));
+                        }
+                        state.clear_overrides(|d, _| d == device)
+                    }
+                    Target::Zone { device, zone } => {
+                        Inner::resolve_zones(&devices, &target)?;
+                        state.clear_zone_override(device, zone)
+                    }
+                    Target::Display { device, display } => {
+                        let e = devices
+                            .get(device)
+                            .ok_or_else(|| not_found(format!("no such device: {device}")))?;
+                        if !e.info.displays.iter().any(|d| &d.id == display) {
+                            return Err(not_found(format!("no such display: {device}#{display}")));
+                        }
+                        state.clear_display_override(device, display)
+                    }
+                };
                 inner.push_and_emit(&devices, &state, &ids);
             }
             Command::Rescan => {
@@ -1545,10 +1676,7 @@ impl Manager {
                     {
                         self.smbus_denied = true;
                         tracing::warn!("no permission for SMBus RAM detection: {msg}");
-                        self.inner.emit(Event::Alert {
-                            level: AlertLevel::Warning,
-                            message: platform::SMBUS_DENIED_ALERT.into(),
-                        });
+                        self.inner.emit(platform::smbus_denied_alert(&msg));
                     }
                 }
                 Ok(ManagerMsg::Worker(WorkerNote::StatusChanged(id))) => {
@@ -2127,10 +2255,8 @@ impl Manager {
         if matches!(err, Error::PermissionDenied(_)) {
             if self.denied.insert(failing.to_owned()) {
                 tracing::warn!("{plugin}: cannot open {failing} ({err}); retrying every so often");
-                self.inner.emit(Event::Alert {
-                    level: AlertLevel::Warning,
-                    message: platform::device_denied_alert(plugin, failing, err),
-                });
+                self.inner
+                    .emit(platform::device_denied_alert(plugin, failing, err));
             } else {
                 tracing::debug!(
                     "{plugin}: {failing} still unavailable ({err}); retry #{attempts} in {secs}s"
@@ -2175,6 +2301,8 @@ impl Manager {
             signals: inner.signals.clone(),
             effects: Arc::clone(&inner.effects),
             h264_cache_dir: inner.config.h264_cache_dir(),
+            widgets_dir: inner.config.widgets_dir.clone(),
+            dump_frames_dir: inner.config.dump_frames_dir.clone(),
         };
         let generation = ctx.generation;
         let id = &info.id;
@@ -2456,10 +2584,18 @@ impl Manager {
                     }
                     if hot_plug && i == 0 && idx < attempts.len() {
                         tracing::warn!("{id}: cannot use the changed companions: {e}; trying the previous endpoints");
-                        inner.emit(Event::Alert {
-                            level: AlertLevel::Warning,
-                            message: format!("{id}: a newly connected part could not be opened ({e}); keeping the previous setup"),
-                        });
+                        let dev_s = id.to_string();
+                        let err_s = e.to_string();
+                        inner.emit(
+                            Event::alert_with_key(
+                                AlertLevel::Warning,
+                                "alerts.device.companionOpenFailed",
+                                format!(
+                                    "{dev_s}: a newly connected part could not be opened ({err_s}); keeping the previous setup"
+                                ),
+                            )
+                            .with_params([("device", dev_s.as_str()), ("error", err_s.as_str())]),
+                        );
                     }
                     first_ok = false;
                     last_err = Some(e);
@@ -2473,10 +2609,21 @@ impl Manager {
             "after a settings change"
         };
         tracing::warn!("{id}: cannot reinitialize {what}: {e}");
-        inner.emit(Event::Alert {
-            level: AlertLevel::Warning,
-            message: format!("{id}: reinitializing {what} failed: {e}"),
-        });
+        let key = if hot_plug {
+            "alerts.device.reinitAfterCompanionFailed"
+        } else {
+            "alerts.device.reinitAfterSettingsFailed"
+        };
+        let dev_s = id.to_string();
+        let err_s = e.to_string();
+        inner.emit(
+            Event::alert_with_key(
+                AlertLevel::Warning,
+                key,
+                format!("{dev_s}: reinitializing {what} failed: {err_s}"),
+            )
+            .with_params([("device", dev_s.as_str()), ("error", err_s.as_str())]),
+        );
         // The worker is already stopped; drop the entry and let the scan bring it back.
         inner.stop_device(id);
         false

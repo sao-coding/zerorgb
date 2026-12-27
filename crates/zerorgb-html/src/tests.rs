@@ -388,6 +388,32 @@ fn zip_import_validation() {
         Some("assets/pic.png")
     );
 
+    // 7. Byte-based zip export/detect/import roundtrips match file-based helpers
+    let ring = load_example_widget("ring").unwrap();
+    let ring_bytes = crate::export_widget_package_bytes(&ring).unwrap();
+    assert_eq!(
+        crate::detect_zip_package_kind_bytes(&ring_bytes).unwrap(),
+        crate::ZipPackageKind::Widget
+    );
+    let ring_m = crate::import_widget_zip_bytes(&ring_bytes, &dir.join("out_bytes")).unwrap();
+    assert_eq!(ring_m.id, "ring");
+    assert!(dir.join("out_bytes/ring/widget.html").is_file());
+
+    let design_bytes = crate::export_design_bundle_bytes(&saved_json.to_string(), &[ring]).unwrap();
+    assert_eq!(
+        crate::detect_zip_package_kind_bytes(&design_bytes).unwrap(),
+        crate::ZipPackageKind::Design
+    );
+    let d_res = crate::import_design_zip_bytes(
+        &design_bytes,
+        &dir.join("designs_bytes"),
+        &dir.join("widgets_bytes"),
+        |_| false,
+    )
+    .unwrap();
+    assert_eq!(d_res.id, "my-design");
+    assert_eq!(d_res.imported_widgets, vec!["ring"]);
+
     let _ = std::fs::remove_dir_all(&dir);
 }
 

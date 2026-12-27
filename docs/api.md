@@ -5,8 +5,9 @@ OpenRGB-compatible bridge and anything else on your PC or LAN. It speaks the sam
 internal `Command` / `Query` / `Response` / `Event` types, so everything the UI can do is
 reachable.
 
-Enable it in **Settings → Local API**. It is **off by default**, listens on `127.0.0.1:6743`
-and needs a bearer token.
+Enable it in **Settings → Local API** (or in `config.json` under `http_api` when running
+`zerorgb daemon`). It is **off by default**, listens on `127.0.0.1:6743` and needs a bearer token.
+In `zerorgb daemon`, disabling the HTTP API via an HTTP request is rejected (`cannotDisableOverHttp`).
 
 - [Authentication](#authentication)
 - [Security model](#security-model)
@@ -15,6 +16,7 @@ and needs a bearer token.
 - [WebSocket events](#websocket-events)
 - [OpenAPI](#openapi)
 - [Versioning policy](#versioning-policy)
+- [Local pipe protocol (wire v2)](#local-pipe-protocol-wire-v2)
 
 In the examples `$T` is your token and `$B` is `http://127.0.0.1:6743`.
 
@@ -55,8 +57,18 @@ Missing or wrong token → `401` with `WWW-Authenticate: Bearer`.
 ## Errors
 
 ```json
-{ "error": { "code": "not_found", "message": "no such device: p/zzz" } }
+{
+  "error": {
+    "code": "not_found",
+    "message": "no such device: p/zzz",
+    "key": "errors.device.notFound",
+    "params": { "id": "p/zzz" }
+  }
+}
 ```
+
+When present on the underlying error, `key` (translation key) and `params` (string map of
+interpolation parameters) are included alongside `code` and `message`.
 
 | HTTP | `code`                                     | meaning                                   |
 |------|--------------------------------------------|-------------------------------------------|
@@ -175,6 +187,15 @@ curl -H "Authorization: Bearer $T" $B/v1/profiles
 curl -X POST -H "Authorization: Bearer $T" $B/v1/profiles/p19a3/apply
 ```
 
+### Assets
+
+Delete a server-managed asset under `canvases/assets/` (for example `picked/<hash12>/<filename>`
+or `<canvas_id>/<filename>`). Removal is explicit; there is no automatic garbage collection.
+
+```sh
+curl -X DELETE -H "Authorization: Bearer $T" $B/v1/assets/picked/0123456789ab/bg.png
+```
+
 ## WebSocket events
 
 `GET /v1/events` upgrades to a WebSocket (send the same `Authorization` header; browsers cannot,
@@ -194,8 +215,10 @@ Then one frame per runtime `Event`:
 {"event":"device_added","data":{ "...DeviceSnapshot..." }}
 {"event":"device_removed","data":{"id":"lian_li_tl/0123"}}
 {"event":"fan_telemetry","data":{"device":"lian_li_tl/0123","channels":{"fan1":{"policy":{"mode":"hardware"},"overridden":false,"percent":55,"rpm":1210,"reason":null}}}}
-{"event":"alert","data":{"level":"warning","message":"..."}}
+{"event":"alert","data":{"level":"warning","message":"...","key":"alerts.device.inUseWindows","params":{"plugin":"...","path":"...","error":"..."}}}
 ```
+
+For `alert` frames, `key` and `params` are omitted when the alert has no translation key (for example plugin-originated text); `message` is always present as an English fallback.
 
 If a slow client misses events the server sends `{"event":"resync","data":{"missed":12}}`
 followed by a fresh `devices` frame. Treat `devices` as authoritative state at any time.
@@ -206,7 +229,7 @@ Clients may send commands on the socket:
 {"type":"command","id":42,"command":{"cmd":"set_lighting","target":{"type":"all"},"mode":{"mode":"off"}}}
 ```
 
-Reply:
+Reply (`error` uses the same shape as [Errors](#errors), carrying `key` and `params` when present):
 
 ```json
 {"event":"command_result","data":{"id":42,"ok":true}}
@@ -276,3 +299,65 @@ multicast on the interface, ...) the API keeps working; it is only logged.
 
 A HACS-installable custom integration lives in
 [`integrations/home-assistant`](../integrations/home-assistant/README.md); it only uses this API.
+
+## Local pipe protocol (wire v2)
+
+Local clients (`zerorgb` CLI, `zerorgb-app` desktop UI, and local scripts) talk to the daemon
+over a local stream transport (`zerorgb-pipe`) rather than HTTP:
+
+- **Windows:** named pipe `\\.\pipe\zerorgb` (DACL grants `SYSTEM`, `Administrators`, the
+  server user, and `Interactive Users` (`IU`) so an unelevated UI/CLI can talk to an elevated
+  daemon).
+- **Linux:** Unix domain socket `$XDG_RUNTIME_DIR/zerorgb.sock` (`0o600`, same UID; falls back to
+  `$HOME/.cache/zerorgb/zerorgb.sock`), or `/run/zerorgb/zerorgb.sock` for the system service.
+
+### Framing and multiplexing
+
+- **Newline-delimited JSON (NDJSON):** one `ClientMessage` or `ServerMessage` JSON object per
+  `\n`-terminated line.
+- **64 MiB frame cap:** `MAX_FRAME_BYTES = 67108864` (64 MiB). Frames exceeding the limit are
+  rejected with an `error` reply (`code: "invalid_argument"`) and the connection is closed.
+- **Multiplexed by `id`:** every `ClientMessage` carries `{ "id": <u64>, "body": ... }`. The
+  server executes requests concurrently (`spawn` / `spawn_blocking`) and returns replies through a
+  single writer task, echoing `id` so slow calls never block fast queries on the same connection.
+- **Separate request and event connections:** `subscribe` and `subscribe_app_events` switch a
+  connection into stream-only mode (the server ignores further client input on that stream).
+  Clients such as `zerorgb-app` must open one connection for `call` / `query` / `execute` /
+  `shutdown` requests and a second connection for `subscribe_app_events` (calling requests on a
+  subscribed `PipeClient` or its clones fails immediately instead of waiting). On the client,
+  subscription buffers are capped (`CLIENT_EVENT_BUFFER_CAP = 1024`), dropping excess events with
+  a `tracing::warn` counter when a consumer falls behind.
+
+### Handshake (`WIRE_VERSION = 2`)
+
+Clients start with `hello` (`id: 0` by convention):
+
+```json
+{"id":0,"body":{"type":"hello","payload":{"wire_version":2,"client":"zerorgb-app"}}}
+```
+
+- `wire_version` must equal `2`. Older versions (such as `wire_version: 1`) are rejected with an
+  `unsupported` error and the server closes the connection.
+- **Client origin mapping:**
+  - `"zerorgb-app"` → `Origin::Ui`
+  - `"zerorgb-cli"` → `Origin::Cli`
+  - any other name → `Origin::Api`
+- Server reply:
+  `{"type":"hello","payload":{"wire_version":2,"server_version":"0.3.2"}}`.
+
+### Requests and replies
+
+`ClientBody` variants (`{"type": "<variant>", "payload": ...}`):
+
+| Request `type` | Payload | Reply `type` |
+|---|---|---|
+| `hello` | `{"wire_version":2,"client":"..."}` | `hello` or `error` (`unsupported`) |
+| `execute` | `Command` | `ok` or `error` |
+| `query` | `Query` | `response` or `error` |
+| `subscribe` | *(none)* | `ok`, then streamed `event` (`zerorgb_api::Event`) frames until close |
+| `call` | `{"method":"...","params":...}` (`params` optional, defaults to `null`) | `call_result` (`{"id":...,"value":...}`) or `error` (preserving `key` and `params`) |
+| `subscribe_app_events` | *(none)* | `ok`, then streamed `app_event` (`{"event":"...","data":...}`) frames until close |
+| `shutdown` | *(none)* | `ok`, then the server signals its owner to shut down cleanly |
+
+Errors use `{"type":"error","payload":{"id":<u64>,"error":{"code":"...","message":"...","key":"...","params":{...}}}}`
+(`key` and `params` omitted when absent).

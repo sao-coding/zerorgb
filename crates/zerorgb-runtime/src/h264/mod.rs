@@ -2,32 +2,89 @@
 //!
 //! Outputs baseline-profile H.264 Annex-B with zero B-frames at the panel's native orientation.
 
+#[cfg(feature = "video-transcode")]
 use image::imageops::FilterType;
+#[cfg(feature = "video-transcode")]
 use image::RgbImage;
 use sha2::{Digest, Sha256};
 use std::fs::File;
 use std::io::{BufReader, Read, Write};
 use std::path::Path;
 use std::sync::Arc;
+#[cfg(feature = "video-transcode")]
 use std::time::Duration;
 use zerorgb_core::display::FitMode;
-use zerorgb_display::{fit_image, open_source, BACKGROUND_DIM};
+use zerorgb_display::BACKGROUND_DIM;
+#[cfg(feature = "video-transcode")]
+use zerorgb_display::{fit_image, open_source};
 
+#[cfg(feature = "video-transcode")]
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg(feature = "video-transcode")]
 #[cfg(windows)]
 mod windows;
 
+#[cfg(feature = "video-transcode")]
 #[cfg(target_os = "linux")]
 use self::linux as platform;
+#[cfg(feature = "video-transcode")]
 #[cfg(windows)]
 use self::windows as platform;
 
+#[cfg(feature = "video-transcode")]
+mod backend {
+    use super::{platform, H264Clip, H264TranscodeSettings, Path, RgbImage};
+
+    pub(super) fn is_supported() -> bool {
+        platform::is_available()
+    }
+
+    pub(super) fn decode_first_frame(path: &Path) -> Result<RgbImage, String> {
+        platform::decode_first_frame(path)
+    }
+
+    pub(super) fn transcode(
+        source: &Path,
+        settings: &H264TranscodeSettings,
+        cancel: &dyn Fn() -> bool,
+    ) -> Result<H264Clip, String> {
+        platform::transcode(source, settings, cancel)
+    }
+}
+
+#[cfg(not(feature = "video-transcode"))]
+mod backend {
+    use super::{H264Clip, H264TranscodeSettings, Path};
+
+    pub(super) fn is_supported() -> bool {
+        false
+    }
+
+    pub(super) fn transcode(
+        _source: &Path,
+        _settings: &H264TranscodeSettings,
+        _cancel: &dyn Fn() -> bool,
+    ) -> Result<H264Clip, String> {
+        Err("video transcoding is not enabled in this build".into())
+    }
+}
+
 const CACHE_FORMAT_VERSION: u32 = 1;
+/// Limit of the clip cache on disk; the clips not used for the longest time go first.
+pub(crate) const MAX_CACHE_BYTES: u64 = 256 * 1024 * 1024;
+#[cfg(feature = "video-transcode")]
 const MIN_GIF_DELAY: Duration = Duration::from_millis(20);
+#[cfg(feature = "video-transcode")]
 const DEFAULT_GIF_DELAY: Duration = Duration::from_millis(100);
 pub(crate) const DEFAULT_H264_BITRATE: u32 = 2_000_000;
+#[cfg(feature = "video-transcode")]
 const MAX_VIDEO_SECS: u64 = 60;
+
+/// Returns `true` when H.264 video transcoding is compiled in and available on this host.
+pub fn is_supported() -> bool {
+    backend::is_supported()
+}
 
 /// Transcoded H.264 Annex-B stream ready to loop on a two-layer screen.
 #[derive(Debug, Clone)]
@@ -126,6 +183,30 @@ pub fn load_cached(cache_dir: &Path, key: &str) -> Option<H264Clip> {
     })
 }
 
+/// Deletes the clips used longest ago until the rest fits in `max_bytes`.
+pub(crate) fn prune_cache(cache_dir: &Path, max_bytes: u64) {
+    let Ok(entries) = std::fs::read_dir(cache_dir) else {
+        return;
+    };
+    let mut clips: Vec<_> = entries
+        .flatten()
+        .filter(|e| e.path().extension().is_none_or(|x| x != "meta"))
+        .filter_map(|e| {
+            let meta = e.metadata().ok().filter(std::fs::Metadata::is_file)?;
+            Some((meta.modified().ok()?, meta.len(), e.path()))
+        })
+        .collect();
+    clips.sort_by_key(|(used, ..)| std::cmp::Reverse(*used));
+    let mut total = 0;
+    for (_, len, path) in clips {
+        total += len;
+        if total > max_bytes {
+            let _ = std::fs::remove_file(path.with_extension("meta"));
+            let _ = std::fs::remove_file(path);
+        }
+    }
+}
+
 /// Atomically writes a transcoded H.264 clip + metadata to `cache_dir`.
 pub fn save_cached(cache_dir: &Path, key: &str, clip: &H264Clip) -> std::io::Result<()> {
     std::fs::create_dir_all(cache_dir)?;
@@ -172,6 +253,11 @@ pub fn transcode_or_load(
     let key = cache_key_hex(&sha, settings);
     if let Some(hit) = load_cached(cache_dir, &key) {
         tracing::debug!("h264 cache hit {key} ({} bytes)", hit.data.len());
+        // The time of the last use decides what `prune_cache` keeps.
+        let _ = File::options()
+            .write(true)
+            .open(cache_paths(cache_dir, &key).0)
+            .and_then(|f| f.set_modified(std::time::SystemTime::now()));
         return Ok(hit);
     }
     if cancel() {
@@ -181,11 +267,13 @@ pub fn transcode_or_load(
     if let Err(e) = save_cached(cache_dir, &key, &clip) {
         tracing::warn!("failed to write H.264 cache {}: {e}", cache_dir.display());
     }
+    prune_cache(cache_dir, MAX_CACHE_BYTES);
     Ok(clip)
 }
 
 /// Fits an upright source frame to the viewer size, turns it into panel native orientation,
 /// dims it by `dim`, and writes BT.601 studio-swing NV12 into `nv12`.
+#[cfg(feature = "video-transcode")]
 fn prepare_nv12_frame(src: RgbImage, settings: &H264TranscodeSettings, nv12: &mut Vec<u8>) {
     let (vw, vh) = if settings.turn % 180 == 90 {
         (settings.height, settings.width)
@@ -204,6 +292,7 @@ fn prepare_nv12_frame(src: RgbImage, settings: &H264TranscodeSettings, nv12: &mu
 }
 
 /// Converts an `RgbImage` (even width and height) to dimmed BT.601 studio-swing NV12.
+#[cfg(feature = "video-transcode")]
 pub fn rgb_dimmed_to_nv12(img: &RgbImage, dim: f32, out: &mut Vec<u8>) {
     let w = img.width() as usize;
     let h = img.height() as usize;
@@ -254,8 +343,14 @@ pub fn rgb_dimmed_to_nv12(img: &RgbImage, dim: f32, out: &mut Vec<u8>) {
     }
 }
 
-pub(crate) fn decode_video_first_frame(path: &Path) -> Result<RgbImage, String> {
-    platform::decode_first_frame(path)
+#[cfg(feature = "video-transcode")]
+pub(crate) fn decode_video_first_frame(path: &Path) -> Result<image::RgbImage, String> {
+    backend::decode_first_frame(path)
+}
+
+#[cfg(not(feature = "video-transcode"))]
+pub(crate) fn decode_video_first_frame(_path: &Path) -> Result<image::RgbImage, String> {
+    Err("video transcoding is not enabled in this build".into())
 }
 
 fn transcode_source(
@@ -263,14 +358,16 @@ fn transcode_source(
     settings: &H264TranscodeSettings,
     cancel: &dyn Fn() -> bool,
 ) -> Result<H264Clip, String> {
-    platform::transcode(source, settings, cancel)
+    backend::transcode(source, settings, cancel)
 }
 
 /// Takes the frame rate of the clip and the next NV12 frame.
+#[cfg(feature = "video-transcode")]
 type Emit<'a, E> = dyn FnMut(u8, &[u8]) -> Result<(), E> + 'a;
 
 /// Calls `emit(fps, nv12)` for every frame of a GIF clip, at an even rate. `source_error` turns a
 /// problem with the file, or a cancel, into the error type of `emit`.
+#[cfg(feature = "video-transcode")]
 fn resample_gif<E>(
     source: &Path,
     settings: &H264TranscodeSettings,
@@ -333,9 +430,11 @@ fn resample_gif<E>(
 #[cfg(test)]
 mod tests {
     use super::{
-        cache_key_hex, hash_file_sha256, load_cached, looks_like_annex_b, save_cached,
-        transcode_or_load, Arc, File, H264Clip, H264TranscodeSettings, Path,
+        cache_key_hex, hash_file_sha256, load_cached, prune_cache, save_cached, Arc, File,
+        H264Clip, H264TranscodeSettings, Path,
     };
+    #[cfg(feature = "video-transcode")]
+    use super::{looks_like_annex_b, transcode_or_load};
     use image::codecs::gif::{GifEncoder, Repeat};
     use image::{Delay, Frame, Rgba, RgbaImage};
 
@@ -348,6 +447,33 @@ mod tests {
             std::env::temp_dir().join(format!("zerorgb-h264-{tag}-{}-{nanos}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn prune_removes_the_clips_used_longest_ago() {
+        let dir = temp_dir("prune");
+        let clip = H264Clip {
+            data: Arc::new([&[0, 0, 0, 1][..], &[7; 96][..]].concat()),
+            fps: 30,
+        };
+        let now = std::time::SystemTime::now();
+        for (key, age) in [("old", 300), ("mid", 200), ("new", 100)] {
+            save_cached(&dir, key, &clip).unwrap();
+            File::options()
+                .write(true)
+                .open(dir.join(format!("{key}.h264")))
+                .unwrap()
+                .set_modified(now - std::time::Duration::from_secs(age))
+                .unwrap();
+        }
+        prune_cache(&dir, 300);
+        assert!(load_cached(&dir, "old").is_some());
+        prune_cache(&dir, 250);
+        assert!(load_cached(&dir, "old").is_none());
+        assert!(!dir.join("old.meta").exists());
+        assert!(load_cached(&dir, "mid").is_some());
+        assert!(load_cached(&dir, "new").is_some());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     pub(super) fn write_test_gif(path: &Path, frames: usize, delay_ms: u32, shade_offset: u8) {
@@ -424,6 +550,7 @@ mod tests {
     }
 
     /// Checks what the panels need and returns the number of frames.
+    #[cfg(feature = "video-transcode")]
     pub(super) fn assert_plain_baseline(data: &[u8]) -> usize {
         assert!(looks_like_annex_b(data));
         let nals: Vec<&[u8]> = data
@@ -454,6 +581,21 @@ mod tests {
         frames
     }
 
+    #[cfg(not(feature = "video-transcode"))]
+    #[test]
+    fn transcode_reports_unsupported_when_feature_disabled() {
+        let dir = temp_dir("disabled");
+        let gif = dir.join("anim.gif");
+        write_test_gif(&gif, 2, 50, 0);
+        let settings = H264TranscodeSettings::for_canvas(480, 1920, 90, 30);
+        let err =
+            super::transcode_or_load(&dir.join("cache"), &gif, &settings, &|| false).unwrap_err();
+        assert!(err.contains("not enabled"), "{err}");
+        assert!(!super::is_supported());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[cfg(feature = "video-transcode")]
     #[test]
     fn transcodes_gif_to_baseline_annex_b_and_caches_on_disk() {
         let dir = temp_dir("mf");

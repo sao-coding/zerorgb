@@ -19,6 +19,7 @@ pub mod error;
 pub mod fan;
 pub mod lighting;
 pub mod params;
+pub mod paths;
 pub mod sensor;
 pub mod settings;
 pub mod transport;
@@ -33,3 +34,4 @@ pub use driver::{
     PlannedEndpoint, PRIMARY_ROLE,
 };
 pub use error::{Error, Result};
+pub use paths::AppPaths;

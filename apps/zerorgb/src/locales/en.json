@@ -27,6 +27,10 @@
     "devices": "Devices",
     "noDevices": "No devices detected"
   },
+  "daemon": {
+    "reconnecting": "Background service disconnected — reconnecting…",
+    "starting": "Background service is starting…"
+  },
   "startup": {
     "failed": "Core service failed to start"
   },
@@ -210,20 +214,7 @@
       "toastUpdates_one": "{{count}} plugin update available",
       "toastUpdates_other": "{{count}} plugin updates available",
       "toastRecommended_one": "{{count}} connected device can use a store plugin",
-      "toastRecommended_other": "{{count}} connected devices can use store plugins",
-      "errors": {
-        "not_configured": "The plugin store is not set up in this build.",
-        "network": "Could not reach the plugin server.",
-        "signature": "The plugin index is not signed correctly and was rejected.",
-        "index": "The plugin index is invalid.",
-        "package": "The plugin package was rejected.",
-        "checksum": "The download does not match the signed index.",
-        "incompatible": "This plugin is not compatible with this version.",
-        "not_found": "Not found.",
-        "io": "Could not write the plugin files.",
-        "runtime": "The core service reported an error.",
-        "internal": "Internal error."
-      }
+      "toastRecommended_other": "{{count}} connected devices can use store plugins"
     }
   },
   "settings": {
@@ -249,9 +240,11 @@
     "openConfigDir": "Open folder",
     "autoProfile": {
       "title": "Auto switch",
-      "description": "Switch profiles automatically when a matching app is in the foreground, or turn off lighting when the display sleeps.",
-      "offOnDisplaySleep": "Turn off lighting when display sleeps",
-      "offOnDisplaySleepHint": "Turns all lighting off when the display powers off, and restores it when the screen wakes.",
+      "description": "Switch profiles automatically when a matching app is in the foreground, or turn off lighting and screens when the display sleeps or the session is locked.",
+      "offOnDisplaySleep": "Turn off lighting and screens when display sleeps",
+      "offOnDisplaySleepHint": "Turns all lighting and screens off when the display powers off, and restores them when the screen wakes.",
+      "offOnLock": "Turn off lighting and screens when locked",
+      "offOnLockHint": "Turns all lighting and screens off when the session is locked, and restores them when unlocked.",
       "rules": "App rules",
       "noRules": "No rules yet.",
       "exePlaceholder": "e.g. cs2.exe",
@@ -434,15 +427,6 @@
       "releasePage": "Open release page",
       "notConfigured": "Updates are not configured in this build.",
       "toastAvailable": "zerorgb {{version}} is available (Settings → General → App updates)",
-      "errors": {
-        "not_configured": "Updates are not configured in this build.",
-        "network": "Could not reach the update server.",
-        "updater": "The updater could not start.",
-        "portable": "Portable copies are never replaced in place.",
-        "no_update": "Check for updates first.",
-        "not_downloaded": "Download the update first.",
-        "internal": "Internal error."
-      },
       "autoDescription": "Check for new versions in the background after startup.",
       "noNotes": "No release notes provided.",
       "skipVersion": "Skip this version",
@@ -467,6 +451,12 @@
       "installingPawnio": "Installing PawnIO…",
       "pawnioInstalled": "PawnIO installed. Sensor detection will refresh automatically.",
       "pawnioInstalledReboot": "PawnIO installed. A system reboot is required before sensors become available."
+    },
+    "backgroundService": {
+      "title": "Background service",
+      "description": "Stop the background service and restore all lighting, fan, and screen states.",
+      "quit": "Quit background service",
+      "quitting": "Stopping…"
     },
     "groups": {
       "general": "General",
@@ -1027,7 +1017,16 @@
     },
     "admin": {
       "uacCancelled": "Administrator elevation was cancelled.",
-      "relaunchFailed": "Failed to relaunch as administrator ({{detail}})."
+      "relaunchFailed": "Failed to relaunch as administrator ({{detail}}).",
+      "unsupported": "Administrator elevation is only supported on Windows."
+    },
+    "daemon": {
+      "notRunning": "Background service is not running ({{detail}}).",
+      "permissionDenied": "Permission denied connecting to the background service ({{detail}}).",
+      "versionMismatch": "Background service version ({{server}}) does not match app version ({{app}}).",
+      "startFailed": "Failed to start background service ({{detail}}).",
+      "connectionLost": "Lost connection to the background service ({{detail}}).",
+      "starting": "Background service is still starting ({{detail}})."
     },
     "autostart": {
       "requiresAdmin": "Please restart as administrator before enabling elevated autostart.",
@@ -1075,10 +1074,12 @@
       "readColorsFailed": "Failed to read zone colors ({{detail}})."
     },
     "mqtt": {
-      "invalidConfig": "Invalid MQTT configuration ({{detail}})."
+      "invalidConfig": "Invalid MQTT configuration ({{detail}}).",
+      "connectionFailed": "MQTT connection failed ({{detail}})."
     },
     "http": {
-      "invalidConfig": "Invalid HTTP API configuration ({{detail}})."
+      "invalidConfig": "Invalid HTTP API configuration ({{detail}}).",
+      "cannotDisableOverHttp": "HTTP API cannot be disabled over HTTP."
     },
     "openrgb": {
       "invalidConfig": "Invalid OpenRGB server configuration ({{detail}})."
@@ -1094,6 +1095,83 @@
       "engineDownloadFailed": "Failed to download HTML render engine.",
       "engineVerifyFailed": "HTML render engine signature verification failed.",
       "engineInstallFailed": "Failed to install HTML render engine."
+    },
+    "media": {
+      "missing": "Media file not found ({{detail}}).",
+      "unsupported": "Unsupported file type. Use PNG, JPEG or GIF.",
+      "tooLarge": "File is too large to preview.",
+      "notFile": "Media path is not a file.",
+      "io": "Failed to read media file ({{detail}})."
+    },
+    "store": {
+      "not_configured": "The plugin store is not set up in this build.",
+      "network": "Could not reach the plugin server ({{detail}}).",
+      "signature": "The plugin index is not signed correctly and was rejected ({{detail}}).",
+      "index": "The plugin index is invalid ({{detail}}).",
+      "package": "The plugin package was rejected ({{detail}}).",
+      "checksum": "The download does not match the signed index ({{detail}}).",
+      "incompatible": "This plugin is not compatible with this version ({{detail}}).",
+      "not_found": "Not found ({{detail}}).",
+      "io": "Could not write the plugin files ({{detail}})."
+    },
+    "rpc": {
+      "unknownMethod": "Unknown RPC method ({{method}}).",
+      "invalidParams": "Invalid RPC parameters ({{detail}})."
+    },
+    "appUpdate": {
+      "not_configured": "Updates are not configured in this build.",
+      "network": "Could not reach the update server.",
+      "updater": "The updater could not start.",
+      "portable": "Portable copies are never replaced in place.",
+      "no_update": "Check for updates first.",
+      "not_downloaded": "Download the update first.",
+      "internal": "Internal error."
+    }
+  },
+  "toast": {
+    "copyDetail": "Copy technical details",
+    "copied": "Copied"
+  },
+  "alerts": {
+    "smbus": {
+      "adminRequired": "RAM RGB control via PawnIO requires administrator privileges.",
+      "udevRequired": "RAM RGB control needs access to /dev/i2c-*; install the ZeroRGB udev rules."
+    },
+    "device": {
+      "inUseWindows": "{{plugin}} cannot open the device because another program is holding it. Close vendor software such as L-Connect and try again.",
+      "inUseLinux": "{{plugin}} cannot open the device because another program is using it. Close that program and try again.",
+      "noAccessLinux": "{{plugin}} cannot open the device due to missing permissions. Install the ZeroRGB udev rules and replug the device.",
+      "companionOpenFailed": "{{device}}: a newly connected part could not be opened; keeping the previous setup.",
+      "reinitAfterCompanionFailed": "{{device}}: reinitializing after a companion change failed.",
+      "reinitAfterSettingsFailed": "{{device}}: reinitializing after a settings change failed."
+    },
+    "display": {
+      "brightnessFailed": "{{device}} display {{display}}: setting brightness failed.",
+      "hardwareLayersFallback": "{{device}} display {{display}}: hardware layers failed, falling back to full-frame JPEG.",
+      "frameFailed": "{{device}} display {{display}}: failed to send display frame.",
+      "overlayFallback": "{{device}} display {{display}}: overlay render failed, falling back to full-frame JPEG.",
+      "hardwareBackgroundFallback": "{{device}} display {{display}}: hardware background failed, falling back to full-frame JPEG.",
+      "h264TranscodeFallback": "{{device}} display {{display}}: H.264 background transcode failed, falling back to full-frame JPEG.",
+      "animationTooLarge": "{{device}} display {{display}}: animation exceeds cache limit ({{limitMb}} MB / {{maxFrames}} frames), showing first frame only.",
+      "renderFailed": "{{device}} display {{display}}: display render failed."
+    },
+    "lighting": {
+      "hardwareEffectRejected": "{{device}} zone {{zone}}: device did not accept the hardware effect, turning off.",
+      "hardwareModeFailedOff": "{{device}} zone {{zone}}: hardware mode failed, turning off.",
+      "hardwareModeFallback": "{{device}} zone {{zone}}: hardware mode failed, rendering in software.",
+      "flushFailed": "{{device}}: failed to apply lighting."
+    },
+    "fan": {
+      "fallback": "{{device}} fan {{channel}}: sensor unavailable, switched to fallback speed.",
+      "recovered": "{{device}} fan {{channel}}: sensor recovered."
+    },
+    "mqtt": {
+      "brokerPortInUse": "Port {{port}} is already in use by another program (such as Mosquitto). Pick a different port or stop that program.",
+      "brokerPermissionDenied": "Not allowed to listen on port {{port}}. Try a port above 1024.",
+      "brokerListenFailed": "Cannot listen on {{addr}}.",
+      "brokerCrashed": "The built-in broker stopped unexpectedly.",
+      "brokerStartTimeout": "The built-in broker did not start in time.",
+      "brokerStopped": "The built-in broker stopped unexpectedly; restarting."
     }
   },
   "onboarding": {

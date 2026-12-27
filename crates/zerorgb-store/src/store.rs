@@ -70,6 +70,14 @@ pub struct BuiltInPackage {
 pub struct StoreConfig {
     /// `%APPDATA%\zerorgb`.
     pub data_dir: PathBuf,
+    /// Plugin store cache, `installed.json`, `settings.json` (`<data_dir>/store`).
+    pub store_dir: PathBuf,
+    /// User/store-installed plugins (`<data_dir>/plugins`).
+    pub plugins_dir: PathBuf,
+    /// Installed/custom HTML widgets (`<data_dir>/widgets`).
+    pub widgets_dir: PathBuf,
+    /// Installed/imported screen design packages (`<data_dir>/designs`).
+    pub designs_dir: PathBuf,
     /// `<exe dir>/plugins` (bundled plugins; never touched by the store).
     pub exe_plugins_dir: Option<PathBuf>,
     pub pubkey: String,
@@ -83,18 +91,19 @@ pub struct StoreConfig {
 }
 
 impl StoreConfig {
-    /// Same data dir as the runtime (`RuntimeConfig::from_env`).
-    pub fn from_env(app_version: &str, supported_api: &str) -> Self {
-        let data_dir = directories::BaseDirs::new().map_or_else(
-            || PathBuf::from("zerorgb-data"),
-            |b| b.config_dir().join("zerorgb"),
-        );
-        let exe_plugins_dir = std::env::current_exe()
-            .ok()
-            .and_then(|p| p.parent().map(|d| d.join("plugins")));
+    /// Build a [`StoreConfig`] from [`zerorgb_core::AppPaths`] without `<exe_dir>/plugins`.
+    pub fn from_paths(
+        paths: &zerorgb_core::AppPaths,
+        app_version: &str,
+        supported_api: &str,
+    ) -> Self {
         Self {
-            data_dir,
-            exe_plugins_dir,
+            data_dir: paths.data_dir.clone(),
+            store_dir: paths.store_dir.clone(),
+            plugins_dir: paths.plugins_dir.clone(),
+            widgets_dir: paths.widgets_dir.clone(),
+            designs_dir: paths.designs_dir.clone(),
+            exe_plugins_dir: None,
             pubkey: crate::INDEX_PUBKEY.to_owned(),
             app_version: app_version.to_owned(),
             supported_api: supported_api.to_owned(),
@@ -102,6 +111,26 @@ impl StoreConfig {
             built_in_designs: Vec::new(),
         }
     }
+
+    /// Same data dir as the runtime (`RuntimeConfig::from_env`).
+    pub fn from_env(app_version: &str, supported_api: &str) -> Self {
+        let exe_plugins_dir = std::env::current_exe()
+            .ok()
+            .and_then(|p| p.parent().map(|d| d.join("plugins")));
+        Self::from_paths(
+            &zerorgb_core::AppPaths::default_for_user(),
+            app_version,
+            supported_api,
+        )
+        .with_exe_plugins_dir(exe_plugins_dir)
+    }
+
+    #[must_use]
+    pub fn with_exe_plugins_dir(mut self, dir: Option<PathBuf>) -> Self {
+        self.exe_plugins_dir = dir;
+        self
+    }
+
     #[must_use]
     pub fn with_built_ins(
         mut self,
@@ -113,16 +142,16 @@ impl StoreConfig {
         self
     }
     pub fn store_dir(&self) -> PathBuf {
-        self.data_dir.join("store")
+        self.store_dir.clone()
     }
     pub fn plugins_dir(&self) -> PathBuf {
-        self.data_dir.join("plugins")
+        self.plugins_dir.clone()
     }
     pub fn widgets_dir(&self) -> PathBuf {
-        self.data_dir.join("widgets")
+        self.widgets_dir.clone()
     }
     pub fn designs_dir(&self) -> PathBuf {
-        self.data_dir.join("designs")
+        self.designs_dir.clone()
     }
     fn tmp_dir(&self) -> PathBuf {
         self.store_dir().join("tmp")

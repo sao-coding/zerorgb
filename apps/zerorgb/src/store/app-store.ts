@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { notify } from "@/lib/notify";
-import { errorMessage, execute, fetchDevices, fetchEffects } from "@/lib/api";
+import { execute, fetchDevices, fetchEffects, formatApiErrorWithDetail } from "@/lib/api";
 import type {
   Command,
   DeviceSnapshot,
@@ -16,6 +16,8 @@ export interface AppState {
   /** Live fan telemetry, device id -> channel id -> state. */
   telemetry: Record<string, Record<string, FanState>>;
   startupError: string | null;
+  daemonDisconnected: boolean;
+  daemonStarting: boolean;
   platform: PlatformCapabilities;
   loaded: boolean;
   profiles: ProfileMeta[];
@@ -39,7 +41,9 @@ export const useAppStore = create<AppState>((set) => ({
   effects: [],
   telemetry: {},
   startupError: null,
-  platform: { elevation: false, pawnio: false, foreground_helper: false },
+  daemonDisconnected: false,
+  daemonStarting: false,
+  platform: { elevation: false, pawnio: false, foreground_helper: false, session_lock_watch: false },
   loaded: false,
   profiles: [],
   activeProfile: null,
@@ -113,7 +117,8 @@ export async function send(cmd: Command, deviceId?: string): Promise<boolean> {
     await execute(cmd);
     return true;
   } catch (e) {
-    notify.error(errorMessage(e));
+    const { text, detail } = formatApiErrorWithDetail(e);
+    notify.error(text, { detail });
     await (deviceId ? refreshDevice(deviceId) : refreshDevices());
     return false;
   }

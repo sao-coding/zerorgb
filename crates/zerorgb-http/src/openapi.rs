@@ -28,6 +28,7 @@ fn path_params(path: &str) -> Vec<Value> {
 pub fn spec() -> Value {
     let mut paths: Map<String, Value> = Map::new();
     for r in routes() {
+        let openapi_path = r.path.replace("{*", "{");
         let mut op = Map::new();
         op.insert("summary".into(), json!(r.summary));
         op.insert(
@@ -35,16 +36,16 @@ pub fn spec() -> Value {
             json!(format!(
                 "{}_{}",
                 r.method,
-                r.path
+                openapi_path
                     .trim_start_matches("/v1/")
                     .replace(['/', '{', '}', '.'], "_")
             )),
         );
-        let params = path_params(r.path);
+        let params = path_params(&openapi_path);
         if !params.is_empty() {
             op.insert("parameters".into(), Value::Array(params));
         }
-        if r.path == "/v1/events" {
+        if openapi_path == "/v1/events" {
             op.insert(
                 "parameters".into(),
                 json!([{ "name": "telemetry", "in": "query", "required": false,
@@ -58,13 +59,13 @@ pub fn spec() -> Value {
                 json!({ "required": true, "content": json_content(schema_ref(req)) }),
             );
         }
-        let ok_schema = match (r.path, r.response) {
+        let ok_schema = match (openapi_path.as_str(), r.response) {
             ("/v1/events", _) => None,
             (_, Some(name)) => Some(schema_ref(name)),
             (_, None) => Some(json!({})),
         };
         let mut responses = Map::new();
-        if r.path == "/v1/events" {
+        if openapi_path == "/v1/events" {
             responses.insert(
                 "101".into(),
                 json!({ "description": "Switching Protocols (WebSocket)" }),
@@ -96,7 +97,7 @@ pub fn spec() -> Value {
         responses.insert("403".into(), json!({ "description": "Origin not allowed", "content": json_content(schema_ref("Error")) }));
         op.insert("responses".into(), Value::Object(responses));
         paths
-            .entry(r.path.to_owned())
+            .entry(openapi_path)
             .or_insert_with(|| json!({}))
             .as_object_mut()
             .expect("object")
@@ -118,7 +119,12 @@ pub fn spec() -> Value {
             "schemas": {
                 "Error": { "type": "object", "required": ["error"], "properties": { "error": {
                     "type": "object", "required": ["code", "message"],
-                    "properties": { "code": { "type": "string" }, "message": { "type": "string" } } } } },
+                    "properties": {
+                        "code": { "type": "string" },
+                        "message": { "type": "string" },
+                        "key": { "type": "string" },
+                        "params": { "type": "object", "additionalProperties": { "type": "string" } }
+                    } } } },
                 "Empty": { "type": "object" },
                 "Info": { "type": "object", "required": ["api_version", "app_version", "node_id", "hostname", "capabilities"],
                     "properties": {

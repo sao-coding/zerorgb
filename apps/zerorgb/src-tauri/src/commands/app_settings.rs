@@ -1,65 +1,15 @@
-//! App preferences kept in `config.json` (saved and recent picker colours) and the config folder.
+//! Desktop-only helpers for opening the config dir and merging UI + daemon capabilities.
 
-use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, State};
+use tauri::State;
+use zerorgb_api::{ApiError, PlatformCapabilities};
 
-use crate::error::{internal_key, Result};
-use crate::platform::Capabilities;
-use crate::profiles::types::{AutoProfileRule, Onboarding};
+use crate::error::internal_key;
 use crate::state::AppState;
-use crate::system::auto_profile::Helper;
-use zerorgb_api::{ApiError, ErrorCode};
 
-/// Wire shape of the app preferences stored in `config.json`.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[serde(default)]
-pub struct AppSettings {
-    pub version: u32,
-    pub saved_colors: Vec<String>,
-    pub recent_colors: Vec<String>,
-}
-
-fn dir() -> Result<std::path::PathBuf> {
-    crate::system::config_dir().ok_or_else(|| {
-        internal_key(
-            "errors.config.dirUnavailable",
-            "cannot resolve the config directory",
-        )
-    })
-}
-
+/// Open the daemon's config directory in the system file manager (created first if missing).
 #[tauri::command]
-pub fn get_app_settings(state: State<'_, AppState>) -> AppSettings {
-    let (saved_colors, recent_colors) = state.profiles.colors();
-    AppSettings {
-        version: 1,
-        saved_colors,
-        recent_colors,
-    }
-}
-
-/// Store the picker colours in `config.json` and return what was kept after validation.
-#[tauri::command]
-pub fn update_app_settings(
-    state: State<'_, AppState>,
-    settings: AppSettings,
-) -> Result<AppSettings> {
-    state
-        .profiles
-        .set_colors(&settings.saved_colors, &settings.recent_colors)?;
-    Ok(get_app_settings(state))
-}
-
-/// Absolute path of the config directory (`%APPDATA%\zerorgb`, holds `config.json`).
-#[tauri::command]
-pub fn config_dir_path() -> Result<String> {
-    Ok(dir()?.display().to_string())
-}
-
-/// Open the config directory in the system file manager (created first if missing).
-#[tauri::command]
-pub fn open_config_dir() -> Result<()> {
-    let dir = dir()?;
+pub async fn open_config_dir(state: State<'_, AppState>) -> Result<(), ApiError> {
+    let dir = state.daemon.paths().await?.config_dir;
     std::fs::create_dir_all(&dir).map_err(|e| {
         internal_key(
             "errors.settings.createDirFailed",
@@ -79,88 +29,89 @@ pub fn open_config_dir() -> Result<()> {
     Ok(())
 }
 
-/// Managed state: this process was started with `--minimized`.
-pub struct LaunchedMinimized(pub bool);
-
-#[derive(Serialize)]
-pub struct OnboardingView {
-    #[serde(flatten)]
-    pub state: Onboarding,
-    /// The guide is never opened on its own after a minimized start.
-    pub minimized: bool,
+/// Merge daemon-reported session capabilities with UI-side desktop capabilities.
+pub fn merge_capabilities(
+    daemon: Option<PlatformCapabilities>,
+    ui: PlatformCapabilities,
+) -> PlatformCapabilities {
+    match daemon {
+        Some(d) => PlatformCapabilities {
+            elevation: d.elevation,
+            pawnio: d.pawnio,
+            foreground_helper: d.foreground_helper,
+            autostart: ui.autostart,
+            auto_profile: d.auto_profile,
+            app_update: ui.app_update,
+            region_picker: ui.region_picker,
+            local_file_dialogs: ui.local_file_dialogs,
+            open_local_folders: ui.open_local_folders,
+            tray: d.tray,
+            screen_capture: d.screen_capture,
+            audio_capture: d.audio_capture,
+            video_transcode: d.video_transcode,
+            display_power_watch: d.display_power_watch,
+            session_lock_watch: d.session_lock_watch,
+        },
+        None => ui,
+    }
 }
 
+/// What this operating system and daemon offer; the UI leaves out the rest.
 #[tauri::command]
-pub fn get_onboarding(
+pub async fn get_platform_capabilities(
     state: State<'_, AppState>,
-    minimized: State<'_, LaunchedMinimized>,
-) -> OnboardingView {
-    OnboardingView {
-        state: state.profiles.onboarding(),
-        minimized: minimized.0,
-    }
-}
-
-#[tauri::command]
-pub fn set_onboarding(state: State<'_, AppState>, onboarding: Onboarding) -> Result<()> {
-    state.profiles.set_onboarding(onboarding)
-}
-
-/// Auto-profile rules and display-off lighting configuration.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct AutoProfileConfig {
-    pub rules: Vec<AutoProfileRule>,
-    pub off_on_display_sleep: bool,
-}
-
-#[tauri::command]
-pub fn get_auto_profile_config(state: State<'_, AppState>) -> AutoProfileConfig {
-    let (rules, off_on_display_sleep) = state.profiles.auto_profile_config();
-    AutoProfileConfig {
-        rules,
-        off_on_display_sleep,
-    }
-}
-
-#[tauri::command]
-pub fn set_auto_profile_config(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    config: AutoProfileConfig,
-) -> Result<AutoProfileConfig> {
-    let (rules, off_on_display_sleep) = state
-        .profiles
-        .set_auto_profile_config(&config.rules, config.off_on_display_sleep)?;
-    if state.runtime.is_some() {
-        state.auto_profile.sync_rules(&app, rules.clone());
-        crate::system::power::set_display_off_enabled(off_on_display_sleep);
-    }
-    Ok(AutoProfileConfig {
-        rules,
-        off_on_display_sleep,
-    })
-}
-
-#[tauri::command]
-pub fn list_running_processes() -> Vec<String> {
-    crate::system::auto_profile::list_running_processes()
-}
-
-/// What this operating system offers; the UI leaves out the rest.
-#[tauri::command]
-pub fn get_platform_capabilities() -> Capabilities {
-    crate::platform::CAPABILITIES
-}
-
-/// Whether auto-profile rules need an extension of the desktop, which only the user may install.
-#[tauri::command]
-pub async fn get_foreground_helper() -> Helper {
-    crate::system::auto_profile::foreground_helper().await
-}
-
-#[tauri::command]
-pub async fn install_foreground_helper() -> Result<Helper> {
-    crate::system::auto_profile::install_foreground_helper()
+) -> Result<PlatformCapabilities, ApiError> {
+    let daemon = state
+        .daemon
+        .call("get_platform_capabilities", serde_json::json!({}))
         .await
-        .map_err(|e| ApiError::new(ErrorCode::Internal, format!("GNOME extension: {e}")))
+        .ok()
+        .and_then(|v| serde_json::from_value::<PlatformCapabilities>(v).ok());
+    Ok(merge_capabilities(daemon, crate::platform::CAPABILITIES))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn merges_daemon_and_ui_capabilities() {
+        let daemon = PlatformCapabilities {
+            elevation: true,
+            pawnio: true,
+            auto_profile: true,
+            tray: true,
+            screen_capture: true,
+            audio_capture: true,
+            video_transcode: true,
+            display_power_watch: true,
+            session_lock_watch: true,
+            ..PlatformCapabilities::default()
+        };
+        let ui = PlatformCapabilities {
+            autostart: true,
+            app_update: true,
+            region_picker: true,
+            local_file_dialogs: true,
+            open_local_folders: true,
+            ..PlatformCapabilities::default()
+        };
+        let merged = merge_capabilities(Some(daemon), ui);
+        assert!(merged.elevation);
+        assert!(merged.pawnio);
+        assert!(merged.autostart);
+        assert!(merged.app_update);
+        assert!(merged.region_picker);
+        assert!(merged.local_file_dialogs);
+        assert!(merged.open_local_folders);
+        assert!(merged.tray);
+        assert!(merged.screen_capture);
+        assert!(merged.session_lock_watch);
+
+        // Falls back to UI caps when daemon is unreachable.
+        let fallback = merge_capabilities(None, ui);
+        assert!(!fallback.elevation);
+        assert!(fallback.autostart);
+        assert!(fallback.app_update);
+    }
 }

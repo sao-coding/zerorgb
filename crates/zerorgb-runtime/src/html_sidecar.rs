@@ -96,7 +96,7 @@ impl Drop for SidecarLease {
 /// `%LOCALAPPDATA%\zerorgb\bin` where the optional engine download installs when the app directory
 /// is not writable.
 pub fn local_engine_dir() -> Option<PathBuf> {
-    directories::BaseDirs::new().map(|b| b.data_local_dir().join("zerorgb").join("bin"))
+    Some(html_sidecar().bin_dir())
 }
 
 /// Sibling path next to the running `zerorgb-app` executable.
@@ -145,6 +145,10 @@ fn probe_exe_version(path: &Path) -> Option<String> {
 /// 3. `%LOCALAPPDATA%\zerorgb\bin\zerorgb-html-renderer.exe`,
 /// 4. any exe next to `zerorgb-app.exe`.
 pub fn find_renderer_exe() -> Option<PathBuf> {
+    find_renderer_exe_in(Some(&html_sidecar().bin_dir()))
+}
+
+pub fn find_renderer_exe_in(bin_dir: Option<&Path>) -> Option<PathBuf> {
     if let Some(env_path) = std::env::var_os("ZERORGB_HTML_RENDERER") {
         let p = PathBuf::from(env_path);
         if p.is_file() {
@@ -153,7 +157,7 @@ pub fn find_renderer_exe() -> Option<PathBuf> {
     }
     let expected = env!("CARGO_PKG_VERSION");
     let sibling = sibling_engine_path().filter(|p| p.is_file());
-    let local = local_engine_dir()
+    let local = bin_dir
         .map(|d| d.join(RENDERER_EXE_NAME))
         .filter(|p| p.is_file());
 
@@ -189,6 +193,7 @@ struct SidecarState {
 
 pub struct HtmlSidecar {
     active_leases: AtomicUsize,
+    bin_dir: Mutex<Option<PathBuf>>,
     state: Mutex<SidecarState>,
 }
 
@@ -196,6 +201,7 @@ pub fn html_sidecar() -> &'static HtmlSidecar {
     static SIDECAR: OnceLock<HtmlSidecar> = OnceLock::new();
     SIDECAR.get_or_init(|| HtmlSidecar {
         active_leases: AtomicUsize::new(0),
+        bin_dir: Mutex::new(None),
         state: Mutex::new(SidecarState {
             running: None,
             generation_seq: 0,
@@ -214,12 +220,24 @@ fn backoff_duration(failures: u32) -> Duration {
 }
 
 impl HtmlSidecar {
+    /// Configure the directory where downloaded helper binaries (`zerorgb-html-renderer`) live.
+    pub fn configure_bin_dir(&self, dir: PathBuf) {
+        *self.bin_dir.lock() = Some(dir);
+    }
+
+    pub fn bin_dir(&self) -> PathBuf {
+        self.bin_dir
+            .lock()
+            .clone()
+            .unwrap_or_else(|| zerorgb_core::AppPaths::default_for_user().bin_dir)
+    }
+
     pub fn is_available(&self) -> bool {
-        find_renderer_exe().is_some()
+        find_renderer_exe_in(Some(&self.bin_dir())).is_some()
     }
 
     pub fn status(&self) -> HtmlEngineStatus {
-        let exe = find_renderer_exe();
+        let exe = find_renderer_exe_in(Some(&self.bin_dir()));
         let version = exe.as_deref().and_then(probe_exe_version);
         let expected = env!("CARGO_PKG_VERSION").to_owned();
         let update_available = version

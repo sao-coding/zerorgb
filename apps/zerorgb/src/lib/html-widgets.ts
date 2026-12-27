@@ -109,32 +109,36 @@ export interface HtmlTemplateContext {
   params: Record<string, ParamValue>;
 }
 
+function daemonCall<T>(method: string, params: Record<string, unknown> = {}): Promise<T> {
+  return invoke("daemon_call", { method, params });
+}
+
 export function listHtmlWidgets(): Promise<HtmlWidgetSummary[]> {
-  return invoke("list_html_widgets");
+  return daemonCall("list_html_widgets");
 }
 
 export function getHtmlWidget(id: string): Promise<HtmlWidgetSource> {
-  return invoke("get_html_widget", { id });
+  return daemonCall("get_html_widget", { id });
 }
 
 export function saveHtmlWidget(manifest: HtmlWidgetManifest, html: string, css: string): Promise<HtmlDiagnostic[]> {
-  return invoke("save_html_widget", { manifest, html, css });
+  return daemonCall("save_html_widget", { manifest, html, css });
 }
 
 export function createHtmlWidget(id: string, name: string, exampleId?: string): Promise<HtmlWidgetManifest> {
-  return invoke("create_html_widget", { id, name, exampleId: exampleId ?? null });
+  return daemonCall("create_html_widget", { id, name, example_id: exampleId ?? null });
 }
 
 export function importHtmlWidget(zipPath: string): Promise<HtmlWidgetManifest> {
-  return invoke("import_html_widget", { zipPath });
+  return daemonCall("import_html_widget", { zip_path: zipPath });
 }
 
 export function exportHtmlWidget(id: string, zipPath: string): Promise<void> {
-  return invoke("export_html_widget", { id, zipPath });
+  return daemonCall("export_html_widget", { id, zip_path: zipPath });
 }
 
 export function deleteHtmlWidget(id: string): Promise<void> {
-  return invoke("delete_html_widget", { id });
+  return daemonCall("delete_html_widget", { id });
 }
 
 export function previewHtml(args: {
@@ -148,8 +152,8 @@ export function previewHtml(args: {
   round: boolean;
   timeMs?: number;
 }): Promise<HtmlPreviewResult> {
-  return invoke("preview_html", {
-    widgetId: args.widgetId ?? null,
+  return daemonCall("preview_html", {
+    widget_id: args.widgetId ?? null,
     html: args.html ?? null,
     css: args.css ?? null,
     manifest: args.manifest ?? null,
@@ -157,20 +161,20 @@ export function previewHtml(args: {
     width: args.width,
     height: args.height,
     round: args.round,
-    timeMs: args.timeMs ?? 0,
+    time_ms: args.timeMs ?? 0,
   });
 }
 
 export function htmlContextSample(): Promise<HtmlTemplateContext> {
-  return invoke("html_context_sample");
+  return daemonCall("html_context_sample");
 }
 
 export function htmlEngineStatus(): Promise<HtmlEngineStatus> {
-  return invoke("html_engine_status");
+  return daemonCall("html_engine_status");
 }
 
 export function htmlEngineDownload(): Promise<HtmlEngineStatus> {
-  return invoke("html_engine_download");
+  return daemonCall("html_engine_download");
 }
 
 export function onHtmlEngineProgress(cb: (p: HtmlEngineProgress) => void): Promise<UnlistenFn> {

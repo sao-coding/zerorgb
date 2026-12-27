@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { errorMessage } from "@/lib/api";
+import type { ApiError } from "@/types/api";
 
 export type MediaPreviewErrorCode = "missing" | "unsupported" | "too_large" | "not_file" | "io";
 
@@ -22,13 +23,24 @@ interface CacheEntry {
 const previewCache = new Map<string, CacheEntry>();
 
 function parseMediaError(raw: unknown): { errorCode: MediaPreviewErrorCode; error: string } {
-  const msg = typeof raw === "string" ? raw : errorMessage(raw);
-  if (msg === "missing") return { errorCode: "missing", error: msg };
-  if (msg === "unsupported") return { errorCode: "unsupported", error: msg };
-  if (msg === "too_large") return { errorCode: "too_large", error: msg };
-  if (msg === "not_file") return { errorCode: "not_file", error: msg };
-  if (msg.startsWith("io:")) return { errorCode: "io", error: msg.slice(3) };
-  return { errorCode: "io", error: msg };
+  const error = errorMessage(raw);
+  if (raw && typeof raw === "object") {
+    switch ((raw as Partial<ApiError>).key) {
+      case "errors.media.missing":
+        return { errorCode: "missing", error };
+      case "errors.media.unsupported":
+        return { errorCode: "unsupported", error };
+      case "errors.media.tooLarge":
+        return { errorCode: "too_large", error };
+      case "errors.media.notFile":
+        return { errorCode: "not_file", error };
+      case "errors.media.io":
+        return { errorCode: "io", error };
+      default:
+        break;
+    }
+  }
+  return { errorCode: "io", error };
 }
 
 function mimeTypeForPath(path: string): string {

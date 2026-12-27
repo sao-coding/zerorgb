@@ -8,6 +8,36 @@ rust-version.workspace = true
 repository.workspace = true
 
 [features]
+default = ["screen-capture", "audio-capture", "video-transcode"]
+screen-capture = [
+    "dep:ashpd",
+    "dep:futures",
+    "dep:gstreamer",
+    "dep:gstreamer-app",
+    "dep:gstreamer-video",
+    "dep:memmap2",
+    "dep:x11rb",
+    "windows/Win32_Devices_Display",
+    "windows/Win32_Graphics_Direct3D",
+    "windows/Win32_Graphics_Direct3D11",
+    "windows/Win32_Graphics_Dxgi",
+    "windows/Win32_Graphics_Dxgi_Common",
+    "windows/Win32_Graphics_Gdi",
+]
+audio-capture = [
+    "dep:cpal",
+    "dep:pulseaudio",
+    "dep:futures",
+]
+video-transcode = [
+    "dep:gstreamer",
+    "dep:gstreamer-app",
+    "dep:gstreamer-video",
+    "windows/Win32_Media_MediaFoundation",
+    "windows/Win32_System_Com",
+    "windows/Win32_System_Ole",
+    "windows/Win32_System_Variant",
+]
 html-engine = ["zerorgb-html/engine"]
 
 [dependencies]
@@ -29,7 +59,6 @@ tracing.workspace = true
 parking_lot.workspace = true
 libloading.workspace = true
 crossbeam-channel.workspace = true
-directories.workspace = true
 tokio = { workspace = true, features = ["sync"] }
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 
@@ -41,35 +70,26 @@ tracing-subscriber.workspace = true
 workspace = true
 
 [target."cfg(windows)".dependencies]
-cpal = "0.18"
+cpal = { version = "0.18", optional = true }
 windows = { version = "0.62", features = [
-    "Win32_Devices_Display",
     "Win32_Foundation",
-    "Win32_Graphics_Direct3D",
-    "Win32_Graphics_Direct3D11",
-    "Win32_Graphics_Dxgi",
-    "Win32_Graphics_Dxgi_Common",
-    "Win32_Graphics_Gdi",
-    "Win32_Media_MediaFoundation",
-    "Win32_System_Com",
+    "Win32_Security",
     "Win32_System_JobObjects",
-    "Win32_System_Ole",
     "Win32_System_Threading",
-    "Win32_System_Variant",
 ] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # 0.13 is the last series on zbus 5, which the app uses too.
-ashpd = { version = "0.13.13", default-features = false, features = ["async-io", "screencast"] }
-futures = { version = "0.3", default-features = false, features = ["async-await", "executor", "std"] }
+ashpd = { version = "0.13.13", default-features = false, features = ["async-io", "screencast"], optional = true }
+futures = { version = "0.3", default-features = false, features = ["async-await", "executor", "std"], optional = true }
 # 0.21 is the series on glib 0.18, which Tauri's GTK 3 needs; Cargo allows only one glib-sys.
-gstreamer = "0.21"
-gstreamer-app = "0.21"
-gstreamer-video = "0.21"
-memmap2 = "0.9"
-pulseaudio = "0.3"
+gstreamer = { version = "0.21", optional = true }
+gstreamer-app = { version = "0.21", optional = true }
+gstreamer-video = { version = "0.21", optional = true }
+memmap2 = { version = "0.9", optional = true }
+pulseaudio = { version = "0.3", optional = true }
 rustix = { version = "1", features = ["process"] }
-x11rb = { version = "0.14", features = ["randr", "shm"] }
+x11rb = { version = "0.14", features = ["randr", "shm"], optional = true }
 
 [[example]]
 name = "overlay_png"

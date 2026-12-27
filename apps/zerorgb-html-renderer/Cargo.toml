@@ -10,5 +10,8 @@ repository.workspace = true
 [dependencies]
 zerorgb-html = { workspace = true, features = ["engine"] }
 
+[build-dependencies]
+embed-resource = "3"
+
 [lints]
 workspace = true

@@ -431,6 +431,10 @@ fn transcode_with(
         .finish(cancel)
 }
 
+pub fn is_available() -> bool {
+    gst::init().is_ok()
+}
+
 pub fn transcode(
     source: &Path,
     settings: &H264TranscodeSettings,

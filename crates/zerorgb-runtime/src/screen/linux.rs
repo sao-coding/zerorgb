@@ -25,14 +25,23 @@ const STOP_PATIENCE: Duration = Duration::from_secs(2);
 /// Pixel rows averaged per grid row. Large screens skip rows in between.
 const ROWS_PER_CELL: usize = 8;
 
-pub struct Capture;
+pub fn capture(screencast_tokens_path: Option<std::path::PathBuf>) -> Capture {
+    Capture {
+        screencast_tokens_path,
+    }
+}
+
+pub struct Capture {
+    screencast_tokens_path: Option<std::path::PathBuf>,
+}
 
 impl SignalSource for Capture {
     fn start(&self, out: SignalWriter) -> Box<dyn Send> {
         let (stop_tx, stop_rx) = oneshot::channel();
+        let tokens_path = self.screencast_tokens_path.clone();
         let join = std::thread::Builder::new()
             .name("zerorgb-screen".into())
-            .spawn(move || run(&out, &mut Stop(stop_rx)))
+            .spawn(move || run(&out, &mut Stop(stop_rx), tokens_path))
             .map_err(|e| tracing::warn!("screen: cannot spawn capture thread: {e}"))
             .ok();
         Box::new(Guard {
@@ -118,9 +127,9 @@ enum Ended {
     Declined(&'static str),
 }
 
-fn run(out: &SignalWriter, stop: &mut Stop) {
+fn run(out: &SignalWriter, stop: &mut Stop, tokens_path: Option<std::path::PathBuf>) {
     let wayland = std::env::var_os("WAYLAND_DISPLAY").is_some_and(|v| !v.is_empty());
-    let mut portal = portal::Portal::default();
+    let mut portal = portal::Portal::new(tokens_path);
     let mut retry = RETRY_MIN;
     let mut down_since: Option<Instant> = None;
     let mut warned = false;
@@ -171,6 +180,11 @@ fn run(out: &SignalWriter, stop: &mut Stop) {
         }
         retry = (retry * 2).min(RETRY_MAX);
     }
+}
+
+pub fn is_available() -> bool {
+    std::env::var_os("WAYLAND_DISPLAY").is_some_and(|v| !v.is_empty())
+        || std::env::var_os("DISPLAY").is_some_and(|v| !v.is_empty())
 }
 
 /// Monitors by X11 output name. Wayland sessions list them through XWayland.

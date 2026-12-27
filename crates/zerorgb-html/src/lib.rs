@@ -24,11 +24,14 @@ pub use renderer::{
 #[cfg(feature = "engine")]
 pub use renderer::{preview_html_jpeg, HtmlRenderer};
 pub use widget::{
-    detect_zip_package_kind, export_design_bundle, export_design_bundle_with_assets,
-    export_widget_package, export_widget_zip, import_design_zip, import_widget_zip, load_widget,
-    resolve_asset_path, save_widget, validate_asset_url, validate_relative_path,
-    validate_widget_id, ImportedDesign, ParamType, WidgetManifest, WidgetPackage, WidgetParam,
-    WidgetSize, ZipPackageKind, MAX_DATA_URL_BYTES, MAX_WIDGET_ZIP_BYTES,
+    detect_zip_package_kind, detect_zip_package_kind_bytes, export_design_bundle,
+    export_design_bundle_bytes, export_design_bundle_with_assets,
+    export_design_bundle_with_assets_bytes, export_widget_package, export_widget_package_bytes,
+    export_widget_zip, export_widget_zip_bytes, import_design_zip, import_design_zip_bytes,
+    import_widget_zip, import_widget_zip_bytes, load_widget, resolve_asset_path, save_widget,
+    validate_asset_url, validate_relative_path, validate_widget_id, ImportedDesign, ParamType,
+    WidgetManifest, WidgetPackage, WidgetParam, WidgetSize, ZipPackageKind, MAX_DATA_URL_BYTES,
+    MAX_WIDGET_ZIP_BYTES,
 };
 
 #[cfg(test)]

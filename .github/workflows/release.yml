@@ -94,9 +94,9 @@ jobs:
         run: |
           if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then echo "::error::secret TAURI_SIGNING_PRIVATE_KEY is not set (docs/plugin-store.md, 'App updates')"; exit 1; fi
           npx tauri build -- --locked
+          # Built and staged by apps/zerorgb/scripts/build-daemon.mjs.
+          7z l ../../target/release/bundle/nsis/*-setup.exe | grep -E ' zerorgb\.exe\s*$'
         shell: bash
-      - name: build CLI (zerorgb.exe)
-        run: cargo build --locked --release -p zerorgb-cli
       - name: build HTML renderer sidecar (zerorgb-html-renderer.exe)
         run: cargo build --locked --release -p zerorgb-html-renderer
       - name: build signing tool (plugin-index)
@@ -112,10 +112,11 @@ jobs:
           New-Item -ItemType Directory -Force -Path dist, stage/portable, stage/cli | Out-Null
 
           Copy-Item "target/release/zerorgb-app.exe" "stage/portable/zerorgb-app.exe"
-          Copy-Item "target/release/zerorgb.exe" "stage/portable/zerorgb.exe"
+          # Background service, tray and CLI: the same file as in the installer.
+          Copy-Item "target/desktop/zerorgb.exe" "stage/portable/zerorgb.exe"
           Copy-Item "LICENSE" "stage/portable/LICENSE"
 
-          Copy-Item "target/release/zerorgb.exe" "stage/cli/zerorgb.exe"
+          Copy-Item "target/desktop/zerorgb.exe" "stage/cli/zerorgb.exe"
           Copy-Item "LICENSE" "stage/cli/LICENSE"
 
           Compress-Archive -Path "stage/portable/*" -DestinationPath "dist/$base-portable.zip" -CompressionLevel Optimal
@@ -206,8 +207,50 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  build-headless-linux:
+    runs-on: ubuntu-latest
+    container: ubuntu:22.04
+    env:
+      TAG: v${{ inputs.version }}
+      DEBIAN_FRONTEND: noninteractive
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: minimal headless packages
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates curl git build-essential rpm udev
+      - uses: actions/checkout@v4
+        with:
+          ref: v${{ inputs.version }}
+          persist-credentials: false
+      - name: toolchain (rust-toolchain.toml)
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          "$HOME/.cargo/bin/rustup" toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: release-headless-linux
+          save-if: false
+      - name: unit tests (zerorgb-cli daemon and thin client)
+        run: |
+          cargo test --locked --release -p zerorgb-cli --bins
+          cargo test --locked --release -p zerorgb-cli --no-default-features --bins
+      - name: build & stage zerorgb-headless deb & rpm
+        run: |
+          bash scripts/ci/build-headless-linux.sh "${{ inputs.version }}"
+          (cd dist && find . -maxdepth 1 -type f ! -name 'SHA256SUMS*' -printf '%f\n' | sort | xargs sha256sum > SHA256SUMS.headless-linux)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-headless-linux
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
   publish:
-    needs: [test, build, build-linux]
+    needs: [test, build, build-linux, build-headless-linux]
     runs-on: ubuntu-latest
     env:
       TAG: v${{ inputs.version }}
@@ -232,9 +275,9 @@ jobs:
         run: |
           cd dist
           sed 's/\r$//' SHA256SUMS > all
-          cat SHA256SUMS.linux >> all
+          cat SHA256SUMS.linux SHA256SUMS.headless-linux >> all
           mv all SHA256SUMS
-          rm SHA256SUMS.linux
+          rm -f SHA256SUMS.linux SHA256SUMS.headless-linux
           sha256sum -c SHA256SUMS
       - uses: actions/attest@v4
         with:

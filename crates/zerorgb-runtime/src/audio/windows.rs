@@ -14,6 +14,10 @@ fn default_id() -> Option<String> {
     dev.id().ok().map(|i| i.to_string())
 }
 
+pub fn is_available() -> bool {
+    cpal::default_host().default_output_device().is_some()
+}
+
 pub fn list_devices() -> Vec<zerorgb_api::AudioDeviceOption> {
     let host = cpal::default_host();
     let default = default_id();

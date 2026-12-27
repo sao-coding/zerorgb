@@ -27,6 +27,10 @@
     "devices": "デバイス",
     "noDevices": "デバイスが検出されていません"
   },
+  "daemon": {
+    "reconnecting": "バックグラウンドサービスが切断されました — 再接続しています…",
+    "starting": "バックグラウンドサービスを起動しています…"
+  },
   "startup": {
     "failed": "コアサービスの起動に失敗しました"
   },
@@ -210,20 +214,7 @@
       "toastUpdates_one": "{{count}} 件のプラグイン更新があります",
       "toastUpdates_other": "{{count}} 件のプラグイン更新があります",
       "toastRecommended_one": "接続中の {{count}} 台のデバイスでストアプラグインを利用できます",
-      "toastRecommended_other": "接続中の {{count}} 台のデバイスでストアプラグインを利用できます",
-      "errors": {
-        "not_configured": "このビルドではプラグインストアが設定されていません。",
-        "network": "プラグインサーバーに接続できませんでした。",
-        "signature": "プラグインインデックスの署名が正しくないため拒否されました。",
-        "index": "プラグインインデックスが無効です。",
-        "package": "プラグインパッケージが拒否されました。",
-        "checksum": "ダウンロード内容が署名済みインデックスと一致しません。",
-        "incompatible": "このプラグインは現在のバージョンと互換性がありません。",
-        "not_found": "見つかりません。",
-        "io": "プラグインファイルを書き込めませんでした。",
-        "runtime": "コアサービスからエラーが報告されました。",
-        "internal": "内部エラーです。"
-      }
+      "toastRecommended_other": "接続中の {{count}} 台のデバイスでストアプラグインを利用できます"
     }
   },
   "settings": {
@@ -249,9 +240,11 @@
     "openConfigDir": "フォルダーを開く",
     "autoProfile": {
       "title": "自動切り替え",
-      "description": "対応するアプリがフォアグラウンドにあるときにプロファイルを自動で切り替えたり、ディスプレイのスリープ時に消灯したりします。",
-      "offOnDisplaySleep": "ディスプレイのスリープ時に消灯",
-      "offOnDisplaySleepHint": "ディスプレイの電源が切れるとすべてのライティングをオフにし、画面復帰時に元に戻します。",
+      "description": "対応するアプリがフォアグラウンドにあるときにプロファイルを自動で切り替えたり、ディスプレイのスリープ時やロック時にライティングとディスプレイをオフにしたりします。",
+      "offOnDisplaySleep": "ディスプレイのスリープ時にライティングとディスプレイをオフ",
+      "offOnDisplaySleepHint": "ディスプレイの電源が切れるとすべてのライティングとディスプレイをオフにし、画面復帰時に元に戻します。",
+      "offOnLock": "ロック時にライティングとディスプレイをオフ",
+      "offOnLockHint": "セッションがロックされるとすべてのライティングとディスプレイをオフにし、ロック解除時に元に戻します。",
       "rules": "アプリルール",
       "noRules": "ルールはまだありません。",
       "exePlaceholder": "例：cs2.exe",
@@ -434,15 +427,6 @@
       "releasePage": "リリースページを開く",
       "notConfigured": "このビルドではアップデートが設定されていません。",
       "toastAvailable": "zerorgb {{version}} が利用可能です（設定 → 一般 → アプリのアップデート）",
-      "errors": {
-        "not_configured": "このビルドではアップデートが設定されていません。",
-        "network": "アップデートサーバーに接続できませんでした。",
-        "updater": "アップデーターを起動できませんでした。",
-        "portable": "ポータブル版は自動更新できません。",
-        "no_update": "先にアップデートを確認してください。",
-        "not_downloaded": "先にアップデートをダウンロードしてください。",
-        "internal": "内部エラーです。"
-      },
       "autoDescription": "起動後にバックグラウンドで新しいバージョンを確認します。",
       "noNotes": "リリースノートはありません。",
       "skipVersion": "このバージョンをスキップ",
@@ -467,6 +451,12 @@
       "installingPawnio": "PawnIO をインストール中…",
       "pawnioInstalled": "PawnIO をインストールしました。センサー検出が自動的に更新されます。",
       "pawnioInstalledReboot": "PawnIO をインストールしました。センサーを利用するにはシステムを再起動してください。"
+    },
+    "backgroundService": {
+      "title": "バックグラウンドサービス",
+      "description": "バックグラウンドサービスを停止し、すべてのライティング、ファン、ディスプレイの状態を復元します。",
+      "quit": "バックグラウンドサービスを終了",
+      "quitting": "停止中…"
     },
     "groups": {
       "general": "一般",
@@ -1027,7 +1017,16 @@
     },
     "admin": {
       "uacCancelled": "管理者権限への昇格がキャンセルされました。",
-      "relaunchFailed": "管理者としての再起動に失敗しました（{{detail}}）。"
+      "relaunchFailed": "管理者としての再起動に失敗しました（{{detail}}）。",
+      "unsupported": "管理者権限での実行は Windows のみでサポートされています。"
+    },
+    "daemon": {
+      "notRunning": "バックグラウンドサービスが実行されていません（{{detail}}）。",
+      "permissionDenied": "バックグラウンドサービスへの接続権限がありません（{{detail}}）。",
+      "versionMismatch": "バックグラウンドサービスのバージョン（{{server}}）がアプリのバージョン（{{app}}）と一致しません。",
+      "startFailed": "バックグラウンドサービスを開始できませんでした（{{detail}}）。",
+      "connectionLost": "バックグラウンドサービスへの接続が失われました（{{detail}}）。",
+      "starting": "バックグラウンドサービスは起動中です（{{detail}}）。"
     },
     "autostart": {
       "requiresAdmin": "管理者権限での自動起動を有効にする前に、管理者として再起動してください。",
@@ -1075,10 +1074,12 @@
       "readColorsFailed": "ゾーンの色の読み取りに失敗しました（{{detail}}）。"
     },
     "mqtt": {
-      "invalidConfig": "MQTT 設定が無効です（{{detail}}）。"
+      "invalidConfig": "MQTT 設定が無効です（{{detail}}）。",
+      "connectionFailed": "MQTT 接続に失敗しました（{{detail}}）。"
     },
     "http": {
-      "invalidConfig": "HTTP API 設定が無効です（{{detail}}）。"
+      "invalidConfig": "HTTP API 設定が無効です（{{detail}}）。",
+      "cannotDisableOverHttp": "HTTP 経由で HTTP API を無効にすることはできません。"
     },
     "openrgb": {
       "invalidConfig": "OpenRGB サーバー設定が無効です（{{detail}}）。"
@@ -1094,6 +1095,83 @@
       "engineDownloadFailed": "HTML 描画エンジンのダウンロードに失敗しました。",
       "engineVerifyFailed": "HTML 描画エンジンの署名検証に失敗しました。",
       "engineInstallFailed": "HTML 描画エンジンのインストールに失敗しました。"
+    },
+    "media": {
+      "missing": "メディアファイルが見つかりません（{{detail}}）。",
+      "unsupported": "このファイル形式には対応していません。PNG、JPEG、GIF を使用してください。",
+      "tooLarge": "ファイルサイズが大きすぎるためプレビューできません。",
+      "notFile": "メディアパスがファイルではありません。",
+      "io": "メディアファイルの読み込みに失敗しました（{{detail}}）。"
+    },
+    "store": {
+      "not_configured": "このビルドではプラグインストアが設定されていません。",
+      "network": "プラグインサーバーに接続できませんでした（{{detail}}）。",
+      "signature": "プラグインインデックスの署名が正しくないため拒否されました（{{detail}}）。",
+      "index": "プラグインインデックスが無効です（{{detail}}）。",
+      "package": "プラグインパッケージが拒否されました（{{detail}}）。",
+      "checksum": "ダウンロード内容が署名済みインデックスと一致しません（{{detail}}）。",
+      "incompatible": "このプラグインは現在のバージョンと互換性がありません（{{detail}}）。",
+      "not_found": "見つかりません（{{detail}}）。",
+      "io": "プラグインファイルを書き込めませんでした（{{detail}}）。"
+    },
+    "rpc": {
+      "unknownMethod": "不明な RPC メソッドです（{{method}}）。",
+      "invalidParams": "RPC パラメーターが無効です（{{detail}}）。"
+    },
+    "appUpdate": {
+      "not_configured": "このビルドではアップデートが設定されていません。",
+      "network": "アップデートサーバーに接続できませんでした。",
+      "updater": "アップデーターを起動できませんでした。",
+      "portable": "ポータブル版は自動更新できません。",
+      "no_update": "先にアップデートを確認してください。",
+      "not_downloaded": "先にアップデートをダウンロードしてください。",
+      "internal": "内部エラーです。"
+    }
+  },
+  "toast": {
+    "copyDetail": "技術詳細をコピー",
+    "copied": "コピーしました"
+  },
+  "alerts": {
+    "smbus": {
+      "adminRequired": "PawnIO によるメモリ RGB 制御には管理者権限が必要です。",
+      "udevRequired": "メモリ RGB 制御には /dev/i2c-* へのアクセス権限が必要です。ZeroRGB の udev ルールをインストールしてください。"
+    },
+    "device": {
+      "inUseWindows": "{{plugin}} は他のプログラムに占有されているためデバイスを開けません。L-Connect などのベンダー製ソフトウェアを終了して再試行してください。",
+      "inUseLinux": "{{plugin}} は他のプログラムが使用中のためデバイスを開けません。そのプログラムを終了して再試行してください。",
+      "noAccessLinux": "{{plugin}} は権限不足のためデバイスを開けません。ZeroRGB の udev ルールをインストールし、デバイスを接続し直してください。",
+      "companionOpenFailed": "{{device}}: 新しく接続されたパーツを開けませんでした。現在の構成を維持します。",
+      "reinitAfterCompanionFailed": "{{device}}: コンポーネント変更後の再初期化に失敗しました。",
+      "reinitAfterSettingsFailed": "{{device}}: 設定変更後の再初期化に失敗しました。"
+    },
+    "display": {
+      "brightnessFailed": "{{device}} ディスプレイ {{display}}: 輝度の設定に失敗しました。",
+      "hardwareLayersFallback": "{{device}} ディスプレイ {{display}}: ハードウェアレイヤーに失敗したため、フルフレーム JPEG にフォールバックしました。",
+      "frameFailed": "{{device}} ディスプレイ {{display}}: フレーム送信に失敗しました。",
+      "overlayFallback": "{{device}} ディスプレイ {{display}}: オーバーレイのレンダリングに失敗したため、フルフレーム JPEG にフォールバックしました。",
+      "hardwareBackgroundFallback": "{{device}} ディスプレイ {{display}}: ハードウェア背景に失敗したため、フルフレーム JPEG にフォールバックしました。",
+      "h264TranscodeFallback": "{{device}} ディスプレイ {{display}}: H.264 背景トランスコードに失敗したため、フルフレーム JPEG にフォールバックしました。",
+      "animationTooLarge": "{{device}} ディスプレイ {{display}}: アニメーションがキャッシュ上限（{{limitMb}} MB / {{maxFrames}} フレーム）を超えたため、最初のフレームのみ表示します。",
+      "renderFailed": "{{device}} ディスプレイ {{display}}: ディスプレイのレンダリングに失敗しました。"
+    },
+    "lighting": {
+      "hardwareEffectRejected": "{{device}} ゾーン {{zone}}: ハードウェアエフェクトがデバイスに拒否されたためオフにします。",
+      "hardwareModeFailedOff": "{{device}} ゾーン {{zone}}: ハードウェアモードに失敗したためオフにします。",
+      "hardwareModeFallback": "{{device}} ゾーン {{zone}}: ハードウェアモードに失敗したためソフトウェアでレンダリングします。",
+      "flushFailed": "{{device}}: ライティングの適用に失敗しました。"
+    },
+    "fan": {
+      "fallback": "{{device}} ファン {{channel}}: センサーが利用できないためフォールバック速度に切り替えました。",
+      "recovered": "{{device}} ファン {{channel}}: センサーが復帰しました。"
+    },
+    "mqtt": {
+      "brokerPortInUse": "ポート {{port}} は他のプログラム（Mosquitto など別の MQTT ブローカー）に使用されています。別のポートを選ぶかそのプログラムを停止してください。",
+      "brokerPermissionDenied": "ポート {{port}} での待ち受けが許可されていません。1024 より大きいポートをお試しください。",
+      "brokerListenFailed": "{{addr}} で待ち受けできません。",
+      "brokerCrashed": "内蔵ブローカーが予期せず停止しました。",
+      "brokerStartTimeout": "内蔵ブローカーが時間内に起動しませんでした。",
+      "brokerStopped": "内蔵ブローカーが予期せず停止しました。再起動しています。"
     }
   },
   "onboarding": {

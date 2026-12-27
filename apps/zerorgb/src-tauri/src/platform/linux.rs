@@ -1,5 +1,4 @@
 use std::ffi::{OsStr, OsString};
-use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -7,19 +6,28 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use gtk::prelude::*;
 use tauri::{AppHandle, Manager, Url, WebviewWindow};
 
-use super::Capabilities;
+use super::PlatformCapabilities;
 use crate::commands::admin::AutostartMethod;
 
-pub const CAPABILITIES: Capabilities = Capabilities {
+pub const CAPABILITIES: PlatformCapabilities = PlatformCapabilities {
     elevation: false,
     pawnio: false,
-    foreground_helper: true,
+    foreground_helper: false,
+    autostart: true,
+    auto_profile: false,
+    app_update: true,
+    region_picker: true,
+    local_file_dialogs: true,
+    open_local_folders: true,
+    tray: false,
+    screen_capture: false,
+    audio_capture: false,
+    video_transcode: false,
+    display_power_watch: false,
+    session_lock_watch: false,
 };
 
 pub const AUTOSTART_METHOD: AutostartMethod = AutostartMethod::DesktopEntry;
-
-/// End of the HTML renderer's file name in a release.
-pub const RENDERER_ASSET_SUFFIX: &str = "linux-x64";
 
 /// A program of the system. An AppImage points its own process at the libraries and data it brings
 /// along, and other programs fail with those.
@@ -48,9 +56,6 @@ pub fn restart(app: &AppHandle) -> ! {
     };
     let handle = app.clone();
     let on_main = app.run_on_main_thread(move || {
-        if let Some(st) = handle.try_state::<crate::state::AppState>() {
-            let _ = st.profiles.flush();
-        }
         handle.cleanup_before_exit();
         let mut command = system_command(&binary);
         command.args(env.args_os.iter().skip(1));
@@ -118,11 +123,7 @@ pub fn is_portable() -> bool {
     tauri::utils::platform::bundle_type().is_none()
 }
 
-pub fn make_executable(file: &Path) -> std::io::Result<()> {
-    std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o755))
-}
-
-/// Quit normally on SIGTERM / SIGINT (logout, shutdown, `kill`), so plugins restore their devices.
+/// Exit the thin UI cleanly on SIGTERM / SIGINT (the daemon remains running independently).
 pub fn quit_on_signals(app: &AppHandle) {
     use tokio::signal::unix::{signal, SignalKind};
     let app = app.clone();
@@ -138,8 +139,8 @@ pub fn quit_on_signals(app: &AppHandle) {
             _ = term.recv() => {}
             _ = int.recv() => {}
         }
-        tracing::info!("quitting on signal");
-        let _ = tauri::async_runtime::spawn_blocking(move || crate::system::quit(&app)).await;
+        tracing::info!("exiting UI on signal");
+        app.exit(0);
     });
 }
 

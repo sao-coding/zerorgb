@@ -16,7 +16,6 @@ import {
   errorMessage,
   onAppUpdateAvailable,
   onAppUpdateProgress,
-  storeErrorKind,
   storeGetSettings,
   storeSetSettings,
 } from "@/lib/api";
@@ -57,13 +56,9 @@ export function AppUpdateSection() {
     };
   }, []);
 
-  const fail = useCallback(
-    (e: unknown) => {
-      const kind = storeErrorKind(e);
-      setError(t(`settings.appUpdate.errors.${kind}`, { defaultValue: errorMessage(e) }));
-    },
-    [t],
-  );
+  const fail = useCallback((e: unknown) => {
+    setError(errorMessage(e));
+  }, []);
 
   const check = async () => {
     setPhase("checking");

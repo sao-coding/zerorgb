@@ -13,12 +13,13 @@ import { notify } from "@/lib/notify";
 import { useAppStore } from "@/store/app-store";
 import type { AutoProfileConfig } from "@/types/api";
 
-const DEFAULT_CONFIG: AutoProfileConfig = { rules: [], off_on_display_sleep: false };
+const DEFAULT_CONFIG: AutoProfileConfig = { rules: [], off_on_display_sleep: false, off_on_lock: false };
 
 export function AutoProfileSection() {
   const { t } = useTranslation();
   const profiles = useAppStore((s) => s.profiles);
   const needsHelper = useAppStore((s) => s.platform.foreground_helper);
+  const canWatchLock = useAppStore((s) => s.platform.session_lock_watch);
   const [config, setConfig] = useState<AutoProfileConfig>(DEFAULT_CONFIG);
   const [processes, setProcesses] = useState<string[]>([]);
   const [newExe, setNewExe] = useState("");
@@ -115,6 +116,23 @@ export function AutoProfileSection() {
             onCheckedChange={(checked) => void save({ ...config, off_on_display_sleep: checked })}
           />
         </div>
+
+        {canWatchLock && (
+          <div className="flex items-center justify-between gap-4">
+            <div className="flex flex-col gap-0.5">
+              <Label htmlFor="off-on-lock" className="text-xs font-medium">
+                {t("settings.autoProfile.offOnLock")}
+              </Label>
+              <p className="text-xs text-muted-foreground">{t("settings.autoProfile.offOnLockHint")}</p>
+            </div>
+            <Switch
+              id="off-on-lock"
+              checked={config.off_on_lock}
+              disabled={!loaded || busy}
+              onCheckedChange={(checked) => void save({ ...config, off_on_lock: checked })}
+            />
+          </div>
+        )}
 
         <div className="flex flex-col gap-2 border-t border-border pt-3">
           <span className="text-xs font-medium">{t("settings.autoProfile.rules")}</span>

@@ -70,6 +70,12 @@ function load(): Promise<void> {
   return loaded;
 }
 
+/** Invalidate the cached settings and refetch from the daemon. */
+export function refreshSavedColors(): Promise<void> {
+  loaded = undefined;
+  return load();
+}
+
 function subscribe(l: () => void) {
   listeners.add(l);
   return () => listeners.delete(l);

@@ -1,11 +1,23 @@
-//! `zerorgb` command line client. Talks to the running app over the named pipe (Windows) or
-//! Unix socket.
+//! `zerorgb` command line client (and headless `daemon` when built with the `daemon` feature).
 //!
-//! Exit codes: 0 ok, 1 API / usage error, 2 not running (cannot connect) or connection lost.
+//! Exit codes:
+//! - 0: ok
+//! - 1: API / usage error
+//! - 2: not running (cannot connect) or connection lost
+//! - 3: permission denied connecting to the pipe / socket
+
+#[cfg(feature = "daemon")]
+mod daemon;
+#[cfg(feature = "daemon")]
+mod leftovers;
+mod platform;
+#[cfg(feature = "tray")]
+mod tray;
 
 use clap::{ArgGroup, Args, Parser, Subcommand, ValueEnum};
 use comfy_table::{presets, Table};
 use std::fmt::Write as _;
+use std::io;
 use std::path::PathBuf;
 use std::process::ExitCode;
 use zerorgb_api::wire::PIPE_NAME;
@@ -27,15 +39,20 @@ struct Cli {
     /// Machine-readable JSON output.
     #[arg(long, global = true)]
     json: bool,
-    /// Named pipe (Windows) or Unix socket to connect to.
-    #[arg(long, global = true, default_value = PIPE_NAME)]
-    pipe: String,
+    /// Named pipe (Windows) or Unix socket to connect to (default: zerorgb).
+    #[arg(long, global = true, value_name = "PIPE")]
+    pipe: Option<String>,
     #[command(subcommand)]
     cmd: Cmd,
 }
 
 #[derive(Subcommand)]
 enum Cmd {
+    /// Run the zerorgb daemon.
+    #[cfg(feature = "daemon")]
+    Daemon(daemon::DaemonArgs),
+    /// Stop a running zerorgb daemon cleanly and wait for it to exit.
+    DaemonStop,
     /// Runtime status.
     Status,
     /// List devices with their zones and fans.
@@ -255,16 +272,19 @@ fn parse_color(s: &str) -> Result<Rgb, String> {
     Rgb::from_hex(s.trim()).ok_or_else(|| format!("invalid color {s:?} (expected rrggbb)"))
 }
 
+#[derive(Debug)]
 enum CliError {
     /// Could not connect to the pipe.
     NotRunning,
+    /// Pipe or socket exists, but this user lacks permission to connect.
+    PermissionDenied(String),
     /// Connection broke mid-way.
-    Io(std::io::Error),
+    Io(io::Error),
     Api(ApiError),
 }
 
-impl From<std::io::Error> for CliError {
-    fn from(e: std::io::Error) -> Self {
+impl From<io::Error> for CliError {
+    fn from(e: io::Error) -> Self {
         CliError::Io(e)
     }
 }
@@ -277,22 +297,100 @@ impl From<ApiError> for CliError {
 
 type CliResult<T> = Result<T, CliError>;
 
-#[tokio::main(flavor = "current_thread")]
-async fn main() -> ExitCode {
-    let cli = Cli::parse();
+#[cfg(feature = "daemon")]
+fn should_run_broker_child<I>(args: I) -> bool
+where
+    I: IntoIterator<Item = std::ffi::OsString>,
+{
+    args.into_iter()
+        .nth(1)
+        .is_some_and(|a| a == zerorgb_service::mqtt::BROKER_CHILD_ARG)
+}
+
+fn parse_cli<I, T>(args: I) -> Result<Cli, clap::Error>
+where
+    I: IntoIterator<Item = T>,
+    T: Into<std::ffi::OsString> + Clone,
+{
+    let cli = Cli::try_parse_from(args)?;
+    #[cfg(feature = "daemon")]
+    if cli.json && matches!(cli.cmd, Cmd::Daemon(_)) {
+        use clap::CommandFactory;
+        return Err(Cli::command().error(
+            clap::error::ErrorKind::ArgumentConflict,
+            "--json cannot be used with `daemon`",
+        ));
+    }
+    Ok(cli)
+}
+
+fn map_connect_error(err: io::Error, pipe: &str) -> CliError {
+    match err.kind() {
+        io::ErrorKind::PermissionDenied => CliError::PermissionDenied(pipe.to_owned()),
+        io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused => CliError::NotRunning,
+        _ => CliError::Io(err),
+    }
+}
+
+fn format_cli_error(err: CliError) -> (u8, String, String) {
+    match err {
+        CliError::NotRunning => (
+            2,
+            "not_running".to_owned(),
+            "zerorgb is not running".to_owned(),
+        ),
+        CliError::PermissionDenied(pipe) => (
+            3,
+            "permission_denied".to_owned(),
+            platform::permission_denied_hint(&pipe),
+        ),
+        CliError::Io(e) => (2, "io".to_owned(), format!("connection error: {e}")),
+        CliError::Api(e) => (1, error_code_name(e.code), e.message),
+    }
+}
+
+fn main() -> ExitCode {
+    #[cfg(feature = "daemon")]
+    if should_run_broker_child(std::env::args_os()) {
+        std::process::exit(zerorgb_service::mqtt::run_broker_child());
+    }
+
+    let cli = match parse_cli(std::env::args_os()) {
+        Ok(c) => c,
+        Err(e) => e.exit(),
+    };
+    let pipe_is_default = cli.pipe.is_none();
+    let pipe = cli.pipe.unwrap_or_else(|| PIPE_NAME.to_owned());
+
+    #[cfg(feature = "daemon")]
+    if let Cmd::Daemon(args) = cli.cmd {
+        return daemon::run(args, pipe, pipe_is_default);
+    }
+    let _ = pipe_is_default;
+
     let json = cli.json;
-    match run(cli).await {
+    let rt = match tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+    {
+        Ok(rt) => rt,
+        Err(e) => {
+            if json {
+                println!(
+                    "{}",
+                    serde_json::json!({ "error": { "code": "io", "message": format!("runtime error: {e}") } })
+                );
+            } else {
+                eprintln!("error: cannot start async runtime: {e}");
+            }
+            return ExitCode::from(2);
+        }
+    };
+
+    match rt.block_on(run_client(cli.cmd, &pipe, json)) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            let (code, kind, message) = match e {
-                CliError::NotRunning => (
-                    2,
-                    "not_running".to_owned(),
-                    "zerorgb is not running".to_owned(),
-                ),
-                CliError::Io(e) => (2, "io".to_owned(), format!("connection error: {e}")),
-                CliError::Api(e) => (1, error_code_name(e.code), e.message),
-            };
+            let (code, kind, message) = format_cli_error(e);
             if json {
                 println!(
                     "{}",
@@ -313,12 +411,14 @@ fn error_code_name(code: ErrorCode) -> String {
         .unwrap_or_else(|| "internal".into())
 }
 
-async fn run(cli: Cli) -> CliResult<()> {
-    let mut client = PipeClient::connect(&cli.pipe, CLI_CLIENT_NAME)
+async fn run_client(cmd: Cmd, pipe: &str, json: bool) -> CliResult<()> {
+    let mut client = PipeClient::connect(pipe, CLI_CLIENT_NAME)
         .await
-        .map_err(|_| CliError::NotRunning)?;
-    let json = cli.json;
-    match cli.cmd {
+        .map_err(|e| map_connect_error(e, pipe))?;
+    match cmd {
+        #[cfg(feature = "daemon")]
+        Cmd::Daemon(_) => unreachable!("daemon handled before client runtime"),
+        Cmd::DaemonStop => stop_daemon(pipe, json).await,
         Cmd::Status => {
             let r = query(&mut client, Query::Status).await?;
             let Response::Status(s) = &r else {
@@ -700,6 +800,50 @@ async fn query(client: &mut PipeClient, q: Query) -> CliResult<Response> {
 
 async fn exec(client: &mut PipeClient, cmd: Command, json: bool) -> CliResult<()> {
     client.execute(cmd).await??;
+    if json {
+        println!("{}", serde_json::json!({ "ok": true }));
+    } else {
+        println!("ok");
+    }
+    Ok(())
+}
+
+const DAEMON_STOP_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+const DAEMON_STOP_POLL: std::time::Duration = std::time::Duration::from_millis(50);
+
+async fn wait_for_pipe_gone(pipe: &str, timeout: std::time::Duration) -> CliResult<()> {
+    let deadline = tokio::time::Instant::now() + timeout;
+    loop {
+        match PipeClient::connect(pipe, CLI_CLIENT_NAME).await {
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused
+                ) =>
+            {
+                return Ok(());
+            }
+            Ok(c) => drop(c),
+            Err(_) => {}
+        }
+        if tokio::time::Instant::now() >= deadline {
+            return Err(ApiError::new(
+                ErrorCode::Internal,
+                format!("timed out waiting for zerorgb daemon on {pipe} to stop"),
+            )
+            .into());
+        }
+        tokio::time::sleep(DAEMON_STOP_POLL).await;
+    }
+}
+
+async fn stop_daemon(pipe: &str, json: bool) -> CliResult<()> {
+    let client = PipeClient::connect(pipe, CLI_CLIENT_NAME)
+        .await
+        .map_err(|e| map_connect_error(e, pipe))?;
+    client.shutdown().await??;
+    drop(client);
+    wait_for_pipe_gone(pipe, DAEMON_STOP_TIMEOUT).await?;
     if json {
         println!("{}", serde_json::json!({ "ok": true }));
     } else {
@@ -1187,7 +1331,9 @@ fn describe_event(ev: &Event) -> String {
             parts.sort();
             format!("fans            {device} {}", parts.join(", "))
         }
-        Event::Alert { level, message } => format!("alert {level:?}     {message}").to_lowercase(),
+        Event::Alert { level, message, .. } => {
+            format!("alert {level:?}     {message}").to_lowercase()
+        }
     }
 }
 
@@ -1486,6 +1632,8 @@ mod tests {
             "40"
         ])
         .is_ok());
+        assert!(Cli::try_parse_from(["zerorgb", "daemon-stop"]).is_ok());
+        assert!(Cli::try_parse_from(["zerorgb", "--json", "daemon-stop"]).is_ok());
         assert!(Cli::try_parse_from(["zerorgb", "settings", "dev"]).is_ok());
         assert!(Cli::try_parse_from([
             "zerorgb", "settings", "dev", "set", "a=1", "b=2", "--reset", "c", "--reset", "d"
@@ -1534,5 +1682,140 @@ mod tests {
             "101"
         ])
         .is_err());
+    }
+
+    #[cfg(feature = "daemon")]
+    #[test]
+    fn daemon_cli_args_and_json_rejection() {
+        let parsed = parse_cli(["zerorgb", "daemon"]).unwrap();
+        assert!(matches!(
+            parsed.cmd,
+            Cmd::Daemon(daemon::DaemonArgs { config_dir: None })
+        ));
+
+        let parsed = parse_cli([
+            "zerorgb",
+            "--pipe",
+            "custom",
+            "daemon",
+            "--config-dir",
+            "/tmp/z",
+        ])
+        .unwrap();
+        assert_eq!(parsed.pipe.as_deref(), Some("custom"));
+        assert!(matches!(
+            parsed.cmd,
+            Cmd::Daemon(daemon::DaemonArgs {
+                config_dir: Some(ref d)
+            }) if d == std::path::Path::new("/tmp/z")
+        ));
+
+        assert!(parse_cli(["zerorgb", "--json", "daemon"]).is_err());
+        assert!(parse_cli(["zerorgb", "daemon", "--json"]).is_err());
+    }
+
+    #[cfg(feature = "daemon")]
+    #[test]
+    fn child_arg_interception_matches_only_first_arg() {
+        let os = |items: &[&str]| {
+            items
+                .iter()
+                .map(std::ffi::OsString::from)
+                .collect::<Vec<_>>()
+        };
+        assert!(should_run_broker_child(os(&[
+            "zerorgb",
+            zerorgb_service::mqtt::BROKER_CHILD_ARG
+        ])));
+        assert!(!should_run_broker_child(os(&["zerorgb"])));
+        assert!(!should_run_broker_child(os(&["zerorgb", "status"])));
+        assert!(!should_run_broker_child(os(&[
+            "zerorgb",
+            "light",
+            "set",
+            "all",
+            "--effect",
+            zerorgb_service::mqtt::BROKER_CHILD_ARG,
+        ])));
+    }
+
+    #[test]
+    fn connect_error_maps_permission_denied_distinctly_from_not_running() {
+        let perm = map_connect_error(
+            io::Error::new(io::ErrorKind::PermissionDenied, "access denied"),
+            "zerorgb",
+        );
+        let (code, kind, msg) = format_cli_error(perm);
+        assert_eq!(code, 3);
+        assert_eq!(kind, "permission_denied");
+        assert!(msg.contains("permission denied"), "{msg}");
+
+        let missing = map_connect_error(
+            io::Error::new(io::ErrorKind::NotFound, "not found"),
+            "zerorgb",
+        );
+        let (code, kind, msg) = format_cli_error(missing);
+        assert_eq!(code, 2);
+        assert_eq!(kind, "not_running");
+        assert_eq!(msg, "zerorgb is not running");
+
+        let refused = map_connect_error(
+            io::Error::new(io::ErrorKind::ConnectionRefused, "refused"),
+            "zerorgb",
+        );
+        let (code, kind, _) = format_cli_error(refused);
+        assert_eq!(code, 2);
+        assert_eq!(kind, "not_running");
+    }
+
+    #[tokio::test]
+    async fn daemon_stop_returns_not_running_when_pipe_is_absent() {
+        let pipe = format!("zerorgb-missing-stop-{}", std::process::id());
+        let err = stop_daemon(&pipe, false).await.unwrap_err();
+        let (code, kind, _) = format_cli_error(err);
+        assert_eq!(code, 2);
+        assert_eq!(kind, "not_running");
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn daemon_stop_sends_shutdown_and_waits_for_pipe_to_close() {
+        use std::sync::Arc;
+        use tokio::sync::broadcast;
+        use zerorgb_api::{ControlPlane, Event};
+        use zerorgb_pipe::PipeServer;
+
+        struct NoopCp(broadcast::Sender<Event>);
+        impl ControlPlane for NoopCp {
+            fn execute(&self, _cmd: Command, _origin: zerorgb_api::Origin) -> Result<(), ApiError> {
+                Ok(())
+            }
+            fn query(&self, _q: Query) -> Result<Response, ApiError> {
+                Err(ApiError::new(ErrorCode::Unsupported, "noop"))
+            }
+            fn subscribe(&self) -> broadcast::Receiver<Event> {
+                self.0.subscribe()
+            }
+        }
+
+        let pipe = platform::test_pipe_name("stop");
+        let server = PipeServer::bind(&pipe).await.unwrap();
+        let mut shutdown_rx = server.shutdown_rx();
+        let (tx, _) = broadcast::channel(4);
+        let cp: Arc<dyn ControlPlane> = Arc::new(NoopCp(tx));
+        let serve_task = tokio::spawn(async move { server.serve(cp).await });
+
+        let shutdown_watcher = tokio::spawn(async move {
+            while !*shutdown_rx.borrow_and_update() {
+                if shutdown_rx.changed().await.is_err() {
+                    break;
+                }
+            }
+            serve_task.abort();
+            let _ = serve_task.await;
+        });
+
+        stop_daemon(&pipe, false).await.unwrap();
+        shutdown_watcher.await.unwrap();
+        assert!(PipeClient::connect(&pipe, CLI_CLIENT_NAME).await.is_err());
     }
 }

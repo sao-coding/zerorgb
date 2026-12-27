@@ -441,7 +441,8 @@ export type Origin = "ui" | "cli" | "api" | "mqtt" | "open_rgb" | "internal";
 export type Target =
   | { type: "all" }
   | { type: "device"; device: DeviceId }
-  | { type: "zone"; device: DeviceId; zone: string };
+  | { type: "zone"; device: DeviceId; zone: string }
+  | { type: "display"; device: DeviceId; display: string };
 
 export type Command =
   | { cmd: "set_lighting"; target: Target; mode: LightingMode; ttl_secs?: number | null }
@@ -534,7 +535,15 @@ export type ZerorgbEvent =
   | { event: "device_removed"; data: { id: DeviceId } }
   | { event: "state_changed"; data: DeviceSnapshot }
   | { event: "fan_telemetry"; data: { device: DeviceId; channels: Record<string, FanState> } }
-  | { event: "alert"; data: { level: AlertLevel; message: string } };
+  | {
+      event: "alert";
+      data: {
+        level: AlertLevel;
+        message: string;
+        key?: string;
+        params?: Record<string, string>;
+      };
+    };
 
 export type ErrorCode = "not_found" | "invalid_argument" | "unsupported" | "permission_denied" | "internal";
 export interface ApiError {
@@ -580,6 +589,8 @@ export interface PlatformCapabilities {
   pawnio: boolean;
   /** Auto-profile rules may need an extension of the desktop. */
   foreground_helper: boolean;
+  /** Session lock/unlock detection is supported. */
+  session_lock_watch: boolean;
 }
 
 export type ForegroundHelper = "unneeded" | "missing" | "relogin" | "active";
@@ -587,6 +598,7 @@ export type ForegroundHelper = "unneeded" | "missing" | "relogin" | "active";
 export interface AutoProfileConfig {
   rules: AutoProfileRule[];
   off_on_display_sleep: boolean;
+  off_on_lock: boolean;
 }
 
 // ---- local http api ----
@@ -662,6 +674,8 @@ export interface BrokerStatus {
   lan: boolean;
   clients: BrokerClient[];
   error?: string | null;
+  error_key?: string | null;
+  error_params?: Record<string, string> | null;
 }
 
 export interface MqttConfig {
@@ -714,12 +728,7 @@ export interface OpenRgbInfo {
   clients: OpenRgbClient[];
 }
 
-// ---- plugin store (crates/zerorgb-store, src-tauri/src/commands/{store,app_update}.rs) ----
-/** Error of a store / app-update command: a stable `kind` to translate plus the English detail. */
-export interface StoreCmdError {
-  kind: string;
-  message: string;
-}
+// ---- plugin store (crates/zerorgb-store, crates/zerorgb-service/src/store.rs) ----
 export type PluginSource = "bundled" | "store" | "local";
 export type StoreCompat =
   | { state: "ok" }
@@ -908,4 +917,9 @@ export interface Onboarding {
 export interface OnboardingView extends Onboarding {
   /** The app was started with `--minimized`. */
   minimized: boolean;
+}
+export interface DaemonStatus {
+  ready: boolean;
+  starting: boolean;
+  startup_error: string | null;
 }

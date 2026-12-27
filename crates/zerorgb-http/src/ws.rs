@@ -14,7 +14,7 @@ use tokio::sync::broadcast::error::RecvError;
 use zerorgb_api::{Command, Event, Origin, Query as ApiQuery, Response as ApiResponse};
 
 use crate::api::{Ctx, MAX_BODY};
-use crate::error::{code_str, HttpError};
+use crate::error::{api_error_value, HttpError};
 
 const MAX_WS_CLIENTS: usize = 64;
 const SEND_TIMEOUT: Duration = Duration::from_secs(10);
@@ -57,11 +57,13 @@ async fn send_devices(ctx: &Ctx, sock: &mut WebSocket) -> bool {
             send(sock, json!({ "event": "devices", "data": list })).await
         }
         Ok(_) => true,
-        Err(e) => send(
-            sock,
-            json!({ "event": "error", "data": { "code": code_str(e.code), "message": e.message } }),
-        )
-        .await,
+        Err(e) => {
+            send(
+                sock,
+                json!({ "event": "error", "data": api_error_value(&e) }),
+            )
+            .await
+        }
     }
 }
 
@@ -99,8 +101,9 @@ async fn handle_frame(ctx: &Ctx, text: &str) -> Value {
     };
     match result {
         Ok(()) => json!({ "event": "command_result", "data": { "id": frame.id, "ok": true } }),
-        Err(e) => json!({ "event": "command_result", "data": { "id": frame.id, "ok": false,
-            "error": { "code": code_str(e.code), "message": e.message } } }),
+        Err(e) => {
+            json!({ "event": "command_result", "data": { "id": frame.id, "ok": false, "error": api_error_value(&e) } })
+        }
     }
 }
 

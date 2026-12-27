@@ -50,7 +50,9 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: build
         if: steps.lookup.outputs.cache-hit != 'true'
-        run: cargo build --locked --release -p zerorgb-app -p zerorgb-cli
+        run: |
+          cargo build --locked --release -p zerorgb-cli --features desktop
+          cargo build --locked --release -p zerorgb-app
 
   cache-linux:
     runs-on: ubuntu-latest
@@ -98,4 +100,7 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: build
         if: steps.lookup.outputs.cache-hit != 'true'
-        run: cargo build --locked --release -p zerorgb-app -p zerorgb-cli
+        run: |
+          cargo build --locked --release -p zerorgb-cli --features desktop
+          cargo build --locked --release -p zerorgb-app
+          cargo build --locked --release -p zerorgb-cli

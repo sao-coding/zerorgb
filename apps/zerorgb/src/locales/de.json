@@ -27,6 +27,10 @@
     "devices": "Geräte",
     "noDevices": "Keine Geräte erkannt"
   },
+  "daemon": {
+    "reconnecting": "Verbindung zum Hintergrunddienst unterbrochen – Verbindung wird wiederhergestellt…",
+    "starting": "Hintergrunddienst wird gestartet…"
+  },
   "startup": {
     "failed": "Kerndienst konnte nicht gestartet werden"
   },
@@ -210,20 +214,7 @@
       "toastUpdates_one": "{{count}} Plugin-Update verfügbar",
       "toastUpdates_other": "{{count}} Plugin-Updates verfügbar",
       "toastRecommended_one": "{{count}} verbundenes Gerät kann ein Store-Plugin nutzen",
-      "toastRecommended_other": "{{count}} verbundene Geräte können Store-Plugins nutzen",
-      "errors": {
-        "not_configured": "Der Plugin-Store ist in diesem Build nicht eingerichtet.",
-        "network": "Plugin-Server konnte nicht erreicht werden.",
-        "signature": "Der Plugin-Index ist nicht korrekt signiert und wurde abgelehnt.",
-        "index": "Der Plugin-Index ist ungültig.",
-        "package": "Das Plugin-Paket wurde abgelehnt.",
-        "checksum": "Der Download stimmt nicht mit dem signierten Index überein.",
-        "incompatible": "Dieses Plugin ist mit dieser Version nicht kompatibel.",
-        "not_found": "Nicht gefunden.",
-        "io": "Plugin-Dateien konnten nicht geschrieben werden.",
-        "runtime": "Der Kerndienst hat einen Fehler gemeldet.",
-        "internal": "Interner Fehler."
-      }
+      "toastRecommended_other": "{{count}} verbundene Geräte können Store-Plugins nutzen"
     }
   },
   "settings": {
@@ -249,9 +240,11 @@
     "openConfigDir": "Ordner öffnen",
     "autoProfile": {
       "title": "Automatischer Wechsel",
-      "description": "Profile automatisch wechseln, wenn eine passende App im Vordergrund ist, oder Beleuchtung ausschalten, wenn der Bildschirm in den Ruhezustand geht.",
-      "offOnDisplaySleep": "Beleuchtung bei Bildschirm-Ruhezustand ausschalten",
-      "offOnDisplaySleepHint": "Schaltet die gesamte Beleuchtung aus, wenn sich der Bildschirm abschaltet, und stellt sie beim Aufwachen wieder her.",
+      "description": "Profile automatisch wechseln, wenn eine passende App im Vordergrund ist, oder Beleuchtung und Displays ausschalten, wenn der Bildschirm in den Ruhezustand geht oder die Sitzung gesperrt wird.",
+      "offOnDisplaySleep": "Beleuchtung und Displays bei Bildschirm-Ruhezustand ausschalten",
+      "offOnDisplaySleepHint": "Schaltet die gesamte Beleuchtung und alle Displays aus, wenn sich der Bildschirm abschaltet, und stellt sie beim Aufwachen wieder her.",
+      "offOnLock": "Beleuchtung und Displays beim Sperren ausschalten",
+      "offOnLockHint": "Schaltet die gesamte Beleuchtung und alle Displays aus, wenn die Sitzung gesperrt wird, und stellt sie beim Entsperren wieder her.",
       "rules": "App-Regeln",
       "noRules": "Noch keine Regeln.",
       "exePlaceholder": "z. B. cs2.exe",
@@ -434,15 +427,6 @@
       "releasePage": "Release-Seite öffnen",
       "notConfigured": "Updates sind in diesem Build nicht konfiguriert.",
       "toastAvailable": "zerorgb {{version}} ist verfügbar (Einstellungen → Allgemein → App-Updates)",
-      "errors": {
-        "not_configured": "Updates sind in diesem Build nicht konfiguriert.",
-        "network": "Update-Server konnte nicht erreicht werden.",
-        "updater": "Der Updater konnte nicht gestartet werden.",
-        "portable": "Portable Kopien werden nie direkt überschrieben.",
-        "no_update": "Zuerst nach Updates suchen.",
-        "not_downloaded": "Update zuerst herunterladen.",
-        "internal": "Interner Fehler."
-      },
       "autoDescription": "Nach dem Start im Hintergrund nach neuen Versionen suchen.",
       "noNotes": "Keine Versionshinweise angegeben.",
       "skipVersion": "Diese Version überspringen",
@@ -467,6 +451,12 @@
       "installingPawnio": "PawnIO wird installiert…",
       "pawnioInstalled": "PawnIO installiert. Die Sensorerkennung wird automatisch aktualisiert.",
       "pawnioInstalledReboot": "PawnIO installiert. Ein Systemneustart ist erforderlich, bevor Sensoren verfügbar sind."
+    },
+    "backgroundService": {
+      "title": "Hintergrunddienst",
+      "description": "Hintergrunddienst beenden und alle Beleuchtungs-, Lüfter- und Display-Zustände wiederherstellen.",
+      "quit": "Hintergrunddienst beenden",
+      "quitting": "Wird beendet…"
     },
     "groups": {
       "general": "Allgemein",
@@ -1027,7 +1017,16 @@
     },
     "admin": {
       "uacCancelled": "Die Anforderung von Administratorrechten wurde abgebrochen.",
-      "relaunchFailed": "Neustart als Administrator fehlgeschlagen ({{detail}})."
+      "relaunchFailed": "Neustart als Administrator fehlgeschlagen ({{detail}}).",
+      "unsupported": "Administrator-Erhöhung wird nur unter Windows unterstützt."
+    },
+    "daemon": {
+      "notRunning": "Hintergrunddienst wird nicht ausgeführt ({{detail}}).",
+      "permissionDenied": "Zugriff auf den Hintergrunddienst verweigert ({{detail}}).",
+      "versionMismatch": "Version des Hintergrunddienstes ({{server}}) stimmt nicht mit der App-Version ({{app}}) überein.",
+      "startFailed": "Hintergrunddienst konnte nicht gestartet werden ({{detail}}).",
+      "connectionLost": "Verbindung zum Hintergrunddienst verloren ({{detail}}).",
+      "starting": "Hintergrunddienst wird noch gestartet ({{detail}})."
     },
     "autostart": {
       "requiresAdmin": "Bitte zuerst als Administrator neu starten, bevor der erhöhte Autostart aktiviert wird.",
@@ -1075,10 +1074,12 @@
       "readColorsFailed": "Zonenfarben konnten nicht gelesen werden ({{detail}})."
     },
     "mqtt": {
-      "invalidConfig": "Ungültige MQTT-Konfiguration ({{detail}})."
+      "invalidConfig": "Ungültige MQTT-Konfiguration ({{detail}}).",
+      "connectionFailed": "MQTT-Verbindung fehlgeschlagen ({{detail}})."
     },
     "http": {
-      "invalidConfig": "Ungültige HTTP-API-Konfiguration ({{detail}})."
+      "invalidConfig": "Ungültige HTTP-API-Konfiguration ({{detail}}).",
+      "cannotDisableOverHttp": "Die HTTP-API kann nicht über HTTP deaktiviert werden."
     },
     "openrgb": {
       "invalidConfig": "Ungültige OpenRGB-Serverkonfiguration ({{detail}})."
@@ -1094,6 +1095,83 @@
       "engineDownloadFailed": "Download der HTML-Render-Engine fehlgeschlagen.",
       "engineVerifyFailed": "Signaturprüfung der HTML-Render-Engine fehlgeschlagen.",
       "engineInstallFailed": "Installation der HTML-Render-Engine fehlgeschlagen."
+    },
+    "media": {
+      "missing": "Mediendatei nicht gefunden ({{detail}}).",
+      "unsupported": "Nicht unterstützter Dateityp. Verwende PNG, JPEG oder GIF.",
+      "tooLarge": "Die Datei ist für die Vorschau zu groß.",
+      "notFile": "Der Medienpfad ist keine Datei.",
+      "io": "Mediendatei konnte nicht gelesen werden ({{detail}})."
+    },
+    "store": {
+      "not_configured": "Der Plugin-Store ist in diesem Build nicht eingerichtet.",
+      "network": "Plugin-Server konnte nicht erreicht werden ({{detail}}).",
+      "signature": "Der Plugin-Index ist nicht korrekt signiert und wurde abgelehnt ({{detail}}).",
+      "index": "Der Plugin-Index ist ungültig ({{detail}}).",
+      "package": "Das Plugin-Paket wurde abgelehnt ({{detail}}).",
+      "checksum": "Der Download stimmt nicht mit dem signierten Index überein ({{detail}}).",
+      "incompatible": "Dieses Plugin ist mit dieser Version nicht kompatibel ({{detail}}).",
+      "not_found": "Nicht gefunden ({{detail}}).",
+      "io": "Plugin-Dateien konnten nicht geschrieben werden ({{detail}})."
+    },
+    "rpc": {
+      "unknownMethod": "Unbekannte RPC-Methode ({{method}}).",
+      "invalidParams": "Ungültige RPC-Parameter ({{detail}})."
+    },
+    "appUpdate": {
+      "not_configured": "Updates sind in diesem Build nicht konfiguriert.",
+      "network": "Update-Server konnte nicht erreicht werden.",
+      "updater": "Der Updater konnte nicht gestartet werden.",
+      "portable": "Portable Kopien werden nie direkt überschrieben.",
+      "no_update": "Zuerst nach Updates suchen.",
+      "not_downloaded": "Update zuerst herunterladen.",
+      "internal": "Interner Fehler."
+    }
+  },
+  "toast": {
+    "copyDetail": "Technische Details kopieren",
+    "copied": "Kopiert"
+  },
+  "alerts": {
+    "smbus": {
+      "adminRequired": "Die RAM-RGB-Steuerung über PawnIO erfordert Administratorrechte.",
+      "udevRequired": "Die RAM-RGB-Steuerung benötigt Zugriff auf /dev/i2c-*; installiere die ZeroRGB-udev-Regeln."
+    },
+    "device": {
+      "inUseWindows": "{{plugin}} kann das Gerät nicht öffnen, da ein anderes Programm es belegt. Schließe Herstellersoftware wie L-Connect und versuche es erneut.",
+      "inUseLinux": "{{plugin}} kann das Gerät nicht öffnen, da es von einem anderen Programm verwendet wird. Schließe dieses Programm und versuche es erneut.",
+      "noAccessLinux": "{{plugin}} kann das Gerät wegen fehlender Berechtigungen nicht öffnen. Installiere die ZeroRGB-udev-Regeln und stecke das Gerät neu ein.",
+      "companionOpenFailed": "{{device}}: Ein neu verbundenes Teil konnte nicht geöffnet werden; die bisherige Einrichtung wird beibehalten.",
+      "reinitAfterCompanionFailed": "{{device}}: Neuinitialisierung nach einer Komponentenänderung fehlgeschlagen.",
+      "reinitAfterSettingsFailed": "{{device}}: Neuinitialisierung nach einer Einstellungsänderung fehlgeschlagen."
+    },
+    "display": {
+      "brightnessFailed": "{{device}} Display {{display}}: Helligkeit konnte nicht gesetzt werden.",
+      "hardwareLayersFallback": "{{device}} Display {{display}}: Hardware-Ebenen fehlgeschlagen, Fallback auf Vollbild-JPEG.",
+      "frameFailed": "{{device}} Display {{display}}: Senden des Display-Frames fehlgeschlagen.",
+      "overlayFallback": "{{device}} Display {{display}}: Overlay-Rendering fehlgeschlagen, Fallback auf Vollbild-JPEG.",
+      "hardwareBackgroundFallback": "{{device}} Display {{display}}: Hardware-Hintergrund fehlgeschlagen, Fallback auf Vollbild-JPEG.",
+      "h264TranscodeFallback": "{{device}} Display {{display}}: H.264-Hintergrundtranskodierung fehlgeschlagen, Fallback auf Vollbild-JPEG.",
+      "animationTooLarge": "{{device}} Display {{display}}: Animation überschreitet das Cache-Limit ({{limitMb}} MB / {{maxFrames}} Frames); es wird nur das erste Bild angezeigt.",
+      "renderFailed": "{{device}} Display {{display}}: Display-Rendering fehlgeschlagen."
+    },
+    "lighting": {
+      "hardwareEffectRejected": "{{device}} Zone {{zone}}: Das Gerät hat den Hardware-Effekt abgelehnt und wird ausgeschaltet.",
+      "hardwareModeFailedOff": "{{device}} Zone {{zone}}: Hardware-Modus fehlgeschlagen, wird ausgeschaltet.",
+      "hardwareModeFallback": "{{device}} Zone {{zone}}: Hardware-Modus fehlgeschlagen, Rendering erfolgt per Software.",
+      "flushFailed": "{{device}}: Beleuchtung konnte nicht angewendet werden."
+    },
+    "fan": {
+      "fallback": "{{device}} Lüfter {{channel}}: Sensor nicht verfügbar, auf Fallback-Drehzahl gewechselt.",
+      "recovered": "{{device}} Lüfter {{channel}}: Sensor wiederhergestellt."
+    },
+    "mqtt": {
+      "brokerPortInUse": "Port {{port}} wird bereits von einem anderen Programm verwendet (z. B. einem anderen MQTT-Broker wie Mosquitto). Wähle einen anderen Port oder beende das Programm.",
+      "brokerPermissionDenied": "Keine Berechtigung zum Lauschen auf Port {{port}}. Verwende einen Port über 1024.",
+      "brokerListenFailed": "Kann nicht auf {{addr}} lauschen.",
+      "brokerCrashed": "Der integrierte Broker wurde unerwartet beendet.",
+      "brokerStartTimeout": "Der integrierte Broker wurde nicht rechtzeitig gestartet.",
+      "brokerStopped": "Der integrierte Broker wurde unerwartet beendet; Neustart läuft."
     }
   },
   "onboarding": {

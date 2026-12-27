@@ -110,7 +110,26 @@ impl PluginFactory {
         &self.dir
     }
 
-    fn summary(&self, error: Option<String>) -> PluginSummary {
+    /// Build a plugin factory from embedded `plugin.toml` and Luau entry script bytes.
+    pub fn from_embedded(
+        virtual_dir: &str,
+        manifest_toml: &str,
+        entry_source: &[u8],
+    ) -> Result<Self, String> {
+        let manifest = Manifest::parse(manifest_toml)?;
+        manifest.validate()?;
+        let bytecode = Compiler::new()
+            .compile(entry_source)
+            .map_err(|e| format!("embedded entry script failed to compile: {e}"))?;
+        Ok(Self {
+            manifest,
+            dir: PathBuf::from(virtual_dir),
+            bytecode: Arc::new(bytecode),
+            modules: Arc::new(HashMap::new()),
+        })
+    }
+
+    pub fn summary(&self, error: Option<String>) -> PluginSummary {
         PluginSummary {
             id: self.manifest.id.clone(),
             name: self.manifest.name.clone(),
@@ -121,6 +140,17 @@ impl PluginFactory {
             error,
         }
     }
+}
+
+/// Compile the built-in virtual demo strip plugin (`ZERORGB_DEMO=1`).
+pub fn load_demo_strip_plugin() -> Result<(Arc<dyn DriverFactory>, PluginSummary), String> {
+    let factory = PluginFactory::from_embedded(
+        "<embedded:zerorgb-demo-strip>",
+        include_str!("../../../examples/plugins/zerorgb-demo-strip/plugin.toml"),
+        include_bytes!("../../../examples/plugins/zerorgb-demo-strip/main.luau"),
+    )?;
+    let summary = factory.summary(None);
+    Ok((Arc::new(factory), summary))
 }
 
 /// Read and compile one script of the plugin (`rel` is relative to `dir`). Like the entry, every

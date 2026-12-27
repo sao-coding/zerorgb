@@ -27,6 +27,10 @@
     "devices": "Appareils",
     "noDevices": "Aucun appareil détecté"
   },
+  "daemon": {
+    "reconnecting": "Service en arrière-plan déconnecté — reconnexion…",
+    "starting": "Le service en arrière-plan démarre…"
+  },
   "startup": {
     "failed": "Échec du démarrage du service principal"
   },
@@ -210,20 +214,7 @@
       "toastUpdates_one": "{{count}} mise à jour de plugin disponible",
       "toastUpdates_other": "{{count}} mises à jour de plugins disponibles",
       "toastRecommended_one": "{{count}} appareil connecté peut utiliser un plugin de la boutique",
-      "toastRecommended_other": "{{count}} appareils connectés peuvent utiliser des plugins de la boutique",
-      "errors": {
-        "not_configured": "La boutique de plugins n'est pas configurée dans cette version.",
-        "network": "Impossible de joindre le serveur de plugins.",
-        "signature": "L'index des plugins n'est pas signé correctement et a été rejeté.",
-        "index": "L'index des plugins est invalide.",
-        "package": "Le paquet du plugin a été rejeté.",
-        "checksum": "Le téléchargement ne correspond pas à l'index signé.",
-        "incompatible": "Ce plugin n'est pas compatible avec cette version.",
-        "not_found": "Introuvable.",
-        "io": "Impossible d'écrire les fichiers du plugin.",
-        "runtime": "Le service principal a signalé une erreur.",
-        "internal": "Erreur interne."
-      }
+      "toastRecommended_other": "{{count}} appareils connectés peuvent utiliser des plugins de la boutique"
     }
   },
   "settings": {
@@ -249,9 +240,11 @@
     "openConfigDir": "Ouvrir le dossier",
     "autoProfile": {
       "title": "Changement automatique",
-      "description": "Changer automatiquement de profil lorsqu'une application correspondante est au premier plan, ou éteindre l'éclairage lorsque l'écran se met en veille.",
-      "offOnDisplaySleep": "Éteindre l'éclairage à la mise en veille de l'écran",
-      "offOnDisplaySleepHint": "Éteint tout l'éclairage lorsque l'écran s'éteint et le rétablit au réveil.",
+      "description": "Changer automatiquement de profil lorsqu'une application correspondante est au premier plan, ou éteindre l'éclairage et les écrans lorsque l'écran se met en veille ou que la session est verrouillée.",
+      "offOnDisplaySleep": "Éteindre l'éclairage et les écrans à la mise en veille de l'écran",
+      "offOnDisplaySleepHint": "Éteint tout l'éclairage et les écrans lorsque l'écran s'éteint et les rétablit au réveil.",
+      "offOnLock": "Éteindre l'éclairage et les écrans au verrouillage",
+      "offOnLockHint": "Éteint tout l'éclairage et les écrans lorsque la session est verrouillée et les rétablit au déverrouillage.",
       "rules": "Règles d'applications",
       "noRules": "Aucune règle pour le moment.",
       "exePlaceholder": "ex. cs2.exe",
@@ -434,15 +427,6 @@
       "releasePage": "Ouvrir la page des publications",
       "notConfigured": "Les mises à jour ne sont pas configurées dans cette version.",
       "toastAvailable": "zerorgb {{version}} est disponible (Paramètres → Général → Mises à jour de l'app)",
-      "errors": {
-        "not_configured": "Les mises à jour ne sont pas configurées dans cette version.",
-        "network": "Impossible de joindre le serveur de mises à jour.",
-        "updater": "L'outil de mise à jour n'a pas pu démarrer.",
-        "portable": "Les copies portables ne sont jamais remplacées sur place.",
-        "no_update": "Vérifiez d'abord s'il y a des mises à jour.",
-        "not_downloaded": "Téléchargez d'abord la mise à jour.",
-        "internal": "Erreur interne."
-      },
       "autoDescription": "Vérifier les nouvelles versions en arrière-plan après le démarrage.",
       "noNotes": "Aucune note de version fournie.",
       "skipVersion": "Ignorer cette version",
@@ -467,6 +451,12 @@
       "installingPawnio": "Installation de PawnIO…",
       "pawnioInstalled": "PawnIO installé. La détection des capteurs va s'actualiser automatiquement.",
       "pawnioInstalledReboot": "PawnIO installé. Un redémarrage du système est requis avant que les capteurs ne soient disponibles."
+    },
+    "backgroundService": {
+      "title": "Service en arrière-plan",
+      "description": "Arrêter le service en arrière-plan et restaurer tous les états d'éclairage, de ventilateurs et d'écrans.",
+      "quit": "Quitter le service en arrière-plan",
+      "quitting": "Arrêt…"
     },
     "groups": {
       "general": "Général",
@@ -1027,7 +1017,16 @@
     },
     "admin": {
       "uacCancelled": "L'élévation des droits d'administrateur a été annulée.",
-      "relaunchFailed": "Échec du redémarrage en tant qu'administrateur ({{detail}})."
+      "relaunchFailed": "Échec du redémarrage en tant qu'administrateur ({{detail}}).",
+      "unsupported": "L'élévation administrateur est uniquement prise en charge sous Windows."
+    },
+    "daemon": {
+      "notRunning": "Le service en arrière-plan n'est pas en cours d'exécution ({{detail}}).",
+      "permissionDenied": "Permission refusée lors de la connexion au service en arrière-plan ({{detail}}).",
+      "versionMismatch": "La version du service en arrière-plan ({{server}}) ne correspond pas à la version de l'application ({{app}}).",
+      "startFailed": "Impossible de démarrer le service en arrière-plan ({{detail}}).",
+      "connectionLost": "Connexion au service en arrière-plan perdue ({{detail}}).",
+      "starting": "Le service en arrière-plan est encore en cours de démarrage ({{detail}})."
     },
     "autostart": {
       "requiresAdmin": "Veuillez redémarrer en tant qu'administrateur avant d'activer le démarrage automatique avec élévation.",
@@ -1075,10 +1074,12 @@
       "readColorsFailed": "Échec de la lecture des couleurs de la zone ({{detail}})."
     },
     "mqtt": {
-      "invalidConfig": "Configuration MQTT invalide ({{detail}})."
+      "invalidConfig": "Configuration MQTT invalide ({{detail}}).",
+      "connectionFailed": "Échec de la connexion MQTT ({{detail}})."
     },
     "http": {
-      "invalidConfig": "Configuration de l'API HTTP invalide ({{detail}})."
+      "invalidConfig": "Configuration de l'API HTTP invalide ({{detail}}).",
+      "cannotDisableOverHttp": "L'API HTTP ne peut pas être désactivée via HTTP."
     },
     "openrgb": {
       "invalidConfig": "Configuration du serveur OpenRGB invalide ({{detail}})."
@@ -1094,6 +1095,83 @@
       "engineDownloadFailed": "Échec du téléchargement du moteur de rendu HTML.",
       "engineVerifyFailed": "Échec de la vérification de signature du moteur de rendu HTML.",
       "engineInstallFailed": "Échec de l'installation du moteur de rendu HTML."
+    },
+    "media": {
+      "missing": "Fichier média introuvable ({{detail}}).",
+      "unsupported": "Type de fichier non pris en charge. Utilisez PNG, JPEG ou GIF.",
+      "tooLarge": "Le fichier est trop volumineux pour être prévisualisé.",
+      "notFile": "Le chemin du média n'est pas un fichier.",
+      "io": "Échec de la lecture du fichier média ({{detail}})."
+    },
+    "store": {
+      "not_configured": "La boutique de plugins n'est pas configurée dans cette version.",
+      "network": "Impossible de joindre le serveur de plugins ({{detail}}).",
+      "signature": "L'index des plugins n'est pas signé correctement et a été rejeté ({{detail}}).",
+      "index": "L'index des plugins est invalide ({{detail}}).",
+      "package": "Le paquet du plugin a été rejeté ({{detail}}).",
+      "checksum": "Le téléchargement ne correspond pas à l'index signé ({{detail}}).",
+      "incompatible": "Ce plugin n'est pas compatible avec cette version ({{detail}}).",
+      "not_found": "Introuvable ({{detail}}).",
+      "io": "Impossible d'écrire les fichiers du plugin ({{detail}})."
+    },
+    "rpc": {
+      "unknownMethod": "Méthode RPC inconnue ({{method}}).",
+      "invalidParams": "Paramètres RPC invalides ({{detail}})."
+    },
+    "appUpdate": {
+      "not_configured": "Les mises à jour ne sont pas configurées dans cette version.",
+      "network": "Impossible de joindre le serveur de mises à jour.",
+      "updater": "L'outil de mise à jour n'a pas pu démarrer.",
+      "portable": "Les copies portables ne sont jamais remplacées sur place.",
+      "no_update": "Vérifiez d'abord s'il y a des mises à jour.",
+      "not_downloaded": "Téléchargez d'abord la mise à jour.",
+      "internal": "Erreur interne."
+    }
+  },
+  "toast": {
+    "copyDetail": "Copier les détails techniques",
+    "copied": "Copié"
+  },
+  "alerts": {
+    "smbus": {
+      "adminRequired": "Le contrôle RVB de la RAM via PawnIO nécessite des privilèges d'administrateur.",
+      "udevRequired": "Le contrôle RVB de la RAM nécessite l'accès à /dev/i2c-*; installez les règles udev ZeroRGB."
+    },
+    "device": {
+      "inUseWindows": "{{plugin}} ne peut pas ouvrir le périphérique car un autre programme l'utilise. Fermez les logiciels constructeur comme L-Connect et réessayez.",
+      "inUseLinux": "{{plugin}} ne peut pas ouvrir le périphérique car un autre programme l'utilise. Fermez ce programme et réessayez.",
+      "noAccessLinux": "{{plugin}} ne peut pas ouvrir le périphérique par manque d'autorisations. Installez les règles udev ZeroRGB et rebranchez le périphérique.",
+      "companionOpenFailed": "{{device}} : impossible d'ouvrir un élément nouvellement connecté ; la configuration précédente est conservée.",
+      "reinitAfterCompanionFailed": "{{device}} : échec de la réinitialisation après modification des composants.",
+      "reinitAfterSettingsFailed": "{{device}} : échec de la réinitialisation après modification des paramètres."
+    },
+    "display": {
+      "brightnessFailed": "{{device}} écran {{display}} : échec du réglage de la luminosité.",
+      "hardwareLayersFallback": "{{device}} écran {{display}} : échec des calques matériels, passage au JPEG pleine image.",
+      "frameFailed": "{{device}} écran {{display}} : échec de l'envoi de l'image.",
+      "overlayFallback": "{{device}} écran {{display}} : échec du rendu de la superposition, passage au JPEG pleine image.",
+      "hardwareBackgroundFallback": "{{device}} écran {{display}} : échec de l'arrière-plan matériel, passage au JPEG pleine image.",
+      "h264TranscodeFallback": "{{device}} écran {{display}} : échec du transcodage H.264 de l'arrière-plan, passage au JPEG pleine image.",
+      "animationTooLarge": "{{device}} écran {{display}} : l'animation dépasse la limite du cache ({{limitMb}} Mo / {{maxFrames}} images), affichage de la première image uniquement.",
+      "renderFailed": "{{device}} écran {{display}} : échec du rendu de l'écran."
+    },
+    "lighting": {
+      "hardwareEffectRejected": "{{device}} zone {{zone}} : le périphérique a refusé l'effet matériel, extinction.",
+      "hardwareModeFailedOff": "{{device}} zone {{zone}} : échec du mode matériel, extinction.",
+      "hardwareModeFallback": "{{device}} zone {{zone}} : échec du mode matériel, rendu logiciel activé.",
+      "flushFailed": "{{device}} : échec de l'application de l'éclairage."
+    },
+    "fan": {
+      "fallback": "{{device}} ventilateur {{channel}} : capteur indisponible, passage à la vitesse de secours.",
+      "recovered": "{{device}} ventilateur {{channel}} : capteur rétabli."
+    },
+    "mqtt": {
+      "brokerPortInUse": "Le port {{port}} est déjà utilisé par un autre programme (tel qu'un autre courtier MQTT comme Mosquitto). Choisissez un autre port ou arrêtez ce programme.",
+      "brokerPermissionDenied": "Permission refusée pour écouter sur le port {{port}}. Essayez un port supérieur à 1024.",
+      "brokerListenFailed": "Impossible d'écouter sur {{addr}}.",
+      "brokerCrashed": "Le courtier intégré s'est arrêté de manière inattendue.",
+      "brokerStartTimeout": "Le courtier intégré n'a pas démarré à temps.",
+      "brokerStopped": "Le courtier intégré s'est arrêté de manière inattendue ; redémarrage en cours."
     }
   },
   "onboarding": {

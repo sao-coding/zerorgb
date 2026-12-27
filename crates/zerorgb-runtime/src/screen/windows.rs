@@ -48,6 +48,10 @@ const RETRY_MAX: Duration = Duration::from_secs(5);
 /// How long the last grid stays published while the duplication is down.
 const STALE_AFTER: Duration = Duration::from_secs(1);
 
+pub fn capture(_screencast_tokens_path: Option<std::path::PathBuf>) -> Capture {
+    Capture
+}
+
 pub struct Capture;
 
 impl SignalSource for Capture {
@@ -501,6 +505,10 @@ impl Reducer {
             })
         }
     }
+}
+
+pub fn is_available() -> bool {
+    outputs().is_ok_and(|v| !v.is_empty())
 }
 
 #[cfg(test)]

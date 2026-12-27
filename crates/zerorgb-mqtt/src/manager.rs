@@ -92,6 +92,29 @@ impl MqttManagerHandle {
         on_status: Option<StatusCallback>,
         on_discovered: Option<DiscoveredCallback>,
     ) -> Self {
+        Self::start_with_broker_executable(
+            initial_config,
+            control_plane,
+            driver_host,
+            on_status,
+            on_discovered,
+            None,
+        )
+    }
+
+    /// Start the manager while optionally overriding the executable path used to spawn the
+    /// built-in broker child process (`--mqtt-broker`).
+    pub fn start_with_broker_executable(
+        initial_config: MqttConfig,
+        control_plane: Arc<dyn ControlPlane>,
+        driver_host: Arc<dyn DriverHost>,
+        on_status: Option<StatusCallback>,
+        on_discovered: Option<DiscoveredCallback>,
+        broker_executable: Option<std::path::PathBuf>,
+    ) -> Self {
+        if let Some(exe) = broker_executable {
+            broker::set_executable(Some(exe));
+        }
         let (cmd_tx, cmd_rx) = mpsc::unbounded_channel();
         let initial_config = prepare_config(initial_config);
         let own_client_id = Arc::new(Mutex::new(initial_config.clean_client_id()));
@@ -181,6 +204,7 @@ impl MqttManagerHandle {
     }
 
     pub fn shutdown(&self) {
+        broker::stop();
         let _ = self.cmd_tx.send(ManagerCmd::Shutdown);
     }
 }

@@ -27,6 +27,10 @@
     "devices": "Urządzenia",
     "noDevices": "Nie wykryto urządzeń"
   },
+  "daemon": {
+    "reconnecting": "Usługa w tle rozłączona — ponowne łączenie…",
+    "starting": "Uruchamianie usługi w tle…"
+  },
   "startup": {
     "failed": "Nie udało się uruchomić usługi podstawowej"
   },
@@ -230,20 +234,7 @@
       "toastRecommended_one": "{{count}} podłączone urządzenie może używać wtyczki ze sklepu",
       "toastRecommended_few": "{{count}} podłączone urządzenia mogą używać wtyczek ze sklepu",
       "toastRecommended_many": "{{count}} podłączonych urządzeń może używać wtyczek ze sklepu",
-      "toastRecommended_other": "{{count}} podłączonych urządzeń może używać wtyczek ze sklepu",
-      "errors": {
-        "not_configured": "Sklep z wtyczkami nie jest skonfigurowany w tej kompilacji.",
-        "network": "Nie udało się połączyć z serwerem wtyczek.",
-        "signature": "Indeks wtyczek nie jest poprawnie podpisany i został odrzucony.",
-        "index": "Indeks wtyczek jest nieprawidłowy.",
-        "package": "Pakiet wtyczki został odrzucony.",
-        "checksum": "Pobrany plik nie zgadza się z podpisanym indeksem.",
-        "incompatible": "Ta wtyczka nie jest zgodna z tą wersją.",
-        "not_found": "Nie znaleziono.",
-        "io": "Nie można zapisać plików wtyczki.",
-        "runtime": "Usługa podstawowa zgłosiła błąd.",
-        "internal": "Błąd wewnętrzny."
-      }
+      "toastRecommended_other": "{{count}} podłączonych urządzeń może używać wtyczek ze sklepu"
     }
   },
   "settings": {
@@ -269,9 +260,11 @@
     "openConfigDir": "Otwórz folder",
     "autoProfile": {
       "title": "Automatyczne przełączanie",
-      "description": "Automatycznie przełączaj profile, gdy dopasowana aplikacja jest na pierwszym planie, lub wyłączaj podświetlenie po uśpieniu ekranu.",
-      "offOnDisplaySleep": "Wyłącz podświetlenie po uśpieniu ekranu",
-      "offOnDisplaySleepHint": "Wyłącza całe podświetlenie, gdy ekran się wyłącza, i przywraca je po wybudzeniu.",
+      "description": "Automatycznie przełączaj profile, gdy dopasowana aplikacja jest na pierwszym planie, lub wyłączaj podświetlenie i ekrany po uśpieniu ekranu albo zablokowaniu sesji.",
+      "offOnDisplaySleep": "Wyłącz podświetlenie i ekrany po uśpieniu ekranu",
+      "offOnDisplaySleepHint": "Wyłącza całe podświetlenie i ekrany, gdy ekran się wyłącza, i przywraca je po wybudzeniu.",
+      "offOnLock": "Wyłącz podświetlenie i ekrany po zablokowaniu",
+      "offOnLockHint": "Wyłącza całe podświetlenie i ekrany po zablokowaniu sesji i przywraca je po odblokowaniu.",
       "rules": "Reguły aplikacji",
       "noRules": "Brak reguł.",
       "exePlaceholder": "np. cs2.exe",
@@ -454,15 +447,6 @@
       "releasePage": "Otwórz stronę wydań",
       "notConfigured": "Aktualizacje nie są skonfigurowane w tej kompilacji.",
       "toastAvailable": "Dostępna jest wersja zerorgb {{version}} (Ustawienia → Ogólne → Aktualizacje aplikacji)",
-      "errors": {
-        "not_configured": "Aktualizacje nie są skonfigurowane w tej kompilacji.",
-        "network": "Nie udało się połączyć z serwerem aktualizacji.",
-        "updater": "Nie udało się uruchomić aktualizatora.",
-        "portable": "Wersje przenośne nigdy nie są zastępowane na miejscu.",
-        "no_update": "Najpierw sprawdź dostępność aktualizacji.",
-        "not_downloaded": "Najpierw pobierz aktualizację.",
-        "internal": "Błąd wewnętrzny."
-      },
       "autoDescription": "Sprawdzaj nowe wersje w tle po uruchomieniu.",
       "noNotes": "Nie podano opisu zmian.",
       "skipVersion": "Pomiń tę wersję",
@@ -487,6 +471,12 @@
       "installingPawnio": "Instalowanie PawnIO…",
       "pawnioInstalled": "Zainstalowano PawnIO. Wykrywanie czujników odświeży się automatycznie.",
       "pawnioInstalledReboot": "Zainstalowano PawnIO. Do działania czujników wymagane jest ponowne uruchomienie komputera."
+    },
+    "backgroundService": {
+      "title": "Usługa w tle",
+      "description": "Zatrzymaj usługę w tle i przywróć stan całego oświetlenia, wentylatorów i ekranów.",
+      "quit": "Zakończ usługę w tle",
+      "quitting": "Zatrzymywanie…"
     },
     "groups": {
       "general": "Ogólne",
@@ -1063,7 +1053,16 @@
     },
     "admin": {
       "uacCancelled": "Anulowano podniesienie uprawnień do administratora.",
-      "relaunchFailed": "Nie udało się uruchomić ponownie jako administrator ({{detail}})."
+      "relaunchFailed": "Nie udało się uruchomić ponownie jako administrator ({{detail}}).",
+      "unsupported": "Podwyższenie uprawnień administratora jest obsługiwane tylko w systemie Windows."
+    },
+    "daemon": {
+      "notRunning": "Usługa w tle nie jest uruchomiona ({{detail}}).",
+      "permissionDenied": "Odmowa dostępu podczas łączenia z usługą w tle ({{detail}}).",
+      "versionMismatch": "Wersja usługi w tle ({{server}}) nie zgadza się z wersją aplikacji ({{app}}).",
+      "startFailed": "Nie udało się uruchomić usługi w tle ({{detail}}).",
+      "connectionLost": "Utracono połączenie z usługą w tle ({{detail}}).",
+      "starting": "Usługa w tle nadal się uruchamia ({{detail}})."
     },
     "autostart": {
       "requiresAdmin": "Uruchom ponownie jako administrator przed włączeniem autostartu z podwyższonymi uprawnieniami.",
@@ -1111,10 +1110,12 @@
       "readColorsFailed": "Nie udało się odczytać kolorów strefy ({{detail}})."
     },
     "mqtt": {
-      "invalidConfig": "Nieprawidłowa konfiguracja MQTT ({{detail}})."
+      "invalidConfig": "Nieprawidłowa konfiguracja MQTT ({{detail}}).",
+      "connectionFailed": "Połączenie MQTT nie powiodło się ({{detail}})."
     },
     "http": {
-      "invalidConfig": "Nieprawidłowa konfiguracja HTTP API ({{detail}})."
+      "invalidConfig": "Nieprawidłowa konfiguracja HTTP API ({{detail}}).",
+      "cannotDisableOverHttp": "Nie można wyłączyć HTTP API przez HTTP."
     },
     "openrgb": {
       "invalidConfig": "Nieprawidłowa konfiguracja serwera OpenRGB ({{detail}})."
@@ -1130,6 +1131,83 @@
       "engineDownloadFailed": "Nie udało się pobrać silnika renderowania HTML.",
       "engineVerifyFailed": "Weryfikacja podpisu silnika renderowania HTML nie powiodła się.",
       "engineInstallFailed": "Nie udało się zainstalować silnika renderowania HTML."
+    },
+    "media": {
+      "missing": "Nie znaleziono pliku multimedialnego ({{detail}}).",
+      "unsupported": "Nieobsługiwany typ pliku. Użyj PNG, JPEG lub GIF.",
+      "tooLarge": "Plik jest za duży do podglądu.",
+      "notFile": "Ścieżka multimediów nie wskazuje pliku.",
+      "io": "Nie udało się odczytać pliku multimedialnego ({{detail}})."
+    },
+    "store": {
+      "not_configured": "Sklep z wtyczkami nie jest skonfigurowany w tej kompilacji.",
+      "network": "Nie udało się połączyć z serwerem wtyczek ({{detail}}).",
+      "signature": "Indeks wtyczek nie jest poprawnie podpisany i został odrzucony ({{detail}}).",
+      "index": "Indeks wtyczek jest nieprawidłowy ({{detail}}).",
+      "package": "Pakiet wtyczki został odrzucony ({{detail}}).",
+      "checksum": "Pobrany plik nie zgadza się z podpisanym indeksem ({{detail}}).",
+      "incompatible": "Ta wtyczka nie jest zgodna z tą wersją ({{detail}}).",
+      "not_found": "Nie znaleziono ({{detail}}).",
+      "io": "Nie można zapisać plików wtyczki ({{detail}})."
+    },
+    "rpc": {
+      "unknownMethod": "Nieznana metoda RPC ({{method}}).",
+      "invalidParams": "Nieprawidłowe parametry RPC ({{detail}})."
+    },
+    "appUpdate": {
+      "not_configured": "Aktualizacje nie są skonfigurowane w tej kompilacji.",
+      "network": "Nie udało się połączyć z serwerem aktualizacji.",
+      "updater": "Nie udało się uruchomić aktualizatora.",
+      "portable": "Wersje przenośne nigdy nie są zastępowane na miejscu.",
+      "no_update": "Najpierw sprawdź dostępność aktualizacji.",
+      "not_downloaded": "Najpierw pobierz aktualizację.",
+      "internal": "Błąd wewnętrzny."
+    }
+  },
+  "toast": {
+    "copyDetail": "Kopiuj szczegóły techniczne",
+    "copied": "Skopiowano"
+  },
+  "alerts": {
+    "smbus": {
+      "adminRequired": "Sterowanie podświetleniem RGB pamięci RAM przez PawnIO wymaga uprawnień administratora.",
+      "udevRequired": "Sterowanie podświetleniem RGB pamięci RAM wymaga dostępu do /dev/i2c-*; zainstaluj reguły udev ZeroRGB."
+    },
+    "device": {
+      "inUseWindows": "{{plugin}} nie może otworzyć urządzenia, ponieważ zajmuje je inny program. Zamknij oprogramowanie producenta, takie jak L-Connect, i spróbuj ponownie.",
+      "inUseLinux": "{{plugin}} nie może otworzyć urządzenia, ponieważ używa go inny program. Zamknij ten program i spróbuj ponownie.",
+      "noAccessLinux": "{{plugin}} nie może otworzyć urządzenia z powodu braku uprawnień. Zainstaluj reguły udev ZeroRGB i podłącz urządzenie ponownie.",
+      "companionOpenFailed": "{{device}}: nie można otworzyć nowo podłączonego modułu; zachowano poprzednią konfigurację.",
+      "reinitAfterCompanionFailed": "{{device}}: ponowna inicjalizacja po zmianie modułów nie powiodła się.",
+      "reinitAfterSettingsFailed": "{{device}}: ponowna inicjalizacja po zmianie ustawień nie powiodła się."
+    },
+    "display": {
+      "brightnessFailed": "{{device}} ekran {{display}}: nie udało się ustawić jasności.",
+      "hardwareLayersFallback": "{{device}} ekran {{display}}: warstwy sprzętowe zawiodły, przełączono na pełnoklatkowy JPEG.",
+      "frameFailed": "{{device}} ekran {{display}}: nie udało się wysłać klatki ekranu.",
+      "overlayFallback": "{{device}} ekran {{display}}: renderowanie nakładki nie powiodło się, przełączono na pełnoklatkowy JPEG.",
+      "hardwareBackgroundFallback": "{{device}} ekran {{display}}: tło sprzętowe nie powiodło się, przełączono na pełnoklatkowy JPEG.",
+      "h264TranscodeFallback": "{{device}} ekran {{display}}: transkodowanie tła H.264 nie powiodło się, przełączono na pełnoklatkowy JPEG.",
+      "animationTooLarge": "{{device}} ekran {{display}}: animacja przekracza limit pamięci podręcznej ({{limitMb}} MB / {{maxFrames}} klatek); wyświetlono tylko pierwszą klatkę.",
+      "renderFailed": "{{device}} ekran {{display}}: renderowanie ekranu nie powiodło się."
+    },
+    "lighting": {
+      "hardwareEffectRejected": "{{device}} strefa {{zone}}: urządzenie odrzuciło efekt sprzętowy, wyłączanie.",
+      "hardwareModeFailedOff": "{{device}} strefa {{zone}}: błąd trybu sprzętowego, wyłączanie.",
+      "hardwareModeFallback": "{{device}} strefa {{zone}}: błąd trybu sprzętowego, renderowanie programowe.",
+      "flushFailed": "{{device}}: nie udało się zastosować oświetlenia."
+    },
+    "fan": {
+      "fallback": "{{device}} wentylator {{channel}}: czujnik niedostępny, przełączono na prędkość awaryjną.",
+      "recovered": "{{device}} wentylator {{channel}}: czujnik odzyskany."
+    },
+    "mqtt": {
+      "brokerPortInUse": "Port {{port}} jest już używany przez inny program (np. innego brokera MQTT, takiego jak Mosquitto). Wybierz inny port lub zatrzymaj ten program.",
+      "brokerPermissionDenied": "Brak uprawnień do nasłuchiwania na porcie {{port}}. Spróbuj użyć portu powyżej 1024.",
+      "brokerListenFailed": "Nie można nasłuchiwać pod adresem {{addr}}.",
+      "brokerCrashed": "Wbudowany broker niespodziewanie przestał działać.",
+      "brokerStartTimeout": "Wbudowany broker nie uruchomił się na czas.",
+      "brokerStopped": "Wbudowany broker niespodziewanie przestał działać; trwa ponowne uruchamianie."
     }
   },
   "onboarding": {
