@@ -1,0 +1,15 @@
+[Unit]
+Description=zerorgb RGB, fan and LCD service
+Documentation=https://github.com/sao-coding/zerorgb
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=notify
+ExecStart=/usr/bin/zerorgb daemon
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=15
+
+[Install]
+WantedBy=graphical-session.target

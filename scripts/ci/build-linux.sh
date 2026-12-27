@@ -1,6 +1,8 @@
 #!/bin/bash
 # Build and stage the Linux downloads of a release: dist/ gets the signed packages, the CLI, the
-# HTML renderer and SHA256SUMS.linux. Runs in release.yml, on the oldest distribution we support
+# HTML renderer and SHA256SUMS.linux. The packages contain the desktop build of zerorgb (tray and
+# capture); the CLI archive is for servers and has the default build, which needs no desktop
+# libraries. Runs in release.yml, on the oldest distribution we support
 # (Ubuntu 22.04), because the binaries need at least the glibc they are built with.
 #
 #   scripts/ci/build-linux.sh <version>
@@ -21,8 +23,15 @@ rm -rf "$target/release/bundle" dist
 mkdir -p dist
 
 # The AppImage tools are AppImages themselves; containers have no FUSE to mount them.
-(cd apps/zerorgb && APPIMAGE_EXTRACT_AND_RUN=1 npx tauri build -- --locked)
-cargo build --locked --release -p zerorgb-cli -p zerorgb-html-renderer -p plugin-index
+# `CI` makes scripts/build-daemon.mjs pass --locked, too.
+(cd apps/zerorgb && CI=true APPIMAGE_EXTRACT_AND_RUN=1 npx tauri build -- --locked)
+# On its own, so that the features of other packages do not get into it.
+cargo build --locked --release -p zerorgb-cli
+if ldd "$target/release/zerorgb" | grep -qiE 'libgstreamer|libglib|libgtk|libwebkit'; then
+  echo "::error::the CLI archive must not need desktop libraries" >&2
+  exit 1
+fi
+cargo build --locked --release -p zerorgb-html-renderer -p plugin-index
 
 for pair in deb/deb rpm/rpm appimage/AppImage; do
   ext=${pair#*/}

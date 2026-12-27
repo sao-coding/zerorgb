@@ -10,23 +10,36 @@
     ],
     "linux": {
       "appimage": {
-        "bundleMediaFramework": true
+        "bundleMediaFramework": true,
+        "files": {
+          "/usr/bin/zerorgb": "../../../target/desktop/zerorgb"
+        }
       },
       "deb": {
+        "conflicts": ["zerorgb-headless"],
         "depends": ["ca-certificates", "xdg-utils", "libxdo3", "gstreamer1.0-pipewire", "gstreamer1.0-plugins-base", "gstreamer1.0-plugins-good", "gstreamer1.0-plugins-ugly", "gstreamer1.0-libav"],
         "files": {
+          "/usr/bin/zerorgb": "../../../target/desktop/zerorgb",
+          "/usr/lib/systemd/user/zerorgb.service": "../../../packaging/linux/zerorgb-user.service",
           "/usr/lib/udev/rules.d/60-zerorgb.rules": "../../../packaging/linux/60-zerorgb.rules",
           "/usr/lib/modules-load.d/zerorgb.conf": "../../../packaging/linux/modules-load.conf"
         },
-        "postInstallScript": "../../../packaging/linux/postinst.sh"
+        "postInstallScript": "../../../packaging/linux/postinst.sh",
+        "preRemoveScript": "../../../packaging/linux/prerm.sh",
+        "postRemoveScript": "../../../packaging/linux/postrm.sh"
       },
       "rpm": {
+        "conflicts": ["zerorgb-headless"],
         "depends": ["ca-certificates", "xdg-utils", "libxdo", "pipewire-gstreamer", "gstreamer1-plugins-base", "gstreamer1-plugins-good", "gstreamer1-plugins-bad-free", "gstreamer1-plugin-openh264", "gstreamer1-plugin-libav"],
         "files": {
+          "/usr/bin/zerorgb": "../../../target/desktop/zerorgb",
+          "/usr/lib/systemd/user/zerorgb.service": "../../../packaging/linux/zerorgb-user.service",
           "/usr/lib/udev/rules.d/60-zerorgb.rules": "../../../packaging/linux/60-zerorgb.rules",
           "/usr/lib/modules-load.d/zerorgb.conf": "../../../packaging/linux/modules-load.conf"
         },
-        "postInstallScript": "../../../packaging/linux/postinst.sh"
+        "postInstallScript": "../../../packaging/linux/postinst.sh",
+        "preRemoveScript": "../../../packaging/linux/prerm.sh",
+        "postRemoveScript": "../../../packaging/linux/postrm.sh"
       }
     }
   }
