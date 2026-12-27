@@ -28,7 +28,8 @@ trap 'rm -rf "$work"' EXIT
 rules="$work/60-zerorgb.rules"
 sed 's/TAG+="uaccess"/GROUP="zerorgb", MODE="0660"/g' packaging/linux/60-zerorgb.rules > "$rules"
 if command -v udevadm >/dev/null 2>&1; then
-  udevadm verify --no-summary "$rules"
+  # The group is created by postinst, so it does not exist on the build machine.
+  udevadm verify --no-summary --resolve-names=never "$rules"
 fi
 
 # ---- .deb ----
