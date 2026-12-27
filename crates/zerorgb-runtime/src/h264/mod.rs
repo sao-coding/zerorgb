@@ -71,6 +71,8 @@ mod backend {
 }
 
 const CACHE_FORMAT_VERSION: u32 = 1;
+/// Limit of the clip cache on disk; the clips not used for the longest time go first.
+pub(crate) const MAX_CACHE_BYTES: u64 = 256 * 1024 * 1024;
 #[cfg(feature = "video-transcode")]
 const MIN_GIF_DELAY: Duration = Duration::from_millis(20);
 #[cfg(feature = "video-transcode")]
@@ -181,6 +183,30 @@ pub fn load_cached(cache_dir: &Path, key: &str) -> Option<H264Clip> {
     })
 }
 
+/// Deletes the clips used longest ago until the rest fits in `max_bytes`.
+pub(crate) fn prune_cache(cache_dir: &Path, max_bytes: u64) {
+    let Ok(entries) = std::fs::read_dir(cache_dir) else {
+        return;
+    };
+    let mut clips: Vec<_> = entries
+        .flatten()
+        .filter(|e| e.path().extension().is_none_or(|x| x != "meta"))
+        .filter_map(|e| {
+            let meta = e.metadata().ok().filter(std::fs::Metadata::is_file)?;
+            Some((meta.modified().ok()?, meta.len(), e.path()))
+        })
+        .collect();
+    clips.sort_by_key(|(used, ..)| std::cmp::Reverse(*used));
+    let mut total = 0;
+    for (_, len, path) in clips {
+        total += len;
+        if total > max_bytes {
+            let _ = std::fs::remove_file(path.with_extension("meta"));
+            let _ = std::fs::remove_file(path);
+        }
+    }
+}
+
 /// Atomically writes a transcoded H.264 clip + metadata to `cache_dir`.
 pub fn save_cached(cache_dir: &Path, key: &str, clip: &H264Clip) -> std::io::Result<()> {
     std::fs::create_dir_all(cache_dir)?;
@@ -227,6 +253,11 @@ pub fn transcode_or_load(
     let key = cache_key_hex(&sha, settings);
     if let Some(hit) = load_cached(cache_dir, &key) {
         tracing::debug!("h264 cache hit {key} ({} bytes)", hit.data.len());
+        // The time of the last use decides what `prune_cache` keeps.
+        let _ = File::options()
+            .write(true)
+            .open(cache_paths(cache_dir, &key).0)
+            .and_then(|f| f.set_modified(std::time::SystemTime::now()));
         return Ok(hit);
     }
     if cancel() {
@@ -236,6 +267,7 @@ pub fn transcode_or_load(
     if let Err(e) = save_cached(cache_dir, &key, &clip) {
         tracing::warn!("failed to write H.264 cache {}: {e}", cache_dir.display());
     }
+    prune_cache(cache_dir, MAX_CACHE_BYTES);
     Ok(clip)
 }
 
@@ -398,8 +430,8 @@ fn resample_gif<E>(
 #[cfg(test)]
 mod tests {
     use super::{
-        cache_key_hex, hash_file_sha256, load_cached, save_cached, Arc, File, H264Clip,
-        H264TranscodeSettings, Path,
+        cache_key_hex, hash_file_sha256, load_cached, prune_cache, save_cached, Arc, File,
+        H264Clip, H264TranscodeSettings, Path,
     };
     #[cfg(feature = "video-transcode")]
     use super::{looks_like_annex_b, transcode_or_load};
@@ -415,6 +447,33 @@ mod tests {
             std::env::temp_dir().join(format!("zerorgb-h264-{tag}-{}-{nanos}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn prune_removes_the_clips_used_longest_ago() {
+        let dir = temp_dir("prune");
+        let clip = H264Clip {
+            data: Arc::new([&[0, 0, 0, 1][..], &[7; 96][..]].concat()),
+            fps: 30,
+        };
+        let now = std::time::SystemTime::now();
+        for (key, age) in [("old", 300), ("mid", 200), ("new", 100)] {
+            save_cached(&dir, key, &clip).unwrap();
+            File::options()
+                .write(true)
+                .open(dir.join(format!("{key}.h264")))
+                .unwrap()
+                .set_modified(now - std::time::Duration::from_secs(age))
+                .unwrap();
+        }
+        prune_cache(&dir, 300);
+        assert!(load_cached(&dir, "old").is_some());
+        prune_cache(&dir, 250);
+        assert!(load_cached(&dir, "old").is_none());
+        assert!(!dir.join("old.meta").exists());
+        assert!(load_cached(&dir, "mid").is_some());
+        assert!(load_cached(&dir, "new").is_some());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     pub(super) fn write_test_gif(path: &Path, frames: usize, delay_ms: u32, shade_offset: u8) {

@@ -424,6 +424,7 @@ impl Runtime {
     /// Load plugins, enumerate devices, start worker threads. Returns immediately.
     pub fn start(config: RuntimeConfig) -> anyhow::Result<Arc<Runtime>> {
         let total_t0 = Instant::now();
+        h264::prune_cache(&config.h264_cache_dir(), h264::MAX_CACHE_BYTES);
         let mut backends: Vec<Arc<dyn HidBackend>> = Vec::new();
         if config.enable_hidapi {
             let t0 = Instant::now();
