@@ -20,7 +20,7 @@ zerorgb 以灯光为主，支持哪些设备由插件决定，目前支持的列
 
 | 文件 | 内容 |
 |---|---|
-| `zerorgb-*-setup.exe` | 安装程序，为所有用户安装（需要管理员权限） |
+| `zerorgb-*-setup.exe` | 安装程序，可只为自己或为所有用户安装 |
 | `zerorgb-*-windows-x64-portable.zip` | `zerorgb-app.exe`（GUI）+ `zerorgb.exe`（后台服务、托盘和 CLI）|
 | `zerorgb-*-windows-x64-cli.zip` | 只有 `zerorgb.exe` |
 

@@ -20,7 +20,7 @@ Baixe em [Releases](https://github.com/sao-coding/zerorgb/releases):
 
 | Arquivo | O que é |
 |---|---|
-| `zerorgb-*-setup.exe` | Instalador para todos os usuários (pede privilégios de administrador) |
+| `zerorgb-*-setup.exe` | Instalador, para você ou para todos os usuários |
 | `zerorgb-*-windows-x64-portable.zip` | `zerorgb-app.exe` (GUI) + `zerorgb.exe` (serviço em segundo plano, bandeja e CLI) |
 | `zerorgb-*-windows-x64-cli.zip` | Somente `zerorgb.exe` |
 

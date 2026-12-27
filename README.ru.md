@@ -20,7 +20,7 @@
 
 | Файл | Назначение |
 |---|---|
-| `zerorgb-*-setup.exe` | Установщик для всех пользователей (запрашивает права администратора) |
+| `zerorgb-*-setup.exe` | Установщик: только для вас или для всех пользователей |
 | `zerorgb-*-windows-x64-portable.zip` | `zerorgb-app.exe` (GUI) + `zerorgb.exe` (фоновая служба, трей и CLI) |
 | `zerorgb-*-windows-x64-cli.zip` | Только `zerorgb.exe` |
 

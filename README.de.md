@@ -20,7 +20,7 @@ Lade das Paket unter [Releases](https://github.com/sao-coding/zerorgb/releases) 
 
 | Datei | Beschreibung |
 |---|---|
-| `zerorgb-*-setup.exe` | Installationsprogramm für alle Benutzer (fragt nach Administratorrechten) |
+| `zerorgb-*-setup.exe` | Installationsprogramm, für dich oder für alle Benutzer |
 | `zerorgb-*-windows-x64-portable.zip` | `zerorgb-app.exe` (GUI) + `zerorgb.exe` (Hintergrunddienst, Tray und CLI) |
 | `zerorgb-*-windows-x64-cli.zip` | Nur `zerorgb.exe` |
 
