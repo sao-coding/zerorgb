@@ -74,12 +74,17 @@ impl DaemonHost for AppHandle {
     }
 }
 
+/// Autostart argument of 0.3.2: its elevated logon task still passes it after the update.
+const LEGACY_AUTOSTART_ARG: &str = "--minimized";
+
 /// Check whether `--start-daemon` was passed on the command line (before logging or Tauri init).
 pub fn should_start_daemon<I>(args: I) -> bool
 where
     I: IntoIterator<Item = std::ffi::OsString>,
 {
-    args.into_iter().skip(1).any(|a| a == START_DAEMON_ARG)
+    args.into_iter()
+        .skip(1)
+        .any(|a| a == START_DAEMON_ARG || a == LEGACY_AUTOSTART_ARG)
 }
 
 enum ConnectError {
@@ -970,6 +975,10 @@ mod tests {
             OsString::from("zerorgb-app.exe"),
             OsString::from("--other"),
             OsString::from("--start-daemon"),
+        ]));
+        assert!(should_start_daemon([
+            OsString::from("zerorgb-app.exe"),
+            OsString::from("--minimized"),
         ]));
         assert!(!should_start_daemon([OsString::from("--start-daemon")]));
         assert!(!should_start_daemon([OsString::from("zerorgb-app.exe")]));

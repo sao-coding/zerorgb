@@ -40,6 +40,9 @@ fn spawn_daemon_hidden(exe: &Path) -> Result<(), String> {
 /// Fast path for `zerorgb-app.exe --start-daemon`: spawn sibling `zerorgb.exe daemon` hidden
 /// without creating any console window and exit immediately.
 pub fn run_start_daemon() -> i32 {
+    if std::env::args_os().any(|a| a == super::LEGACY_AUTOSTART_ARG) {
+        crate::system::admin::replace_legacy_task();
+    }
     match daemon_executable().and_then(|exe| spawn_daemon_hidden(&exe)) {
         Ok(()) => 0,
         Err(e) => {

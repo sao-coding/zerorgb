@@ -12,6 +12,8 @@ use self::unsupported as platform;
 #[cfg(windows)]
 use self::windows as platform;
 
+#[cfg(windows)]
+pub use platform::replace_legacy_task;
 pub use platform::{
     delete_admin_task_via_uac, install_pawnio, install_pawnio_headless, is_elevated,
     register_admin_task_via_uac, run_admin_helper_if_requested, schtasks_autostart_enabled,

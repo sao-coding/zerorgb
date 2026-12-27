@@ -306,6 +306,24 @@ fn is_daemon_task(task: &IRegisteredTask) -> std::result::Result<bool, String> {
     Ok(task_xml_is_daemon_launcher(&xml.to_string()))
 }
 
+/// Replace the logon task of 0.3.2, which opened the app, with the daemon launcher. That task starts
+/// the app elevated, so no UAC prompt is needed; without elevation this does nothing.
+pub fn replace_legacy_task() {
+    if !is_elevated() {
+        return;
+    }
+    let is_legacy = with_task_folder(|folder| {
+        let name = BSTR::from(AUTOSTART_TASK_NAME);
+        let task = unsafe { folder.GetTask(&name) }.map_err(|e| e.to_string())?;
+        Ok(!is_daemon_task(&task)?)
+    });
+    if is_legacy == Ok(true) {
+        if let Err(e) = register_admin_task_via_uac(true) {
+            eprintln!("error: {}", e.message);
+        }
+    }
+}
+
 /// Check whether the Task Scheduler daemon task exists, is enabled and launches the daemon.
 pub fn schtasks_exists() -> bool {
     with_task_folder(|folder| {
@@ -967,7 +985,9 @@ fn run_pawnio_installer_elevated(installer: &Path) -> Result<u32> {
 /// Download PawnIO and install it with a UAC prompt; returns the exit code of the installer.
 pub fn install_pawnio() -> Result<u32> {
     let installer = download_pawnio_installer()?;
-    run_pawnio_installer_elevated(&installer)
+    let result = run_pawnio_installer_elevated(&installer);
+    let _ = std::fs::remove_file(&installer);
+    result
 }
 
 /// Headless PawnIO installer entry point invoked by the NSIS hook (`--install-pawnio`).
