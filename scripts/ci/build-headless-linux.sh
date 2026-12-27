@@ -104,10 +104,10 @@ Requires:       systemd, udev
 Runs the zerorgb hardware daemon and control API without desktop or GUI dependencies.
 
 %install
-install -D -m 0755 %{SOURCE0} %{buildroot}/usr/bin/zerorgb
-install -D -m 0644 %{SOURCE1} %{buildroot}/usr/lib/systemd/system/zerorgb.service
-install -D -m 0644 %{SOURCE2} %{buildroot}/usr/lib/udev/rules.d/60-zerorgb.rules
-install -D -m 0644 %{SOURCE3} %{buildroot}/usr/lib/modules-load.d/zerorgb.conf
+install -D -m 0755 %{_sourcedir}/zerorgb %{buildroot}/usr/bin/zerorgb
+install -D -m 0644 %{_sourcedir}/zerorgb.service %{buildroot}/usr/lib/systemd/system/zerorgb.service
+install -D -m 0644 %{_sourcedir}/60-zerorgb.rules %{buildroot}/usr/lib/udev/rules.d/60-zerorgb.rules
+install -D -m 0644 %{_sourcedir}/zerorgb.conf %{buildroot}/usr/lib/modules-load.d/zerorgb.conf
 
 %post
 $(tail -n +2 packaging/linux/headless-postinst.sh)
