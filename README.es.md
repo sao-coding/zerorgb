@@ -20,9 +20,9 @@ Descárgalo desde [Releases](https://github.com/sao-coding/zerorgb/releases):
 
 | Archivo | Qué es |
 |---|---|
-| `zerorgb-*-setup.exe` | Instalador |
-| `zerorgb-*-windows-x64-portable.zip` | `zerorgb-app.exe` (GUI) + `zerorgb.exe` (CLI) |
-| `zerorgb-*-windows-x64-cli.zip` | Solo CLI |
+| `zerorgb-*-setup.exe` | Instalador para todos los usuarios (pide permisos de administrador) |
+| `zerorgb-*-windows-x64-portable.zip` | `zerorgb-app.exe` (GUI) + `zerorgb.exe` (servicio en segundo plano, bandeja y CLI) |
+| `zerorgb-*-windows-x64-cli.zip` | Solo `zerorgb.exe` |
 
 No se necesitan permisos de administrador ni controladores, salvo para el RGB de la memoria RAM, la temperatura de la CPU y las velocidades de los ventiladores de la placa base, que requieren PawnIO y administrador. Consulta [docs/pawnio-and-ram.md](docs/pawnio-and-ram.md). Para pantallas LCD personalizadas, widgets HTML y compartir diseños, consulta [docs/widgets.md](docs/widgets.md) ([繁體中文](docs/widgets.zh-TW.md)) y [docs/widgets-contributing.md](docs/widgets-contributing.md).
 

@@ -20,9 +20,9 @@ Lade das Paket unter [Releases](https://github.com/sao-coding/zerorgb/releases) 
 
 | Datei | Beschreibung |
 |---|---|
-| `zerorgb-*-setup.exe` | Installationsprogramm |
-| `zerorgb-*-windows-x64-portable.zip` | `zerorgb-app.exe` (GUI) + `zerorgb.exe` (CLI) |
-| `zerorgb-*-windows-x64-cli.zip` | Nur CLI |
+| `zerorgb-*-setup.exe` | Installationsprogramm für alle Benutzer (fragt nach Administratorrechten) |
+| `zerorgb-*-windows-x64-portable.zip` | `zerorgb-app.exe` (GUI) + `zerorgb.exe` (Hintergrunddienst, Tray und CLI) |
+| `zerorgb-*-windows-x64-cli.zip` | Nur `zerorgb.exe` |
 
 Es sind weder Administratorrechte noch Treiber erforderlich – außer für RAM-RGB, CPU-Temperatur und Mainboard-Lüfterdrehzahlen, die PawnIO und Adminrechte benötigen. Siehe [docs/pawnio-and-ram.md](docs/pawnio-and-ram.md). Für eigene LCD-Bildschirme, HTML-Widgets und das Teilen von Designs siehe [docs/widgets.md](docs/widgets.md) ([繁體中文](docs/widgets.zh-TW.md)) und [docs/widgets-contributing.md](docs/widgets-contributing.md).
 

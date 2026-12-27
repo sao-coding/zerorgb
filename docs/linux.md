@@ -13,9 +13,20 @@ Download from [Releases](https://github.com/sao-coding/zerorgb/releases):
 | `zerorgb-<version>-linux-x64.AppImage` | Other distributions (desktop): make it executable and run it. Needs the [udev rules](#device-permissions) |
 | `zerorgb-headless-<version>-linux-x64.deb` | Debian, Ubuntu (headless daemon + CLI, no GUI/GStreamer deps; conflicts with `zerorgb`) |
 | `zerorgb-headless-<version>-linux-x64.rpm` | Fedora (headless daemon + CLI, no GUI/GStreamer deps; conflicts with `zerorgb`) |
-| `zerorgb-<version>-linux-x64-cli.tar.gz` | CLI binary (`zerorgb`) |
+| `zerorgb-<version>-linux-x64-cli.tar.gz` | For servers: `zerorgb` without packages (CLI and headless daemon, no tray icon or capture) |
 
 The desktop packages update themselves in the app; deb and rpm ask for the administrator password. Only one process may own the devices at a time, so `zerorgb-headless` conflicts with the desktop `zerorgb` package.
+
+## Background service
+
+Lighting, fans and screens are controlled by `zerorgb daemon`, which also shows the tray icon; the window can be closed. The deb and rpm install it as the systemd user unit `zerorgb.service`. The app starts it when needed, and **Settings → Launch at login** enables the unit:
+
+```bash
+systemctl --user status zerorgb
+journalctl --user -u zerorgb
+```
+
+The AppImage has no unit and starts the service itself. The unit starts with `graphical-session.target`; on a desktop that does not reach that target, start the app or `zerorgb daemon` from its autostart.
 
 ## Headless daemon (`zerorgb-headless`)
 

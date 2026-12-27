@@ -21,11 +21,11 @@ Download from [Releases](https://github.com/sao-coding/zerorgb/releases):
 
 | File | What it is |
 |---|---|
-| `zerorgb-*-setup.exe` | Installer |
-| `zerorgb-*-windows-x64-portable.zip` | `zerorgb-app.exe` (GUI) + `zerorgb.exe` (CLI) |
-| `zerorgb-*-windows-x64-cli.zip` | CLI only |
+| `zerorgb-*-setup.exe` | Installer, for all users (asks for administrator rights) |
+| `zerorgb-*-windows-x64-portable.zip` | `zerorgb-app.exe` (GUI) + `zerorgb.exe` (background service, tray and CLI) |
+| `zerorgb-*-windows-x64-cli.zip` | `zerorgb.exe` only |
 
-No admin rights or drivers are needed, except for RAM RGB, the CPU temperature and motherboard fan speeds, which need PawnIO and admin. See [docs/pawnio-and-ram.md](docs/pawnio-and-ram.md). For custom LCD screens, HTML widgets and sharing designs, see [docs/widgets.md](docs/widgets.md) ([繁體中文](docs/widgets.zh-TW.md)) and [docs/widgets-contributing.md](docs/widgets-contributing.md).
+zerorgb itself runs without admin rights or drivers, except for RAM RGB, the CPU temperature and motherboard fan speeds, which need PawnIO and admin. See [docs/pawnio-and-ram.md](docs/pawnio-and-ram.md). For custom LCD screens, HTML widgets and sharing designs, see [docs/widgets.md](docs/widgets.md) ([繁體中文](docs/widgets.zh-TW.md)) and [docs/widgets-contributing.md](docs/widgets-contributing.md).
 
 ### Linux
 
@@ -108,7 +108,7 @@ zerorgb light set all --effect rainbow_wave --speed 70
 zerorgb display <TARGET> gauge --sensor gpu0:temp --style ring --label GPU
 ```
 
-When built with the default `daemon` feature (for example in the Linux `zerorgb-headless` package or from source), `zerorgb daemon [--config-dir <dir>]` runs the hardware runtime, pipe server, HTTP API, MQTT, and OpenRGB server without a GUI. Windows desktop bundles ship a client-only `zerorgb.exe` (`--no-default-features`).
+When built with the default `daemon` feature (for example in the Linux `zerorgb-headless` package or from source), `zerorgb daemon [--config-dir <dir>]` runs the hardware runtime, pipe server, HTTP API, MQTT, and OpenRGB server without a GUI. The desktop packages ship it with the `desktop` feature, which adds the tray icon and screen and audio capture; the app starts it when needed, and `zerorgb daemon-stop` stops it.
 
 If you get a permission error connecting on Windows while the app or daemon runs elevated, run the CLI from an elevated terminal; on Linux with `zerorgb-headless`, add your user to the `zerorgb` group.
 
@@ -169,7 +169,7 @@ With the app (or `cargo run -p zerorgb-cli -- daemon`) running:
 cargo run -p zerorgb-cli -- devices
 ```
 
-Pass `--no-default-features` to build the thin client without the `daemon` subcommand.
+`npx tauri build` builds the desktop variant (`--features desktop`) by itself and puts it into the installer. Pass `--no-default-features` to build the thin client without the `daemon` subcommand.
 
 ### 4. Checks (same as CI)
 

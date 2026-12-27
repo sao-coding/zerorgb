@@ -20,9 +20,9 @@ zerorgb는 조명 제어에 초점을 맞추고 있습니다. 제어할 수 있�
 
 | 파일 | 설명 |
 |---|---|
-| `zerorgb-*-setup.exe` | 설치 프로그램 |
-| `zerorgb-*-windows-x64-portable.zip` | `zerorgb-app.exe` (GUI) + `zerorgb.exe` (CLI) |
-| `zerorgb-*-windows-x64-cli.zip` | CLI 전용 |
+| `zerorgb-*-setup.exe` | 모든 사용자용 설치 프로그램 (관리자 권한 필요) |
+| `zerorgb-*-windows-x64-portable.zip` | `zerorgb-app.exe` (GUI) + `zerorgb.exe` (백그라운드 서비스, 트레이, CLI) |
+| `zerorgb-*-windows-x64-cli.zip` | `zerorgb.exe`만 포함 |
 
 RAM RGB, CPU 온도 및 메인보드 팬 속도를 제외한 기능에는 관리자 권한이나 별도 드라이버가 필요하지 않습니다(해당 기능에는 PawnIO와 관리자 권한 필요, [docs/pawnio-and-ram.md](docs/pawnio-and-ram.md) 참고). 사용자 지정 LCD 화면, HTML 위젯 및 디자인 공유는 [docs/widgets.md](docs/widgets.md) ([繁體中文](docs/widgets.zh-TW.md))와 [docs/widgets-contributing.md](docs/widgets-contributing.md)를 참고하세요.
 
