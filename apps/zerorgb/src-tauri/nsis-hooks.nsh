@@ -29,7 +29,58 @@
   ClearErrors
 !macroend
 
+; The installer asks whether to install for the current user or for all users. MultiUser.nsh picks the
+; default from a value that only installers with this question write, so an installation made before
+; it (always for the current user) would be updated into Program Files. This runs before the first
+; page and picks the mode of the copy that is being updated.
+!define MUI_CUSTOMFUNCTION_GUIINIT ZerorgbPickInstallMode
+
+; Not a page: the only hook at the top level where the names of the registry keys are defined.
+!macro NSIS_HOOK_PREFINISHPAGE
+  Function ZerorgbPickInstallMode
+    ReadRegStr $0 HKCU "${UNINSTKEY}" "InstallLocation"
+    ReadRegStr $1 HKLM "${UNINSTKEY}" "InstallLocation"
+
+    ${If} $CmdLineInstallDir != ""
+      ; The app passes its own folder (platform/windows.rs). It is registered with quotes.
+      ${If} $0 == '"$CmdLineInstallDir"'
+        Call MultiUser.InstallMode.CurrentUser
+      ${ElseIf} $1 == '"$CmdLineInstallDir"'
+      ${AndIf} $MultiUser.InstallMode != "AllUsers"
+        ${If} $MultiUser.Privileges == "Admin"
+          Call MultiUser.InstallMode.AllUsers
+        ${ElseIf} $UpdateMode = 1
+          ; A standard user updates a copy for all users: ask for an administrator.
+          ${GetParameters} $2
+          ClearErrors
+          ExecShell "runas" "$EXEPATH" "$2 /D=$CmdLineInstallDir"
+          ${If} ${Errors}
+            nsis_tauri_utils::RunAsUser "$CmdLineInstallDir\${MAINBINARYNAME}.exe" ""
+          ${EndIf}
+          Quit
+        ${EndIf}
+      ${EndIf}
+    ; Versions that do not pass their folder were only installed for the current user.
+    ${ElseIf} $0 != ""
+      ${If} $1 == ""
+      ${OrIf} $UpdateMode = 1
+        Call MultiUser.InstallMode.CurrentUser
+      ${EndIf}
+    ${EndIf}
+  FunctionEnd
+!macroend
+
 !macro NSIS_HOOK_PREINSTALL
+  ; Silent installs have no window, so the function above did not run yet.
+  ${If} ${Silent}
+    StrCpy $3 $INSTDIR
+    Call ZerorgbPickInstallMode
+    ${If} $3 != $INSTDIR
+      SetOutPath $INSTDIR
+      RMDir $3
+    ${EndIf}
+  ${EndIf}
+
   !insertmacro ZERORGB_STOP
 
   ; Background service, tray and CLI, built by scripts/build-daemon.mjs. Not in bundle.resources,
@@ -38,6 +89,18 @@
 !macroend
 
 !macro NSIS_HOOK_PREUNINSTALL
+  ; With a copy for all users and one for the current user, MultiUser.nsh can pick the wrong one.
+  ReadRegStr $0 HKLM "${UNINSTKEY}" "InstallLocation"
+  ${If} $0 == '"$INSTDIR"'
+    ${If} $MultiUser.Privileges != "Admin"
+      MessageBox MB_OK|MB_ICONSTOP "ZeroRGB is installed for all users. Uninstall it as an administrator." /SD IDOK
+      Abort
+    ${EndIf}
+    Call un.MultiUser.InstallMode.AllUsers
+  ${Else}
+    Call un.MultiUser.InstallMode.CurrentUser
+  ${EndIf}
+
   !insertmacro ZERORGB_STOP
   Delete "$INSTDIR\zerorgb.exe"
 
