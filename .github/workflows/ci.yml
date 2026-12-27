@@ -132,6 +132,8 @@ jobs:
         run: cargo fmt --all --check
       - name: clippy
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - name: clippy (background service with tray)
+        run: cargo clippy --locked -p zerorgb-cli --all-targets --features desktop -- -D warnings
 
   test:
     name: unit tests
@@ -161,6 +163,17 @@ jobs:
           tool: cargo-nextest
       - name: unit tests
         run: cargo nextest run --locked --workspace --lib --bins --no-fail-fast
+      - name: unit tests (background service with tray)
+        run: cargo nextest run --locked -p zerorgb-cli --features desktop --lib --bins --no-fail-fast
+      # Unsigned debug installer: proves that the bundle config and the NSIS hooks work.
+      - name: build installer
+        working-directory: apps/zerorgb
+        shell: bash
+        run: |
+          npx tauri build --debug --bundles nsis --config '{"bundle":{"createUpdaterArtifacts":false}}' -- --locked
+          7z l ../../target/debug/bundle/nsis/*-setup.exe | tee contents.txt
+          grep -E ' zerorgb-app\.exe\s*$' contents.txt
+          grep -E ' zerorgb\.exe\s*$' contents.txt
 
   linux:
     name: linux (clippy · unit tests · deb)
@@ -193,11 +206,15 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: clippy
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - name: clippy (background service with tray)
+        run: cargo clippy --locked -p zerorgb-cli --all-targets --features desktop -- -D warnings
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-nextest
       - name: unit tests
         run: cargo nextest run --locked --workspace --lib --bins --no-fail-fast
+      - name: unit tests (background service with tray)
+        run: cargo nextest run --locked -p zerorgb-cli --features desktop --lib --bins --no-fail-fast
       - name: control socket tests
         run: cargo nextest run --locked -p zerorgb-pipe --test pipe
       - name: udev rules syntax
@@ -207,7 +224,12 @@ jobs:
         working-directory: apps/zerorgb
         run: |
           npx tauri build --debug --bundles deb --config '{"bundle":{"createUpdaterArtifacts":false}}' -- --locked
-          dpkg-deb --contents ../../target/debug/bundle/deb/*.deb | grep -E '60-zerorgb.rules|modules-load.d/zerorgb.conf'
+          dpkg-deb --contents ../../target/debug/bundle/deb/*.deb > contents.txt
+          for file in usr/bin/zerorgb usr/bin/zerorgb-app usr/lib/systemd/user/zerorgb.service \
+            usr/lib/udev/rules.d/60-zerorgb.rules usr/lib/modules-load.d/zerorgb.conf; do
+            grep -E " (\./)?$file$" contents.txt
+          done
+          dpkg-deb --field ../../target/debug/bundle/deb/*.deb Conflicts | grep zerorgb-headless
       - uses: actions/upload-artifact@v4
         with:
           name: zerorgb-linux-debug-deb
