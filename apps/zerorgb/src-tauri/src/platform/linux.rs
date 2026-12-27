@@ -123,11 +123,6 @@ pub fn is_portable() -> bool {
     tauri::utils::platform::bundle_type().is_none()
 }
 
-/// Packages are replaced without an installer that takes arguments.
-pub fn updater_installer_args() -> Vec<OsString> {
-    Vec::new()
-}
-
 /// Exit the thin UI cleanly on SIGTERM / SIGINT (the daemon remains running independently).
 pub fn quit_on_signals(app: &AppHandle) {
     use tokio::signal::unix::{signal, SignalKind};

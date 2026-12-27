@@ -29,58 +29,7 @@
   ClearErrors
 !macroend
 
-; The installer asks whether to install for the current user or for all users. MultiUser.nsh picks the
-; default from a value that only installers with this question write, so an installation made before
-; it (always for the current user) would be updated into Program Files. This runs before the first
-; page and picks the mode of the copy that is being updated.
-!define MUI_CUSTOMFUNCTION_GUIINIT ZerorgbPickInstallMode
-
-; Not a page: the only hook at the top level where the names of the registry keys are defined.
-!macro NSIS_HOOK_PREFINISHPAGE
-  Function ZerorgbPickInstallMode
-    ReadRegStr $0 HKCU "${UNINSTKEY}" "InstallLocation"
-    ReadRegStr $1 HKLM "${UNINSTKEY}" "InstallLocation"
-
-    ${If} $CmdLineInstallDir != ""
-      ; The app passes its own folder (platform/windows.rs). It is registered with quotes.
-      ${If} $0 == '"$CmdLineInstallDir"'
-        Call MultiUser.InstallMode.CurrentUser
-      ${ElseIf} $1 == '"$CmdLineInstallDir"'
-      ${AndIf} $MultiUser.InstallMode != "AllUsers"
-        ${If} $MultiUser.Privileges == "Admin"
-          Call MultiUser.InstallMode.AllUsers
-        ${ElseIf} $UpdateMode = 1
-          ; A standard user updates a copy for all users: ask for an administrator.
-          ${GetParameters} $2
-          ClearErrors
-          ExecShell "runas" "$EXEPATH" "$2 /D=$CmdLineInstallDir"
-          ${If} ${Errors}
-            nsis_tauri_utils::RunAsUser "$CmdLineInstallDir\${MAINBINARYNAME}.exe" ""
-          ${EndIf}
-          Quit
-        ${EndIf}
-      ${EndIf}
-    ; Versions that do not pass their folder were only installed for the current user.
-    ${ElseIf} $0 != ""
-      ${If} $1 == ""
-      ${OrIf} $UpdateMode = 1
-        Call MultiUser.InstallMode.CurrentUser
-      ${EndIf}
-    ${EndIf}
-  FunctionEnd
-!macroend
-
 !macro NSIS_HOOK_PREINSTALL
-  ; Silent installs have no window, so the function above did not run yet.
-  ${If} ${Silent}
-    StrCpy $3 $INSTDIR
-    Call ZerorgbPickInstallMode
-    ${If} $3 != $INSTDIR
-      SetOutPath $INSTDIR
-      RMDir $3
-    ${EndIf}
-  ${EndIf}
-
   !insertmacro ZERORGB_STOP
 
   ; Background service, tray and CLI, built by scripts/build-daemon.mjs. Not in bundle.resources,
@@ -88,42 +37,86 @@
   File "/oname=zerorgb.exe" "${TAURIDIR}\..\..\..\target\desktop\zerorgb.exe"
 !macroend
 
-!macro NSIS_HOOK_PREUNINSTALL
-  ; With a copy for all users and one for the current user, MultiUser.nsh can pick the wrong one.
-  ReadRegStr $0 HKLM "${UNINSTKEY}" "InstallLocation"
-  ${If} $0 == '"$INSTDIR"'
-    ${If} $MultiUser.Privileges != "Admin"
-      MessageBox MB_OK|MB_ICONSTOP "ZeroRGB is installed for all users. Uninstall it as an administrator." /SD IDOK
-      Abort
-    ${EndIf}
-    Call un.MultiUser.InstallMode.AllUsers
-  ${Else}
-    Call un.MultiUser.InstallMode.CurrentUser
-  ${EndIf}
+; Removes the logon task of "Run as administrator" (system/admin/windows.rs) and the Run value that
+; 0.3.2 wrote for all users when it ran as administrator. Only users who turned these on have them,
+; and only they get a UAC prompt; a silent uninstall leaves them.
+!macro ZERORGB_REMOVE_ADMIN_AUTOSTART
+  nsExec::Exec '"$SYSDIR\schtasks.exe" /Delete /TN ZeroRGB /F'
+  Pop $0
+  SetRegView 64
+  DeleteRegValue HKLM "Software\Microsoft\Windows\CurrentVersion\Run" "${PRODUCTNAME}"
 
+  ; Without administrator rights both are still there.
+  nsExec::ExecToStack '"$SYSDIR\schtasks.exe" /Query /TN ZeroRGB'
+  Pop $0 ; exit code, 0 when the task exists
+  Pop $1 ; output
+  ReadRegStr $2 HKLM "Software\Microsoft\Windows\CurrentVersion\Run" "${PRODUCTNAME}"
+  ${If} $0 == 0
+  ${OrIf} $2 != ""
+    ${IfNot} ${Silent}
+      ExecShellWait "runas" "$SYSDIR\cmd.exe" '/d /c schtasks /Delete /TN ZeroRGB /F & reg delete HKLM\Software\Microsoft\Windows\CurrentVersion\Run /v "${PRODUCTNAME}" /f /reg:64 & reg delete HKLM\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run /v "${PRODUCTNAME}" /f /reg:64' SW_HIDE
+    ${EndIf}
+  ${EndIf}
+  ClearErrors
+!macroend
+
+!macro NSIS_HOOK_PREUNINSTALL
   !insertmacro ZERORGB_STOP
   Delete "$INSTDIR\zerorgb.exe"
 
-  ; An update keeps the autostart settings.
+  ; An update keeps the settings and the downloaded files.
   ${If} $UpdateMode <> 1
-    ; Logon task of "Run as administrator" (system/admin/windows.rs). Fails when there is none.
-    nsExec::ExecToStack '"$SYSDIR\schtasks.exe" /Delete /TN ZeroRGB /F'
-    Pop $0
-    Pop $1
+    ; HTML widget renderer (html_sidecar.rs), downloaded to one of these folders.
+    Delete "$INSTDIR\zerorgb-html-renderer.exe"
+    Delete "$INSTDIR\zerorgb-html-renderer.tmp"
+    RMDir /r "$LOCALAPPDATA\zerorgb\bin"
+    RMDir "$LOCALAPPDATA\zerorgb"
 
-    ; Autostart entry, for every signed-in user: HKCU is the administrator's when a standard user
-    ; uninstalls.
-    DeleteRegValue HKLM "Software\Microsoft\Windows\CurrentVersion\Run" "${PRODUCTNAME}"
-    StrCpy $0 0
-    ${Do}
-      EnumRegKey $1 HKU "" $0
-      ${If} $1 == ""
-        ${ExitDo}
-      ${EndIf}
-      DeleteRegValue HKU "$1\Software\Microsoft\Windows\CurrentVersion\Run" "${PRODUCTNAME}"
-      DeleteRegValue HKU "$1\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run" "${PRODUCTNAME}"
-      IntOp $0 $0 + 1
-    ${Loop}
+    !insertmacro ZERORGB_REMOVE_ADMIN_AUTOSTART
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${PRODUCTNAME}"
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run" "${PRODUCTNAME}"
+    ClearErrors
+  ${EndIf}
+!macroend
+
+; Deletes the files and folders in the temp folder that match a pattern.
+!macro ZERORGB_DELETE_TEMP PATTERN
+  FindFirst $0 $1 "$TEMP\${PATTERN}"
+  ${DoWhile} $1 != ""
+    Delete "$TEMP\$1"
+    RMDir /r "$TEMP\$1"
+    FindNext $0 $1
+  ${Loop}
+  FindClose $0
+!macroend
+
+!macro NSIS_HOOK_POSTUNINSTALL
+  ${If} $UpdateMode <> 1
+    ; Logs, caches and window data are never worth keeping (paths: zerorgb-core/src/paths.rs).
+    RMDir /r "$APPDATA\zerorgb\logs"
+    RMDir /r "$APPDATA\zerorgb\cache"
+    RMDir /r "$APPDATA\zerorgb\dump-frames"
+    RMDir /r "$APPDATA\zerorgb\store\tmp"
+    RMDir /r "$APPDATA\${BUNDLEID}"
+    RMDir /r "$LOCALAPPDATA\${BUNDLEID}"
+    !insertmacro ZERORGB_DELETE_TEMP "zerorgb-*-updater-*"
+    !insertmacro ZERORGB_DELETE_TEMP "zerorgb-PawnIO_setup-*"
+
+    ; Install folder and language of the installer.
+    DeleteRegKey HKCU "${MANUPRODUCTKEY}"
+    DeleteRegKey /ifempty HKCU "${MANUKEY}"
+
+    ; "Delete app data" checkbox: also the settings, plugins and stored passwords
+    ; (zerorgb-service/src/secrets/mod.rs).
+    ${If} $DeleteAppDataCheckboxState = 1
+      RMDir /r "$APPDATA\zerorgb"
+      nsExec::Exec '"$SYSDIR\cmdkey.exe" /delete:http_api_token.zerorgb'
+      Pop $0
+      nsExec::Exec '"$SYSDIR\cmdkey.exe" /delete:mqtt_password.zerorgb'
+      Pop $0
+      nsExec::Exec '"$SYSDIR\cmdkey.exe" /delete:mqtt_builtin_password.zerorgb'
+      Pop $0
+    ${EndIf}
     ClearErrors
   ${EndIf}
 !macroend
@@ -132,6 +125,15 @@
   ; The size in the list of installed apps does not include files added by hooks.
   ${GetSize} "$INSTDIR" "/S=0K /G=0" $0 $1 $2
   WriteRegDWORD SHCTX "${UNINSTKEY}" "EstimatedSize" $0
+
+  ; Autostart of 0.3.2 opened the app minimized; now it starts the service. Whether it is turned off
+  ; in Task Manager is stored in another key and stays.
+  ReadRegStr $0 HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${PRODUCTNAME}"
+  ${StrLoc} $1 $0 "--minimized" ">"
+  ${If} $1 != ""
+    WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${PRODUCTNAME}" '"$INSTDIR\${MAINBINARYNAME}.exe" --start-daemon'
+  ${EndIf}
+  ClearErrors
 
   ; Skip during silent (/S), passive (/P, used by tauri-plugin-updater), or update (/UPDATE) installs.
   ${If} ${Silent}

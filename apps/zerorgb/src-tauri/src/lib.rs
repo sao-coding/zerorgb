@@ -99,11 +99,7 @@ pub fn run() {
         ))
         .manage(commands::region::PickerState::default())
         .plugin(tauri_plugin_dialog::init())
-        .plugin(
-            tauri_plugin_updater::Builder::new()
-                .installer_args(platform::updater_installer_args())
-                .build(),
-        )
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(
             tauri_plugin_window_state::Builder::new()
                 .with_state_flags(system::WINDOW_STATE_FLAGS)

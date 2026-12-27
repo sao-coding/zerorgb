@@ -1,4 +1,3 @@
-use std::ffi::OsString;
 use std::path::Path;
 
 use tauri::{AppHandle, Url, WebviewWindow};
@@ -54,20 +53,6 @@ pub fn is_portable() -> bool {
         .ok()
         .and_then(|p| p.parent().map(|d| !d.join("uninstall.exe").is_file()))
         .unwrap_or(true)
-}
-
-/// Arguments the updater adds to the installer: the folder of this copy, so that the installer
-/// updates it and not another one (nsis-hooks.nsh). NSIS wants `/D=` last and without quotes.
-pub fn updater_installer_args() -> Vec<OsString> {
-    let Some(dir) = std::env::current_exe()
-        .ok()
-        .and_then(|exe| exe.parent().map(Path::to_path_buf))
-    else {
-        return Vec::new();
-    };
-    let mut arg = OsString::from("/D=");
-    arg.push(dir);
-    vec![arg]
 }
 
 /// Windows ends programs through their windows, which Tauri handles.

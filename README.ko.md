@@ -20,7 +20,7 @@ zerorgb는 조명 제어에 초점을 맞추고 있습니다. 제어할 수 있�
 
 | 파일 | 설명 |
 |---|---|
-| `zerorgb-*-setup.exe` | 설치 프로그램 (현재 사용자용 또는 모든 사용자용) |
+| `zerorgb-*-setup.exe` | 설치 프로그램 |
 | `zerorgb-*-windows-x64-portable.zip` | `zerorgb-app.exe` (GUI) + `zerorgb.exe` (백그라운드 서비스, 트레이, CLI) |
 | `zerorgb-*-windows-x64-cli.zip` | `zerorgb.exe`만 포함 |
 

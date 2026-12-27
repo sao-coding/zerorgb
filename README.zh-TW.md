@@ -21,7 +21,7 @@ zerorgb 以燈光為主，支援哪些裝置由外掛決定，目前支援的列
 
 | 檔案 | 內容 |
 |---|---|
-| `zerorgb-*-setup.exe` | 安裝程式，可只為自己或為所有使用者安裝 |
+| `zerorgb-*-setup.exe` | 安裝程式 |
 | `zerorgb-*-windows-x64-portable.zip` | `zerorgb-app.exe`（GUI）+ `zerorgb.exe`（背景服務、系統匣和 CLI）|
 | `zerorgb-*-windows-x64-cli.zip` | 只有 `zerorgb.exe` |
 
