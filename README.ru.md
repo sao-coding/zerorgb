@@ -79,6 +79,7 @@ API по HTTP и WebSocket для скриптов и сторонних при�
 | Плагин | Оборудование | Возможности |
 |---|---|---|
 | [`lianli-wireless`](plugins/lianli-wireless) | Беспроводной передатчик/приёмник Lian Li, вентиляторы TL V2 / SL V3 LCD | Подсветка, кривые вентиляторов, RPM, ЖК-экран 400×400 |
+| [`lianli-uni-hub`](plugins/lianli-uni-hub) | Lian Li UNI HUB (проводной), вентиляторы SL120 / SL V2 | Подсветка, аппаратные эффекты |
 | [`lianli-universal-screen`](plugins/lianli-universal-screen) | Lian Li Universal Screen 8.8" | ЖК-экран 480×1920, кольцо из 60 светодиодов |
 | [`asus-aura`](plugins/asus-aura) | Материнские платы ASUS Aura с USB-контроллером | Многозонная подсветка |
 | [`gigabyte-fusion2-usb`](plugins/gigabyte-fusion2-usb) | Материнские платы Gigabyte RGB Fusion 2 USB (IT8297 / IT5702) | Многозонная подсветка, попиксельные разъёмы D_LED, аппаратные эффекты |

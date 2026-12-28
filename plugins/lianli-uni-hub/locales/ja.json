@@ -1,0 +1,79 @@
+{
+  "_meta": {
+    "name": "日本語"
+  },
+  "plugin": {
+    "name": "Lian Li UNI HUB（有線 SL120 / SL V2 ファン）"
+  },
+  "effect": {
+    "hw:rainbow": {
+      "name": "レインボー"
+    },
+    "hw:rainbow_morph": {
+      "name": "レインボーモーフ"
+    },
+    "hw:breathing": {
+      "name": "ブリージング"
+    },
+    "hw:color_cycle": {
+      "name": "カラーサイクル"
+    },
+    "hw:runway": {
+      "name": "ランウェイ"
+    },
+    "hw:meteor": {
+      "name": "メテオ"
+    },
+    "hw:staggered": {
+      "name": "スタッガード"
+    },
+    "hw:tide": {
+      "name": "タイド"
+    },
+    "hw:mixing": {
+      "name": "ミキシング"
+    },
+    "hw:stack": {
+      "name": "スタック"
+    },
+    "hw:stack_multi": {
+      "name": "マルチカラースタック"
+    },
+    "hw:neon": {
+      "name": "ネオン"
+    },
+    "hw:groove": {
+      "name": "グルーヴ"
+    },
+    "hw:render": {
+      "name": "レンダー"
+    },
+    "hw:tunnel": {
+      "name": "トンネル"
+    }
+  },
+  "zone": {
+    "port1": "ポート 1",
+    "port2": "ポート 2",
+    "port3": "ポート 3",
+    "port4": "ポート 4"
+  },
+  "setting": {
+    "port1_fans": {
+      "label": "ポート 1 のファン数",
+      "description": "ポート 1 に接続したファンの数。ハブは自動検出できません。0 = 未使用。"
+    },
+    "port2_fans": {
+      "label": "ポート 2 のファン数",
+      "description": "ポート 2 に接続したファンの数。ハブは自動検出できません。0 = 未使用。"
+    },
+    "port3_fans": {
+      "label": "ポート 3 のファン数",
+      "description": "ポート 3 に接続したファンの数。ハブは自動検出できません。0 = 未使用。"
+    },
+    "port4_fans": {
+      "label": "ポート 4 のファン数",
+      "description": "ポート 4 に接続したファンの数。ハブは自動検出できません。0 = 未使用。"
+    }
+  }
+}

@@ -79,6 +79,7 @@ Wechsle Profile automatisch, wenn eine bestimmte App im Vordergrund ist, und sch
 | Plugin | Hardware | Funktionen |
 |---|---|---|
 | [`lianli-wireless`](plugins/lianli-wireless) | Lian Li Wireless TX/RX, TL V2 / SL V3 LCD-Lüfter | Beleuchtung, Lüfterkurven, RPM, 400×400 LCD |
+| [`lianli-uni-hub`](plugins/lianli-uni-hub) | Lian Li UNI HUB (kabelgebunden), SL120 / SL V2-Lüfter | Beleuchtung, Hardware-Effekte |
 | [`lianli-universal-screen`](plugins/lianli-universal-screen) | Lian Li Universal Screen 8.8" | 480×1920 LCD, 60-LED-Ring |
 | [`asus-aura`](plugins/asus-aura) | ASUS Aura USB-Mainboards | Mehrzonen-Beleuchtung |
 | [`gigabyte-fusion2-usb`](plugins/gigabyte-fusion2-usb) | Gigabyte RGB Fusion 2 USB-Mainboards (IT8297 / IT5702) | Mehrzonen-Beleuchtung, D_LED-Header je LED, Hardware-Effekte |

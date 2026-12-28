@@ -1,0 +1,79 @@
+{
+  "_meta": {
+    "name": "한국어"
+  },
+  "plugin": {
+    "name": "Lian Li UNI HUB (유선 SL120 / SL V2 팬)"
+  },
+  "effect": {
+    "hw:rainbow": {
+      "name": "무지개"
+    },
+    "hw:rainbow_morph": {
+      "name": "무지개 모프"
+    },
+    "hw:breathing": {
+      "name": "숨쉬기"
+    },
+    "hw:color_cycle": {
+      "name": "색상 순환"
+    },
+    "hw:runway": {
+      "name": "런웨이"
+    },
+    "hw:meteor": {
+      "name": "유성"
+    },
+    "hw:staggered": {
+      "name": "엇갈림"
+    },
+    "hw:tide": {
+      "name": "조류"
+    },
+    "hw:mixing": {
+      "name": "혼합"
+    },
+    "hw:stack": {
+      "name": "스택"
+    },
+    "hw:stack_multi": {
+      "name": "멀티컬러 스택"
+    },
+    "hw:neon": {
+      "name": "네온"
+    },
+    "hw:groove": {
+      "name": "그루브"
+    },
+    "hw:render": {
+      "name": "렌더"
+    },
+    "hw:tunnel": {
+      "name": "터널"
+    }
+  },
+  "zone": {
+    "port1": "포트 1",
+    "port2": "포트 2",
+    "port3": "포트 3",
+    "port4": "포트 4"
+  },
+  "setting": {
+    "port1_fans": {
+      "label": "포트 1 팬 개수",
+      "description": "포트 1에 연결된 팬 개수입니다. 허브가 자동으로 감지할 수 없습니다. 0 = 사용 안 함."
+    },
+    "port2_fans": {
+      "label": "포트 2 팬 개수",
+      "description": "포트 2에 연결된 팬 개수입니다. 허브가 자동으로 감지할 수 없습니다. 0 = 사용 안 함."
+    },
+    "port3_fans": {
+      "label": "포트 3 팬 개수",
+      "description": "포트 3에 연결된 팬 개수입니다. 허브가 자동으로 감지할 수 없습니다. 0 = 사용 안 함."
+    },
+    "port4_fans": {
+      "label": "포트 4 팬 개수",
+      "description": "포트 4에 연결된 팬 개수입니다. 허브가 자동으로 감지할 수 없습니다. 0 = 사용 안 함."
+    }
+  }
+}

@@ -1,0 +1,79 @@
+{
+  "_meta": {
+    "name": "Polski"
+  },
+  "plugin": {
+    "name": "Lian Li UNI HUB (przewodowe wentylatory SL120 / SL V2)"
+  },
+  "effect": {
+    "hw:rainbow": {
+      "name": "Tęcza"
+    },
+    "hw:rainbow_morph": {
+      "name": "Tęczowa przemiana"
+    },
+    "hw:breathing": {
+      "name": "Oddychanie"
+    },
+    "hw:color_cycle": {
+      "name": "Cykl kolorów"
+    },
+    "hw:runway": {
+      "name": "Pas startowy"
+    },
+    "hw:meteor": {
+      "name": "Meteor"
+    },
+    "hw:staggered": {
+      "name": "Naprzemienny"
+    },
+    "hw:tide": {
+      "name": "Przypływ"
+    },
+    "hw:mixing": {
+      "name": "Mieszanie"
+    },
+    "hw:stack": {
+      "name": "Stos"
+    },
+    "hw:stack_multi": {
+      "name": "Wielokolorowy stos"
+    },
+    "hw:neon": {
+      "name": "Neon"
+    },
+    "hw:groove": {
+      "name": "Groove"
+    },
+    "hw:render": {
+      "name": "Render"
+    },
+    "hw:tunnel": {
+      "name": "Tunel"
+    }
+  },
+  "zone": {
+    "port1": "Port 1",
+    "port2": "Port 2",
+    "port3": "Port 3",
+    "port4": "Port 4"
+  },
+  "setting": {
+    "port1_fans": {
+      "label": "Liczba wentylatorów na porcie 1",
+      "description": "Liczba wentylatorów na porcie 1. Hub nie potrafi jej wykryć. 0 = nieużywany."
+    },
+    "port2_fans": {
+      "label": "Liczba wentylatorów na porcie 2",
+      "description": "Liczba wentylatorów na porcie 2. Hub nie potrafi jej wykryć. 0 = nieużywany."
+    },
+    "port3_fans": {
+      "label": "Liczba wentylatorów na porcie 3",
+      "description": "Liczba wentylatorów na porcie 3. Hub nie potrafi jej wykryć. 0 = nieużywany."
+    },
+    "port4_fans": {
+      "label": "Liczba wentylatorów na porcie 4",
+      "description": "Liczba wentylatorów na porcie 4. Hub nie potrafi jej wykryć. 0 = nieużywany."
+    }
+  }
+}

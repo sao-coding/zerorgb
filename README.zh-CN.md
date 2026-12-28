@@ -79,6 +79,7 @@ zerorgb 以灯光为主，支持哪些设备由插件决定，目前支持的列
 | 插件 | 硬件 | 功能 |
 |---|---|---|
 | [`lianli-wireless`](plugins/lianli-wireless) | Lian Li 无线 TX/RX、TL V2 / SL V3 LCD 风扇 | 灯效、风扇曲线、转速、400×400 LCD |
+| [`lianli-uni-hub`](plugins/lianli-uni-hub) | Lian Li UNI HUB（有线），SL120 / SL V2 风扇 | 灯效、硬件灯效 |
 | [`lianli-universal-screen`](plugins/lianli-universal-screen) | Lian Li Universal Screen 8.8" | 480×1920 LCD、60 颗 LED 灯环 |
 | [`asus-aura`](plugins/asus-aura) | ASUS Aura USB 主板 | 多区灯效 |
 | [`gigabyte-fusion2-usb`](plugins/gigabyte-fusion2-usb) | 技嘉 RGB Fusion 2 USB 主板（IT8297 / IT5702） | 多区灯效、D_LED 接口逐颗灯珠、硬件灯效 |

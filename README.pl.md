@@ -79,6 +79,7 @@ Przełączaj profile, gdy wybrane aplikacje znajdują się na pierwszym planie, 
 | Wtyczka | Sprzęt | Funkcje |
 |---|---|---|
 | [`lianli-wireless`](plugins/lianli-wireless) | Bezprzewodowe Lian Li TX/RX, wentylatory TL V2 / SL V3 LCD | Podświetlenie, krzywe wentylatorów, RPM, LCD 400×400 |
+| [`lianli-uni-hub`](plugins/lianli-uni-hub) | Lian Li UNI HUB (przewodowy), wentylatory SL120 / SL V2 | Podświetlenie, efekty sprzętowe |
 | [`lianli-universal-screen`](plugins/lianli-universal-screen) | Lian Li Universal Screen 8.8" | LCD 480×1920, pierścień 60 diod LED |
 | [`asus-aura`](plugins/asus-aura) | Płyty główne ASUS Aura USB | Podświetlenie wielostrefowe |
 | [`gigabyte-fusion2-usb`](plugins/gigabyte-fusion2-usb) | Płyty główne Gigabyte RGB Fusion 2 USB (IT8297 / IT5702) | Podświetlenie wielostrefowe, złącza D_LED na każdą diodę, efekty sprzętowe |

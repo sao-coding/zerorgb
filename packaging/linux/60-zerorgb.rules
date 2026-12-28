@@ -39,6 +39,11 @@ KERNEL=="hidraw*", ENV{ID_VENDOR_ID}=="048d", ENV{ID_MODEL_ID}=="8297", ATTRS{bI
 # community.keychron-qmk-keyboard
 KERNEL=="hidraw*", ENV{ID_VENDOR_ID}=="3434", ATTRS{bInterfaceProtocol}=="00", TAG+="uaccess"
 
+# community.lianli-uni-hub
+KERNEL=="hidraw*", ENV{ID_VENDOR_ID}=="0cf2", ENV{ID_MODEL_ID}=="a100", ATTRS{bInterfaceProtocol}=="00", TAG+="uaccess"
+KERNEL=="hidraw*", ENV{ID_VENDOR_ID}=="0cf2", ENV{ID_MODEL_ID}=="a103", ATTRS{bInterfaceProtocol}=="00", TAG+="uaccess"
+KERNEL=="hidraw*", ENV{ID_VENDOR_ID}=="0cf2", ENV{ID_MODEL_ID}=="a105", ATTRS{bInterfaceProtocol}=="00", TAG+="uaccess"
+
 # community.lianli-universal-screen
 SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="0416", ATTR{idProduct}=="8050", TAG+="uaccess"
 SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="1cbe", ATTR{idProduct}=="a088", TAG+="uaccess"

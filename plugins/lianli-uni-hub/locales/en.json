@@ -1,0 +1,79 @@
+{
+  "_meta": {
+    "name": "English"
+  },
+  "plugin": {
+    "name": "Lian Li UNI HUB (wired SL120 / SL V2 fans)"
+  },
+  "effect": {
+    "hw:rainbow": {
+      "name": "Rainbow"
+    },
+    "hw:rainbow_morph": {
+      "name": "Rainbow Morph"
+    },
+    "hw:breathing": {
+      "name": "Breathing"
+    },
+    "hw:color_cycle": {
+      "name": "Color Cycle"
+    },
+    "hw:runway": {
+      "name": "Runway"
+    },
+    "hw:meteor": {
+      "name": "Meteor"
+    },
+    "hw:staggered": {
+      "name": "Staggered"
+    },
+    "hw:tide": {
+      "name": "Tide"
+    },
+    "hw:mixing": {
+      "name": "Mixing"
+    },
+    "hw:stack": {
+      "name": "Stack"
+    },
+    "hw:stack_multi": {
+      "name": "Stack Multi Color"
+    },
+    "hw:neon": {
+      "name": "Neon"
+    },
+    "hw:groove": {
+      "name": "Groove"
+    },
+    "hw:render": {
+      "name": "Render"
+    },
+    "hw:tunnel": {
+      "name": "Tunnel"
+    }
+  },
+  "zone": {
+    "port1": "Port 1",
+    "port2": "Port 2",
+    "port3": "Port 3",
+    "port4": "Port 4"
+  },
+  "setting": {
+    "port1_fans": {
+      "label": "Port 1 fan count",
+      "description": "Number of fans on port 1. The hub cannot detect it. 0 = port not used."
+    },
+    "port2_fans": {
+      "label": "Port 2 fan count",
+      "description": "Number of fans on port 2. The hub cannot detect it. 0 = port not used."
+    },
+    "port3_fans": {
+      "label": "Port 3 fan count",
+      "description": "Number of fans on port 3. The hub cannot detect it. 0 = port not used."
+    },
+    "port4_fans": {
+      "label": "Port 4 fan count",
+      "description": "Number of fans on port 4. The hub cannot detect it. 0 = port not used."
+    }
+  }
+}
