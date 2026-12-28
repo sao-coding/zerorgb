@@ -1,0 +1,79 @@
+{
+  "_meta": {
+    "name": "Español"
+  },
+  "plugin": {
+    "name": "Lian Li UNI HUB (ventiladores SL120 / SL V2 con cable)"
+  },
+  "effect": {
+    "hw:rainbow": {
+      "name": "Arcoíris"
+    },
+    "hw:rainbow_morph": {
+      "name": "Transformación arcoíris"
+    },
+    "hw:breathing": {
+      "name": "Respiración"
+    },
+    "hw:color_cycle": {
+      "name": "Ciclo de color"
+    },
+    "hw:runway": {
+      "name": "Pista"
+    },
+    "hw:meteor": {
+      "name": "Meteoro"
+    },
+    "hw:staggered": {
+      "name": "Escalonado"
+    },
+    "hw:tide": {
+      "name": "Marea"
+    },
+    "hw:mixing": {
+      "name": "Mezcla"
+    },
+    "hw:stack": {
+      "name": "Apilar"
+    },
+    "hw:stack_multi": {
+      "name": "Apilar multicolor"
+    },
+    "hw:neon": {
+      "name": "Neón"
+    },
+    "hw:groove": {
+      "name": "Groove"
+    },
+    "hw:render": {
+      "name": "Render"
+    },
+    "hw:tunnel": {
+      "name": "Túnel"
+    }
+  },
+  "zone": {
+    "port1": "Puerto 1",
+    "port2": "Puerto 2",
+    "port3": "Puerto 3",
+    "port4": "Puerto 4"
+  },
+  "setting": {
+    "port1_fans": {
+      "label": "Ventiladores en el puerto 1",
+      "description": "Número de ventiladores en el puerto 1. El hub no puede detectarlo. 0 = sin usar."
+    },
+    "port2_fans": {
+      "label": "Ventiladores en el puerto 2",
+      "description": "Número de ventiladores en el puerto 2. El hub no puede detectarlo. 0 = sin usar."
+    },
+    "port3_fans": {
+      "label": "Ventiladores en el puerto 3",
+      "description": "Número de ventiladores en el puerto 3. El hub no puede detectarlo. 0 = sin usar."
+    },
+    "port4_fans": {
+      "label": "Ventiladores en el puerto 4",
+      "description": "Número de ventiladores en el puerto 4. El hub no puede detectarlo. 0 = sin usar."
+    }
+  }
+}

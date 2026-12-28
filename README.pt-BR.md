@@ -79,6 +79,7 @@ O `zerorgb.exe` controla o aplicativo em execução: iluminação, ventoinhas, t
 | Plugin | Hardware | Recursos |
 |---|---|---|
 | [`lianli-wireless`](plugins/lianli-wireless) | Lian Li sem fio TX/RX, ventoinhas TL V2 / SL V3 LCD | Iluminação, curvas de ventoinhas, RPM, LCD 400×400 |
+| [`lianli-uni-hub`](plugins/lianli-uni-hub) | Lian Li UNI HUB (com fio), ventoinhas SL120 / SL V2 | Iluminação, efeitos de hardware |
 | [`lianli-universal-screen`](plugins/lianli-universal-screen) | Lian Li Universal Screen 8.8" | LCD 480×1920, anel de 60 LEDs |
 | [`asus-aura`](plugins/asus-aura) | Placas-mãe USB ASUS Aura | Iluminação multizona |
 | [`gigabyte-fusion2-usb`](plugins/gigabyte-fusion2-usb) | Placas-mãe USB Gigabyte RGB Fusion 2 (IT8297 / IT5702) | Iluminação multizona, conectores D_LED por LED, efeitos de hardware |

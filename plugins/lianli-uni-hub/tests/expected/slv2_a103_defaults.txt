@@ -1,0 +1,24 @@
+# plugin community.lianli-uni-hub 0.1.0 (permissions ["hid"])
+# enumerated 1 endpoint(s)
+# candidate [match] hid path=virtual:hub 0cf2:a103 usage_page=0xff72 usage=161 interface=1 serial=Some("FIXTURE") product=Some("LianLi-UNI FAN")
+# plan: main=virtual:hub
+# opened 1 endpoint(s); role "main" is the primary
+main feature_set report=0xe0 e01060030000
+main feature_set report=0xe0 e01060130000
+main feature_set report=0xe0 e01060230000
+main feature_set report=0xe0 e01060330000
+# device id=community.lianli-uni-hub/FIXTURE name="Lian Li UNI HUB SL V2" vendor="Lian Li" max_fps=15
+# zone port1 leds=48 kind=Linear hardware_effects=["hw:rainbow", "hw:rainbow_morph", "hw:breathing", "hw:color_cycle", "hw:runway", "hw:meteor", "hw:staggered", "hw:tide", "hw:mixing", "hw:stack", "hw:stack_multi", "hw:neon", "hw:groove", "hw:render", "hw:tunnel"]
+# zone port2 leds=48 kind=Linear hardware_effects=["hw:rainbow", "hw:rainbow_morph", "hw:breathing", "hw:color_cycle", "hw:runway", "hw:meteor", "hw:staggered", "hw:tide", "hw:mixing", "hw:stack", "hw:stack_multi", "hw:neon", "hw:groove", "hw:render", "hw:tunnel"]
+# zone port3 leds=48 kind=Linear hardware_effects=["hw:rainbow", "hw:rainbow_morph", "hw:breathing", "hw:color_cycle", "hw:runway", "hw:meteor", "hw:staggered", "hw:tide", "hw:mixing", "hw:stack", "hw:stack_multi", "hw:neon", "hw:groove", "hw:render", "hw:tunnel"]
+# zone port4 leds=48 kind=Linear hardware_effects=["hw:rainbow", "hw:rainbow_morph", "hw:breathing", "hw:color_cycle", "hw:runway", "hw:meteor", "hw:staggered", "hw:tide", "hw:mixing", "hw:stack", "hw:stack_multi", "hw:neon", "hw:groove", "hw:render", "hw:tunnel"]
+# setting port1_fans int 0..=6 default=3
+# setting port2_fans int 0..=6 default=3
+# setting port3_fans int 0..=6 default=3
+# setting port4_fans int 0..=6 default=3
+# action static:port2:#ffffff
+main feature_set report=0xe0 e01061000000
+main write report=0xe0 e031ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+main feature_set report=0xe0 e01101000000
+main feature_set report=0xe0 e0600004
+# apply_hardware_mode zone=port2 -> true

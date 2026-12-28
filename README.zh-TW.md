@@ -84,6 +84,7 @@ zerorgb 以燈光為主，支援哪些裝置由外掛決定，目前支援的列
 | 外掛 | 硬體 | 功能 |
 |---|---|---|
 | [`lianli-wireless`](plugins/lianli-wireless) | Lian Li 無線 TX/RX、TL V2 / SL V3 LCD 風扇 | 燈效、風扇曲線、轉速、400×400 LCD |
+| [`lianli-uni-hub`](plugins/lianli-uni-hub) | Lian Li UNI HUB（有線），SL120 / SL V2 風扇 | 燈效、硬體燈效 |
 | [`lianli-universal-screen`](plugins/lianli-universal-screen) | Lian Li Universal Screen 8.8" | 480×1920 LCD、60 顆 LED 燈環 |
 | [`asus-aura`](plugins/asus-aura) | ASUS Aura USB 主機板 | 多區燈效 |
 | [`gigabyte-fusion2-usb`](plugins/gigabyte-fusion2-usb) | 技嘉 RGB Fusion 2 USB 主機板（IT8297 / IT5702） | 多區燈效、D_LED 接頭逐顆燈珠、硬體燈效 |

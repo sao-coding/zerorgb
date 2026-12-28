@@ -1,0 +1,79 @@
+{
+  "_meta": {
+    "name": "繁體中文"
+  },
+  "plugin": {
+    "name": "Lian Li UNI HUB（有線 SL120 / SL V2 風扇）"
+  },
+  "effect": {
+    "hw:rainbow": {
+      "name": "彩虹"
+    },
+    "hw:rainbow_morph": {
+      "name": "漸變彩虹"
+    },
+    "hw:breathing": {
+      "name": "呼吸"
+    },
+    "hw:color_cycle": {
+      "name": "顏色循環"
+    },
+    "hw:runway": {
+      "name": "跑道"
+    },
+    "hw:meteor": {
+      "name": "流星"
+    },
+    "hw:staggered": {
+      "name": "交錯"
+    },
+    "hw:tide": {
+      "name": "潮汐"
+    },
+    "hw:mixing": {
+      "name": "混合"
+    },
+    "hw:stack": {
+      "name": "堆疊"
+    },
+    "hw:stack_multi": {
+      "name": "多彩堆疊"
+    },
+    "hw:neon": {
+      "name": "霓虹"
+    },
+    "hw:groove": {
+      "name": "律動"
+    },
+    "hw:render": {
+      "name": "渲染"
+    },
+    "hw:tunnel": {
+      "name": "隧道"
+    }
+  },
+  "zone": {
+    "port1": "連接埠 1",
+    "port2": "連接埠 2",
+    "port3": "連接埠 3",
+    "port4": "連接埠 4"
+  },
+  "setting": {
+    "port1_fans": {
+      "label": "連接埠 1 風扇數量",
+      "description": "連接埠 1 上的風扇數量。控制器無法自動偵測。0 = 未使用。"
+    },
+    "port2_fans": {
+      "label": "連接埠 2 風扇數量",
+      "description": "連接埠 2 上的風扇數量。控制器無法自動偵測。0 = 未使用。"
+    },
+    "port3_fans": {
+      "label": "連接埠 3 風扇數量",
+      "description": "連接埠 3 上的風扇數量。控制器無法自動偵測。0 = 未使用。"
+    },
+    "port4_fans": {
+      "label": "連接埠 4 風扇數量",
+      "description": "連接埠 4 上的風扇數量。控制器無法自動偵測。0 = 未使用。"
+    }
+  }
+}

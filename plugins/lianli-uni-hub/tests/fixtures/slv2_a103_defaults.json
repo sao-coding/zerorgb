@@ -1,0 +1,16 @@
+{
+  "description": "Hand-written fixture, not a hardware capture.",
+  "endpoints": [
+    {
+      "transport": "hid",
+      "name": "hub",
+      "vid": "0x0CF2",
+      "pid": "0xA103",
+      "usage_page": "0xFF72",
+      "usage": "0xA1",
+      "interface": 1,
+      "serial": "FIXTURE",
+      "product": "LianLi-UNI FAN"
+    }
+  ]
+}

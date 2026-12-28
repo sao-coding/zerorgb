@@ -1,0 +1,79 @@
+{
+  "_meta": {
+    "name": "Português (Brasil)"
+  },
+  "plugin": {
+    "name": "Lian Li UNI HUB (ventoinhas SL120 / SL V2 com fio)"
+  },
+  "effect": {
+    "hw:rainbow": {
+      "name": "Arc-íris"
+    },
+    "hw:rainbow_morph": {
+      "name": "Transição arco-íris"
+    },
+    "hw:breathing": {
+      "name": "Respiração"
+    },
+    "hw:color_cycle": {
+      "name": "Ciclo de cores"
+    },
+    "hw:runway": {
+      "name": "Pista"
+    },
+    "hw:meteor": {
+      "name": "Meteoro"
+    },
+    "hw:staggered": {
+      "name": "Escalonado"
+    },
+    "hw:tide": {
+      "name": "Maré"
+    },
+    "hw:mixing": {
+      "name": "Mistura"
+    },
+    "hw:stack": {
+      "name": "Empilhar"
+    },
+    "hw:stack_multi": {
+      "name": "Empilhar multicolorido"
+    },
+    "hw:neon": {
+      "name": "Neon"
+    },
+    "hw:groove": {
+      "name": "Groove"
+    },
+    "hw:render": {
+      "name": "Render"
+    },
+    "hw:tunnel": {
+      "name": "Túnel"
+    }
+  },
+  "zone": {
+    "port1": "Porta 1",
+    "port2": "Porta 2",
+    "port3": "Porta 3",
+    "port4": "Porta 4"
+  },
+  "setting": {
+    "port1_fans": {
+      "label": "Ventoinhas na porta 1",
+      "description": "Número de ventoinhas na porta 1. O hub não consegue detectá-lo. 0 = não usada."
+    },
+    "port2_fans": {
+      "label": "Ventoinhas na porta 2",
+      "description": "Número de ventoinhas na porta 2. O hub não consegue detectá-lo. 0 = não usada."
+    },
+    "port3_fans": {
+      "label": "Ventoinhas na porta 3",
+      "description": "Número de ventoinhas na porta 3. O hub não consegue detectá-lo. 0 = não usada."
+    },
+    "port4_fans": {
+      "label": "Ventoinhas na porta 4",
+      "description": "Número de ventoinhas na porta 4. O hub não consegue detectá-lo. 0 = não usada."
+    }
+  }
+}

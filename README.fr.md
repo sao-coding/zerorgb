@@ -79,6 +79,7 @@ Changez de profil lorsqu'une application est au premier plan et éteignez l'écl
 | Plugin | Matériel | Fonctionnalités |
 |---|---|---|
 | [`lianli-wireless`](plugins/lianli-wireless) | Lian Li sans fil TX/RX, ventilateurs TL V2 / SL V3 LCD | Éclairage, courbes de ventilateurs, RPM, LCD 400×400 |
+| [`lianli-uni-hub`](plugins/lianli-uni-hub) | Lian Li UNI HUB (filaire), ventilateurs SL120 / SL V2 | Éclairage, effets matériels |
 | [`lianli-universal-screen`](plugins/lianli-universal-screen) | Lian Li Universal Screen 8.8" | LCD 480×1920, anneau de 60 LED |
 | [`asus-aura`](plugins/asus-aura) | Cartes mères USB ASUS Aura | Éclairage multizone |
 | [`gigabyte-fusion2-usb`](plugins/gigabyte-fusion2-usb) | Cartes mères USB Gigabyte RGB Fusion 2 (IT8297 / IT5702) | Éclairage multizone, connecteurs D_LED par LED, effets matériels |

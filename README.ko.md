@@ -79,6 +79,7 @@ ESP32, Tasmota, WLED용 내장 MQTT 브로커, MQTT 조명 자동 검색, 그리
 | 플러그인 | 하드웨어 | 기능 |
 |---|---|---|
 | [`lianli-wireless`](plugins/lianli-wireless) | Lian Li 무선 TX/RX, TL V2 / SL V3 LCD 팬 | 조명, 팬 곡선, RPM, 400×400 LCD |
+| [`lianli-uni-hub`](plugins/lianli-uni-hub) | Lian Li UNI HUB(유선), SL120 / SL V2 팬 | 조명, 하드웨어 효과 |
 | [`lianli-universal-screen`](plugins/lianli-universal-screen) | Lian Li Universal Screen 8.8" | 480×1920 LCD, 60-LED 링 |
 | [`asus-aura`](plugins/asus-aura) | ASUS Aura USB 메인보드 | 다중 영역 조명 |
 | [`gigabyte-fusion2-usb`](plugins/gigabyte-fusion2-usb) | Gigabyte RGB Fusion 2 USB 메인보드 (IT8297 / IT5702) | 다중 영역 조명, D_LED 헤더 개별 LED, 하드웨어 효과 |

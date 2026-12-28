@@ -1,0 +1,45 @@
+zerorgb plugin: Lian Li UNI HUB (wired SL / SL V2)
+
+This plugin is licensed AGPL-3.0-or-later. It is a new implementation in Luau; the protocol
+knowledge comes from these projects:
+
+----------------------------------------------------------------------------
+lian-li-linux (MIT)
+https://github.com/sgtaziz/lian-li-linux
+Commit 9c3a89f94f9a35f9eb4f760ae9ed3c3c5f87cc14
+Copyright (c) 2026 sgtaziz
+Used: crates/lianli-devices/src/ene6k77 (command bytes, mode table, colour layouts)
+
+----------------------------------------------------------------------------
+FanControl.LianLi (MIT)
+https://github.com/lewisgibson/FanControl.LianLi
+Commit 58b0befd02ffaf4b962cccc991753cac500d161e
+Copyright (c) 2026 Lewis Gibson
+Used: docs/protocol.md, docs/lighting.md and the Uni SL / SL V2 lighting profiles
+
+----------------------------------------------------------------------------
+Lian Li UNI HUB SL V2 protocol reference (CC BY 4.0)
+https://github.com/immortalbob/lian-li-uni-fan-sl-v2-protocol
+Commit d25a49b240c533264cf6f8b5e652bd2cb4aab3cc
+Used: report types and sizes, effect parameters. docs/protocol.md summarises parts of it.
+
+----------------------------------------------------------------------------
+MIT License (lian-li-linux, FanControl.LianLi)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

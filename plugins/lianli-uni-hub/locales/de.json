@@ -1,0 +1,79 @@
+{
+  "_meta": {
+    "name": "Deutsch"
+  },
+  "plugin": {
+    "name": "Lian Li UNI HUB (kabelgebundene SL120- / SL-V2-Lüfter)"
+  },
+  "effect": {
+    "hw:rainbow": {
+      "name": "Regenbogen"
+    },
+    "hw:rainbow_morph": {
+      "name": "Regenbogen-Morph"
+    },
+    "hw:breathing": {
+      "name": "Atmen"
+    },
+    "hw:color_cycle": {
+      "name": "Farbzyklus"
+    },
+    "hw:runway": {
+      "name": "Startbahn"
+    },
+    "hw:meteor": {
+      "name": "Meteor"
+    },
+    "hw:staggered": {
+      "name": "Versetzt"
+    },
+    "hw:tide": {
+      "name": "Gezeiten"
+    },
+    "hw:mixing": {
+      "name": "Mischen"
+    },
+    "hw:stack": {
+      "name": "Stapeln"
+    },
+    "hw:stack_multi": {
+      "name": "Mehrfarbig stapeln"
+    },
+    "hw:neon": {
+      "name": "Neon"
+    },
+    "hw:groove": {
+      "name": "Groove"
+    },
+    "hw:render": {
+      "name": "Render"
+    },
+    "hw:tunnel": {
+      "name": "Tunnel"
+    }
+  },
+  "zone": {
+    "port1": "Anschluss 1",
+    "port2": "Anschluss 2",
+    "port3": "Anschluss 3",
+    "port4": "Anschluss 4"
+  },
+  "setting": {
+    "port1_fans": {
+      "label": "Lüfteranzahl an Anschluss 1",
+      "description": "Anzahl der Lüfter an Anschluss 1. Der Hub kann sie nicht erkennen. 0 = nicht belegt."
+    },
+    "port2_fans": {
+      "label": "Lüfteranzahl an Anschluss 2",
+      "description": "Anzahl der Lüfter an Anschluss 2. Der Hub kann sie nicht erkennen. 0 = nicht belegt."
+    },
+    "port3_fans": {
+      "label": "Lüfteranzahl an Anschluss 3",
+      "description": "Anzahl der Lüfter an Anschluss 3. Der Hub kann sie nicht erkennen. 0 = nicht belegt."
+    },
+    "port4_fans": {
+      "label": "Lüfteranzahl an Anschluss 4",
+      "description": "Anzahl der Lüfter an Anschluss 4. Der Hub kann sie nicht erkennen. 0 = nicht belegt."
+    }
+  }
+}

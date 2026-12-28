@@ -1,0 +1,7 @@
+static:port1:#ff8000
+off:port2
+effect:port1:hw:rainbow:75
+effect:port2:hw:runway:0
+effect:port2:hw:breathing:100
+render:port1:#102030
+render:port1:#102030

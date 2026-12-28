@@ -84,6 +84,7 @@ Switch profiles when an app is in the foreground, and turn lighting off when the
 | Plugin | Hardware | Features |
 |---|---|---|
 | [`lianli-wireless`](plugins/lianli-wireless) | Lian Li wireless TX/RX, TL V2 / SL V3 LCD fans | Lighting, fan curves, RPM, 400×400 LCD |
+| [`lianli-uni-hub`](plugins/lianli-uni-hub) | Lian Li UNI HUB (wired), SL120 / SL V2 fans | Lighting, hardware effects |
 | [`lianli-universal-screen`](plugins/lianli-universal-screen) | Lian Li Universal Screen 8.8" | 480×1920 LCD, 60-LED ring |
 | [`asus-aura`](plugins/asus-aura) | ASUS Aura USB motherboards | Multi-zone lighting |
 | [`gigabyte-fusion2-usb`](plugins/gigabyte-fusion2-usb) | Gigabyte RGB Fusion 2 USB motherboards (IT8297 / IT5702) | Multi-zone lighting, D_LED headers per LED, hardware effects |

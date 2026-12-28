@@ -79,6 +79,7 @@ Cambia de perfil cuando una aplicación está en primer plano y apaga la ilumina
 | Plugin | Hardware | Funciones |
 |---|---|---|
 | [`lianli-wireless`](plugins/lianli-wireless) | Lian Li inalámbrico TX/RX, ventiladores TL V2 / SL V3 LCD | Iluminación, curvas de ventiladores, RPM, LCD 400×400 |
+| [`lianli-uni-hub`](plugins/lianli-uni-hub) | Lian Li UNI HUB (con cable), ventiladores SL120 / SL V2 | Iluminación, efectos de hardware |
 | [`lianli-universal-screen`](plugins/lianli-universal-screen) | Lian Li Universal Screen 8.8" | LCD 480×1920, anillo de 60 LED |
 | [`asus-aura`](plugins/asus-aura) | Placas base USB ASUS Aura | Iluminación multizona |
 | [`gigabyte-fusion2-usb`](plugins/gigabyte-fusion2-usb) | Placas base USB Gigabyte RGB Fusion 2 (IT8297 / IT5702) | Iluminación multizona, conectores D_LED por LED, efectos de hardware |

@@ -1,0 +1,32 @@
+id = "community.lianli-uni-hub"
+name = "Lian Li UNI HUB (wired SL120 / SL V2 fans)"
+version = "0.1.0"
+api = "1"
+license = "AGPL-3.0-or-later"
+# Protocol knowledge: lian-li-linux (MIT), FanControl.LianLi (MIT) and the UNI HUB SL V2 protocol
+# reference (CC BY 4.0), reimplemented in Luau; see NOTICE and docs/protocol.md.
+protocol_provenance = "permissive:sgtaziz/lian-li-linux@9c3a89f94f9a35f9eb4f760ae9ed3c3c5f87cc14"
+entry = "main.luau"
+permissions = ["hid"]
+
+# The first UNI HUB (0x0CF2:0x7750) is not listed: it takes vendor control transfers, not HID.
+[[match]]
+vid = 0x0CF2
+pid = 0xA100
+usage_page = 0xFF72
+usage = 0xA1
+display_name = "Lian Li UNI HUB SL"
+
+[[match]]
+vid = 0x0CF2
+pid = 0xA103
+usage_page = 0xFF72
+usage = 0xA1
+display_name = "Lian Li UNI HUB SL V2"
+
+[[match]]
+vid = 0x0CF2
+pid = 0xA105
+usage_page = 0xFF72
+usage = 0xA1
+display_name = "Lian Li UNI HUB SL V2"
