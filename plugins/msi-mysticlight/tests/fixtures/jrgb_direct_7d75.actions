@@ -1,0 +1,5 @@
+static:jrgb2:#ff0000
+render:jrainbow1:#336699
+render:jrgb1:#00ff00
+static:jrgb2:#0000ff
+shutdown

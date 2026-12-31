@@ -17,6 +17,7 @@ AGPL-3.0-or-later): `Controllers/MSIMotherboardController` at commit
 |---|---|---|
 | `0x7D46` | PRO H610M-G DDR4 (MS-7D46) | Detected and decoded on real hardware (read-only); no write has been tested |
 | `0x7D42`, `0x7D43`, `0x7D59`, `0x7D67`, `0x7D90` | same zone set in OpenRGB's table | Not verified |
+| `0x7D75`, `0x7D76`, `0x7D77`, `0x7D78`, `0x7D96`, `0x7E12`, `0x0076`, `0x7E16`, `0x7E24`, `0x7E26`, `0x7E27`, `0x7E30` | zone set with JRGB2 (e.g. MAG B650 TOMAHAWK WIFI, MS-7D75) | Not verified |
 
 Variant detection: the plugin reads feature report `0x52` with a 200 byte buffer; only a 185 byte
 answer is accepted. The 162 / 112 byte variants (older boards) and the 761 byte variant (newest
@@ -38,7 +39,9 @@ are not matched.
 * Per-LED (direct) streaming for JRAINBOW headers: set the setting `jrainbow1_leds` /
   `jrainbow2_leds` to the number of LEDs (2..40). Default is 1 (whole header, hardware modes).
   Mixing a hardware effect on one zone with per-LED streaming on another leaves the per-LED mode
-  (it is re-entered on the next frame); JRGB1 has no slot in the per-LED layout of 7D46.
+  (it is re-entered on the next frame). While streaming, JRGB headers that have a slot in the
+  per-LED layout and JRAINBOW headers set to 1 LED keep their colour inside the per-LED report;
+  JRGB1 has no slot in the per-LED layout of 7D46.
 * Every write starts from the last configuration read from the device and changes only the target
   zone, so unknown fields (and the user's other zones) are preserved.
 * `shutdown` returns a streaming device to its last configuration. Flash is written only when the

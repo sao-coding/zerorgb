@@ -72,6 +72,7 @@
   },
   "zone": {
     "jrgb1": "JRGB1（12V RGB）",
+    "jrgb2": "JRGB2（12V RGB）",
     "jrainbow1": "JRAINBOW1（5V ARGB）",
     "jrainbow2": "JRAINBOW2（5V ARGB）"
   },

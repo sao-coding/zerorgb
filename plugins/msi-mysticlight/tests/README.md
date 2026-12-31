@@ -18,6 +18,11 @@ written before).
 Checked by hand against `docs/protocols/msi-mysticlight-usb.md`:
 
 * `probe_real`: detection from the 185-byte length, three zones, no write.
+* `jrgb2_7d75`: the same report under PID 7D75: four zones including JRGB2; a JRGB2 write sets
+* `jrgb_direct_7d75` (`jrainbow1_leds=3`): streaming JRAINBOW1 puts JRGB1 (slot 0) and JRGB2
+  (slot 1) into the 0x53 report instead of leaving the per-LED mode; shutdown restores a
+  configuration that holds the JRGB2 colour set while streaming.
+  bytes 174..183 and copies the colour to the on-board zone (offset 74).
 * `static_off`: per write one `feature_get 0x52`, one unchanged `feature_set` (the vendor
   sequence), then the new report: effect 1, colour at zone offset +1 and +5, speed/brightness
   `0x28` (brightness 10), colour flags bit 7 set, zone offsets 1 (JRGB1), 31 / 42 (JRAINBOW1/2),

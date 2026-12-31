@@ -1,0 +1,17 @@
+{
+  "description": "Synthetic: the configuration report 0x52 read from a real MSI PRO H610M-G DDR4 (MS-7D46), served under PID 1462:7D75 (MAG B650 TOMAHAWK WIFI) to exercise the JRGB2 zone. Writes are only recorded, nothing is sent to hardware.",
+  "endpoints": [
+    {
+      "transport": "hid",
+      "name": "mystic",
+      "vid": "0x1462",
+      "pid": "0x7D75",
+      "usage_page": "0x0001",
+      "usage": 0,
+      "interface": 0,
+      "serial": "MS7D75-FIXTURE",
+      "product": "MYSTIC LIGHT ",
+      "feature_responses": { "0x52": "5201ff00002800ff00800001ff00002800ff00800001ff00002800ff00800001ff00002800ff0080001401ff00002800ff0080001401ff00002800ff0082500a01ff00002800ff0080001aff0000a800ff00870001ff00002800ff00800001ff00002800ff00800001ff00002800ff00800001ff00002800ff00800001ff00002800ff00800001ff00002800ff00800001ff00002800ff00800501ff00002800ff00800501ff00002800ff00800501ff00002800ff00800500" }
+    }
+  ]
+}
