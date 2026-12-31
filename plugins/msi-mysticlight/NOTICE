@@ -28,7 +28,8 @@ What was taken (re-implemented in Luau, not copied):
     on-board LEDs.
   * The synchronised per-LED mode: the enable message constants, the 0x53 report layout and the
     LED slot order.
-  * The board table entries (PIDs 0x7D42, 0x7D43, 0x7D46, 0x7D59, 0x7D67, 0x7D90 with their
+  * The board table entries (PIDs 0x7D42, 0x7D43, 0x7D46, 0x7D59, 0x7D67, 0x7D90, and the
+    JRGB2 boards 0x7D75-0x7D78, 0x7D96, 0x7E12, 0x0076, 0x7E16, 0x7E24, 0x7E26, 0x7E27, 0x7E30, with their
     pipe / JRGB counts) and the report-length based variant detection.
 
 The protocol description is `docs/protocols/msi-mysticlight-usb.md`.

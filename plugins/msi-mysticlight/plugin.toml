@@ -1,6 +1,6 @@
 id = "community.msi-mysticlight"
 name = "MSI Mystic Light (USB mainboard lighting)"
-version = "0.1.1"
+version = "0.2.0"
 api = "1"
 license = "AGPL-3.0-or-later"
 # Protocol knowledge: OpenRGB (GPL-2.0-or-later, compatible with AGPL-3.0-or-later), reimplemented
@@ -18,7 +18,7 @@ vid = 0x1462
 pid = 0x7D46
 display_name = "MSI PRO H610M-G DDR4 (MS-7D46)"
 
-# Same zone set in OpenRGB's table, not verified on hardware.
+# Same zone set in OpenRGB's table (later entries: zone set with JRGB2), not verified on hardware.
 [[match]]
 vid = 0x1462
 pid = 0x7D42
@@ -38,3 +38,51 @@ pid = 0x7D67
 [[match]]
 vid = 0x1462
 pid = 0x7D90
+
+[[match]]
+vid = 0x1462
+pid = 0x7D75
+
+[[match]]
+vid = 0x1462
+pid = 0x7D76
+
+[[match]]
+vid = 0x1462
+pid = 0x7D77
+
+[[match]]
+vid = 0x1462
+pid = 0x7D78
+
+[[match]]
+vid = 0x1462
+pid = 0x7D96
+
+[[match]]
+vid = 0x1462
+pid = 0x7E12
+
+[[match]]
+vid = 0x1462
+pid = 0x0076
+
+[[match]]
+vid = 0x1462
+pid = 0x7E16
+
+[[match]]
+vid = 0x1462
+pid = 0x7E24
+
+[[match]]
+vid = 0x1462
+pid = 0x7E26
+
+[[match]]
+vid = 0x1462
+pid = 0x7E27
+
+[[match]]
+vid = 0x1462
+pid = 0x7E30

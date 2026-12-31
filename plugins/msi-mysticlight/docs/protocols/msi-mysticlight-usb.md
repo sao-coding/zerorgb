@@ -188,3 +188,14 @@ OpenRGB's detector registers many PIDs (`0x1720`, `0x7B12`, ..., `0x7E??`). The 
 the 185-byte boards of its table whose zone set is {JRGB1, JRAINBOW1, JRAINBOW2} and no on-board
 LEDs: `0x7D42`, `0x7D43`, `0x7D46`, `0x7D59`, `0x7D67`, `0x7D90`. Of these only `0x7D46` was seen
 on real hardware, and only read-only.
+
+Boards whose table entry uses the zone set {JRGB1, JRGB2, JRAINBOW1, JRAINBOW2} with no
+on-board LEDs (0 pipe1, 0 pipe2, 2 JRGB) are also listed: `0x7D75`, `0x7D76`, `0x7D77`, `0x7D78`, `0x7D96`, `0x7E12`, `0x0076`, `0x7E16`, `0x7E24`, `0x7E26`, `0x7E27`, `0x7E30`. The plugin adds a JRGB2 zone
+there (offset 174, written like JRGB1, including the copy to the on-board zone OpenRGB does for
+both JRGB headers). None of these boards has been seen on real hardware.
+
+While the per-LED mode is active the plugin writes headers that do not stream into their slots
+of the `0x53` report (JRGB1 at `pipe1 + pipe2`, JRGB2 one after it, a 1-LED JRAINBOW header across
+all 40 of its slots), taking the colour from the last configuration when the mode is entered.
+A static colour set while streaming is also stored in that configuration, so it survives leaving
+the mode.

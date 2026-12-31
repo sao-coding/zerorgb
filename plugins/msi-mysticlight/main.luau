@@ -79,8 +79,9 @@ for _, e in ipairs(HW_EFFECTS) do
 end
 
 -- Boards (spec 7). Only boards whose OpenRGB table entry uses the zone set
--- {JRGB1, JRAINBOW1, JRAINBOW2} without on-board LEDs are listed; that is what this plugin
--- implements. pipe1/pipe2/jrgbs size the reserved slots of the per-LED layout.
+-- {JRGB1, JRAINBOW1, JRAINBOW2} or {JRGB1, JRGB2, JRAINBOW1, JRAINBOW2} without on-board LEDs
+-- are listed; that is what this plugin implements. pipe1/pipe2/jrgbs size the reserved slots
+-- of the per-LED layout, jrgb2 adds the JRGB2 header.
 local BOARDS = {
 	[0x7D42] = { pipe1 = 0, pipe2 = 0, jrgbs = 2, name = "MAG B660 MORTAR WIFI DDR4" },
 	[0x7D43] = { pipe1 = 0, pipe2 = 0, jrgbs = 2, name = "PRO B660M-A WIFI DDR4" },
@@ -88,6 +89,18 @@ local BOARDS = {
 	[0x7D59] = { pipe1 = 0, pipe2 = 0, jrgbs = 2, name = "PRO B660-A DDR4" },
 	[0x7D67] = { pipe1 = 0, pipe2 = 0, jrgbs = 1, name = "PRO X670-P WIFI" },
 	[0x7D90] = { pipe1 = 0, pipe2 = 0, jrgbs = 1, name = "B760M BOMBER DDR4" },
+	[0x7D75] = { pipe1 = 0, pipe2 = 0, jrgbs = 2, jrgb2 = true, name = "MAG B650 TOMAHAWK WIFI" },
+	[0x7D76] = { pipe1 = 0, pipe2 = 0, jrgbs = 2, jrgb2 = true, name = "MAG B650M MORTAR WIFI" },
+	[0x7D77] = { pipe1 = 0, pipe2 = 0, jrgbs = 2, jrgb2 = true, name = "PRO B650M-A WIFI" },
+	[0x7D78] = { pipe1 = 0, pipe2 = 0, jrgbs = 2, jrgb2 = true, name = "PRO B650-P WIFI" },
+	[0x7D96] = { pipe1 = 0, pipe2 = 0, jrgbs = 2, jrgb2 = true, name = "MAG B760 TOMAHAWK WIFI DDR5" },
+	[0x7E12] = { pipe1 = 0, pipe2 = 0, jrgbs = 2, jrgb2 = true, name = "MAG X670E TOMAHAWK WIFI" },
+	[0x0076] = { pipe1 = 0, pipe2 = 0, jrgbs = 2, jrgb2 = true, name = "MAG X670E TOMAHAWK WIFI" },
+	[0x7E16] = { pipe1 = 0, pipe2 = 0, jrgbs = 2, jrgb2 = true, name = "X670E GAMING PLUS WIFI" },
+	[0x7E24] = { pipe1 = 0, pipe2 = 0, jrgbs = 2, jrgb2 = true, name = "B650M GAMING PLUS WIFI" },
+	[0x7E26] = { pipe1 = 0, pipe2 = 0, jrgbs = 2, jrgb2 = true, name = "B650 GAMING PLUS WIFI" },
+	[0x7E27] = { pipe1 = 0, pipe2 = 0, jrgbs = 2, jrgb2 = true, name = "PRO B650M-P" },
+	[0x7E30] = { pipe1 = 0, pipe2 = 0, jrgbs = 2, jrgb2 = true, name = "B650M GAMING WIFI" },
 }
 
 local MAX_RAINBOW_LEDS = SYNC_RAINBOW_LEDS
@@ -190,7 +203,7 @@ local function set_zone(cfg, z, mode, speed, bright, custom, r, g, b, c2)
 	end
 
 	local ob = Z_ONBOARD0
-	if z.off == Z_JRGB1 then
+	if z.off == Z_JRGB1 or z.off == Z_JRGB2 then
 		-- no on-board LEDs: the on-board zone follows JRGB
 		w8(cfg, ob + F_EFFECT, mode)
 		-- the on-board zone is the sync master and drives speed/brightness too (on MS-7D46 the
@@ -252,12 +265,33 @@ local function build_enable_message()
 	return m
 end
 
+-- Fill the per-LED slots of a zone with one colour: all of its LEDs when it streams, otherwise
+-- every slot the header owns in the layout (1 for JRGB, 40 for JRAINBOW).
+local function fill_slots(z, r, g, b)
+	local n = z.leds > 1 and z.leds or z.direct_count
+	for k = 0, n - 1 do
+		local o = 5 + 3 * (z.direct_base + k)
+		w8(direct_buf, o, r)
+		w8(direct_buf, o + 1, g)
+		w8(direct_buf, o + 2, b)
+	end
+end
+
 local function enter_direct(dev)
 	if direct_active then
 		return
 	end
 	dev:send_feature(build_enable_message())
 	direct_active = true
+	-- Headers that do not stream keep the colour of the last configuration: the layout has a
+	-- slot for them and would otherwise show black (spec 6.2).
+	for _, id in ipairs(zone_order) do
+		local z = zones[id]
+		if z.direct_base ~= nil and z.leds == 1 then
+			local o = z.off + F_COLOR
+			fill_slots(z, u8(snapshot, o), u8(snapshot, o + 1), u8(snapshot, o + 2))
+		end
+	end
 end
 
 local function send_direct(dev)
@@ -338,7 +372,11 @@ function M.probe(dev, _companions, settings)
 	local descr_zones = {}
 	local settings_decl = {}
 
-	zones["jrgb1"] = { id = "jrgb1", off = Z_JRGB1, leds = 1 }
+	-- JRGB headers own one slot each after the pipes in the per-LED layout (spec 6.2), when the
+	-- board table gives them one.
+	local jrgb_base = board.pipe1 + board.pipe2
+	zones["jrgb1"] = { id = "jrgb1", off = Z_JRGB1, leds = 1,
+		direct_base = board.jrgbs >= 1 and jrgb_base or nil, direct_count = 1 }
 	zone_order[#zone_order + 1] = "jrgb1"
 	descr_zones[#descr_zones + 1] = {
 		id = "jrgb1",
@@ -348,6 +386,19 @@ function M.probe(dev, _companions, settings)
 		realtime_whole = true,
 		hardware_effects = effects_decl,
 	}
+	if board.jrgb2 then
+		zones["jrgb2"] = { id = "jrgb2", off = Z_JRGB2, leds = 1,
+			direct_base = board.jrgbs >= 2 and jrgb_base + 1 or nil, direct_count = 1 }
+		zone_order[#zone_order + 1] = "jrgb2"
+		descr_zones[#descr_zones + 1] = {
+			id = "jrgb2",
+			name = "JRGB2 (12V RGB)",
+			leds = 1,
+			kind = "single",
+			realtime_whole = true,
+			hardware_effects = effects_decl,
+		}
+	end
 
 	-- Slot of each JRAINBOW header in the per-LED layout (spec 6.2).
 	local layout_base = board.pipe1 + board.pipe2 + board.jrgbs
@@ -374,6 +425,7 @@ function M.probe(dev, _companions, settings)
 			off = i == 1 and Z_JRAINBOW1 or Z_JRAINBOW2,
 			leds = leds,
 			direct_base = layout_base + (i - 1) * SYNC_RAINBOW_LEDS,
+			direct_count = SYNC_RAINBOW_LEDS,
 		}
 		zone_order[#zone_order + 1] = id
 		descr_zones[#descr_zones + 1] = {
@@ -425,15 +477,13 @@ function M.apply_mode(dev, zone_id, mode)
 		if kind == "static" then
 			r, g, b = color_of(mode.color)
 		end
-		if direct_active and z.direct_base ~= nil and z.leds > 1 then
+		if direct_active and z.direct_base ~= nil then
 			-- keep the per-LED stream alive: fill the zone inside the per-LED report
-			for k = 0, z.leds - 1 do
-				local o = 5 + 3 * (z.direct_base + k)
-				w8(direct_buf, o, r)
-				w8(direct_buf, o + 1, g)
-				w8(direct_buf, o + 2, b)
-			end
+			fill_slots(z, r, g, b)
 			send_direct(dev)
+			-- remember it in the configuration restored when the per-LED mode ends
+			set_zone(snapshot, z, MODE_STATIC, 0, 10, true, r, g, b)
+			z.last = { mode = MODE_STATIC, r = r, g = g, b = b }
 			return true
 		end
 		write_zone(dev, z, MODE_STATIC, 0, 10, true, r, g, b, true)
@@ -480,12 +530,24 @@ function M.apply_mode(dev, zone_id, mode)
 end
 
 function M.render(dev, frame)
+	-- Enter the per-LED mode before any zone is handled, so whole-zone colours of headers with
+	-- a slot in the layout go into the same report instead of leaving the mode every frame.
 	local streamed = false
+	for _, id in ipairs(zone_order) do
+		local z = zones[id]
+		if frame[id] ~= nil and z.direct_base ~= nil and z.leds > 1 then
+			enter_direct(dev)
+			break
+		end
+	end
 	for _, id in ipairs(zone_order) do
 		local colors = frame[id]
 		local z = zones[id]
 		if colors ~= nil then
-			if z.direct_base == nil or z.leds == 1 then
+			if direct_active and z.direct_base ~= nil and z.leds == 1 then
+				fill_slots(z, buffer.readu8(colors, 0), buffer.readu8(colors, 1), buffer.readu8(colors, 2))
+				streamed = true
+			elseif z.direct_base == nil or z.leds == 1 then
 				-- whole-zone colour through the configuration report (no flash write)
 				local r = buffer.readu8(colors, 0)
 				local g = buffer.readu8(colors, 1)
