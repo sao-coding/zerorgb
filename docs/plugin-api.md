@@ -1,6 +1,6 @@
 # zerorgb plugin API (host API version 1)
 
-zerorgb's core contains **no vendor code**. Every device is driven by a plugin: a directory
+With two exceptions below, zerorgb's core contains **no vendor code**. Every other device is driven by a plugin: a directory
 with a manifest (`plugin.toml`) and a [Luau](https://luau.org) script. Official plugins live in
 `plugins/` of the zerorgb repo; third-party plugins can live anywhere. The host loads them from
 plugin directories at startup (bundled `plugins/` next to the exe, then `%APPDATA%\zerorgb\plugins`,
@@ -12,6 +12,14 @@ destabilise memory power. Their drivers (ENE, Corsair, Kingston) are therefore b
 `zerorgb-ram` crate, and the `smbus` permission is not available to plugins. Detection runs in a
 fixed order with shared address claims, SPD and PMIC addresses are never written, and the bus is
 accessed through PawnIO.
+
+**Exception — motherboard fans.** Fan headers hang off the board's Super-IO chip, which also does
+other jobs and is used by the BIOS at the same time. A wrong write can stop a fan, and some chips
+need sequences that must not be interrupted halfway. Fan control is therefore built in as well
+(`superio` and `hwmon` in `zerorgb-transport`, `mobo` in `zerorgb-runtime`), and plugins have no
+permission for it. The core saves the BIOS settings before the first write, gives the fans back on
+exit and before sleep, and enforces the minimum speed. Lighting on the same board is still a
+plugin's job.
 
 To contribute a plugin to this repo (and the store), see [plugin-contributing.md](plugin-contributing.md).
 
