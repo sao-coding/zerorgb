@@ -729,14 +729,46 @@
     "sensor": "Temperaturquelle",
     "fallbackPercent": "Ausfall-Drehzahl",
     "hysteresisC": "Hysterese",
-    "noCommonSensors": "Ausgewählte Lüfter teilen keine gemeinsame Temperaturquelle.",
+    "noCommonSensors": "Für eine Kurve ist keine Temperaturquelle verfügbar.",
     "history": "Letzter Drehzahlverlauf",
     "curveEditor": {
       "aria": "Lüfterkurve: Temperatur auf der horizontalen Achse, Drehzahl in Prozent auf der vertikalen Achse",
       "point": "Kurvenpunkt {{n}}",
       "pointValue": "{{temp}}℃, {{percent}}%",
       "hint": "Punkte zum Anpassen ziehen; Doppelklick auf freien Bereich fügt einen Punkt hinzu, Doppelklick auf einen Punkt (oder Entf) entfernt ihn."
-    }
+    },
+    "sensorsDevice": "Gerät",
+    "sensorsSystem": "System"
+  },
+  "motherboard": {
+    "title": "Mainboard-Lüfter",
+    "verified": "Bestätigt",
+    "unverified": "Nicht bestätigt",
+    "unverifiedHint": "Die Lüftersteuerung wurde auf diesem Mainboard noch nicht bestätigt. Bitte die Lüfter messen, den Bericht kopieren und",
+    "openIssue": "ein Issue öffnen.",
+    "calibrateHint": "Ermittelt, welcher Anschluss zu welchem Lüfter gehört und wie langsam er drehen kann. Jeder Lüfter wird etwa eine halbe Minute lang schneller und langsamer.",
+    "calibrating": "{{name}} wird gemessen…",
+    "calibrate": "Lüfter messen",
+    "stop": "Stopp",
+    "copyReport": "Bericht kopieren",
+    "reportCopied": "Bericht kopiert",
+    "enableTitle": "Soll ZeroRGB die Mainboard-Lüfter steuern?",
+    "enableText": "Anschlüsse mit eigener Drehzahl oder Kurve folgen nicht mehr dem BIOS, solange ZeroRGB läuft. Eine falsche Einstellung kann den Computer überhitzen. Anschlüsse mit einer Pumpe nicht verändern. Nach dem Beenden übernimmt wieder das BIOS.",
+    "enable": "Einschalten",
+    "offHint": "Die Mainboard-Lüfter werden vom BIOS gesteuert.",
+    "needsAdmin": "Mainboard-Lüfter benötigen Administratorrechte; in den Einstellungen aktivieren.",
+    "needsPawnio": "Mainboard-Lüfter benötigen den PawnIO-Treiber; in den Einstellungen installieren.",
+    "setting": {
+      "control": {
+        "label": "Mainboard-Lüfter steuern (experimentell)",
+        "description": "Aus: Das BIOS steuert die Lüfter. Ein: Anschlüsse mit eigener Drehzahl oder Kurve folgen ihr, solange ZeroRGB läuft; die übrigen bleiben beim BIOS. Anschlüsse mit einer Pumpe nicht verändern."
+      },
+      "pause_ec": {
+        "label": "Eigene Lüfter-Firmware des Mainboards anhalten",
+        "description": "Einige Anschlüsse dieses Mainboards steuert ein zweiter Chip (Smart Fan). Er muss angehalten werden, damit sie gesteuert werden können. Währenddessen laufen seine übrigen Anschlüsse mit voller Drehzahl."
+      }
+    },
+    "headerName": "Name von Anschluss {{n}}"
   },
   "displays": {
     "empty": "Keine Displays gefunden",
@@ -1163,7 +1195,10 @@
     },
     "fan": {
       "fallback": "{{device}} Lüfter {{channel}}: Sensor nicht verfügbar, auf Fallback-Drehzahl gewechselt.",
-      "recovered": "{{device}} Lüfter {{channel}}: Sensor wiederhergestellt."
+      "recovered": "{{device}} Lüfter {{channel}}: Sensor wiederhergestellt.",
+      "setFailed": "{{device}} Lüfter {{channel}}: Drehzahl konnte nicht gesetzt werden ({{error}}).",
+      "calibrated": "{{device}}: Die Lüfter wurden gemessen.",
+      "calibrationAborted": "{{device}}: Die Lüftermessung wurde abgebrochen ({{error}})."
     },
     "mqtt": {
       "brokerPortInUse": "Port {{port}} wird bereits von einem anderen Programm verwendet (z. B. einem anderen MQTT-Broker wie Mosquitto). Wähle einen anderen Port oder beende das Programm.",

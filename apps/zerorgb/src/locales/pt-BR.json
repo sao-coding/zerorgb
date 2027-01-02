@@ -729,14 +729,46 @@
     "sensor": "Fonte de temperatura",
     "fallbackPercent": "Velocidade de segurança",
     "hysteresisC": "Histerese",
-    "noCommonSensors": "As ventoinhas selecionadas não compartilham nenhuma fonte de temperatura.",
+    "noCommonSensors": "Nenhuma fonte de temperatura está disponível para uma curva.",
     "history": "Histórico recente de velocidade",
     "curveEditor": {
       "aria": "Curva da ventoinha: temperatura no eixo horizontal, porcentagem de velocidade no eixo vertical",
       "point": "Ponto da curva {{n}}",
       "pointValue": "{{temp}}℃, {{percent}}%",
       "hint": "Arraste os pontos para ajustar; dê um duplo clique no espaço vazio para adicionar um ponto, ou dê um duplo clique em um ponto (ou pressione Delete) para removê-lo."
-    }
+    },
+    "sensorsDevice": "Dispositivo",
+    "sensorsSystem": "Sistema"
+  },
+  "motherboard": {
+    "title": "Ventoinhas da placa-mãe",
+    "verified": "Verificado",
+    "unverified": "Não verificado",
+    "unverifiedHint": "Ninguém confirmou ainda o controle de ventoinhas nesta placa. Meça as ventoinhas, copie o relatório e",
+    "openIssue": "abra uma issue.",
+    "calibrateHint": "Descobre qual ventoinha está em cada conector e quão devagar ela pode girar. Cada ventoinha acelera e desacelera por cerca de meio minuto.",
+    "calibrating": "Medindo {{name}}…",
+    "calibrate": "Medir ventoinhas",
+    "stop": "Parar",
+    "copyReport": "Copiar relatório",
+    "reportCopied": "Relatório copiado",
+    "enableTitle": "Permitir que o ZeroRGB controle as ventoinhas da placa-mãe?",
+    "enableText": "Os conectores que recebem uma velocidade ou curva deixam de seguir a BIOS enquanto o ZeroRGB está em execução. Uma configuração errada pode superaquecer o computador. Não altere um conector que alimenta uma bomba. Ao encerrar o ZeroRGB, a BIOS reassume o controle.",
+    "enable": "Ativar",
+    "offHint": "As ventoinhas da placa-mãe são controladas pela BIOS.",
+    "needsAdmin": "As ventoinhas da placa-mãe exigem direitos de administrador; ative nas Configurações.",
+    "needsPawnio": "As ventoinhas da placa-mãe exigem o driver PawnIO; instale nas Configurações.",
+    "setting": {
+      "control": {
+        "label": "Controlar as ventoinhas da placa-mãe (experimental)",
+        "description": "Desligado: a BIOS controla as ventoinhas. Ligado: os conectores com velocidade ou curva definida a seguem enquanto o ZeroRGB está em execução; os demais continuam com a BIOS. Não altere um conector que alimenta uma bomba."
+      },
+      "pause_ec": {
+        "label": "Pausar o firmware de ventoinhas da placa",
+        "description": "Alguns conectores desta placa são controlados por um segundo chip (Smart Fan), que precisa ser pausado para que possam ser controlados. Enquanto isso, os conectores dele que você não controla giram na velocidade máxima."
+      }
+    },
+    "headerName": "Nome do conector {{n}}"
   },
   "displays": {
     "empty": "Nenhuma tela encontrada",
@@ -1163,7 +1195,10 @@
     },
     "fan": {
       "fallback": "{{device}} ventoinha {{channel}}: sensor indisponível; alternado para velocidade de reserva.",
-      "recovered": "{{device}} ventoinha {{channel}}: sensor recuperado."
+      "recovered": "{{device}} ventoinha {{channel}}: sensor recuperado.",
+      "setFailed": "{{device}} ventoinha {{channel}}: não foi possível definir a velocidade ({{error}}).",
+      "calibrated": "{{device}}: as ventoinhas foram medidas.",
+      "calibrationAborted": "{{device}}: a medição das ventoinhas foi interrompida ({{error}})."
     },
     "mqtt": {
       "brokerPortInUse": "A porta {{port}} já está em uso por outro programa (como outro broker MQTT, por exemplo Mosquitto). Escolha outra porta ou interrompa esse programa.",

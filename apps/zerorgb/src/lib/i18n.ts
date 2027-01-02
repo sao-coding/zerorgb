@@ -14,6 +14,7 @@ import ptBR from "@/locales/pt-BR.json";
 import es from "@/locales/es.json";
 import fr from "@/locales/fr.json";
 import pl from "@/locales/pl.json";
+import { MOTHERBOARD_PLUGIN } from "@/lib/motherboard";
 
 /** Namespace of the application's own strings; plugins use `plugin:<id>`. */
 export const APP_NS = "app";
@@ -75,6 +76,12 @@ export function tp(
   vars?: Record<string, unknown>,
 ): string {
   if (!pluginId) return fallback;
+  if (pluginId === MOTHERBOARD_PLUGIN) {
+    // Built in, so its texts are in the app's own locales.
+    const header = /^setting\.name_fan(\d+)\.label$/.exec(key);
+    if (header) return i18n.t("motherboard.headerName", { n: header[1] });
+    return i18n.t(`motherboard.${key}`, { ...vars, defaultValue: fallback });
+  }
   return i18n.t(key, { ...vars, ns: pluginNs(pluginId), defaultValue: fallback });
 }
 

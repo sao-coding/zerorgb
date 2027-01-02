@@ -729,14 +729,46 @@
     "sensor": "Temperature source",
     "fallbackPercent": "Fallback speed",
     "hysteresisC": "Hysteresis",
-    "noCommonSensors": "Selected fans share no common temperature source.",
+    "noCommonSensors": "No temperature source is available for a curve.",
     "history": "Recent speed history",
     "curveEditor": {
       "aria": "Fan curve: temperature on the horizontal axis, speed percent on the vertical axis",
       "point": "Curve point {{n}}",
       "pointValue": "{{temp}}℃, {{percent}}%",
       "hint": "Drag points to adjust; double-click empty space to add a point, double-click a point (or press Delete) to remove it."
-    }
+    },
+    "sensorsDevice": "Device",
+    "sensorsSystem": "System"
+  },
+  "motherboard": {
+    "title": "Motherboard fans",
+    "verified": "Verified",
+    "unverified": "Not verified",
+    "unverifiedHint": "Nobody has confirmed fan control on this board yet. Please measure the fans, copy the report and",
+    "openIssue": "open an issue.",
+    "calibrateHint": "Measures which header is which and how slow each fan can turn. Every fan speeds up and slows down for about half a minute.",
+    "calibrating": "Measuring {{name}}…",
+    "calibrate": "Measure fans",
+    "stop": "Stop",
+    "copyReport": "Copy report",
+    "reportCopied": "Report copied",
+    "enableTitle": "Let ZeroRGB control the motherboard fans?",
+    "enableText": "Headers you give a speed or a curve no longer follow the BIOS while ZeroRGB runs. A wrong setting can overheat the computer. Leave a header that powers a pump alone. When ZeroRGB quits, the BIOS takes over again.",
+    "enable": "Turn on",
+    "offHint": "The motherboard's fans are controlled by the BIOS.",
+    "needsAdmin": "Motherboard fans need administrator rights; turn them on in Settings.",
+    "needsPawnio": "Motherboard fans need the PawnIO driver; install it in Settings.",
+    "setting": {
+      "control": {
+        "label": "Control motherboard fans (experimental)",
+        "description": "Off: the BIOS controls the fans. On: headers you give a speed or a curve follow it while ZeroRGB runs; the others stay with the BIOS. Leave a header that powers a pump alone."
+      },
+      "pause_ec": {
+        "label": "Pause the board's own fan firmware",
+        "description": "Some headers of this board are driven by a second chip (Smart Fan). It has to be paused before they can be controlled. While it is paused, its headers you do not control run at full speed."
+      }
+    },
+    "headerName": "Name of header {{n}}"
   },
   "displays": {
     "empty": "No displays found",
@@ -1163,7 +1195,10 @@
     },
     "fan": {
       "fallback": "{{device}} fan {{channel}}: sensor unavailable, switched to fallback speed.",
-      "recovered": "{{device}} fan {{channel}}: sensor recovered."
+      "recovered": "{{device}} fan {{channel}}: sensor recovered.",
+      "setFailed": "{{device}} fan {{channel}}: could not set the speed ({{error}}).",
+      "calibrated": "{{device}}: the fans have been measured.",
+      "calibrationAborted": "{{device}}: measuring the fans stopped ({{error}})."
     },
     "mqtt": {
       "brokerPortInUse": "Port {{port}} is already in use by another program (such as Mosquitto). Pick a different port or stop that program.",

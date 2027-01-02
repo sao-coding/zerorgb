@@ -3,6 +3,8 @@ import { RotateCcw, Save, TriangleAlert } from "lucide-react";
 import { notify } from "@/lib/notify";
 import { useTranslation } from "react-i18next";
 import { useTp } from "@/lib/i18n";
+import { EnableControlDialog } from "@/components/motherboard/enable-control-dialog";
+import { MOTHERBOARD_PLUGIN } from "@/lib/motherboard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -20,6 +22,8 @@ function isValid(d: SettingDescriptor, v: SettingValue | undefined): boolean {
       return typeof v === "boolean";
     case "int":
       return typeof v === "number" && Number.isInteger(v) && v >= d.kind.min && v <= d.kind.max;
+    case "text":
+      return typeof v === "string" && v.length <= d.kind.max_len;
     case "choice":
       return typeof v === "string" && d.kind.options.some((o) => o.value === v);
   }
@@ -68,6 +72,16 @@ function SettingField({
             </span>
           </div>
         )}
+        {d.kind.type === "text" && (
+          <Input
+            id={id}
+            className="w-44 max-w-full"
+            maxLength={d.kind.max_len}
+            placeholder={typeof d.default === "string" ? d.default : undefined}
+            value={typeof value === "string" ? value : ""}
+            onChange={(e) => onChange(e.target.value)}
+          />
+        )}
         {d.kind.type === "choice" && (
           <Select
             items={Object.fromEntries(d.kind.options.map((o) => [o.value, optionName(o)]))}
@@ -106,6 +120,7 @@ function SettingsForm({ device, embedded = false }: { device: DeviceSnapshot; em
     Object.fromEntries(descriptors.map((d) => [d.key, effective(d)])),
   );
   const [saving, setSaving] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const touched = useRef(false);
 
   // Resync from the snapshot unless the user has unsaved edits.
@@ -144,6 +159,10 @@ function SettingsForm({ device, embedded = false }: { device: DeviceSnapshot; em
     }
   };
 
+  // Taking fans away from the BIOS needs a deliberate yes.
+  const enablesFanControl =
+    device.info.plugin_id === MOTHERBOARD_PLUGIN && draft.control === true && persisted.control !== true;
+
   return (
     <div className={cn("flex flex-col gap-3", !embedded && "rounded-lg border border-border bg-card p-3.5")}>
       <div className="flex gap-2 rounded-md border border-border-subtle bg-background/60 p-2.5 text-xs text-muted-foreground">
@@ -177,11 +196,16 @@ function SettingsForm({ device, embedded = false }: { device: DeviceSnapshot; em
           <RotateCcw className="size-3.5" />
           {t("deviceSettings.resetAll")}
         </Button>
-        <Button size="sm" disabled={!dirty || !valid || saving} onClick={() => void save()}>
+        <Button
+          size="sm"
+          disabled={!dirty || !valid || saving}
+          onClick={() => (enablesFanControl ? setConfirming(true) : void save())}
+        >
           <Save className="size-3.5" />
           {saving ? t("deviceSettings.saving") : t("deviceSettings.save")}
         </Button>
       </div>
+      <EnableControlDialog open={confirming} onOpenChange={setConfirming} onConfirm={() => void save()} />
     </div>
   );
 }

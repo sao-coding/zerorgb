@@ -61,6 +61,14 @@ pub enum Command {
         #[serde(default)]
         ttl_secs: Option<u64>,
     },
+    /// Measure the fans of a device that supports it (motherboard headers): which tachometer is
+    /// theirs and how slow they can turn. Takes up to half a minute per fan; progress is in
+    /// `FanState::calibrating`, the end arrives as an alert. `stop` ends a running measurement.
+    CalibrateFans {
+        device: DeviceId,
+        #[serde(default)]
+        stop: bool,
+    },
     /// Set what a screen shows. `ttl_secs: None` changes the persisted user layer; `Some(n)` sets a
     /// temporary override (0 = until cleared), like `SetLighting`.
     SetDisplay {
@@ -113,6 +121,8 @@ pub enum Query {
     Sensors,
     /// Availability of the sources that can be unavailable (CPU temperature, motherboard fans).
     SensorStatus,
+    /// What is known about the motherboard's fan controller, for support reports.
+    MotherboardFans,
     /// Monitors and audio devices the capture sources can use (effect parameters of kind
     /// `display` / `audio_source`).
     Sources,
@@ -159,6 +169,59 @@ pub enum Response {
     Sensors(Vec<zerorgb_core::sensor::SensorInfo>),
     SensorStatus(Vec<zerorgb_core::sensor::SensorSourceStatus>),
     Sources(SourceList),
+    MotherboardFans(MotherboardFans),
+}
+
+/// A Super-IO chip found on the board.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SuperIoSlot {
+    /// Configuration port; 0 where the kernel does not tell.
+    pub port: u16,
+    pub id: u16,
+    /// `None`: unknown chip.
+    pub name: Option<String>,
+    pub base: Option<u16>,
+}
+
+/// One fan header of the motherboard.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MotherboardFan {
+    pub channel: String,
+    pub label: Option<String>,
+    pub controllable: bool,
+    pub rpm: Option<u32>,
+    pub percent: Option<u8>,
+    /// Runs at a fixed duty instead of the BIOS curve.
+    pub manual: Option<bool>,
+    /// The chip's raw control value.
+    pub mode: Option<u8>,
+    /// Measured: the fan follows the duty. This and the rest need `CalibrateFans`.
+    pub responds: Option<bool>,
+    /// Measured: channel whose tachometer shows this fan.
+    pub tachometer: Option<String>,
+    /// Measured: lowest duty the fan keeps turning at.
+    pub min_percent: Option<u8>,
+    /// Measured: (percent, RPM).
+    #[serde(default)]
+    pub points: Vec<(u8, u32)>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MotherboardFans {
+    pub vendor: String,
+    pub board: String,
+    pub bios_version: String,
+    pub slots: Vec<SuperIoSlot>,
+    /// Chip we can read; `None` if there is none or it cannot be reached (see `error`).
+    pub chip: Option<String>,
+    /// Fan control was confirmed on a real board with this chip.
+    pub verified: bool,
+    /// A second firmware drives some headers and has to be paused to control them.
+    pub second_firmware: bool,
+    pub error: Option<String>,
+    pub fans: Vec<MotherboardFan>,
+    /// All of this as Markdown, to paste into an issue.
+    pub text: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -297,6 +360,9 @@ pub struct FanState {
     pub rpm: Option<u32>,
     /// Why the engine chose `percent` (e.g. "curve", "fallback: sensor missing", "min clamp").
     pub reason: Option<String>,
+    /// This channel is being measured right now (`Command::CalibrateFans`).
+    #[serde(default)]
+    pub calibrating: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

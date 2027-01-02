@@ -28,6 +28,7 @@ pub mod audio;
 mod display;
 mod h264;
 pub mod html_sidecar;
+mod mobo;
 mod platform;
 mod screen;
 pub use display::{
@@ -96,6 +97,7 @@ const REPLAN_DEBOUNCE: Duration = Duration::from_secs(2);
 /// A re-plan whose endpoints could not be opened / created (the device then runs on with its
 /// previous endpoints) is retried after this, doubling up to [`CREATE_BACKOFF_MAX`].
 const REPLAN_RETRY: Duration = Duration::from_secs(30);
+const MOBO_RETRY: Duration = Duration::from_secs(30);
 const EVENT_CAPACITY: usize = 256;
 
 #[derive(Debug, Clone, Default)]
@@ -127,6 +129,8 @@ pub struct RuntimeConfig {
     /// Enumerate motherboard SMBus for DDR4/DDR5 RAM RGB control: PawnIO (requires admin) on
     /// Windows, `i2c-dev` on Linux.
     pub enable_smbus_ram: bool,
+    /// Offer the motherboard's fan headers as a device (Super-IO chip, through PawnIO on Windows and hwmon on Linux).
+    pub enable_mobo_fans: bool,
     /// Add the virtual demo device (0x1209:0x0001) — for development without hardware.
     pub enable_virtual_demo: bool,
 }
@@ -143,6 +147,11 @@ impl RuntimeConfig {
             .unwrap_or_else(|| std::path::Path::new("."))
             .join("cache")
             .join("h264")
+    }
+
+    /// BIOS state of the motherboard fans being controlled, kept to recover from a crash.
+    fn mobo_fans_path(&self) -> PathBuf {
+        self.state_path.with_file_name("mobo-fans.json")
     }
 
     /// Build a [`RuntimeConfig`] from [`zerorgb_core::AppPaths`] without `<exe_dir>/plugins`.
@@ -168,6 +177,7 @@ impl RuntimeConfig {
             enable_gpu_i2c: std::env::var("ZERORGB_GPU_I2C").map_or(true, |v| v != "0"),
             enable_serial: std::env::var("ZERORGB_SERIAL").map_or(true, |v| v != "0"),
             enable_smbus_ram: std::env::var("ZERORGB_SMBUS_RAM").map_or(true, |v| v != "0"),
+            enable_mobo_fans: std::env::var("ZERORGB_MOBO_FANS").map_or(true, |v| v != "0"),
             enable_virtual_demo: std::env::var("ZERORGB_DEMO").is_ok_and(|v| v == "1"),
         }
     }
@@ -209,6 +219,8 @@ pub(crate) enum ManagerMsg {
     Worker(WorkerNote),
     SmbusDriver(u64, Box<dyn DeviceDriver>),
     SmbusPermissionDenied(u64, String),
+    /// The motherboard fan driver was opened, or could not be.
+    MoboDriver(u64, zerorgb_core::Result<Box<dyn DeviceDriver>>),
     AddExternalDriver(Box<dyn DeviceDriver>),
     RemoveExternalDriver(DeviceId),
 }
@@ -383,6 +395,7 @@ struct Inner {
     i2c_backends: Vec<Arc<dyn I2cBackend>>,
     serial_backends: Vec<Arc<dyn SerialBackend>>,
     smbus_backends: Vec<Arc<dyn SmbusBackend>>,
+    mobo: Option<Arc<mobo::MoboFactory>>,
     factories: RwLock<Vec<Arc<dyn DriverFactory>>>,
     plugins: RwLock<Vec<PluginSummary>>,
     /// Endpoints seen by the last scan (healthy sources only), claimed or not. Feeds the plugin
@@ -522,6 +535,13 @@ impl Runtime {
             sources = sensor_sources.len(),
             "sensor sources init finished"
         );
+        let mobo = config.enable_mobo_fans.then(|| {
+            mobo::MoboFactory::new(
+                Arc::new(zerorgb_transport::open_fan_controller),
+                zerorgb_transport::read_board_info(),
+                config.mobo_fans_path(),
+            )
+        });
         let rt = Self::start_inner(
             config,
             backends,
@@ -529,6 +549,7 @@ impl Runtime {
             i2c_backends,
             serial_backends,
             smbus_backends,
+            mobo,
             factories,
             summaries,
             Some(loader),
@@ -557,6 +578,7 @@ impl Runtime {
             Vec::new(),
             Vec::new(),
             Vec::new(),
+            None,
             factories,
             plugin_summaries,
             None,
@@ -581,6 +603,7 @@ impl Runtime {
             Vec::new(),
             Vec::new(),
             Vec::new(),
+            None,
             factories,
             plugin_summaries,
             None,
@@ -604,6 +627,7 @@ impl Runtime {
             i2c_backends,
             Vec::new(),
             Vec::new(),
+            None,
             factories,
             plugin_summaries,
             None,
@@ -625,6 +649,7 @@ impl Runtime {
             Vec::new(),
             serial_backends,
             Vec::new(),
+            None,
             factories,
             plugin_summaries,
             None,
@@ -644,12 +669,34 @@ impl Runtime {
             Vec::new(),
             Vec::new(),
             smbus_backends,
+            None,
             Vec::new(),
             Vec::new(),
             None,
             Vec::new(),
         )
     }
+
+    #[cfg(test)]
+    fn start_with_mobo(
+        config: RuntimeConfig,
+        mobo: mobo::MoboFactory,
+    ) -> anyhow::Result<Arc<Runtime>> {
+        Self::start_inner(
+            config,
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+            Some(mobo),
+            Vec::new(),
+            Vec::new(),
+            None,
+            Vec::new(),
+        )
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn start_inner(
         config: RuntimeConfig,
@@ -658,6 +705,7 @@ impl Runtime {
         i2c_backends: Vec<Arc<dyn I2cBackend>>,
         serial_backends: Vec<Arc<dyn SerialBackend>>,
         smbus_backends: Vec<Arc<dyn SmbusBackend>>,
+        mobo: Option<mobo::MoboFactory>,
         factories: Vec<Arc<dyn DriverFactory>>,
         plugin_summaries: Vec<PluginSummary>,
         loader: Option<PluginLoader>,
@@ -677,6 +725,7 @@ impl Runtime {
             i2c_backends,
             serial_backends,
             smbus_backends,
+            mobo: mobo.map(Arc::new),
             factories: RwLock::new(factories),
             plugins: RwLock::new(plugin_summaries),
             present: RwLock::new(Vec::new()),
@@ -1306,6 +1355,21 @@ impl ControlPlane for Runtime {
                 state.set_fan(&device, &channel, policy, ttl_secs, now);
                 inner.push_and_emit(&devices, &state, &[device]);
             }
+            Command::CalibrateFans { device, stop } => {
+                let devices = inner.devices.read();
+                let e = devices
+                    .get(&device)
+                    .ok_or_else(|| not_found(format!("no such device: {device}")))?;
+                if e.info.plugin_id != mobo::PLUGIN_ID {
+                    return Err(invalid("this device cannot measure its fans"));
+                }
+                if e.info.fans.is_empty() {
+                    return Err(invalid(
+                        "turn on control of the motherboard fans before measuring them",
+                    ));
+                }
+                let _ = e.tx.send(WorkerCmd::CalibrateFans { stop });
+            }
             Command::SetDisplay {
                 device,
                 display,
@@ -1455,6 +1519,12 @@ impl ControlPlane for Runtime {
             Query::Sensors => Response::Sensors(inner.sensors.list()),
             Query::SensorStatus => Response::SensorStatus(inner.sensors.statuses()),
             Query::Sources => Response::Sources(audio::list_sources()),
+            Query::MotherboardFans => {
+                let Some(mobo) = &inner.mobo else {
+                    return Err(not_found("motherboard fans are turned off"));
+                };
+                Response::MotherboardFans(mobo.report(zerorgb_transport::super_io_slots()))
+            }
             Query::Plugins => Response::Plugins(inner.plugins.read().clone()),
             Query::Status => Response::Status(StatusInfo {
                 version: env!("CARGO_PKG_VERSION").to_owned(),
@@ -1514,6 +1584,8 @@ struct Manager {
     smbus_scanned: bool,
     /// Optional delay after wake before touching SMBus (DDR5 / SMBus settle window).
     smbus_ready_at: Option<Instant>,
+    /// When to open the motherboard fan controller (`None`: open, or not available).
+    mobo_next: Option<Instant>,
     /// PermissionDenied already alerted for SMBus.
     smbus_denied: bool,
     /// Monotonic generation to discard stale background SMBus scan results across suspend/reload.
@@ -1568,6 +1640,7 @@ impl Manager {
             suspended: false,
             smbus_scanned: false,
             smbus_ready_at: None,
+            mobo_next: Some(Instant::now()),
             smbus_denied: false,
             smbus_epoch: Arc::new(std::sync::atomic::AtomicU64::new(0)),
         }
@@ -1596,8 +1669,11 @@ impl Manager {
                     next_scan = Instant::now();
                 }
                 Ok(ManagerMsg::Recreate(id)) => {
-                    if !self.suspended {
-                        self.recreate(&id, None);
+                    if !self.suspended
+                        && !self.recreate(&id, None)
+                        && id.as_str().starts_with(mobo::PLUGIN_ID)
+                    {
+                        self.mobo_next = Some(Instant::now() + MOBO_RETRY);
                     }
                 }
                 Ok(ManagerMsg::Suspend(ack)) => {
@@ -1610,6 +1686,7 @@ impl Manager {
                         }
                         self.smbus_scanned = false;
                         self.smbus_ready_at = None;
+                        self.mobo_next = None;
                         self.replan_due = None;
                         self.dead_since.clear();
                     }
@@ -1628,6 +1705,7 @@ impl Manager {
                         self.last_change = Instant::now();
                         self.smbus_scanned = false;
                         self.smbus_ready_at = Some(Instant::now() + Duration::from_secs(3));
+                        self.mobo_next = self.smbus_ready_at;
                     }
                     next_scan = Instant::now();
                 }
@@ -1644,6 +1722,11 @@ impl Manager {
                             drv,
                             false,
                         );
+                    }
+                }
+                Ok(ManagerMsg::MoboDriver(epoch, result)) => {
+                    if !self.suspended && epoch == self.smbus_epoch.load(Ordering::Relaxed) {
+                        self.add_mobo(result);
                     }
                 }
                 Ok(ManagerMsg::AddExternalDriver(drv)) => {
@@ -1684,6 +1767,9 @@ impl Manager {
                         self.inner.emit(Event::StateChanged(snap));
                     }
                 }
+                Ok(ManagerMsg::Worker(WorkerNote::Calibrated(id))) => {
+                    let _ = self.inner.mgr_tx.send(ManagerMsg::Recreate(id));
+                }
                 Ok(ManagerMsg::Worker(WorkerNote::Gone(id, generation))) => {
                     let current = self
                         .inner
@@ -1701,6 +1787,9 @@ impl Manager {
             let now = Instant::now();
             if !self.suspended && self.smbus_ready_at.is_some_and(|t| now >= t) {
                 self.scan_smbus_ram();
+            }
+            if !self.suspended && self.mobo_next.is_some_and(|t| now >= t) {
+                self.open_mobo();
             }
             if !self.suspended && now >= next_scan {
                 if catch_unwind(AssertUnwindSafe(|| self.scan())).is_err() {
@@ -1745,6 +1834,7 @@ impl Manager {
         }
         self.smbus_scanned = false;
         self.smbus_denied = false;
+        self.mobo_next = Some(Instant::now());
         let (factories, summaries) = loader();
         self.inner.reload_effects();
         tracing::info!("reloaded {} plugin(s)", summaries.len());
@@ -1988,6 +2078,45 @@ impl Manager {
             })
         {
             tracing::warn!("failed to spawn SMBus RAM detection thread: {e}");
+        }
+    }
+
+    /// Open the motherboard fan controller on its own thread: waiting for the ISA bus can take
+    /// seconds. The answer arrives as [`ManagerMsg::MoboDriver`].
+    fn open_mobo(&mut self) {
+        self.mobo_next = None;
+        let Some(factory) = self.inner.mobo.clone() else {
+            return;
+        };
+        let inner = Arc::clone(&self.inner);
+        let epoch = self.smbus_epoch.load(Ordering::Relaxed);
+        if let Err(e) = std::thread::Builder::new()
+            .name("zerorgb-mobo-open".into())
+            .spawn(move || {
+                let result = guarded(|| factory.open(|id| inner.state.lock().settings_of(id)));
+                let _ = inner.mgr_tx.send(ManagerMsg::MoboDriver(epoch, result));
+            })
+        {
+            tracing::warn!("failed to spawn motherboard fan thread: {e}");
+        }
+    }
+
+    fn add_mobo(&mut self, result: zerorgb_core::Result<Box<dyn DeviceDriver>>) {
+        match result {
+            Ok(drv) => {
+                let plan = ClaimPlan {
+                    endpoints: Vec::new(),
+                };
+                let _ = self.add_device_with_kind(plan, Vec::new(), drv, false);
+            }
+            // Will not change while we run.
+            Err(e @ (Error::PermissionDenied(_) | Error::NotFound(_) | Error::Unsupported(_))) => {
+                tracing::info!("motherboard fan control unavailable: {e}");
+            }
+            Err(e) => {
+                tracing::warn!("cannot open motherboard fans: {e}; retrying in {MOBO_RETRY:?}");
+                self.mobo_next = Some(Instant::now() + MOBO_RETRY);
+            }
         }
     }
 
@@ -2429,7 +2558,11 @@ impl Manager {
             .read()
             .iter()
             .find(|f| f.id() == plugin_id)
-            .cloned();
+            .cloned()
+            .or_else(|| {
+                let mobo = inner.mobo.clone().filter(|m| m.id() == plugin_id)?;
+                Some(mobo as Arc<dyn DriverFactory>)
+            });
         let mut attempts = Vec::new();
         let same_plan = match &replacement {
             Some((new_plan, _)) => plan_key(new_plan) == plan_key(&old_plan),

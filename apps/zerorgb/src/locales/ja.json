@@ -729,14 +729,46 @@
     "sensor": "温度ソース",
     "fallbackPercent": "センサー取得不可時の速度",
     "hysteresisC": "ヒステリシス",
-    "noCommonSensors": "選択したファンに共通の温度ソースがありません",
+    "noCommonSensors": "カーブに使える温度ソースがありません。",
     "history": "最近の回転数の推移",
     "curveEditor": {
       "aria": "ファンカーブ：横軸が温度、縦軸が回転数（％）",
       "point": "カーブのポイント {{n}}",
       "pointValue": "{{temp}}℃、{{percent}}%",
       "hint": "ポイントをドラッグして調整します。空白をダブルクリックで追加、ポイントをダブルクリック（または Delete）で削除します。"
-    }
+    },
+    "sensorsDevice": "デバイス",
+    "sensorsSystem": "システム"
+  },
+  "motherboard": {
+    "title": "マザーボードのファン",
+    "verified": "確認済み",
+    "unverified": "未確認",
+    "unverifiedHint": "このマザーボードでのファン制御はまだ確認されていません。ファンを測定してレポートをコピーし、GitHub で",
+    "openIssue": "報告してください。",
+    "calibrateHint": "各コネクタに対応するファンと、回転を保てる最低速度を調べます。ファンごとに約 30 秒、加速と減速を行います。",
+    "calibrating": "{{name}} を測定中…",
+    "calibrate": "ファンを測定",
+    "stop": "停止",
+    "copyReport": "レポートをコピー",
+    "reportCopied": "レポートをコピーしました",
+    "enableTitle": "ZeroRGB でマザーボードのファンを制御しますか？",
+    "enableText": "ZeroRGB の実行中、速度やカーブを設定したコネクタは BIOS に従わなくなります。誤った設定は過熱の原因になります。ポンプを接続したコネクタは変更しないでください。ZeroRGB を終了すると BIOS の制御に戻ります。",
+    "enable": "有効にする",
+    "offHint": "マザーボードのファンは BIOS が制御しています。",
+    "needsAdmin": "マザーボードのファンには管理者権限が必要です。設定で有効にしてください。",
+    "needsPawnio": "マザーボードのファンには PawnIO ドライバーが必要です。設定からインストールしてください。",
+    "setting": {
+      "control": {
+        "label": "マザーボードのファンを制御する（試験的）",
+        "description": "オフ：BIOS がファンを制御します。オン：速度やカーブを設定したコネクタは ZeroRGB の実行中その設定に従い、他は BIOS のままです。ポンプを接続したコネクタは変更しないでください。"
+      },
+      "pause_ec": {
+        "label": "マザーボードのファン用ファームウェアを一時停止する",
+        "description": "このマザーボードの一部のコネクタは別のチップ（Smart Fan）が制御しており、操作するには停止が必要です。停止中、そのチップの担当で設定していないコネクタは全速で回ります。"
+      }
+    },
+    "headerName": "コネクタ {{n}} の名前"
   },
   "displays": {
     "empty": "ディスプレイがありません",
@@ -1163,7 +1195,10 @@
     },
     "fan": {
       "fallback": "{{device}} ファン {{channel}}: センサーが利用できないためフォールバック速度に切り替えました。",
-      "recovered": "{{device}} ファン {{channel}}: センサーが復帰しました。"
+      "recovered": "{{device}} ファン {{channel}}: センサーが復帰しました。",
+      "setFailed": "{{device}} ファン {{channel}}: 回転数を設定できませんでした（{{error}}）。",
+      "calibrated": "{{device}}：ファンの測定が完了しました。",
+      "calibrationAborted": "{{device}}：ファンの測定を中止しました（{{error}}）。"
     },
     "mqtt": {
       "brokerPortInUse": "ポート {{port}} は他のプログラム（Mosquitto など別の MQTT ブローカー）に使用されています。別のポートを選ぶかそのプログラムを停止してください。",

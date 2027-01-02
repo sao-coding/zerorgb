@@ -30,8 +30,8 @@ pub use device::{
     ZoneKind,
 };
 pub use driver::{
-    ClaimPlan, DeviceDriver, DriverFactory, IoTiming, LightingFrame, LoopAnimation, OpenedEndpoint,
-    PlannedEndpoint, PRIMARY_ROLE,
+    ClaimPlan, DeviceDriver, DriverFactory, FanCalibration, IoTiming, LightingFrame, LoopAnimation,
+    OpenedEndpoint, PlannedEndpoint, PRIMARY_ROLE,
 };
 pub use error::{Error, Result};
 pub use paths::AppPaths;

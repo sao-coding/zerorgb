@@ -729,14 +729,46 @@
     "sensor": "온도 소스",
     "fallbackPercent": "대체 속도",
     "hysteresisC": "히스테리시스",
-    "noCommonSensors": "선택한 팬에 공통된 온도 소스가 없습니다.",
+    "noCommonSensors": "곡선에 사용할 수 있는 온도 센서가 없습니다.",
     "history": "최근 속도 기록",
     "curveEditor": {
       "aria": "팬 곡선: 가로축은 온도, 세로축은 속도 백분율",
       "point": "곡선 지점 {{n}}",
       "pointValue": "{{temp}}℃, {{percent}}%",
       "hint": "지점을 드래그하여 조절하세요. 빈 공간을 두 번 클릭하면 지점을 추가하고, 지점을 두 번 클릭(또는 Delete 키)하면 삭제합니다."
-    }
+    },
+    "sensorsDevice": "장치",
+    "sensorsSystem": "시스템"
+  },
+  "motherboard": {
+    "title": "메인보드 팬",
+    "verified": "확인됨",
+    "unverified": "미확인",
+    "unverifiedHint": "이 메인보드에서는 아직 팬 제어가 확인되지 않았습니다. 팬을 측정하고 보고서를 복사한 뒤 GitHub에",
+    "openIssue": "제보해 주세요.",
+    "calibrateHint": "각 헤더에 연결된 팬과 팬이 돌 수 있는 최저 속도를 찾습니다. 팬마다 약 30초 동안 빨라졌다가 느려집니다.",
+    "calibrating": "{{name}} 측정 중…",
+    "calibrate": "팬 측정",
+    "stop": "중지",
+    "copyReport": "보고서 복사",
+    "reportCopied": "보고서를 복사했습니다",
+    "enableTitle": "ZeroRGB가 메인보드 팬을 제어하도록 할까요?",
+    "enableText": "ZeroRGB가 실행되는 동안 속도나 곡선을 지정한 헤더는 BIOS를 따르지 않습니다. 잘못 설정하면 컴퓨터가 과열될 수 있습니다. 펌프가 연결된 헤더는 건드리지 마세요. ZeroRGB를 종료하면 다시 BIOS가 제어합니다.",
+    "enable": "켜기",
+    "offHint": "메인보드 팬은 BIOS가 제어하고 있습니다.",
+    "needsAdmin": "메인보드 팬에는 관리자 권한이 필요합니다. 설정에서 켜세요.",
+    "needsPawnio": "메인보드 팬에는 PawnIO 드라이버가 필요합니다. 설정에서 설치하세요.",
+    "setting": {
+      "control": {
+        "label": "메인보드 팬 제어(실험적)",
+        "description": "끄면 BIOS가 팬을 제어합니다. 켜면 속도나 곡선을 지정한 헤더가 ZeroRGB 실행 중 설정을 따르고 나머지는 BIOS가 제어합니다. 펌프가 연결된 헤더는 건드리지 마세요."
+      },
+      "pause_ec": {
+        "label": "메인보드 자체 팬 펌웨어 일시 중지",
+        "description": "이 메인보드의 일부 헤더는 두 번째 칩(Smart Fan)이 제어하므로 먼저 일시 중지해야 합니다. 중지된 동안 이 칩이 맡은 헤더 중 설정하지 않은 것은 최고 속도로 돕니다."
+      }
+    },
+    "headerName": "헤더 {{n}} 이름"
   },
   "displays": {
     "empty": "디스플레이를 찾을 수 없음",
@@ -1163,7 +1195,10 @@
     },
     "fan": {
       "fallback": "{{device}} 팬 {{channel}}: 센서를 사용할 수 없어 대체 속도로 전환했습니다.",
-      "recovered": "{{device}} 팬 {{channel}}: 센서가 복구되었습니다."
+      "recovered": "{{device}} 팬 {{channel}}: 센서가 복구되었습니다.",
+      "setFailed": "{{device}} 팬 {{channel}}: 속도를 설정하지 못했습니다({{error}}).",
+      "calibrated": "{{device}}: 팬 측정을 마쳤습니다.",
+      "calibrationAborted": "{{device}}: 팬 측정이 중단되었습니다({{error}})."
     },
     "mqtt": {
       "brokerPortInUse": "포트 {{port}}이(가) 다른 프로그램(예: Mosquitto 같은 MQTT 브로커)에서 이미 사용 중입니다. 다른 포트를 선택하거나 해당 프로그램을 중지하세요.",

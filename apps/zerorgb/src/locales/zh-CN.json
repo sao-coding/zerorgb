@@ -729,14 +729,46 @@
     "sensor": "温度来源",
     "fallbackPercent": "传感器失效备用转速",
     "hysteresisC": "滞后温度",
-    "noCommonSensors": "所选风扇没有共同的温度来源",
+    "noCommonSensors": "目前没有可用于曲线的温度来源。",
     "history": "近期转速变化",
     "curveEditor": {
       "aria": "风扇曲线：横轴为温度，纵轴为转速百分比",
       "point": "曲线点 {{n}}",
       "pointValue": "{{temp}}℃，{{percent}}%",
       "hint": "拖动节点进行调整；在空白处双击添加节点，在节点上双击（或按 Delete）删除。"
-    }
+    },
+    "sensorsDevice": "设备",
+    "sensorsSystem": "系统"
+  },
+  "motherboard": {
+    "title": "主板风扇",
+    "verified": "已验证",
+    "unverified": "未验证",
+    "unverifiedHint": "还没有人在这块主板上确认过风扇控制。请先校准风扇、复制诊断报告，再到 GitHub",
+    "openIssue": "反馈结果。",
+    "calibrateHint": "找出每个接口对应的风扇，以及各风扇最低能转多慢。每个风扇会加速再减速，约需半分钟。",
+    "calibrating": "正在校准 {{name}}…",
+    "calibrate": "校准风扇",
+    "stop": "停止",
+    "copyReport": "复制诊断报告",
+    "reportCopied": "已复制诊断报告",
+    "enableTitle": "要让 ZeroRGB 控制主板风扇吗？",
+    "enableText": "ZeroRGB 运行期间，你设置了转速或曲线的接口不再按 BIOS 运行，设置不当可能导致电脑过热。请勿调整接水泵的接口。ZeroRGB 退出后会交还给 BIOS 控制。",
+    "enable": "开启控制",
+    "offHint": "主板风扇目前由 BIOS 控制。",
+    "needsAdmin": "主板风扇需要管理员权限，请在设置页开启。",
+    "needsPawnio": "主板风扇需要 PawnIO 驱动程序，请在设置页安装。",
+    "setting": {
+      "control": {
+        "label": "控制主板风扇（实验性）",
+        "description": "关闭时由 BIOS 控制风扇。开启后，设置了转速或曲线的接口会在 ZeroRGB 运行期间按设置运转，其余仍由 BIOS 控制。请勿调整接水泵的接口。"
+      },
+      "pause_ec": {
+        "label": "暂停主板自带的风扇固件",
+        "description": "这块主板的部分接口由第二颗芯片（Smart Fan）控制，必须先暂停它才能调整。暂停期间，由它负责但你没有设置的接口会全速运转。"
+      }
+    },
+    "headerName": "接口 {{n}} 的名称"
   },
   "displays": {
     "empty": "当前没有屏幕",
@@ -1163,7 +1195,10 @@
     },
     "fan": {
       "fallback": "{{device}} 风扇 {{channel}}：传感器不可用，已切换为后备转速。",
-      "recovered": "{{device}} 风扇 {{channel}}：传感器已恢复。"
+      "recovered": "{{device}} 风扇 {{channel}}：传感器已恢复。",
+      "setFailed": "{{device}} 风扇 {{channel}}：无法设置转速（{{error}}）。",
+      "calibrated": "{{device}}：风扇校准完成。",
+      "calibrationAborted": "{{device}}：风扇校准已中止（{{error}}）。"
     },
     "mqtt": {
       "brokerPortInUse": "端口 {{port}} 已被其他程序（如 Mosquitto 等 MQTT Broker）占用。请更换端口或停止该程序。",

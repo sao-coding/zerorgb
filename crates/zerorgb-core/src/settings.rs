@@ -35,8 +35,17 @@ pub struct SettingDescriptor {
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum SettingKind {
     Bool,
-    Int { min: i64, max: i64 },
-    Choice { options: Vec<SettingOption> },
+    Int {
+        min: i64,
+        max: i64,
+    },
+    Choice {
+        options: Vec<SettingOption>,
+    },
+    /// Free text of at most `max_len` characters.
+    Text {
+        max_len: u32,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -61,6 +70,13 @@ impl SettingDescriptor {
             }
             (SettingKind::Choice { .. }, SettingValue::Text(t)) => {
                 Err(format!("{}: {t:?} is not one of the options", self.key))
+            }
+            (SettingKind::Text { max_len }, SettingValue::Text(t)) => {
+                if t.chars().count() <= *max_len as usize {
+                    Ok(())
+                } else {
+                    Err(format!("{}: longer than {max_len} characters", self.key))
+                }
             }
             _ => Err(format!("{}: wrong value type", self.key)),
         }

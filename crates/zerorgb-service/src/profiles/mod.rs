@@ -27,6 +27,7 @@ pub fn affected_devices(cmd: &Command) -> Vec<DeviceId> {
             | Target::Display { device, .. } => vec![device.clone()],
         },
         Command::SetFanPolicy { device, .. }
+        | Command::CalibrateFans { device, .. }
         | Command::SetDisplay { device, .. }
         | Command::SetDeviceSettings { device, .. }
         | Command::SetColorCorrection { device, .. }

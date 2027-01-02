@@ -3250,6 +3250,85 @@ fn external_driver_lifecycle_and_reload_preservation() {
 }
 
 #[test]
+fn motherboard_fans_go_back_to_the_bios() {
+    use crate::mobo::tests::{FakePort, BIOS};
+
+    let port = FakePort::new();
+    let state_path = temp_state_path("mobo");
+    let config = RuntimeConfig {
+        state_path: state_path.clone(),
+        ..Default::default()
+    };
+    let factory = port.factory(config.mobo_fans_path());
+    let rt = Runtime::start_with_mobo(config, factory).unwrap();
+    let id = DeviceId("motherboard/nct6798d".into());
+    let fan_count = || devices(&rt).first().map(|d| d.info.fans.len());
+    let under_bios = || port.0.lock().outputs[0] == BIOS;
+    let wait = Duration::from_secs(8);
+    wait_until("read-only device", wait, || fan_count() == Some(0));
+
+    rt.execute(
+        Command::SetDeviceSettings {
+            device: id.clone(),
+            values: [("control".to_owned(), SettingValue::Bool(true))].into(),
+            reset: vec![],
+        },
+        Origin::Ui,
+    )
+    .unwrap();
+    wait_until("fan channels", wait, || fan_count() == Some(2));
+    assert_eq!(port.0.lock().writes, 0);
+
+    let set = |policy| {
+        rt.execute(
+            Command::SetFanPolicy {
+                device: id.clone(),
+                channel: "fan1".into(),
+                policy,
+                ttl_secs: None,
+            },
+            Origin::Ui,
+        )
+        .unwrap();
+    };
+    set(FanPolicy::Fixed { percent: 50 });
+    wait_until("fixed speed", wait, || !under_bios());
+    set(FanPolicy::Hardware);
+    wait_until("release", wait, under_bios);
+
+    set(FanPolicy::Fixed { percent: 50 });
+    wait_until("fixed speed again", wait, || !under_bios());
+
+    let mut events = rt.subscribe();
+    let calibrate = |stop| {
+        let device = id.clone();
+        rt.execute(Command::CalibrateFans { device, stop }, Origin::Ui)
+            .unwrap();
+    };
+    let calibrating = || devices(&rt)[0].fans["fan1"].calibrating;
+    calibrate(false);
+    wait_until("calibration", wait, calibrating);
+    assert_eq!(port.0.lock().outputs[0].duty, 255);
+    calibrate(true);
+    wait_until("calibration stopped", wait, || {
+        !calibrating() && port.0.lock().outputs[0].duty == 128
+    });
+    wait_until("alert", wait, || {
+        std::iter::from_fn(|| events.try_recv().ok()).any(|e| {
+            matches!(e, Event::Alert { key: Some(k), .. } if k == "alerts.fan.calibrationAborted")
+        })
+    });
+
+    rt.suspend();
+    assert!(under_bios());
+    rt.resume();
+    wait_until("control after sleep", wait, || !under_bios());
+    rt.shutdown();
+    assert!(under_bios());
+    assert_eq!(port.0.lock().outputs[1], BIOS);
+}
+
+#[test]
 fn set_lighting_returns_before_a_slow_device_write() {
     let h = start(temp_state_path("slow-set"), &["a"]);
     wait_until("device", Duration::from_secs(5), || {

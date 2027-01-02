@@ -759,14 +759,46 @@
     "sensor": "Źródło temperatury",
     "fallbackPercent": "Prędkość awaryjna",
     "hysteresisC": "Histereza",
-    "noCommonSensors": "Wybrane wentylatory nie mają wspólnego źródła temperatury.",
+    "noCommonSensors": "Brak źródła temperatury dla krzywej.",
     "history": "Ostatnia historia prędkości",
     "curveEditor": {
       "aria": "Krzywa wentylatora: temperatura na osi poziomej, procent prędkości na osi pionowej",
       "point": "Punkt krzywej {{n}}",
       "pointValue": "{{temp}}℃, {{percent}}%",
       "hint": "Przeciągaj punkty, aby dostosować; kliknij dwukrotnie puste miejsce, aby dodać punkt, lub kliknij dwukrotnie punkt (albo naciśnij Delete), aby go usunąć."
-    }
+    },
+    "sensorsDevice": "Urządzenie",
+    "sensorsSystem": "System"
+  },
+  "motherboard": {
+    "title": "Wentylatory płyty głównej",
+    "verified": "Potwierdzone",
+    "unverified": "Niepotwierdzone",
+    "unverifiedHint": "Nikt jeszcze nie potwierdził sterowania wentylatorami na tej płycie. Zmierz wentylatory, skopiuj raport i",
+    "openIssue": "otwórz zgłoszenie.",
+    "calibrateHint": "Ustala, który wentylator należy do danego złącza i jak wolno może się obracać. Każdy wentylator przyspiesza i zwalnia przez około pół minuty.",
+    "calibrating": "Pomiar: {{name}}…",
+    "calibrate": "Zmierz wentylatory",
+    "stop": "Zatrzymaj",
+    "copyReport": "Kopiuj raport",
+    "reportCopied": "Skopiowano raport",
+    "enableTitle": "Czy ZeroRGB ma sterować wentylatorami płyty głównej?",
+    "enableText": "Złącza z ustawioną prędkością lub krzywą nie słuchają BIOS-u, dopóki działa ZeroRGB. Złe ustawienie może przegrzać komputer. Nie zmieniaj złącza zasilającego pompę. Po zamknięciu ZeroRGB sterowanie przejmuje z powrotem BIOS.",
+    "enable": "Włącz",
+    "offHint": "Wentylatorami płyty głównej steruje BIOS.",
+    "needsAdmin": "Wentylatory płyty głównej wymagają uprawnień administratora; włącz je w Ustawieniach.",
+    "needsPawnio": "Wentylatory płyty głównej wymagają sterownika PawnIO; zainstaluj go w Ustawieniach.",
+    "setting": {
+      "control": {
+        "label": "Steruj wentylatorami płyty głównej (eksperymentalne)",
+        "description": "Wyłączone: wentylatorami steruje BIOS. Włączone: złącza z ustawioną prędkością lub krzywą stosują się do niej, dopóki działa ZeroRGB; pozostałymi steruje BIOS. Nie zmieniaj złącza zasilającego pompę."
+      },
+      "pause_ec": {
+        "label": "Wstrzymaj oprogramowanie wentylatorów płyty",
+        "description": "Częścią złączy tej płyty steruje drugi układ (Smart Fan), który trzeba wstrzymać, aby można było nimi sterować. W tym czasie jego złącza, którymi nie sterujesz, pracują z pełną prędkością."
+      }
+    },
+    "headerName": "Nazwa złącza {{n}}"
   },
   "displays": {
     "empty": "Nie znaleziono ekranów",
@@ -1199,7 +1231,10 @@
     },
     "fan": {
       "fallback": "{{device}} wentylator {{channel}}: czujnik niedostępny, przełączono na prędkość awaryjną.",
-      "recovered": "{{device}} wentylator {{channel}}: czujnik odzyskany."
+      "recovered": "{{device}} wentylator {{channel}}: czujnik odzyskany.",
+      "setFailed": "{{device}} wentylator {{channel}}: nie udało się ustawić prędkości ({{error}}).",
+      "calibrated": "{{device}}: wentylatory zostały zmierzone.",
+      "calibrationAborted": "{{device}}: pomiar wentylatorów przerwano ({{error}})."
     },
     "mqtt": {
       "brokerPortInUse": "Port {{port}} jest już używany przez inny program (np. innego brokera MQTT, takiego jak Mosquitto). Wybierz inny port lub zatrzymaj ten program.",

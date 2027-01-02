@@ -21,7 +21,7 @@ mod win {
     use std::ptr::null_mut;
     use std::sync::atomic::{AtomicU64, Ordering};
     use std::sync::Arc;
-    use std::time::Instant;
+    use std::time::{Duration, Instant};
 
     use libloading::Library;
     use parking_lot::Mutex;
@@ -35,6 +35,11 @@ mod win {
     use zerorgb_core::{Error, Result};
 
     use crate::smbus::{check_smbus_addr, SmbusBus, SmbusBusInfo, SMBUS_BLOCK_MAX};
+    use crate::superio::{
+        it87::{self, EcSwitch},
+        nct668x, nct677x, BoardInfo, CombinedFans, FanChip, FanController, FanOutput, PortIo,
+        SlotReport,
+    };
 
     const GLOBAL_SMBUS_MUTEX: &str = "Global\\Access_SMBUS.HTP.Method";
     const GLOBAL_MUTEX_TIMEOUT_MS: u32 = 5_000;
@@ -264,10 +269,14 @@ mod win {
         }
 
         fn acquire(&self) -> Result<GlobalMutexGuard<'_>> {
-            let wait = unsafe { WaitForSingleObject(self.handle, GLOBAL_MUTEX_TIMEOUT_MS) };
+            self.acquire_within(GLOBAL_MUTEX_TIMEOUT_MS)
+        }
+
+        fn acquire_within(&self, timeout_ms: u32) -> Result<GlobalMutexGuard<'_>> {
+            let wait = unsafe { WaitForSingleObject(self.handle, timeout_ms) };
             if wait == WAIT_OBJECT_0 || wait == WAIT_ABANDONED {
                 if wait == WAIT_ABANDONED {
-                    tracing::warn!("acquired abandoned global SMBus mutex");
+                    tracing::warn!("acquired abandoned global bus mutex");
                 }
                 Ok(GlobalMutexGuard {
                     handle: self.handle,
@@ -669,114 +678,418 @@ mod win {
     const MSR_IA32_PACKAGE_THERM_STATUS: u64 = 0x1B1;
 
     // Embedded signed PawnIO.Modules 0.2.12 LPC I/O binary (LGPL-2.1-or-later), used to read
-    // motherboard fan speeds from a Nuvoton Super-IO. Read-only apart from the bank select.
+    // and control motherboard fans on a Super-IO chip.
     const MOD_LPC_IO: &[u8] = include_bytes!("pawnio_modules/LpcIO.bin");
+    // Same release; reaches the second ITE controller of Gigabyte boards.
+    const MOD_ISA_BRIDGE_EC: &[u8] = include_bytes!("pawnio_modules/IsaBridgeEC.bin");
     const GLOBAL_ISA_MUTEX: &str = "Global\\Access_ISABUS.HTP.Method";
     /// Super-IO configuration ports of slot 0 and slot 1.
-    const SIO_PORTS: [u64; 2] = [0x2E, 0x4E];
-    /// Logical device of the Nuvoton hardware monitor.
+    const SIO_PORTS: [u16; 2] = [0x2E, 0x4E];
+    /// Logical devices of the hardware monitors.
     const NCT_LDN_HWM: u64 = 0x0B;
-    /// Bank select register of the Nuvoton hardware monitor.
-    const NCT_BANK_REG: u64 = 0x4E;
+    const ITE_LDN_HWM: u64 = 0x04;
+    /// Logical device through which the second firmware of an ITE chip is reached.
+    const ITE_LDN_SMFI: u64 = 0x0F;
+    /// A monitoring tool that holds the bus this long makes us skip the access; the caller tries
+    /// again a second later.
+    const FAN_OUTPUT_TIMEOUT_MS: u32 = 200;
 
-    /// Motherboard fan speeds from a Nuvoton Super-IO through PawnIO's LpcIO module.
-    pub struct SuperIoFans {
+    /// One Super-IO slot through PawnIO's LpcIO module. The module remembers the slot and the
+    /// ports it may touch per handle, so every chip has its own.
+    struct LpcSlot {
         exec: PawnIoExecutor,
-        isa_mutex: GlobalMutex,
-        chip: crate::superio::NuvotonChip,
-        /// Hardware monitor base port; its address/data registers are at +5/+6.
-        base: u64,
+        port: u16,
     }
 
-    impl SuperIoFans {
-        pub fn open() -> Result<Self> {
-            let api = PawnIoApi::load_dll()?;
-            let isa_mutex = GlobalMutex::open_named(GLOBAL_ISA_MUTEX)?;
+    impl PortIo for LpcSlot {
+        fn inb(&self, port: u16) -> Result<u8> {
+            self.read(c"ioctl_pio_inb", u64::from(port))
+                .map(|v| v as u8)
+        }
+
+        fn outb(&self, port: u16, value: u8) -> Result<()> {
+            self.exec.execute(
+                c"ioctl_pio_outb",
+                &[u64::from(port), u64::from(value)],
+                &mut [],
+            )?;
+            Ok(())
+        }
+    }
+
+    /// What a slot holds, as far as the configuration registers tell.
+    struct Found {
+        report: SlotReport,
+        ite: bool,
+        revision: u8,
+        /// ITE only: the second firmware may be running.
+        smfi: bool,
+    }
+
+    impl LpcSlot {
+        fn open(api: &Arc<PawnIoApi>, slot: usize) -> Result<Self> {
             let blob = load_module_bytes("LpcIO.bin", MOD_LPC_IO);
-            let exec = PawnIoExecutor::open_and_load(api, &blob)?;
-            let found = {
-                let _g = isa_mutex.acquire()?;
-                Self::probe(&exec)?
-            };
-            let (chip, base) =
-                found.ok_or_else(|| Error::NotFound("no supported Nuvoton Super-IO".into()))?;
+            let exec = PawnIoExecutor::open_and_load(Arc::clone(api), &blob)?;
+            exec.execute(c"ioctl_select_slot", &[slot as u64], &mut [])?;
             Ok(Self {
                 exec,
-                isa_mutex,
-                chip,
-                base,
+                port: SIO_PORTS[slot],
             })
         }
 
-        /// Enter configuration mode on each slot, read the chip ID and, for a known Nuvoton
-        /// chip, the hardware monitor base. Always leaves configuration mode again.
-        fn probe(exec: &PawnIoExecutor) -> Result<Option<(crate::superio::NuvotonChip, u64)>> {
+        fn read(&self, op: &CStr, arg: u64) -> Result<u64> {
             let mut out = [0u64; 1];
-            for (slot, port) in SIO_PORTS.into_iter().enumerate() {
-                exec.execute(c"ioctl_select_slot", &[slot as u64], &mut [])?;
-                exec.execute(c"ioctl_pio_outb", &[port, 0x87], &mut [])?;
-                exec.execute(c"ioctl_pio_outb", &[port, 0x87], &mut [])?;
-                let found = (|| -> Result<Option<_>> {
-                    exec.execute(c"ioctl_superio_inw", &[0x20], &mut out)?;
-                    let id = out[0] as u16;
-                    let Some(chip) = crate::superio::identify_nuvoton(id) else {
-                        tracing::debug!("Super-IO slot {slot}: chip id {id:#06x} not supported");
-                        return Ok(None);
-                    };
-                    // Registers the module lets us touch afterwards (the chip's BARs).
-                    exec.execute(c"ioctl_find_bars", &[], &mut [])?;
-                    exec.execute(c"ioctl_superio_outb", &[0x07, NCT_LDN_HWM], &mut [])?;
-                    exec.execute(c"ioctl_superio_inw", &[0x60], &mut out)?;
-                    let base = out[0] & 0xFFF8;
-                    if base == 0 || base == 0xFFF8 {
-                        tracing::debug!("{}: hardware monitor disabled", chip.name);
-                        return Ok(None);
-                    }
-                    Ok(Some((chip, base)))
-                })();
-                // Leave configuration mode whatever happened above.
-                let exit = exec.execute(c"ioctl_pio_outb", &[port, 0xAA], &mut []);
-                if let Some(hit) = found? {
-                    exit?;
-                    return Ok(Some(hit));
+            self.exec.execute(op, &[arg], &mut out)?;
+            Ok(out[0])
+        }
+
+        fn config_word(&self, reg: u64) -> Result<u16> {
+            self.read(c"ioctl_superio_inw", reg).map(|v| v as u16)
+        }
+
+        fn config_byte(&self, reg: u64) -> Result<u8> {
+            self.read(c"ioctl_superio_inb", reg).map(|v| v as u8)
+        }
+
+        fn set_config(&self, reg: u64, value: u64) -> Result<()> {
+            self.exec
+                .execute(c"ioctl_superio_outb", &[reg, value], &mut [])?;
+            Ok(())
+        }
+
+        fn enter(&self, keys: &[u8]) -> Result<()> {
+            keys.iter().try_for_each(|&k| self.outb(self.port, k))
+        }
+
+        /// Make the module allow the chip's ports and return the hardware monitor's base.
+        fn monitor_base(&self, ldn: u64) -> Result<Option<u16>> {
+            self.exec.execute(c"ioctl_find_bars", &[], &mut [])?;
+            self.set_config(0x07, ldn)?;
+            let base = self.config_word(0x60)? & 0xFFF8;
+            Ok((base >= 0x100 && base != 0xFFF8).then_some(base))
+        }
+
+        /// Find out what is in the slot. Always leaves configuration mode again. The caller
+        /// holds the ISA bus.
+        fn probe(&self) -> Result<Option<Found>> {
+            self.enter(&[0x87, 0x87])?;
+            let found = self.probe_nuvoton();
+            let exit = self.enter(&[0xAA]);
+            let nuvoton = found?;
+            exit?;
+            if nuvoton.as_ref().is_some_and(|f| f.report.name.is_some()) {
+                return Ok(nuvoton);
+            }
+
+            // The second chip of Gigabyte boards stays in configuration mode, and entering it
+            // again corrupts its id.
+            let second = self.port == SIO_PORTS[1];
+            let entered = second && !matches!(self.config_word(0x20)?, 0 | 0xFFFF);
+            if !entered {
+                self.enter(&[0x87, 0x01, 0x55, if second { 0xAA } else { 0x55 }])?;
+            }
+            let found = self.probe_ite();
+            if !second {
+                let _ = self.set_config(0x02, 0x02);
+            }
+            Ok(found?.or(nuvoton))
+        }
+
+        fn probe_nuvoton(&self) -> Result<Option<Found>> {
+            let id = self.config_word(0x20)?;
+            if matches!(id, 0 | 0xFFFF) {
+                return Ok(None);
+            }
+            let name = nct677x::identify(id)
+                .map(|(name, _)| name)
+                .or_else(|| nct668x::identify(id));
+            let base = match name {
+                Some(_) => self.monitor_base(NCT_LDN_HWM)?,
+                None => None,
+            };
+            if base.is_some() && nct677x::has_io_space_lock(id) {
+                let options = self.config_byte(0x28)?;
+                if options & 0x10 != 0 {
+                    self.set_config(0x28, u64::from(options & !0x10))?;
                 }
             }
-            Ok(None)
+            Ok(Some(Found {
+                report: SlotReport {
+                    port: self.port,
+                    id,
+                    name: name.map(str::to_owned),
+                    base,
+                },
+                ite: false,
+                revision: 0,
+                smfi: false,
+            }))
         }
 
-        pub fn chip_name(&self) -> &'static str {
-            self.chip.name
-        }
-
-        /// RPM of each fan input, by input index; `None` where the chip gave no reading.
-        pub fn read_rpms(&self) -> Result<Vec<Option<u32>>> {
-            let _g = self.isa_mutex.acquire()?;
-            let (addr, data) = (self.base + 5, self.base + 6);
-            let mut out = [0u64; 1];
-            let outb =
-                |port: u64, v: u64| self.exec.execute(c"ioctl_pio_outb", &[port, v], &mut []);
-            outb(addr, NCT_BANK_REG)?;
-            self.exec.execute(c"ioctl_pio_inb", &[data], &mut out)?;
-            let old_bank = out[0];
-            let read = |reg: u16, out: &mut [u64; 1]| -> Result<u8> {
-                outb(addr, NCT_BANK_REG)?;
-                outb(data, u64::from(reg >> 8))?;
-                outb(addr, u64::from(reg & 0xFF))?;
-                self.exec.execute(c"ioctl_pio_inb", &[data], out)?;
-                Ok(out[0] as u8)
+        fn probe_ite(&self) -> Result<Option<Found>> {
+            let id = self.config_word(0x20)?;
+            let Some(name) = it87::identify(id) else {
+                return Ok(None);
             };
-            let result = crate::superio::NCT_FAN_RPM_REGS[..self.chip.fans]
-                .iter()
-                .map(|&reg| {
-                    let hi = read(reg, &mut out)?;
-                    let lo = read(reg + 1, &mut out)?;
-                    Ok(crate::superio::decode_rpm(hi, lo))
-                })
-                .collect::<Result<Vec<_>>>();
-            // Put the bank back for whoever reads the chip next (BIOS SMM, other monitors).
-            outb(addr, NCT_BANK_REG)?;
-            outb(data, old_bank)?;
-            result
+            let revision = self.config_byte(0x22)? & 0x0F;
+            let base = self.monitor_base(ITE_LDN_HWM)?;
+            let mut smfi = false;
+            if self.port == SIO_PORTS[1] && it87::may_have_ec_firmware(id) {
+                self.set_config(0x07, ITE_LDN_SMFI)?;
+                smfi = self.config_byte(0x30)? != 0;
+            }
+            Ok(Some(Found {
+                report: SlotReport {
+                    port: self.port,
+                    id,
+                    name: Some(name.to_owned()),
+                    base,
+                },
+                ite: true,
+                revision,
+                smfi,
+            }))
+        }
+
+        /// The register level of a supported chip; `None` for any other.
+        fn chip(
+            &self,
+            api: &Arc<PawnIoApi>,
+            found: &Found,
+            board: &BoardInfo,
+        ) -> Result<Option<Box<dyn FanChip>>> {
+            let SlotReport { id, base, .. } = found.report;
+            let Some(base) = base else {
+                return Ok(None);
+            };
+            if !found.ite {
+                if let Some(chip) = nct677x::Nct677x::new(id, base) {
+                    return Ok(Some(Box::new(chip)));
+                }
+                return Ok(nct668x::Nct668x::new(id, base, board)
+                    .map(|chip| Box::new(chip) as Box<dyn FanChip>));
+            }
+            let gigabyte = board.vendor.to_ascii_lowercase().contains("gigabyte");
+            let ec = if gigabyte && found.smfi {
+                GigabyteEc::open(api)
+            } else {
+                None
+            };
+            let chip = it87::It87::new(self, id, found.revision, base, gigabyte, ec)?;
+            Ok(Some(Box::new(chip)))
+        }
+    }
+
+    /// Enable byte of the fan firmware on the second ITE chip of Gigabyte boards, through
+    /// PawnIO's IsaBridgeEC module. The caller holds the ISA bus.
+    struct GigabyteEc {
+        exec: PawnIoExecutor,
+    }
+
+    /// The firmware is there but we cannot reach it, so the outputs must not be taken over.
+    struct UnreachableEc(String);
+
+    impl EcSwitch for UnreachableEc {
+        fn read(&self) -> Result<u8> {
+            Err(Error::Transport(self.0.clone()))
+        }
+        fn write(&self, _value: u8) -> Result<()> {
+            Err(Error::Transport(self.0.clone()))
+        }
+    }
+
+    impl GigabyteEc {
+        const SLOT: u64 = 1;
+        const ENABLE: u64 = 0x947;
+        /// States of the ISA bridge: as found, and decoding the second chip's memory.
+        const BRIDGE_ORIGINAL: u64 = u64::MAX;
+        const BRIDGE_SLOT_1: u64 = 2;
+        /// The firmware needs a moment to stop or start.
+        const SETTLE: Duration = Duration::from_millis(500);
+
+        fn open(api: &Arc<PawnIoApi>) -> Option<Box<dyn EcSwitch>> {
+            let result: Result<Option<Self>> = (|| {
+                let blob = load_module_bytes("IsaBridgeEC.bin", MOD_ISA_BRIDGE_EC);
+                let exec = PawnIoExecutor::open_and_load(Arc::clone(api), &blob)?;
+                let mut windows = [0u64; 6];
+                exec.execute(c"ioctl_find_superio_mmio", &[], &mut windows)?;
+                if windows[3] == 0 {
+                    return Ok(None);
+                }
+                let ec = Self { exec };
+                // 0xFF: nothing answers there.
+                Ok((ec.read()? != 0xFF).then_some(ec))
+            })();
+            match result {
+                Ok(ec) => ec.map(|ec| Box::new(ec) as Box<dyn EcSwitch>),
+                Err(e) => {
+                    tracing::warn!("cannot reach the board's second fan firmware: {e}");
+                    Some(Box::new(UnreachableEc(format!(
+                        "cannot reach the board's second fan firmware: {e}"
+                    ))))
+                }
+            }
+        }
+
+        /// Map the chip's memory and make the bridge decode it, only for as long as needed.
+        fn access(&self, write: Option<u8>) -> Result<u8> {
+            self.exec.execute(c"ioctl_map_superio_mmio", &[], &mut [])?;
+            let result: Result<u8> = (|| {
+                self.exec.execute(
+                    c"ioctl_iomem_mmio_set_state",
+                    &[Self::BRIDGE_SLOT_1],
+                    &mut [],
+                )?;
+                let mut out = [0u64; 1];
+                let (kind, value) = write.map_or((0, 0), |v| (1, u64::from(v)));
+                self.exec.execute(
+                    c"ioctl_access_superio_mmio",
+                    &[Self::SLOT, Self::ENABLE, 1, kind, value],
+                    &mut out,
+                )?;
+                Ok(out[0] as u8)
+            })();
+            let bridge = self.exec.execute(
+                c"ioctl_iomem_mmio_set_state",
+                &[Self::BRIDGE_ORIGINAL],
+                &mut [],
+            );
+            let unmap = self.exec.execute(c"ioctl_unmap_superio_mmio", &[], &mut []);
+            let value = result?;
+            bridge?;
+            unmap?;
+            Ok(value)
+        }
+    }
+
+    impl EcSwitch for GigabyteEc {
+        fn read(&self) -> Result<u8> {
+            self.access(None)
+        }
+
+        fn write(&self, value: u8) -> Result<()> {
+            self.access(Some(value))?;
+            std::thread::sleep(Self::SETTLE);
+            Ok(())
+        }
+    }
+
+    /// Motherboard fans on one Super-IO chip.
+    struct SuperIoFans {
+        slot: LpcSlot,
+        isa_mutex: GlobalMutex,
+        chip: Box<dyn FanChip>,
+    }
+
+    /// The fans of all supported Super-IO chips.
+    pub fn open_fans(board: &BoardInfo) -> Result<Box<dyn FanController>> {
+        let api = PawnIoApi::load_dll()?;
+        let mut parts: Vec<Box<dyn FanController>> = Vec::new();
+        let mut last_error = None;
+        for i in 0..SIO_PORTS.len() {
+            let isa_mutex = GlobalMutex::open_named(GLOBAL_ISA_MUTEX)?;
+            let slot = LpcSlot::open(&api, i)?;
+            let chip = {
+                let _g = isa_mutex.acquire()?;
+                match slot.probe()? {
+                    Some(found) => {
+                        tracing::debug!("Super-IO slot {i}: {:x?}", found.report);
+                        slot.chip(&api, &found, board)
+                    }
+                    None => Ok(None),
+                }
+            };
+            match chip {
+                Ok(Some(chip)) => parts.push(Box::new(SuperIoFans {
+                    slot,
+                    isa_mutex,
+                    chip,
+                })),
+                Ok(None) => {}
+                Err(e) => {
+                    tracing::warn!("Super-IO slot {i}: {e}");
+                    last_error = Some(e);
+                }
+            }
+        }
+        match (parts.len(), last_error) {
+            (0, Some(e)) => Err(e),
+            (0, None) => Err(Error::NotFound("no supported Super-IO chip".into())),
+            (1, _) => Ok(parts.remove(0)),
+            _ => Ok(Box::new(CombinedFans::new(parts))),
+        }
+    }
+
+    /// What is in the Super-IO slots, supported or not.
+    pub fn slots() -> Result<Vec<SlotReport>> {
+        let api = PawnIoApi::load_dll()?;
+        let isa_mutex = GlobalMutex::open_named(GLOBAL_ISA_MUTEX)?;
+        let mut out = Vec::new();
+        for i in 0..SIO_PORTS.len() {
+            let slot = LpcSlot::open(&api, i)?;
+            let _g = isa_mutex.acquire()?;
+            out.extend(slot.probe()?.map(|found| found.report));
+        }
+        Ok(out)
+    }
+
+    impl FanController for SuperIoFans {
+        fn chip_name(&self) -> &str {
+            self.chip.name()
+        }
+
+        fn channels(&self) -> usize {
+            self.chip.channels()
+        }
+
+        fn controllable(&self, channel: usize) -> bool {
+            self.chip.controllable(channel)
+        }
+
+        fn label(&self, channel: usize) -> Option<&'static str> {
+            self.chip.label(channel)
+        }
+
+        fn is_pump(&self, channel: usize) -> bool {
+            self.chip.is_pump(channel)
+        }
+
+        fn read_rpms(&self) -> Result<Vec<Option<u32>>> {
+            let _g = self.isa_mutex.acquire()?;
+            self.chip.read_rpms(&self.slot)
+        }
+
+        fn read_duties(&self) -> Result<Vec<Option<u8>>> {
+            let _g = self.isa_mutex.acquire()?;
+            self.chip.read_duties(&self.slot)
+        }
+
+        fn read_output(&self, channel: usize) -> Result<FanOutput> {
+            let _g = self.isa_mutex.acquire_within(FAN_OUTPUT_TIMEOUT_MS)?;
+            self.chip.read_output(&self.slot, channel)
+        }
+
+        fn save(&self, channel: usize) -> Result<Vec<u8>> {
+            let _g = self.isa_mutex.acquire_within(FAN_OUTPUT_TIMEOUT_MS)?;
+            self.chip.save(&self.slot, channel)
+        }
+
+        fn set_duty(&mut self, channel: usize, duty: u8) -> Result<()> {
+            let _g = self.isa_mutex.acquire_within(FAN_OUTPUT_TIMEOUT_MS)?;
+            self.chip.set_duty(&self.slot, channel, duty)
+        }
+
+        fn restore(&mut self, channel: usize, saved: &[u8]) -> Result<()> {
+            let _g = self.isa_mutex.acquire_within(FAN_OUTPUT_TIMEOUT_MS)?;
+            self.chip.restore(&self.slot, channel, saved)
+        }
+
+        fn has_ec_firmware(&self) -> bool {
+            self.chip.has_ec_firmware()
+        }
+
+        fn allow_ec_pause(&mut self, allow: bool) {
+            self.chip.allow_ec_pause(allow);
         }
     }
 
@@ -973,28 +1286,14 @@ impl PawnioCpuTemp {
     }
 }
 
-/// Motherboard fan speeds from a Nuvoton Super-IO through PawnIO (read-only; needs PawnIO
-/// installed and Administrator).
-pub struct PawnioMoboFans {
-    inner: win::SuperIoFans,
+/// The motherboard's fans (needs PawnIO installed and Administrator).
+pub fn open_fan_controller() -> Result<Box<dyn crate::superio::FanController>> {
+    win::open_fans(&crate::read_board_info())
 }
 
-impl PawnioMoboFans {
-    pub fn open() -> Result<Self> {
-        Ok(Self {
-            inner: win::SuperIoFans::open()?,
-        })
-    }
-
-    /// Name of the Super-IO chip, e.g. `NCT6798D`.
-    pub fn chip_name(&self) -> &'static str {
-        self.inner.chip_name()
-    }
-
-    /// RPM of each fan input by index (fan 1 is index 0); `None` where there is no reading.
-    pub fn read_rpms(&self) -> Result<Vec<Option<u32>>> {
-        self.inner.read_rpms()
-    }
+/// What is in the Super-IO slots, whether we support it or not.
+pub fn super_io_slots() -> Result<Vec<crate::superio::SlotReport>> {
+    win::slots()
 }
 
 /// SMBus backend backed by PawnIO (`PawnIOLib.dll` + signed SMBus bytecode modules).

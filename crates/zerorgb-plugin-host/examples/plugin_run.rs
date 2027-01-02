@@ -1305,6 +1305,7 @@ fn run() -> Result<()> {
     for s in &info.settings {
         let kind = match &s.kind {
             SettingKind::Bool => "bool".to_owned(),
+            SettingKind::Text { max_len } => format!("text ..={max_len}"),
             SettingKind::Int { min, max } => format!("int {min}..={max}"),
             SettingKind::Choice { options } => {
                 format!(

@@ -105,8 +105,8 @@ pub(crate) struct Desired {
     pub flip: ZoneFlip,
 }
 
-/// Worker-reported fan channel values: (percent sent, rpm, reason).
-pub(crate) type FanTelemetry = (Option<u8>, Option<u32>, Option<String>);
+/// Worker-reported fan channel values: (percent sent, rpm, reason, calibrating).
+pub(crate) type FanTelemetry = (Option<u8>, Option<u32>, Option<String>, bool);
 
 /// Live, worker-reported part of a device snapshot.
 #[derive(Debug, Clone)]
@@ -320,7 +320,8 @@ impl StateStore {
             .iter()
             .map(|c| {
                 let (policy, overridden) = self.effective_fan(&info.id, &c.id);
-                let (percent, rpm, reason) = telemetry.fans.get(&c.id).cloned().unwrap_or_default();
+                let (percent, rpm, reason, calibrating) =
+                    telemetry.fans.get(&c.id).cloned().unwrap_or_default();
                 (
                     c.id.clone(),
                     FanState {
@@ -329,6 +330,7 @@ impl StateStore {
                         percent,
                         rpm,
                         reason,
+                        calibrating,
                     },
                 )
             })
