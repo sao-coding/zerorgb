@@ -1,6 +1,16 @@
 # Changelog
 
 All notable changes to `zerorgb` will be documented in this file.
+## 0.5.0 (2027-01-02)
+
+### Features
+
+- [#56](https://github.com/sao-coding/zerorgb/pull/56) [`b98f1d1`](https://github.com/sao-coding/zerorgb/commit/b98f1d1) Thanks [@sao-coding](https://github.com/sao-coding)! - Add the bundled `lianli-uni-hub` plugin for the wired Lian Li UNI HUB of SL120 / SL140 and SL V2 fans (USB `0CF2:A100`, `A103`, `A105`): lighting and hardware effects. Fan speed is not controlled. Not tested on real hardware yet.
+
+- [#60](https://github.com/sao-coding/zerorgb/pull/60) [`5268948`](https://github.com/sao-coding/zerorgb/commit/5268948) Thanks [@sao-coding](https://github.com/sao-coding)! - Experimental motherboard fan control, on Windows through PawnIO (as Administrator) and on Linux through hwmon. Off by default: turn it on in the settings of the "Motherboard fans" device, then give a header a fixed speed or a curve. The BIOS gets the fans back on exit, before sleep, and on the next start after a crash. Tested on an ASUS TUF GAMING B560-PLUS WIFI (NCT6798D); other Nuvoton chips, MSI (NCT6687D) and Gigabyte (ITE) boards are supported but not verified yet.
+
+- [#59](https://github.com/sao-coding/zerorgb/pull/59) [`f2091e4`](https://github.com/sao-coding/zerorgb/commit/f2091e4) Thanks [@sao-coding](https://github.com/sao-coding)! - The `msi-mysticlight` plugin now supports MSI boards with a second JRGB header (JRGB2), such as the MAG B650 TOMAHAWK WIFI (MS-7D75, #58), MAG B650M MORTAR WIFI, PRO B650M-A / B650-P WIFI, MAG B760 TOMAHAWK WIFI DDR5, MAG X670E TOMAHAWK WIFI, X670E / B650 / B650M GAMING PLUS WIFI, PRO B650M-P and B650M GAMING WIFI. Not tested on real hardware yet.
+
 ## 0.4.0 (2026-12-27)
 
 ### Features
