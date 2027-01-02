@@ -19,8 +19,8 @@ use zerorgb_core::device::{DeviceId, DeviceInfo, ZoneKind, HARDWARE_EFFECT_PREFI
 use zerorgb_core::display::DisplayMode;
 use zerorgb_core::lighting::LightingMode;
 use zerorgb_core::lighting::ZoneFlip;
-use zerorgb_core::sensor::{SensorReading, SensorSnapshot, SensorUnit};
-use zerorgb_core::{DeviceDriver, Error, LightingFrame, Result, Rgb};
+use zerorgb_core::sensor::{keys, SensorReading, SensorSnapshot, SensorUnit};
+use zerorgb_core::{DeviceDriver, Error, FanCalibration, LightingFrame, Result, Rgb};
 use zerorgb_engine::effects::{create_renderer, create_renderer_with, Effect, RenderContext};
 use zerorgb_engine::fan::FanEvaluator;
 use zerorgb_engine::signals::{SignalHub, Subscription};
@@ -28,6 +28,11 @@ use zerorgb_engine::signals::{SignalHub, Subscription};
 const FAN_TICK: Duration = Duration::from_secs(1);
 /// Re-send an unchanged duty at least this often (some controllers revert on silence).
 const FAN_RESEND: Duration = Duration::from_secs(5);
+/// Tell the user about a channel that failed this many times in a row (a single failure is
+/// usually a busy bus).
+const FAN_ALERT_AFTER: u32 = 3;
+/// A fan measurement slows fans down; above this CPU temperature (°C) it stops at once.
+const CALIBRATION_MAX_CPU: f32 = 85.0;
 const MAX_FPS: u32 = 60;
 const MAX_RENDER_BACKOFF: Duration = Duration::from_secs(30);
 
@@ -44,6 +49,10 @@ pub(crate) enum WorkerCmd {
     /// Read the colours a zone currently shows (`DeviceDriver::read_direct`) and answer on the
     /// channel. Runs between renders, on the worker thread that owns the driver.
     ReadDirect(ReadDirectReq),
+    /// Start measuring the fans, or stop it.
+    CalibrateFans {
+        stop: bool,
+    },
     Stop,
 }
 
@@ -53,6 +62,8 @@ pub(crate) enum WorkerNote {
     StatusChanged(DeviceId),
     /// The worker exited because the device is gone.
     Gone(DeviceId, u64),
+    /// The fans were measured; the driver is recreated to use the results.
+    Calibrated(DeviceId),
 }
 
 /// Shared list of plugin-effect providers; read when a zone creates its renderer.
@@ -143,7 +154,10 @@ struct FanChan {
     last_sent: Option<u8>,
     last_sent_at: Option<Instant>,
     in_fallback: bool,
-    failing: bool,
+    /// Failed driver calls in a row.
+    failures: u32,
+    /// We set a duty that the driver has not released yet.
+    controlled: bool,
     rpm: Option<u32>,
     reason: Option<String>,
 }
@@ -413,11 +427,13 @@ fn process_commands(
 ) -> Result<bool> {
     let mut desired: Option<Desired> = None;
     let mut reads = Vec::new();
+    let mut calibrate = None;
     let mut push = |cmd: WorkerCmd| -> bool {
         match cmd {
             WorkerCmd::Apply(d) => desired = Some(d),
             WorkerCmd::DisplayReady => {}
             WorkerCmd::ReadDirect(req) => reads.push(req),
+            WorkerCmd::CalibrateFans { stop } => calibrate = Some(stop),
             WorkerCmd::Stop => return false,
         }
         true
@@ -433,6 +449,15 @@ fn process_commands(
 
     for req in reads {
         handle_read_direct(ctx, req);
+    }
+
+    if let Some(stop) = calibrate {
+        if stop {
+            ctx.driver.stop_fan_calibration("stopped by the user");
+        } else if let Err(e) = guarded(|| ctx.driver.start_fan_calibration()) {
+            calibration_alert(ctx, Some(&e.to_string()));
+        }
+        *next_fan = (*next_fan).min(Instant::now());
     }
 
     if let Some(d) = desired {
@@ -1101,6 +1126,49 @@ fn render(
     Ok(())
 }
 
+fn calibration_alert(ctx: &WorkerCtx, error: Option<&str>) {
+    let device = ctx.info.name.as_str();
+    let event = match error {
+        None => Event::alert_with_key(
+            AlertLevel::Info,
+            "alerts.fan.calibrated",
+            format!("{device}: the fans have been measured"),
+        ),
+        Some(e) => Event::alert_with_key(
+            AlertLevel::Warning,
+            "alerts.fan.calibrationAborted",
+            format!("{device}: measuring the fans stopped: {e}"),
+        )
+        .with_param("error", e),
+    };
+    let _ = ctx.events.send(event.with_param("device", device));
+}
+
+/// Channel being measured, if any. Stops the measurement when the CPU gets hot, and reports its
+/// end.
+fn watch_calibration(ctx: &mut WorkerCtx, snapshot: &SensorSnapshot) -> Option<String> {
+    let error = match ctx.driver.fan_calibration()? {
+        FanCalibration::Running { channel, .. } => {
+            let hot = snapshot
+                .readings
+                .get(keys::CPU_TEMP)
+                .map(|r| r.value)
+                .filter(|t| *t >= CALIBRATION_MAX_CPU);
+            if let Some(t) = hot {
+                ctx.driver
+                    .stop_fan_calibration(&format!("the CPU reached {t:.0} °C"));
+            }
+            return channel;
+        }
+        FanCalibration::Finished => None,
+        FanCalibration::Aborted(reason) => Some(reason),
+    };
+    calibration_alert(ctx, error.as_deref());
+    let note = WorkerNote::Calibrated(ctx.info.id.clone());
+    let _ = ctx.notes.send(crate::ManagerMsg::Worker(note));
+    None
+}
+
 fn fan_tick(ctx: &mut WorkerCtx, fans: &mut HashMap<String, FanChan>, now: Instant) -> Result<()> {
     if ctx.info.fans.is_empty() {
         return Ok(());
@@ -1141,7 +1209,8 @@ fn fan_tick(ctx: &mut WorkerCtx, fans: &mut HashMap<String, FanChan>, now: Insta
             last_sent: None,
             last_sent_at: None,
             in_fallback: false,
-            failing: false,
+            failures: 0,
+            controlled: false,
             rpm: None,
             reason: None,
         });
@@ -1197,23 +1266,41 @@ fn fan_tick(ctx: &mut WorkerCtx, fans: &mut HashMap<String, FanChan>, now: Insta
                 .last_sent_at
                 .is_none_or(|t| now.saturating_duration_since(t) >= FAN_RESEND);
             if st.last_sent != Some(p) || stale {
+                st.controlled = true;
                 match guarded(|| ctx.driver.set_fan_percent(&ch.id, p)) {
                     Ok(()) => {
                         st.last_sent = Some(p);
                         st.last_sent_at = Some(now);
-                        st.failing = false;
+                        st.failures = 0;
                     }
                     Err(Error::Disconnected) => return Err(Error::Disconnected),
                     Err(e) => {
                         // Log only the first failure of a streak.
-                        if !st.failing {
+                        st.failures += 1;
+                        if st.failures == 1 {
                             tracing::warn!(
                                 "{}: set_fan_percent({}, {p}) failed: {e}",
                                 ctx.info.id,
                                 ch.id
                             );
-                            st.failing = true;
                         }
+                        let err_s = e.to_string();
+                        if st.failures == FAN_ALERT_AFTER {
+                            let device = ctx.info.id.to_string();
+                            let _ = ctx.events.send(
+                                Event::alert_with_key(
+                                    AlertLevel::Warning,
+                                    "alerts.fan.setFailed",
+                                    format!("{device} fan {}: {err_s}", ch.id),
+                                )
+                                .with_params([
+                                    ("device", device.as_str()),
+                                    ("channel", ch.id.as_str()),
+                                    ("error", err_s.as_str()),
+                                ]),
+                            );
+                        }
+                        st.reason = Some(err_s);
                         st.last_sent = None;
                         st.last_sent_at = Some(now);
                     }
@@ -1222,6 +1309,19 @@ fn fan_tick(ctx: &mut WorkerCtx, fans: &mut HashMap<String, FanChan>, now: Insta
         } else {
             st.last_sent = None;
             st.last_sent_at = None;
+            if st.controlled {
+                match guarded(|| ctx.driver.release_fan(&ch.id)) {
+                    Ok(()) => {
+                        st.controlled = false;
+                        st.failures = 0;
+                    }
+                    Err(Error::Disconnected) => return Err(Error::Disconnected),
+                    // Tried again on the next tick.
+                    Err(e) => {
+                        tracing::warn!("{}: release_fan({}) failed: {e}", ctx.info.id, ch.id);
+                    }
+                }
+            }
         }
         report.insert(ch.id.clone(), (policy, overridden));
     }
@@ -1236,13 +1336,18 @@ fn fan_tick(ctx: &mut WorkerCtx, fans: &mut HashMap<String, FanChan>, now: Insta
         Err(e) => tracing::debug!("{}: read_fan_rpm failed: {e}", ctx.info.id),
     }
 
+    let calibrating = watch_calibration(ctx, &snapshot);
+
     let mut channels_out = HashMap::new();
     {
         let mut tel = ctx.telemetry.lock();
         for (cid, (policy, overridden)) in report {
             let st = &fans[&cid];
-            tel.fans
-                .insert(cid.clone(), (st.last_sent, st.rpm, st.reason.clone()));
+            let calibrating = calibrating.as_deref() == Some(cid.as_str());
+            tel.fans.insert(
+                cid.clone(),
+                (st.last_sent, st.rpm, st.reason.clone(), calibrating),
+            );
             channels_out.insert(
                 cid,
                 FanState {
@@ -1251,6 +1356,7 @@ fn fan_tick(ctx: &mut WorkerCtx, fans: &mut HashMap<String, FanChan>, now: Insta
                     percent: st.last_sent,
                     rpm: st.rpm,
                     reason: st.reason.clone(),
+                    calibrating,
                 },
             );
         }

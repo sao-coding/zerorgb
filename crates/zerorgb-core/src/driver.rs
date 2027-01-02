@@ -23,6 +23,20 @@ pub struct LoopAnimation {
 /// Shared per-LED colour cache: `zone_id -> colours`.
 pub type DirectCache = std::sync::Arc<std::sync::RwLock<HashMap<String, Vec<Rgb>>>>;
 
+/// State of [`DeviceDriver::start_fan_calibration`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FanCalibration {
+    Running {
+        /// Channel being measured.
+        channel: Option<String>,
+        done: usize,
+        total: usize,
+    },
+    Finished,
+    /// Ended early, with the reason.
+    Aborted(String),
+}
+
 /// A live, initialized device. Methods are called from a single runtime worker thread per
 /// device, so implementations may block briefly (USB IO) but must not block for long.
 pub trait DeviceDriver: Send {
@@ -65,9 +79,29 @@ pub trait DeviceDriver: Send {
         Err(crate::Error::Unsupported("fan control".into()))
     }
 
+    /// Stop controlling a channel: its policy went back to the hardware after we had set a duty.
+    /// Default: nothing, the channel keeps its last duty until the device decides otherwise.
+    fn release_fan(&mut self, _channel: &str) -> Result<()> {
+        Ok(())
+    }
+
     /// Read RPM for channels that report it: channel id -> rpm.
     fn read_fan_rpm(&mut self) -> Result<HashMap<String, u32>> {
         Ok(HashMap::new())
+    }
+
+    /// Start measuring the fan channels: which tachometer is theirs and how slow they can turn.
+    /// The driver advances it from [`Self::read_fan_rpm`] and ignores the policies meanwhile.
+    fn start_fan_calibration(&mut self) -> Result<()> {
+        Err(crate::Error::Unsupported("fan calibration".into()))
+    }
+
+    /// Stop a running measurement and hand the channels back to their policies.
+    fn stop_fan_calibration(&mut self, _reason: &str) {}
+
+    /// The running measurement. When it ends, that is reported once.
+    fn fan_calibration(&mut self) -> Option<FanCalibration> {
+        None
     }
 
     /// Read device sensors: sensor id -> value (unit per `SensorInfo`).

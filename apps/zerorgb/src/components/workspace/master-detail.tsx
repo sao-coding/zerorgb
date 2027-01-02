@@ -247,7 +247,9 @@ export function MasterDetail({
           </Button>
         </div>
 
-        {listHeaderExtra && <div className="shrink-0 px-3 pb-3">{listHeaderExtra}</div>}
+        {listHeaderExtra && (
+          <div className="flex shrink-0 flex-col gap-2 px-3 pb-3 empty:hidden">{listHeaderExtra}</div>
+        )}
 
         {!loaded ? (
           <div className="flex gap-2 overflow-x-auto px-3 pb-3 min-[900px]:flex-col min-[900px]:overflow-x-hidden min-[900px]:overflow-y-auto">

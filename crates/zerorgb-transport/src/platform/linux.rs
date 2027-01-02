@@ -8,9 +8,10 @@ use crate::i2c_dev::{I2cDevGpuBackend, I2cDevSmbusBackend};
 use crate::smbus::{parse_smbios_type17, SmbiosDimmInfo, SmbusBackend};
 use crate::sysfs;
 
-pub use crate::hwmon::{HwmonCpuTemp as CpuTempReader, HwmonMoboFans as MoboFansReader};
+pub use crate::hwmon::{open_fan_controller, super_io_slots, HwmonCpuTemp as CpuTempReader};
+use crate::superio::BoardInfo;
 
-/// Where [`CpuTempReader`] and [`MoboFansReader`] get their values from.
+/// Where [`CpuTempReader`] and [`open_fan_controller`] get their values from.
 pub const SENSOR_DRIVER: &str = "hwmon";
 
 const SYS: &str = "/sys";
@@ -95,6 +96,18 @@ pub fn read_smbios_dimms() -> Vec<SmbiosDimmInfo> {
         tracing::debug!("no memory module info: SMBIOS needs root and udev has no copy of it");
     }
     dimms
+}
+
+/// Make and model of the motherboard; world-readable in sysfs.
+pub fn read_board_info() -> BoardInfo {
+    let read = |name: &str| {
+        sysfs::read_attr(&Path::new("/sys/class/dmi/id").join(name)).unwrap_or_default()
+    };
+    BoardInfo {
+        vendor: read("board_vendor"),
+        product: read("board_name"),
+        bios_version: read("bios_version"),
+    }
 }
 
 /// Parse the `MEMORY_DEVICE_<n>_*` properties of a udev database entry.

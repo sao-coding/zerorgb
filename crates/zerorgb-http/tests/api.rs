@@ -73,6 +73,7 @@ impl ControlPlane for Mock {
             Query::Effects => Ok(Response::Effects(vec![])),
             Query::Sensors => Ok(Response::Sensors(vec![])),
             Query::SensorStatus => Ok(Response::SensorStatus(vec![])),
+            Query::MotherboardFans => Ok(Response::MotherboardFans(Default::default())),
             _ => Err(ApiError::new(ErrorCode::Unsupported, "x")),
         }
     }

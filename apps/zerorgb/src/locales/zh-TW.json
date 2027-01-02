@@ -729,14 +729,46 @@
     "sensor": "溫度來源",
     "fallbackPercent": "感測器失效備援轉速",
     "hysteresisC": "遲滯溫度",
-    "noCommonSensors": "所選風扇沒有共同的溫度來源",
+    "noCommonSensors": "目前沒有可用於曲線的溫度來源。",
     "history": "近期轉速變化",
     "curveEditor": {
       "aria": "風扇曲線：橫軸溫度、縱軸轉速百分比",
       "point": "曲線點 {{n}}",
       "pointValue": "{{temp}}℃，{{percent}}%",
       "hint": "拖曳節點調整；在空白處按兩下新增節點，在節點上按兩下（或按 Delete）移除。"
-    }
+    },
+    "sensorsDevice": "裝置",
+    "sensorsSystem": "系統"
+  },
+  "motherboard": {
+    "title": "主機板風扇",
+    "verified": "已驗證",
+    "unverified": "未驗證",
+    "unverifiedHint": "還沒有人在這張主機板上確認過風扇控制。請先校正風扇、複製診斷報告，再到 GitHub",
+    "openIssue": "回報結果。",
+    "calibrateHint": "找出每個接頭對應的風扇，以及各風扇最低能轉多慢。每個風扇會加速再減速，約需半分鐘。",
+    "calibrating": "正在校正 {{name}}…",
+    "calibrate": "校正風扇",
+    "stop": "停止",
+    "copyReport": "複製診斷報告",
+    "reportCopied": "已複製診斷報告",
+    "enableTitle": "要讓 ZeroRGB 控制主機板風扇嗎？",
+    "enableText": "ZeroRGB 執行期間，你設定了轉速或曲線的接頭不再依照 BIOS 運作，設定不當可能導致電腦過熱。請勿調整接水泵的接頭。ZeroRGB 結束後會交還給 BIOS 控制。",
+    "enable": "開啟控制",
+    "offHint": "主機板風扇目前由 BIOS 控制。",
+    "needsAdmin": "主機板風扇需要系統管理員權限，請到設定頁開啟。",
+    "needsPawnio": "主機板風扇需要 PawnIO 驅動程式，請到設定頁安裝。",
+    "setting": {
+      "control": {
+        "label": "控制主機板風扇（實驗性）",
+        "description": "關閉時由 BIOS 控制風扇。開啟後，設定了轉速或曲線的接頭會在 ZeroRGB 執行期間依設定運轉，其餘仍由 BIOS 控制。請勿調整接水泵的接頭。"
+      },
+      "pause_ec": {
+        "label": "暫停主機板內建的風扇韌體",
+        "description": "這張主機板的部分接頭由第二顆晶片（Smart Fan）控制，必須先暫停它才能調整。暫停期間，由它負責但你沒有設定的接頭會全速運轉。"
+      }
+    },
+    "headerName": "接頭 {{n}} 的名稱"
   },
   "displays": {
     "empty": "目前沒有螢幕",
@@ -1163,7 +1195,10 @@
     },
     "fan": {
       "fallback": "{{device}} 風扇 {{channel}}：感測器無法讀取，已切換至備援轉速。",
-      "recovered": "{{device}} 風扇 {{channel}}：感測器已恢復正常。"
+      "recovered": "{{device}} 風扇 {{channel}}：感測器已恢復正常。",
+      "setFailed": "{{device}} 風扇 {{channel}}：無法設定轉速（{{error}}）。",
+      "calibrated": "{{device}}：風扇校正完成。",
+      "calibrationAborted": "{{device}}：風扇校正已中止（{{error}}）。"
     },
     "mqtt": {
       "brokerPortInUse": "連接埠 {{port}} 已被其他程式（例如 Mosquitto 等 MQTT Broker）佔用。請更換連接埠或停止該程式。",

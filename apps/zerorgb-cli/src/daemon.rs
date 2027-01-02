@@ -440,6 +440,7 @@ mod tests {
             enable_gpu_i2c: false,
             enable_serial: false,
             enable_smbus_ram: false,
+            enable_mobo_fans: false,
             enable_virtual_demo: true,
         };
         let pipe = platform::test_pipe_name("smoke");
@@ -621,6 +622,7 @@ mod tests {
             enable_gpu_i2c: false,
             enable_serial: false,
             enable_smbus_ram: false,
+            enable_mobo_fans: false,
             enable_virtual_demo: true,
         };
         let pipe = platform::test_pipe_name("rpc-e2e");
@@ -824,6 +826,7 @@ mod tests {
             enable_gpu_i2c: false,
             enable_serial: false,
             enable_smbus_ram: false,
+            enable_mobo_fans: false,
             enable_virtual_demo: true,
         };
 

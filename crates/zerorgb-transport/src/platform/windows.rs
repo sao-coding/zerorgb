@@ -3,13 +3,14 @@ use std::sync::Arc;
 use zerorgb_core::transport::I2cBackend;
 use zerorgb_core::{Error, Result};
 
-use crate::smbus::{parse_smbios_type17, SmbiosDimmInfo, SmbusBackend};
+use crate::smbus::{parse_smbios_board, parse_smbios_type17, SmbiosDimmInfo, SmbusBackend};
+use crate::superio::BoardInfo;
 use crate::NvapiI2cBackend;
 
 use crate::pawnio::PawnioSmbusBackend;
-pub use crate::pawnio::{PawnioCpuTemp as CpuTempReader, PawnioMoboFans as MoboFansReader};
+pub use crate::pawnio::{open_fan_controller, super_io_slots, PawnioCpuTemp as CpuTempReader};
 
-/// Where [`CpuTempReader`] and [`MoboFansReader`] get their values from.
+/// Where [`CpuTempReader`] and [`open_fan_controller`] get their values from.
 pub const SENSOR_DRIVER: &str = "PawnIO";
 
 pub fn default_gpu_i2c_backend() -> Arc<dyn I2cBackend> {
@@ -87,6 +88,16 @@ pub(crate) fn usb_driver(dev: &nusb::DeviceInfo) -> Option<String> {
 
 /// Read populated DIMM slots from the OS SMBIOS table without issuing any SMBus traffic.
 pub fn read_smbios_dimms() -> Vec<SmbiosDimmInfo> {
+    parse_smbios_type17(&read_smbios_table())
+}
+
+/// Make and model of the motherboard.
+pub fn read_board_info() -> BoardInfo {
+    parse_smbios_board(&read_smbios_table())
+}
+
+/// The SMBIOS structures without the header Windows puts in front; empty if unavailable.
+fn read_smbios_table() -> Vec<u8> {
     use windows_sys::Win32::System::SystemInformation::GetSystemFirmwareTable;
     const RSMB: u32 = u32::from_be_bytes(*b"RSMB");
 
@@ -103,5 +114,5 @@ pub fn read_smbios_dimms() -> Vec<SmbiosDimmInfo> {
     // RawSMBIOSData header: Used20CallingMethod(1), Major(1), Minor(1), DmiRevision(1), Length(4)
     let table_len = u32::from_le_bytes([buf[4], buf[5], buf[6], buf[7]]) as usize;
     let table = buf.get(8..8 + table_len).unwrap_or(&buf[8..]);
-    parse_smbios_type17(table)
+    table.to_vec()
 }

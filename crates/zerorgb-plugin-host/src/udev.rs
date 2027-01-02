@@ -26,6 +26,11 @@ SUBSYSTEM=="i2c-dev", ATTR{name}=="NVIDIA i2c adapter 1 *", ATTRS{vendor}=="0x10
 SUBSYSTEM=="i2c-dev", ATTR{name}=="SMBus PIIX4 adapter port [01] *|SMBus PIIX4 adapter at *", ATTRS{vendor}=="0x1022", ATTRS{device}=="0x790b", TAG+="uaccess"
 SUBSYSTEM=="i2c-dev", ATTR{name}=="SMBus I801*", ATTRS{vendor}=="0x8086", TAG+="uaccess"
 
+# Motherboard fans: members of the zerorgb group may set them (the packages create the group; add
+# yourself with "sudo usermod -aG zerorgb $USER" and sign in again). Only the duty and the
+# automatic/manual switch, and only on Super-IO chips. uaccess does not work for files in /sys.
+ACTION=="add|change", SUBSYSTEM=="hwmon", ATTR{name}=="nct6*|nct7*|it8*|it9*|f71*|w83*", RUN+="/bin/sh -c 'cd /sys%p && for f in pwm[1-9] pwm[1-9]_enable; do chgrp zerorgb $$f && chmod g+w $$f; done 2>/dev/null; true'"
+
 # HID: only the interface a plugin uses (its number, or else an interface that is not a boot
 # keyboard or mouse), so that other programs cannot read the key presses of a keyboard.
 KERNEL=="hidraw*", SUBSYSTEMS=="usb", IMPORT{builtin}="usb_id"

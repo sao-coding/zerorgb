@@ -1,0 +1,41 @@
+name: Motherboard Fan Report
+description: Tell us whether fan control works on your motherboard
+title: "[Fans]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please measure the fans first ("Measure fans" in the app, or `zerorgb fan calibrate motherboard`), then copy the report. It contains the board model, the BIOS version and the fan readings, nothing personal.
+  - type: textarea
+    id: report
+    attributes:
+      label: Report
+      description: '"Copy report" in the app, or the output of `zerorgb fan report`'
+    validations:
+      required: true
+  - type: dropdown
+    id: result
+    attributes:
+      label: Does it work?
+      options:
+        - Yes, every fan follows its setting
+        - Only some fans follow
+        - No fan follows
+        - The chip is not detected
+    validations:
+      required: true
+  - type: dropdown
+    id: restore
+    attributes:
+      label: Do the fans go back to normal after ZeroRGB exits?
+      options:
+        - "Yes"
+        - "No"
+        - Not tried
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes
+      description: Which header on the board (CPU_FAN, SYS_FAN1, ...) is which fan number, and anything unusual

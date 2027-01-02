@@ -729,14 +729,46 @@
     "sensor": "Source de température",
     "fallbackPercent": "Vitesse de secours",
     "hysteresisC": "Hystérésis",
-    "noCommonSensors": "Les ventilateurs sélectionnés ne partagent aucune source de température commune.",
+    "noCommonSensors": "Aucune source de température n'est disponible pour une courbe.",
     "history": "Historique récent de vitesse",
     "curveEditor": {
       "aria": "Courbe du ventilateur : température sur l'axe horizontal, pourcentage de vitesse sur l'axe vertical",
       "point": "Point de courbe {{n}}",
       "pointValue": "{{temp}}℃, {{percent}}%",
       "hint": "Faites glisser les points pour ajuster ; double-cliquez dans le vide pour ajouter un point, double-cliquez sur un point (ou appuyez sur Suppr) pour le retirer."
-    }
+    },
+    "sensorsDevice": "Appareil",
+    "sensorsSystem": "Système"
+  },
+  "motherboard": {
+    "title": "Ventilateurs de la carte mère",
+    "verified": "Vérifié",
+    "unverified": "Non vérifié",
+    "unverifiedHint": "Personne n'a encore confirmé le contrôle des ventilateurs sur cette carte. Mesurez les ventilateurs, copiez le rapport et",
+    "openIssue": "ouvrez un ticket.",
+    "calibrateHint": "Détermine quel ventilateur correspond à chaque connecteur et sa vitesse minimale. Chaque ventilateur accélère puis ralentit pendant environ 30 secondes.",
+    "calibrating": "Mesure de {{name}}…",
+    "calibrate": "Mesurer les ventilateurs",
+    "stop": "Arrêter",
+    "copyReport": "Copier le rapport",
+    "reportCopied": "Rapport copié",
+    "enableTitle": "Laisser ZeroRGB contrôler les ventilateurs de la carte mère ?",
+    "enableText": "Les connecteurs auxquels vous attribuez une vitesse ou une courbe ne suivent plus le BIOS tant que ZeroRGB fonctionne. Un mauvais réglage peut faire surchauffer l'ordinateur. Ne modifiez pas un connecteur qui alimente une pompe. À la fermeture de ZeroRGB, le BIOS reprend la main.",
+    "enable": "Activer",
+    "offHint": "Les ventilateurs de la carte mère sont contrôlés par le BIOS.",
+    "needsAdmin": "Les ventilateurs de la carte mère nécessitent les droits d'administrateur ; activez-les dans les paramètres.",
+    "needsPawnio": "Les ventilateurs de la carte mère nécessitent le pilote PawnIO ; installez-le dans les paramètres.",
+    "setting": {
+      "control": {
+        "label": "Contrôler les ventilateurs de la carte mère (expérimental)",
+        "description": "Désactivé : le BIOS contrôle les ventilateurs. Activé : les connecteurs auxquels vous attribuez une vitesse ou une courbe la suivent tant que ZeroRGB fonctionne ; les autres restent au BIOS. Ne modifiez pas un connecteur qui alimente une pompe."
+      },
+      "pause_ec": {
+        "label": "Suspendre le micrologiciel de ventilation de la carte",
+        "description": "Certains connecteurs de cette carte sont pilotés par une seconde puce (Smart Fan), qu'il faut suspendre pour les contrôler. Pendant ce temps, ses connecteurs que vous ne contrôlez pas tournent à pleine vitesse."
+      }
+    },
+    "headerName": "Nom du connecteur {{n}}"
   },
   "displays": {
     "empty": "Aucun écran trouvé",
@@ -1163,7 +1195,10 @@
     },
     "fan": {
       "fallback": "{{device}} ventilateur {{channel}} : capteur indisponible, passage à la vitesse de secours.",
-      "recovered": "{{device}} ventilateur {{channel}} : capteur rétabli."
+      "recovered": "{{device}} ventilateur {{channel}} : capteur rétabli.",
+      "setFailed": "{{device}} ventilateur {{channel}} : impossible de régler la vitesse ({{error}}).",
+      "calibrated": "{{device}} : les ventilateurs ont été mesurés.",
+      "calibrationAborted": "{{device}} : la mesure des ventilateurs s'est arrêtée ({{error}})."
     },
     "mqtt": {
       "brokerPortInUse": "Le port {{port}} est déjà utilisé par un autre programme (tel qu'un autre courtier MQTT comme Mosquitto). Choisissez un autre port ou arrêtez ce programme.",

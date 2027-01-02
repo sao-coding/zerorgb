@@ -3,7 +3,7 @@
 `zerorgb` is designed to run **without kernel drivers or administrator privileges** for almost all supported hardware:
 
 - **No PawnIO / No Admin required**: USB HID devices, WinUSB bulk displays, NVIDIA GPU I2C (`nvml.dll` / NvAPI), and built-in system sensors (`system:cpu.load`, `gpu0:temp`).
-- **PawnIO + Admin required**: Motherboard **DDR4 / DDR5 RAM RGB** over SMBus (`zerorgb-ram` + `PawnioSmbusBackend`), the **CPU temperature** (`system:cpu.temp`, read-only AMD SMN / Intel MSR through `PawnioCpuTemp`), and **motherboard fan speeds** (`mobo:fan<N>.rpm`, read-only Nuvoton Super-IO through `PawnioMoboFans`).
+- **PawnIO + Admin required**: Motherboard **DDR4 / DDR5 RAM RGB** over SMBus (`zerorgb-ram` + `PawnioSmbusBackend`), the **CPU temperature** (`system:cpu.temp`, read-only AMD SMN / Intel MSR through `PawnioCpuTemp`), and **motherboard fan speeds** (`mobo:fan<N>.rpm`, Super-IO chip through the `LpcIO` module; control is opt-in, see [below](#motherboard-fan-control-experimental)).
 
 ---
 
@@ -34,6 +34,41 @@ If you have PawnIO installed for other tools (such as FanControl or LibreHardwar
 ```powershell
 $env:ZERORGB_SMBUS_RAM = "0"
 ```
+
+---
+
+## Motherboard Fan Control (experimental)
+
+Boards with a supported Super-IO chip get a **Motherboard fans** device. It is off by default and the BIOS keeps control until you turn it on and give a header a speed or a curve. On Windows it needs PawnIO and Administrator; for Linux see [docs/linux.md](linux.md#motherboard-fans).
+
+```powershell
+zerorgb settings motherboard set control=true
+zerorgb fan calibrate motherboard            # which header is which, and how slow each fan can turn
+zerorgb fan set motherboard fan1 --percent 60
+zerorgb fan set motherboard fan1 --curve 40:30,60:60,80:100 --sensor system:cpu.temp
+zerorgb fan set motherboard fan1 --hardware   # back to the BIOS
+```
+
+- `fan<N>` is the chip's output number, not the header name printed on the board. Measure the fans first (*Measure fans* in the app, `zerorgb fan calibrate`), watch which fan reacts, and give the headers names in the device settings. Leave a header that powers a pump with the BIOS.
+- Measuring runs one header at a time at 100% and then slower in steps down to 20%, about half a minute per fan. It stops at once when the CPU reaches 85 °C. Headers known to be for a pump are skipped.
+- Speeds below 20%, or below the slowest speed measured for a fan, are raised to it. If the temperature sensor fails, a curve goes to 100%. A fan that stops while it should turn is run at 100% until you hand it back to the BIOS.
+- The BIOS settings of a header are put back when you hand it back, when ZeroRGB exits, and before sleep. They are also saved to `mobo-fans.json`: if ZeroRGB is **killed**, the fans stay at their last speed until it starts again (as Administrator) or the PC reboots.
+- Do not run another fan control program for the same headers.
+- Set `ZERORGB_MOBO_FANS=0` to not open the fan controller at all.
+
+### Supported chips
+
+| Chip | Typical boards | Fan control |
+|---|---|---|
+| Nuvoton NCT6798D | ASUS, ASRock | **Verified** on an ASUS TUF GAMING B560-PLUS WIFI |
+| Nuvoton NCT6779D, NCT6791D – NCT6797D, NCT6799D | ASUS, ASRock | Same registers, not verified |
+| Nuvoton NCT6687D, NCT6686D, NCT6683D | MSI | Not verified. Boards of other makers are read-only |
+| ITE IT86xx, IT87xx | Gigabyte | Not verified |
+| Fintek, older chips | | Not supported |
+
+"Not verified" means the code follows the Linux drivers but nobody has confirmed it on a real board. If you have one, measure the fans and send the output of `zerorgb fan report` (*Copy report* in the app) with the [motherboard fan report](https://github.com/sao-coding/zerorgb/issues/new?template=motherboard_fans.yml) form.
+
+Some Gigabyte boards drive part of their headers with a second firmware (Smart Fan). Those headers are only offered after you turn on *Pause the board's own fan firmware*; while it is paused, its headers you do not control run at full speed.
 
 ---
 

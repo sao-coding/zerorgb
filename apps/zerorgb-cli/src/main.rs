@@ -23,7 +23,7 @@ use std::process::ExitCode;
 use zerorgb_api::wire::PIPE_NAME;
 use zerorgb_api::{ApiError, Command, DeviceSnapshot, ErrorCode, Event, Query, Response, Target};
 use zerorgb_core::display::{DisplayInfo, DisplayMode, DisplayState, FitMode};
-use zerorgb_core::fan::FanPolicy;
+use zerorgb_core::fan::{CurvePoint, FanCurve, FanPolicy};
 use zerorgb_core::lighting::{EffectDescriptor, EffectParams, LightingMode};
 use zerorgb_core::settings::{DeviceSettings, SettingDescriptor, SettingKind, SettingValue};
 use zerorgb_core::{DeviceId, Rgb};
@@ -253,19 +253,49 @@ fn parse_rotation(s: &str) -> Result<u16, String> {
 
 #[derive(Subcommand)]
 enum FanCmd {
-    /// Set a fixed duty or hand control back to the hardware.
-    #[command(group(ArgGroup::new("policy").required(true).args(["percent", "hardware"])))]
+    /// Set a fixed duty or a temperature curve, or hand control back to the hardware.
+    #[command(group(ArgGroup::new("policy").required(true).args(["percent", "curve", "hardware"])))]
     Set {
         device: String,
         channel: String,
         #[arg(long, value_parser = clap::value_parser!(u8).range(0..=100))]
         percent: Option<u8>,
+        /// Curve points as TEMPERATURE:PERCENT, e.g. 40:30,60:60,80:100.
+        #[arg(long, value_delimiter = ',', value_parser = parse_curve_point)]
+        curve: Vec<CurvePoint>,
+        /// Temperature the curve follows (see `zerorgb sensors`).
+        #[arg(long, requires = "curve", default_value = zerorgb_core::sensor::keys::CPU_TEMP)]
+        sensor: String,
         #[arg(long)]
         hardware: bool,
         /// Temporary override for N seconds (0 = until cleared).
         #[arg(long)]
         ttl: Option<u64>,
     },
+    /// Measure the motherboard's fans: which header is which and how slow each can turn. Each fan
+    /// speeds up and slows down for about half a minute.
+    Calibrate {
+        device: String,
+        /// Stop a running measurement.
+        #[arg(long)]
+        stop: bool,
+    },
+    /// What is known about the motherboard's fan controller, to paste into an issue.
+    Report,
+}
+
+fn parse_curve_point(s: &str) -> Result<CurvePoint, String> {
+    let (temp, percent) = s
+        .split_once(':')
+        .ok_or_else(|| format!("invalid point {s:?} (expected TEMPERATURE:PERCENT)"))?;
+    let temp_c: f32 = temp
+        .trim()
+        .parse()
+        .map_err(|_| format!("invalid temperature {temp:?}"))?;
+    match percent.trim().parse::<u8>() {
+        Ok(percent @ 0..=100) if temp_c.is_finite() => Ok(CurvePoint { temp_c, percent }),
+        _ => Err(format!("invalid point {s:?} (percent is 0-100)")),
+    }
 }
 
 fn parse_color(s: &str) -> Result<Rgb, String> {
@@ -586,6 +616,8 @@ Hardware effects (run by the device itself):
             device,
             channel,
             percent,
+            curve,
+            sensor,
             hardware,
             ttl,
         }) => {
@@ -593,7 +625,13 @@ Hardware effects (run by the device itself):
             let device = resolve_device(&devs, &device)?;
             let policy = match (percent, hardware) {
                 (Some(p), _) => FanPolicy::Fixed { percent: p },
-                _ => FanPolicy::Hardware,
+                (None, true) => FanPolicy::Hardware,
+                (None, false) => FanPolicy::Curve(FanCurve {
+                    sensor,
+                    points: curve,
+                    fallback_percent: 100,
+                    hysteresis_c: 2.0,
+                }),
             };
             exec(
                 &mut client,
@@ -606,6 +644,22 @@ Hardware effects (run by the device itself):
                 json,
             )
             .await
+        }
+        Cmd::Fan(FanCmd::Calibrate { device, stop }) => {
+            let devs = devices(&mut client).await?;
+            let device = resolve_device(&devs, &device)?;
+            exec(&mut client, Command::CalibrateFans { device, stop }, json).await
+        }
+        Cmd::Fan(FanCmd::Report) => {
+            let r = query(&mut client, Query::MotherboardFans).await?;
+            let Response::MotherboardFans(report) = &r else {
+                return unexpected(&r);
+            };
+            if json {
+                return print_json(report);
+            }
+            print!("{}", report.text);
+            Ok(())
         }
         Cmd::Settings { device, action } => {
             let devs = devices(&mut client).await?;
@@ -999,6 +1053,7 @@ fn parse_assignments(
                         )))
                     }
                 },
+                SettingKind::Text { .. } => SettingValue::Text(raw.to_owned()),
                 SettingKind::Int { .. } => SettingValue::Int(raw.trim().parse().map_err(|_| {
                     invalid(format!("{key}: expected a whole number, got {raw:?}"))
                 })?),
@@ -1035,6 +1090,7 @@ fn describe_setting_value(v: &SettingValue) -> String {
 fn describe_setting_kind(k: &SettingKind) -> String {
     match k {
         SettingKind::Bool => "bool".into(),
+        SettingKind::Text { max_len } => format!("text, up to {max_len} characters"),
         SettingKind::Int { min, max } => format!("int {min}..={max}"),
         SettingKind::Choice { options } => format!(
             "one of {}",

@@ -1,33 +1,39 @@
-//! Reads motherboard fan speeds a few times (Windows: needs PawnIO + Administrator).
+//! Shows what is in the Super-IO slots, then the fans a few times. Only reads. Needs PawnIO and
+//! Administrator rights on Windows.
 //! Run: `cargo run -p zerorgb-transport --example mobo_fans_probe --release`
 
 use std::time::Duration;
-use zerorgb_transport::MoboFansReader;
+use zerorgb_transport::{open_fan_controller, read_board_info, super_io_slots};
 
 fn main() {
-    let f = match MoboFansReader::open() {
+    println!("{:?}", read_board_info());
+    match super_io_slots() {
+        Ok(slots) => slots.iter().for_each(|s| println!("{s:x?}")),
+        Err(e) => println!("slots: {e}"),
+    }
+    let fans = match open_fan_controller() {
         Ok(f) => f,
         Err(e) => {
             eprintln!("open failed: {e}");
             std::process::exit(1);
         }
     };
-    println!("chip: {}", f.chip_name());
-    for _ in 0..5 {
-        match f.read_rpms() {
-            Ok(rpms) => {
-                let line: Vec<String> = rpms
-                    .iter()
-                    .enumerate()
-                    .map(|(i, r)| match r {
-                        Some(r) => format!("fan{}={r}", i + 1),
-                        None => format!("fan{}=-", i + 1),
-                    })
-                    .collect();
-                println!("{}", line.join(" "));
-            }
-            Err(e) => println!("read failed: {e}"),
+    println!("chip: {}", fans.chip_name());
+    let rounds = std::env::args().nth(1).and_then(|n| n.parse().ok());
+    for _ in 0..rounds.unwrap_or(5) {
+        let rpms = fans.read_rpms().unwrap_or_default();
+        let duties = fans.read_duties().unwrap_or_default();
+        for i in 0..fans.channels() {
+            println!(
+                "fan{}: rpm {:?} duty {:?} controllable {} {:?}",
+                i + 1,
+                rpms.get(i).copied().flatten(),
+                duties.get(i).copied().flatten(),
+                fans.controllable(i),
+                fans.read_output(i)
+            );
         }
-        std::thread::sleep(Duration::from_millis(1000));
+        println!();
+        std::thread::sleep(Duration::from_secs(1));
     }
 }

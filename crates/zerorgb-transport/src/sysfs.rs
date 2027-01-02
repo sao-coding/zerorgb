@@ -122,28 +122,48 @@ pub(crate) fn cpu_temp_input(dir: &Path) -> Option<(String, PathBuf)> {
 /// Highest `fanN_input` index looked for.
 const MAX_FANS: usize = 16;
 
-/// Driver name and `fanN_input` files (index 0 = fan 1) of the motherboard's fan controller: the
-/// Super-IO if its driver is loaded, else the non-GPU chip with the most fans.
-pub(crate) fn mobo_fan_inputs(dir: &Path) -> Option<(String, Vec<Option<PathBuf>>)> {
-    const SUPER_IO: [&str; 6] = ["nct6", "nct7", "it8", "it9", "f71", "w83"];
+/// Super-IO drivers by the start of their name.
+const SUPER_IO: [&str; 6] = ["nct6", "nct7", "it8", "it9", "f71", "w83"];
+
+/// A hwmon chip with fans.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct FanChipDir {
+    pub driver: String,
+    pub dir: PathBuf,
+    /// Highest `fanN_input` or `pwmN` number.
+    pub channels: usize,
+    pub super_io: bool,
+}
+
+/// The motherboard's fan controllers: every Super-IO whose driver is loaded, else the non-GPU
+/// chip with the most fans.
+pub(crate) fn mobo_fan_chips(dir: &Path) -> Vec<FanChipDir> {
     const GPU: [&str; 5] = ["amdgpu", "radeon", "nouveau", "i915", "xe"];
-    hwmon_chips(dir)
+    let has = |dir: &Path, file: String| dir.join(file).is_file();
+    let (super_io, mut others): (Vec<_>, Vec<_>) = hwmon_chips(dir)
         .into_iter()
         .filter(|(_, name)| !GPU.contains(&name.as_str()))
-        .filter_map(|(path, name)| {
-            let mut fans: Vec<Option<PathBuf>> = (1..=MAX_FANS)
-                .map(|i| Some(path.join(format!("fan{i}_input"))).filter(|p| p.is_file()))
-                .collect();
-            let used = fans.iter().rposition(Option::is_some)? + 1;
-            fans.truncate(used);
-            Some((name, fans))
+        .filter_map(|(dir, driver)| {
+            let fans = |i: &usize| has(&dir, format!("fan{i}_input"));
+            let count = (1..=MAX_FANS).filter(fans).count();
+            let channels = (1..=MAX_FANS)
+                .rev()
+                .find(|i| fans(i) || has(&dir, format!("pwm{i}")))?;
+            let super_io = SUPER_IO.iter().any(|p| driver.starts_with(p));
+            let chip = FanChipDir {
+                driver,
+                dir,
+                channels,
+                super_io,
+            };
+            Some((count, chip)).filter(|(count, _)| *count > 0)
         })
-        .max_by_key(|(name, fans)| {
-            (
-                SUPER_IO.iter().any(|p| name.starts_with(p)),
-                fans.iter().flatten().count(),
-            )
-        })
+        .partition(|(_, chip)| chip.super_io);
+    if super_io.is_empty() {
+        others.sort_by_key(|(count, _)| *count);
+        return others.pop().map(|(_, chip)| chip).into_iter().collect();
+    }
+    super_io.into_iter().map(|(_, chip)| chip).collect()
 }
 
 /// USB interface (`1-9:1.2`) behind a `/dev/hidraw<N>` node; `None` for Bluetooth, I2C ...
@@ -171,19 +191,19 @@ pub(crate) fn usb_interface_hidraw(sys: &Path, interface: &str) -> Option<String
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     /// Scratch directory, removed on drop.
-    struct Tree(PathBuf);
+    pub(crate) struct Tree(pub PathBuf);
     impl Tree {
-        fn new(tag: &str) -> Self {
+        pub fn new(tag: &str) -> Self {
             let dir = std::env::temp_dir().join(format!("zerorgb-{tag}-{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&dir);
             std::fs::create_dir_all(&dir).unwrap();
             Self(dir)
         }
-        fn write(&self, path: &str, content: &str) {
+        pub fn write(&self, path: &str, content: &str) {
             let p = self.0.join(path);
             std::fs::create_dir_all(p.parent().unwrap()).unwrap();
             std::fs::write(p, format!("{content}\n")).unwrap();
@@ -266,7 +286,7 @@ mod tests {
         let t = Tree::new("fans");
         t.write("hwmon0/name", "amdgpu");
         t.write("hwmon0/fan1_input", "900");
-        assert_eq!(mobo_fan_inputs(&t.0), None);
+        assert_eq!(mobo_fan_chips(&t.0), []);
         t.write("hwmon1/name", "asusec");
         for i in 1..=4 {
             t.write(&format!("hwmon1/fan{i}_input"), "1");
@@ -274,13 +294,18 @@ mod tests {
         t.write("hwmon2/name", "nct6798");
         t.write("hwmon2/fan1_input", "0");
         t.write("hwmon2/fan3_input", "1200");
-        let (name, fans) = mobo_fan_inputs(&t.0).unwrap();
-        assert_eq!(name, "nct6798");
-        assert_eq!(
-            fans.iter().map(Option::is_some).collect::<Vec<_>>(),
-            [true, false, true]
-        );
+        t.write("hwmon2/pwm4", "90");
+        t.write("hwmon3/name", "it8792");
+        t.write("hwmon3/fan1_input", "800");
+        let mut chips = mobo_fan_chips(&t.0);
+        chips.sort_by(|a, b| a.dir.cmp(&b.dir));
+        let found: Vec<_> = chips
+            .iter()
+            .map(|c| (c.driver.as_str(), c.channels, c.super_io))
+            .collect();
+        assert_eq!(found, [("nct6798", 4, true), ("it8792", 1, true)]);
     }
+
     #[test]
     fn hidraw_nodes_are_named_by_usb_interface() {
         use std::os::unix::fs::symlink;

@@ -729,14 +729,46 @@
     "sensor": "Fuente de temperatura",
     "fallbackPercent": "Velocidad de respaldo",
     "hysteresisC": "Histéresis",
-    "noCommonSensors": "Los ventiladores seleccionados no comparten ninguna fuente de temperatura.",
+    "noCommonSensors": "No hay ninguna fuente de temperatura disponible para una curva.",
     "history": "Historial reciente de velocidad",
     "curveEditor": {
       "aria": "Curva del ventilador: temperatura en el eje horizontal, porcentaje de velocidad en el eje vertical",
       "point": "Punto de curva {{n}}",
       "pointValue": "{{temp}}℃, {{percent}}%",
       "hint": "Arrastra los puntos para ajustar; haz doble clic en el espacio vacío para añadir un punto, o doble clic en un punto (o pulsa Supr) para eliminarlo."
-    }
+    },
+    "sensorsDevice": "Dispositivo",
+    "sensorsSystem": "Sistema"
+  },
+  "motherboard": {
+    "title": "Ventiladores de la placa base",
+    "verified": "Verificado",
+    "unverified": "Sin verificar",
+    "unverifiedHint": "Nadie ha confirmado aún el control de ventiladores en esta placa. Mide los ventiladores, copia el informe y",
+    "openIssue": "abre una incidencia.",
+    "calibrateHint": "Averigua qué ventilador corresponde a cada conector y lo despacio que puede girar. Cada ventilador acelera y frena durante medio minuto aproximadamente.",
+    "calibrating": "Midiendo {{name}}…",
+    "calibrate": "Medir ventiladores",
+    "stop": "Detener",
+    "copyReport": "Copiar informe",
+    "reportCopied": "Informe copiado",
+    "enableTitle": "¿Permitir que ZeroRGB controle los ventiladores de la placa base?",
+    "enableText": "Los conectores a los que asignes una velocidad o una curva dejan de seguir a la BIOS mientras ZeroRGB se ejecuta. Un ajuste incorrecto puede sobrecalentar el equipo. No cambies un conector que alimente una bomba. Al cerrar ZeroRGB, la BIOS vuelve a tomar el control.",
+    "enable": "Activar",
+    "offHint": "La BIOS controla los ventiladores de la placa base.",
+    "needsAdmin": "Los ventiladores de la placa base necesitan permisos de administrador; actívalos en Ajustes.",
+    "needsPawnio": "Los ventiladores de la placa base necesitan el controlador PawnIO; instálalo en Ajustes.",
+    "setting": {
+      "control": {
+        "label": "Controlar los ventiladores de la placa base (experimental)",
+        "description": "Desactivado: la BIOS controla los ventiladores. Activado: los conectores con una velocidad o curva asignada la siguen mientras ZeroRGB se ejecuta; los demás siguen con la BIOS. No cambies un conector que alimente una bomba."
+      },
+      "pause_ec": {
+        "label": "Pausar el firmware de ventiladores de la placa",
+        "description": "Algunos conectores de esta placa los controla un segundo chip (Smart Fan), que hay que pausar para poder controlarlos. Mientras está en pausa, sus conectores que no controles giran a máxima velocidad."
+      }
+    },
+    "headerName": "Nombre del conector {{n}}"
   },
   "displays": {
     "empty": "No se encontraron pantallas",
@@ -1163,7 +1195,10 @@
     },
     "fan": {
       "fallback": "{{device}} ventilador {{channel}}: sensor no disponible; se cambió a velocidad de respaldo.",
-      "recovered": "{{device}} ventilador {{channel}}: sensor recuperado."
+      "recovered": "{{device}} ventilador {{channel}}: sensor recuperado.",
+      "setFailed": "{{device}} ventilador {{channel}}: no se pudo ajustar la velocidad ({{error}}).",
+      "calibrated": "{{device}}: se han medido los ventiladores.",
+      "calibrationAborted": "{{device}}: la medición de los ventiladores se detuvo ({{error}})."
     },
     "mqtt": {
       "brokerPortInUse": "El puerto {{port}} ya está en uso por otro programa (como otro broker MQTT, por ejemplo Mosquitto). Elige otro puerto o detén ese programa.",

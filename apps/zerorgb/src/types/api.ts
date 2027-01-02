@@ -124,7 +124,8 @@ export type DeviceSettings = Record<string, SettingValue>;
 export type SettingKind =
   | { type: "bool" }
   | { type: "int"; min: number; max: number }
-  | { type: "choice"; options: { value: string; name: string }[] };
+  | { type: "choice"; options: { value: string; name: string }[] }
+  | { type: "text"; max_len: number };
 export interface SettingDescriptor {
   key: string;
   name: string;
@@ -453,6 +454,8 @@ export type Command =
       policy: FanPolicy;
       ttl_secs?: number | null;
     }
+  /** Measure the fans (motherboard headers only); `stop` ends a running measurement. */
+  | { cmd: "calibrate_fans"; device: DeviceId; stop?: boolean }
   | { cmd: "set_display"; device: DeviceId; display: string; state: DisplayState; ttl_secs?: number | null }
   /** Merge `values` into the persisted ones; keys in `reset` return to their default. Recreates the driver. */
   | { cmd: "set_device_settings"; device: DeviceId; values?: DeviceSettings; reset?: string[] }
@@ -469,7 +472,8 @@ export type Query =
   | { query: "status" }
   | { query: "sensors" }
   | { query: "sensor_status" }
-  | { query: "sources" };
+  | { query: "sources" }
+  | { query: "motherboard_fans" };
 
 export type DeviceStatus = { state: "online" } | { state: "error"; message: string };
 
@@ -484,6 +488,8 @@ export interface FanState {
   percent: number | null;
   rpm: number | null;
   reason: string | null;
+  /** This channel is being measured right now. */
+  calibrating?: boolean;
 }
 export interface DisplayStatus {
   state: DisplayState;
@@ -519,6 +525,36 @@ export interface StatusInfo {
   plugin_dirs: string[];
 }
 
+export interface MotherboardFan {
+  channel: string;
+  label: string | null;
+  controllable: boolean;
+  rpm: number | null;
+  percent: number | null;
+  manual: boolean | null;
+  mode: number | null;
+  /** Measured values; `null` before `calibrate_fans`. */
+  responds: boolean | null;
+  tachometer: string | null;
+  min_percent: number | null;
+  points: [percent: number, rpm: number][];
+}
+/** What is known about the motherboard's fan controller (`Query::MotherboardFans`). */
+export interface MotherboardFans {
+  vendor: string;
+  board: string;
+  bios_version: string;
+  slots: { port: number; id: number; name: string | null; base: number | null }[];
+  chip: string | null;
+  /** Fan control was confirmed on a real board with this chip. */
+  verified: boolean;
+  second_firmware: boolean;
+  error: string | null;
+  fans: MotherboardFan[];
+  /** All of it as Markdown, to paste into an issue. */
+  text: string;
+}
+
 export type Response =
   | { kind: "devices"; data: DeviceSnapshot[] }
   | { kind: "effects"; data: EffectDescriptor[] }
@@ -526,7 +562,8 @@ export type Response =
   | { kind: "status"; data: StatusInfo }
   | { kind: "sensors"; data: SystemSensorInfo[] }
   | { kind: "sensor_status"; data: SensorSourceStatus[] }
-  | { kind: "sources"; data: SourceList };
+  | { kind: "sources"; data: SourceList }
+  | { kind: "motherboard_fans"; data: MotherboardFans };
 
 export type AlertLevel = "info" | "warning" | "critical";
 

@@ -54,6 +54,7 @@ import type {
   DisplayOption,
   SystemSensorInfo,
   ZerorgbEvent,
+  MotherboardFans,
 } from "@/types/api";
 
 export const EVENT_NAME = "zerorgb://event";
@@ -205,6 +206,12 @@ export async function fetchSensors(): Promise<SystemSensorInfo[]> {
 export async function fetchSensorStatus(): Promise<SensorSourceStatus[]> {
   const r = await query({ query: "sensor_status" });
   return r.kind === "sensor_status" ? r.data : [];
+}
+
+export async function fetchMotherboardFans(): Promise<MotherboardFans> {
+  const r = await query({ query: "motherboard_fans" });
+  if (r.kind !== "motherboard_fans") throw new Error(`unexpected response: ${r.kind}`);
+  return r.data;
 }
 
 export async function fetchSources(): Promise<SourceList> {

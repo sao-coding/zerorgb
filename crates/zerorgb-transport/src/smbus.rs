@@ -4,6 +4,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use crate::superio::BoardInfo;
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use zerorgb_core::{Error, Result};
@@ -150,8 +151,26 @@ impl SmbiosDimmInfo {
     }
 }
 
-/// Parse SMBIOS Type 17 (Memory Device) entries from a raw SMBIOS table stream.
-pub fn parse_smbios_type17(table: &[u8]) -> Vec<SmbiosDimmInfo> {
+/// One SMBIOS structure: type, formatted area and its strings.
+struct SmbiosStructure<'a> {
+    ty: u8,
+    formatted: &'a [u8],
+    strings: Vec<String>,
+}
+
+impl SmbiosStructure<'_> {
+    /// The string whose 1-based number is at `offset`; empty if there is none.
+    fn string(&self, offset: usize) -> String {
+        let number = self.formatted.get(offset).copied().unwrap_or(0);
+        usize::from(number)
+            .checked_sub(1)
+            .and_then(|i| self.strings.get(i).cloned())
+            .unwrap_or_default()
+    }
+}
+
+/// Split a raw SMBIOS table stream, up to the end-of-table structure.
+fn smbios_structures(table: &[u8]) -> Vec<SmbiosStructure<'_>> {
     let mut out = Vec::new();
     let mut pos = 0;
     while pos + 4 <= table.len() {
@@ -193,48 +212,70 @@ pub fn parse_smbios_type17(table: &[u8]) -> Vec<SmbiosDimmInfo> {
         if ty == 127 {
             break;
         }
-        if ty == 17 && len >= 0x1B {
-            let size_raw = u16::from_le_bytes([formatted[0x0C], formatted[0x0D]]);
-            let size_mb = if size_raw == 0 || size_raw == 0xFFFF {
-                0
-            } else if size_raw == 0x7FFF && len >= 0x20 {
-                u32::from_le_bytes([
-                    formatted[0x1C],
-                    formatted[0x1D],
-                    formatted[0x1E],
-                    formatted[0x1F],
-                ]) as u64
-            } else if (size_raw & 0x8000) != 0 {
-                // Size in KB
-                u64::from(size_raw & 0x7FFF) / 1024
-            } else {
-                u64::from(size_raw)
-            };
-            if size_mb > 0 {
-                let get_str = |offset: usize| -> String {
-                    let idx = formatted.get(offset).copied().unwrap_or(0);
-                    if idx == 0 {
-                        String::new()
-                    } else {
-                        strings.get((idx - 1) as usize).cloned().unwrap_or_default()
-                    }
-                };
-                let speed_mts = u16::from_le_bytes([formatted[0x15], formatted[0x16]]);
-                out.push(SmbiosDimmInfo {
-                    device_locator: get_str(0x10),
-                    bank_label: get_str(0x11),
-                    memory_type: formatted[0x12],
-                    speed_mts,
-                    manufacturer: get_str(0x17),
-                    serial_number: get_str(0x18),
-                    part_number: get_str(0x1A),
-                    size_mb,
-                });
-            }
-        }
+        out.push(SmbiosStructure {
+            ty,
+            formatted,
+            strings,
+        });
         pos = str_pos;
     }
     out
+}
+
+/// Parse SMBIOS Type 17 (Memory Device) entries from a raw SMBIOS table stream.
+pub fn parse_smbios_type17(table: &[u8]) -> Vec<SmbiosDimmInfo> {
+    let mut out = Vec::new();
+    for s in smbios_structures(table) {
+        let formatted = s.formatted;
+        if s.ty != 17 || formatted.len() < 0x1B {
+            continue;
+        }
+        let size_raw = u16::from_le_bytes([formatted[0x0C], formatted[0x0D]]);
+        let size_mb = if size_raw == 0 || size_raw == 0xFFFF {
+            0
+        } else if size_raw == 0x7FFF && formatted.len() >= 0x20 {
+            u32::from_le_bytes([
+                formatted[0x1C],
+                formatted[0x1D],
+                formatted[0x1E],
+                formatted[0x1F],
+            ]) as u64
+        } else if (size_raw & 0x8000) != 0 {
+            // Size in KB
+            u64::from(size_raw & 0x7FFF) / 1024
+        } else {
+            u64::from(size_raw)
+        };
+        if size_mb > 0 {
+            out.push(SmbiosDimmInfo {
+                device_locator: s.string(0x10),
+                bank_label: s.string(0x11),
+                memory_type: formatted[0x12],
+                speed_mts: u16::from_le_bytes([formatted[0x15], formatted[0x16]]),
+                manufacturer: s.string(0x17),
+                serial_number: s.string(0x18),
+                part_number: s.string(0x1A),
+                size_mb,
+            });
+        }
+    }
+    out
+}
+
+/// BIOS version (type 0) and the first baseboard (type 2) of a raw SMBIOS table stream.
+pub fn parse_smbios_board(table: &[u8]) -> BoardInfo {
+    let all = smbios_structures(table);
+    let find = |ty, offset| {
+        all.iter()
+            .find(|s| s.ty == ty)
+            .map(|s| s.string(offset))
+            .unwrap_or_default()
+    };
+    BoardInfo {
+        vendor: find(2, 0x04),
+        product: find(2, 0x05),
+        bios_version: find(0, 0x05),
+    }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -518,5 +559,20 @@ mod tests {
         assert_eq!(dimms[0].memory_type, 0x22);
         assert_eq!(dimms[0].speed_mts, 4800);
         assert_eq!(dimms[0].size_mb, 16384);
+    }
+
+    #[test]
+    fn smbios_board_and_bios_version() {
+        let mut table = vec![0, 0x18, 0, 0, 1, 2];
+        table.resize(0x18, 0);
+        table.extend(b"AMI\x000820\0\0");
+        table.extend([2, 8, 2, 0, 1, 2, 0, 0]);
+        table.extend(b"ASUSTeK COMPUTER INC.\0TUF GAMING B560-PLUS WIFI\0\0");
+        table.extend([127, 4, 3, 0, 0, 0]);
+        let board = parse_smbios_board(&table);
+        assert_eq!(board.vendor, "ASUSTeK COMPUTER INC.");
+        assert_eq!(board.product, "TUF GAMING B560-PLUS WIFI");
+        assert_eq!(board.bios_version, "0820");
+        assert_eq!(parse_smbios_board(&[]), BoardInfo::default());
     }
 }

@@ -6,25 +6,19 @@ import { useTp } from "@/lib/i18n";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Segmented, type SegmentedOption } from "@/components/ui/segmented";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ValueSlider } from "@/components/value-slider";
 import { MasterDetail, type MasterDetailItem } from "@/components/workspace/master-detail";
 import { DeviceSettingsSection, HardwareInfoSection, InfoSection } from "@/components/device-info";
 import { FanCurveEditor } from "@/routes/devices/-components/fan-curve-editor";
-import { FAN_CURVE_UI } from "@/lib/features";
+import { CurveSensorSelect } from "@/components/curve-sensor-select";
+import { MotherboardNotice } from "@/components/motherboard/motherboard-notice";
+import { useCurveSensors } from "@/hooks/use-curve-sensors";
+import { useSensors } from "@/hooks/use-sensors";
 import { useDebouncedCallback } from "@/hooks/use-debounced-callback";
 import { useSyncedDraft } from "@/hooks/use-synced-draft";
 import { refreshDevices, send, useAppStore } from "@/store/app-store";
 import { useWorkspaceSelection } from "@/store/selection-store";
-import type {
-  CurvePoint,
-  DeviceSnapshot,
-  FanChannelInfo,
-  FanCurve,
-  FanPolicy,
-  FanState,
-  SensorInfo,
-} from "@/types/api";
+import type { CurvePoint, DeviceSnapshot, FanChannelInfo, FanCurve, FanPolicy, FanState } from "@/types/api";
 import { deviceName } from "@/utils/device";
 
 export const Route = createFileRoute("/fans")({
@@ -99,6 +93,7 @@ function FansWorkspacePage() {
   const telemetry = useAppStore((s) => s.telemetry);
   const loaded = useAppStore((s) => s.loaded);
   const [rescanning, setRescanning] = useState(false);
+  const systemSensors = useSensors();
 
   const items: FanItem[] = useMemo(
     () =>
@@ -158,8 +153,10 @@ function FansWorkspacePage() {
     const p = item.policyState?.policy;
     if (!p || p.mode === "hardware") return t("fans.hardware");
     if (p.mode === "fixed") return `${t("fans.fixedShort")} ${p.percent}%`;
-    const sInfo = item.device.info.sensors.find((s) => s.id === p.sensor);
-    const sName = tp(item.device.info.plugin_id, `sensor.${p.sensor}`, sInfo?.name ?? p.sensor);
+    const own = item.device.info.sensors.find((s) => p.sensor === `device:${item.device.info.id}:${s.id}`);
+    const sName = own
+      ? tp(item.device.info.plugin_id, `sensor.${own.id}`, own.name)
+      : (systemSensors.find((s) => s.key === p.sensor)?.label ?? p.sensor);
     return `${t("fans.curveShort")} · ${sName}`;
   };
 
@@ -206,21 +203,24 @@ function FansWorkspacePage() {
       rescanning={rescanning}
       onRescan={() => void rescan()}
       listHeaderExtra={
-        tempSensors.length > 0 ? (
-          <div className="flex flex-wrap gap-1.5" aria-label={t("fans.temperatureSensors")}>
-            {tempSensors.map((s) => (
-              <span
-                key={s.key}
-                title={s.label}
-                className="inline-flex max-w-full items-center gap-1 rounded-md border border-border bg-card px-2 py-0.5 text-[11px] text-text-secondary tabular-nums"
-              >
-                <Thermometer className="size-3 shrink-0 text-muted-foreground" />
-                <span className="min-w-0 break-words">{s.label}</span>
-                <span className="shrink-0 text-muted-foreground">— ℃</span>
-              </span>
-            ))}
-          </div>
-        ) : undefined
+        <>
+          <MotherboardNotice />
+          {tempSensors.length > 0 && (
+            <div className="flex flex-wrap gap-1.5" aria-label={t("fans.temperatureSensors")}>
+              {tempSensors.map((s) => (
+                <span
+                  key={s.key}
+                  title={s.label}
+                  className="inline-flex max-w-full items-center gap-1 rounded-md border border-border bg-card px-2 py-0.5 text-[11px] text-text-secondary tabular-nums"
+                >
+                  <Thermometer className="size-3 shrink-0 text-muted-foreground" />
+                  <span className="min-w-0 break-words">{s.label}</span>
+                  <span className="shrink-0 text-muted-foreground">— ℃</span>
+                </span>
+              ))}
+            </div>
+          )}
+        </>
       }
       allLabel={t("workspace.allFans")}
       allCountText={t("fans.channelCount", { count: items.length })}
@@ -289,23 +289,13 @@ function FanLiveStatusSection({ item }: { item: FanItem }) {
 
 function FanControls({ targetItems }: { targetItems: FanItem[] }) {
   const { t } = useTranslation();
-  const tp = useTp();
   const count = targetItems.length;
 
-  // Intersection of celsius sensors across the unique devices of the target channels
-  const commonSensors: { sensor: SensorInfo; label: string }[] = useMemo(() => {
-    if (targetItems.length === 0) return [];
-    const seenDevices = new Map<string, DeviceSnapshot>();
-    for (const item of targetItems) seenDevices.set(item.device.info.id, item.device);
-    const deviceList = [...seenDevices.values()];
-    const firstSensors = deviceList[0].info.sensors.filter((s) => s.unit === "celsius");
-    return firstSensors
-      .filter((s) => deviceList.every((d) => d.info.sensors.some((ds) => ds.unit === "celsius" && ds.id === s.id)))
-      .map((s) => ({
-        sensor: s,
-        label: tp(deviceList[0].info.plugin_id, `sensor.${s.id}`, s.name),
-      }));
-  }, [targetItems, tp]);
+  const targetDevices = useMemo(
+    () => [...new Map(targetItems.map((x) => [x.device.info.id, x.device])).values()],
+    [targetItems],
+  );
+  const curveSensors = useCurveSensors(targetDevices);
 
   const minPercent = targetItems.reduce((acc, x) => Math.max(acc, x.channel.min_percent ?? 0), 0);
   const policies = targetItems.map((x) => x.policyState?.policy).filter((p): p is FanPolicy => Boolean(p));
@@ -313,7 +303,7 @@ function FanControls({ targetItems }: { targetItems: FanItem[] }) {
   const sharedPolicy =
     firstPolicy && policies.every((p) => JSON.stringify(p) === JSON.stringify(firstPolicy)) ? firstPolicy : undefined;
 
-  const fallbackSensor = commonSensors[0]?.sensor.id ?? "";
+  const fallbackSensor = curveSensors[0]?.key ?? "";
   const [draft, setDraft] = useSyncedDraft(toFanDraft(targetItems[0]?.policyState, fallbackSensor, minPercent), {
     enabled: sharedPolicy !== undefined,
   });
@@ -335,25 +325,19 @@ function FanControls({ targetItems }: { targetItems: FanItem[] }) {
   };
   const commitDebounced = useDebouncedCallback(commitPolicy, 100);
 
-  const curveAllowed = commonSensors.length > 0;
-  const activeSensor = commonSensors.some((s) => s.sensor.id === draft.curve.sensor)
-    ? draft.curve.sensor
-    : fallbackSensor;
+  const curveAllowed = curveSensors.length > 0;
+  // Keep a sensor that is unavailable right now instead of replacing it behind the user's back.
+  const activeSensor = draft.curve.sensor || fallbackSensor;
 
-  const showCurve = FAN_CURVE_UI || draft.mode === "curve";
   const modeOptions: SegmentedOption<FanModeKind>[] = [
     { value: "fixed", label: t("fans.fixed"), icon: <Gauge /> },
-    ...(showCurve
-      ? [
-          {
-            value: "curve" as const,
-            label: t("fans.curve"),
-            icon: <TrendingUp />,
-            disabled: !curveAllowed,
-            title: !curveAllowed ? t("fans.noCommonSensors") : undefined,
-          },
-        ]
-      : []),
+    {
+      value: "curve",
+      label: t("fans.curve"),
+      icon: <TrendingUp />,
+      disabled: !curveAllowed,
+      title: !curveAllowed ? t("fans.noCommonSensors") : undefined,
+    },
     { value: "hardware", label: t("fans.hardware"), icon: <Cpu /> },
   ];
 
@@ -403,9 +387,7 @@ function FanControls({ targetItems }: { targetItems: FanItem[] }) {
         </div>
       </div>
 
-      {count > 0 && showCurve && !curveAllowed && (
-        <p className="text-xs text-muted-foreground">{t("fans.noCommonSensors")}</p>
-      )}
+      {count > 0 && !curveAllowed && <p className="text-xs text-muted-foreground">{t("fans.noCommonSensors")}</p>}
 
       {draft.mode === "fixed" && (
         <ValueSlider
@@ -423,7 +405,7 @@ function FanControls({ targetItems }: { targetItems: FanItem[] }) {
         />
       )}
 
-      {draft.mode === "curve" && curveAllowed && (
+      {draft.mode === "curve" && (
         <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_14rem]">
           <FanCurveEditor
             points={draft.curve.points}
@@ -434,23 +416,12 @@ function FanControls({ targetItems }: { targetItems: FanItem[] }) {
           <div className="flex flex-col gap-3">
             <div className="flex flex-col gap-1.5">
               <Label className="text-xs text-text-secondary">{t("fans.sensor")}</Label>
-              <Select
-                items={Object.fromEntries(commonSensors.map((s) => [s.sensor.id, s.label]))}
+              <CurveSensorSelect
+                sensors={curveSensors}
                 value={activeSensor}
                 disabled={count === 0}
-                onValueChange={(v) => v && updateCurve({ sensor: v }, false)}
-              >
-                <SelectTrigger className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {commonSensors.map((s) => (
-                    <SelectItem key={s.sensor.id} value={s.sensor.id}>
-                      {s.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                onChange={(sensor) => updateCurve({ sensor }, false)}
+              />
             </div>
 
             <div className="flex flex-col gap-1.5">

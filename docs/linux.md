@@ -104,6 +104,19 @@ The rules also give your user access to the chipset SMBus, which reaches the SPD
 
 CPU temperature and motherboard fan speeds come from the kernel's hwmon drivers (`k10temp`, `coretemp`, `nct6775`, `it87` ...), without root. If the fan speeds are missing, the driver for your board's chip is probably not loaded; `sensors-detect` from lm-sensors finds it. GPU sensors work for NVIDIA cards with the proprietary driver.
 
+### Motherboard fans
+
+Controlling the fans works through the same hwmon drivers, so it supports the chips they support. Load the driver for your chip (`sudo modprobe nct6775`; `it87` for most Gigabyte boards; `nct6687`, which is not part of the kernel, for most MSI boards).
+
+The udev rules give the `zerorgb` group write access to the duty and the automatic/manual switch of each fan. The packages create the group; add yourself and sign in again:
+
+```sh
+sudo groupadd --system zerorgb    # only without the deb or rpm package
+sudo usermod -aG zerorgb "$USER"
+```
+
+The headless service runs as that group already. How to turn the control on and what it does is described in [Motherboard fan control](pawnio-and-ram.md#motherboard-fan-control-experimental).
+
 ## Screen sync
 
 On X11, ScreenMirror captures the monitor chosen in the effect.
